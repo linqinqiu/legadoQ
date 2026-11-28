@@ -1,7 +1,7 @@
 // 生成 `docs/API-REFERENCE.md`：把随包的端点契约 `app/src/main/resources/agent-api.json`
 // 摊成一份人看的 Markdown。
 //
-// 为什么要一个生成器而不是手写：这份清单有 139 条端点、19 个分组，手写必然与
+// 为什么要一个生成器而不是手写：端点清单手写必然与
 // `agent-api.json` 漂移 —— 而后者才是 `/api/catalog` 真正吐出去的东西。漂移的代价
 // 是「照着文档接进来，跑出来是 404」。所以正文由脚本产出，人不在这里改端点。
 //
@@ -34,7 +34,7 @@ if (endpoints.length === 0) {
   process.exit(1);
 }
 
-// 分组顺序沿用契约里的出现顺序（目录在最前，AI 自定义接入在最后），
+// 分组顺序沿用契约里的出现顺序（目录在最前，扩展接入在最后），
 // 不按字母排 —— 现在的顺序是「先系统、再业务面、最后扩展点」，重排会伤阅读。
 const groups = [];
 const byGroup = new Map();
@@ -70,7 +70,7 @@ lines.push('');
 lines.push('## 连接');
 lines.push('');
 lines.push('- Base URL：`http://127.0.0.1:1234`');
-lines.push('- 认证：本服务不设身份：绑定地址就是唯一的门。写操作（write=true）从浏览器发起必须带与 Host 同源的 Origin 头；本机脚本或 AI 客户端直接调用即可（不带 Origin 就放行），不需要令牌。唯一反向例外是 WebSocket：那条把「没有 Origin」当作跨站拒掉。把 LEGADO_HOST 改成 0.0.0.0 等于把整个库的写权限交给局域网。');
+lines.push(`- 认证：${doc.howToConnect.auth}`);
 lines.push('- Content-Type：`application/json; charset=utf-8`');
 lines.push('- 错误：失败一律是非 2xx + {"code":..., "message":...}；message 是给人看的一句中文，可以直接显示或据此改动作');
 lines.push('');

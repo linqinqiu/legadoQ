@@ -293,7 +293,7 @@ flowchart TB
 │  Routes.kt 装配点 + 15 个域路由文件（153 端点 / 19 组）        │
 │  ─────────────────────────────────────────────────────────  │
 │  领域层：source · rules · content · localbook · cache ·       │
-│          tts · subscription · backup · ops · ai · reading    │
+│          tts · subscription · backup · ops · reading         │
 │  ─────────────────────────────────────────────────────────  │
 │  ReadingRepository（阅读域收口）                              │
 │  ─────────────────────────────────────────────────────────  │

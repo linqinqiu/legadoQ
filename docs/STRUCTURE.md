@@ -70,3 +70,21 @@
 - 产品入口：`npm start` 或 `scripts/start.cmd` / `scripts/start.sh`（经 `--prefix product` 转发到 `product/`）。
 - 停止：`npm run stop` 或 `scripts/stop.*`。
 - CI：门禁在根 `.github/workflows/`（版本治理 `version-gate.yml`、文档契约 `contract.yml` 含 `doc-gate`/`structure-gate`、构建 `ci.yml`/`build-jar.yml` 等）；路径按统一仓标定（`product/app`、`product/web`、`product/scripts`、`product/tools`）。
+
+## 文档权威映射（事实唯一真源）
+
+>  purpose：防止同一事实在多份文档里各写一份、彼此漂移。查数字/口径时按下表取唯一真源，其他文档只引用、不复述。历史快照（带过期横幅的 `docs/archive/`、`docs/engineering/audit/` 快照）中的旧数字不算冲突源，不回改。
+
+| 事实类别 | 唯一真源 | 复现命令 / 入口 | 其他文档的处理 |
+| --- | --- | --- | --- |
+| 对外版本 | `VERSION` + `product/app/build.gradle` 的 `version` | `cat VERSION`；`grep version product/app/build.gradle` | `README`/`API-REFERENCE` 头部引用，不单独定义 |
+| 内部构建号 | `BUILD_NUMBER` | `cat BUILD_NUMBER` | 同上 |
+| 运行版本 | `/healthz` 的 `version`/`build`/`sha` | `curl -s http://127.0.0.1:1234/healthz` | 运行态以此为准，与文件版本可能不同步（发布窗口） |
+| 端点数与分组 | `product/app/src/main/resources/agent-api.json` 的 `endpoints`/`count`（= `/api/catalog` 吐出的契约） | `npm --prefix product run docs:api-check`；`curl -s http://127.0.0.1:1234/api/catalog` | `API-REFERENCE.md` 由 `product/scripts/gen-api-reference.mjs` 生成，**禁止手改**；`STATUS`§2.2、`README` 引用生成结果 |
+| 认证 / 访问口径 | `agent-api.json` 的 `howToConnect.auth` | 见 `API-REFERENCE.md`「连接」段（生成器直读该字段） | 生成器 :73 用 `${doc.howToConnect.auth}`，不再硬编码；`README`「访问令牌」段须与此一致 |
+| 兼容性差异口径 | `product/docs/compatibility.md` + 差异台账 | 该文件正文；语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md` | 正文口径有意固定在核对日（如 0.2.42/2026-11-14），版本号更新不回改口径 |
+| 安全边界 | `docs/engineering/audit/SECURITY_THREAT_MODEL.md` | 该文件 | 安全策略以此为准，`ARCHITECTURE`/`README` 引用 |
+| 书源规则回归 | `product/docs/rule-regression-guide.md` + `product/tools/verify/` 门禁 | 门禁脚本 | 规则语义差异记录在此，不散落在研究快照 |
+| 模块 / 目录职责 | 本文件（`docs/STRUCTURE.md`） | 上文「目录职责」表 | 新增文件位置按「新增文件放哪里」判定 |
+
+维护规则：改动上述任一类事实时，**先改真源，再重生成/同步引用方**；不得反向——在引用方改数字而不动真源。生成器 / 门禁报错时，以真源为准修引用方。

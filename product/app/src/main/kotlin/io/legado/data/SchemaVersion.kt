@@ -1,5 +1,6 @@
 package io.legado.data
 
+import io.legado.data.db.ContentIdentityMigration
 import io.legado.data.db.Migration
 import java.sql.Connection
 
@@ -29,8 +30,11 @@ object SchemaVersion {
     /** 基线版本：建表 + 六段历史补列跑完之后的形状。 */
     const val BASELINE = 1
 
+    /** 统一内容身份：新增 work/content_item/source_entry/local_asset 四表并回填。 */
+    const val UNIFIED_IDENTITY = 2
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = BASELINE
+    const val TARGET = UNIFIED_IDENTITY
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -39,6 +43,7 @@ object SchemaVersion {
      */
     internal val steps: Map<Int, (Connection) -> Unit> = mapOf(
         BASELINE to ::baseline,
+        UNIFIED_IDENTITY to ContentIdentityMigration::migrate,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */
