@@ -78,7 +78,7 @@ class SchemaVersionTest {
             ).use { engine -> engine.initialize {} }
             assertEquals("刚建完表的库还没有版本号", 0, SchemaVersion.current(db))
 
-            val version = db.inTransaction { SchemaVersion.migrate(db) }
+            val version = db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.BASELINE) }
 
             assertEquals(SchemaVersion.BASELINE, version)
             assertEquals("版本号要落盘", SchemaVersion.BASELINE, SchemaVersion.current(db))
@@ -88,7 +88,7 @@ class SchemaVersionTest {
             // 再跑一次是纯空转：版本已到位就不该再执行任何步骤
             var touched = 0
             val noop = db.inTransaction {
-                SchemaVersion.migrate(db, SchemaVersion.TARGET, mapOf(SchemaVersion.BASELINE to { _: Connection -> touched++ }))
+                SchemaVersion.migrate(db, SchemaVersion.BASELINE, mapOf(SchemaVersion.BASELINE to { _: Connection -> touched++ }))
             }
             assertEquals(SchemaVersion.BASELINE, noop)
             assertEquals("已是最新版时不得重跑迁移动作", 0, touched)
@@ -106,14 +106,14 @@ class SchemaVersionTest {
             val db = fixture.connection
             db.exec("create table reading_progress(source_id text, book_url text, chapter_url text)")
             db.exec("insert into reading_progress(source_id,book_url,chapter_url) values('s','b','c')")
-            db.exec("pragma user_version = ${SchemaVersion.BASELINE}")
+            db.exec("pragma user_version = ${SchemaVersion.TARGET}")
 
             var touched = 0
             val version = db.inTransaction {
                 SchemaVersion.migrate(db, SchemaVersion.TARGET, mapOf(SchemaVersion.BASELINE to { _: Connection -> touched++ }))
             }
 
-            assertEquals(SchemaVersion.BASELINE, version)
+            assertEquals(SchemaVersion.TARGET, version)
             assertEquals("已是当前版就不该再跑基线迁移", 0, touched)
             assertEquals("数据原样保留", 1L, db.countOf("reading_progress"))
             assertEquals("缺列不会被偷偷补（那属于版本号说错了，不是迁移该兜的事）", 3, db.columns("reading_progress").size)
@@ -245,7 +245,7 @@ class SchemaVersionTest {
             db.commit()
             db.autoCommit = true
 
-            val version = db.inTransaction { SchemaVersion.migrate(db) }
+            val version = db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.BASELINE) }
 
             assertEquals(SchemaVersion.BASELINE, version)
             assertEquals("万级行数不能在迁移里丢", 10_000L, db.countOf("reading_progress"))
@@ -285,7 +285,7 @@ class SchemaVersionTest {
                 snapshotMinIntervalMs = 0,
             ).use { engine -> engine.initialize {} }
             db.exec("pragma user_version = 0")
-            db.inTransaction { SchemaVersion.migrate(db) }
+            db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.BASELINE) }
 
             // 抽样覆盖六段各自的目标形状
             assertTrue("reading_progress", positionColumns.all { it in db.columns("reading_progress") })

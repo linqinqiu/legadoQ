@@ -1,13 +1,13 @@
 # legadoQ API 参考
 
-> 版本：0.3.0 · 端点数：153 · 生成时间：2026-11-27
+> 版本：0.3.0 · 端点数：153 · 生成时间：2026-11-28
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
 ## 连接
 
 - Base URL：`http://127.0.0.1:1234`
-- 认证：本服务不设身份：绑定地址就是唯一的门。写操作（write=true）从浏览器发起必须带与 Host 同源的 Origin 头；本机脚本或 AI 客户端直接调用即可（不带 Origin 就放行），不需要令牌。唯一反向例外是 WebSocket：那条把「没有 Origin」当作跨站拒掉。把 LEGADO_HOST 改成 0.0.0.0 等于把整个库的写权限交给局域网。
+- 认证：默认不设身份；显式设置 LEGADO_ACCESS_TOKEN 后，非回环来源必须带 Authorization: Bearer <token> 或 ?token=<token>。写操作（write=true）从浏览器发起必须带与 Host 同源的 Origin 头；本机脚本或 AI 客户端不带 Origin 时放行。唯一反向例外是 WebSocket：那条把「没有 Origin」当作跨站拒掉。把 LEGADO_HOST 改成 0.0.0.0 等于把整个库的写权限交给局域网。
 - Content-Type：`application/json; charset=utf-8`
 - 错误：失败一律是非 2xx + {"code":..., "message":...}；message 是给人看的一句中文，可以直接显示或据此改动作
 
