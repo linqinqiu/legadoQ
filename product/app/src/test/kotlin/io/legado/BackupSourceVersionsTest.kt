@@ -7,6 +7,7 @@ import io.legado.data.Database
 import io.legado.data.SourceVersionBusy
 import io.legado.data.SourceVersionChanged
 import io.legado.data.SourceVersionSnapshotFailed
+import io.legado.data.cookieBucketMentionsNow
 import io.legado.data.getSource
 import io.legado.data.listSources
 import io.legado.data.saveSource
@@ -338,6 +339,7 @@ internal class SourceVersionsFixture : Closeable {
             {"origin":"$secondAlias","bookUrl":"two","name":"书二"}
         ]}""")
         archive = BackupImporter(db, store).import(input, sections = setOf("sources")).keptSections.single().name
+        db.cookieBucketMentionsNow()
         seedBook(canonical, "canonical", "规范书")
         seedBook(alias, "one", "书一")
         seedBook(alias, "other", "未勾选书")
