@@ -13,7 +13,7 @@ legadoQ 能**读进来** Legado 备份的六个核心节，但「读进来」不
 1. **书架的 `group` 字段名读错**（读 `groupId`，上游写 `group`）——已用真实样本确认，**已修复**（提交见本目录同批整改）。原测试用了同一个错字段名，所以一直没发现。
 2. **章内阅读位置丢失**（`durChapterPos` 不读，`scroll_position` 固定写 0）——**已修复**（提交见本目录同批整改）。
 3. **书签 / 高亮 / 阅读记录 / 搜索历史没有对应表**，只能原样留档，不能在 legadoQ 里使用。
-4. **没有导出**：兼容是单向的，用户离开 legadoQ 时无法带走数据。
+4. **导出已补齐**：默认备份可带走原生六域；个性化留档与图片仍不在默认备份中。
 
 ## 1. 上游备份包含什么
 
@@ -110,7 +110,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `name/group/pattern/replacement/scope/excludeScope/scopeTitle/scopeContent/isEnabled/isRegex/order/timeoutMillisecond` | 同名 | ✅ |
 | **`scopeSource`** | 模型与表都没有 | ❌ 上游用于书源导入时的 JSON 替换；本服务没有该执行点，`scope` / `excludeScope` 是另一套范围筛选 |
 | `previewText` | 无 | ❌ 仅预览文本，影响小 |
-| `id: Long` | `id: String` | ⚠️ 需确认数字 id 能被 `text()` 读成字符串（`NEEDS_SAMPLE`） |
+| `id: Long` | `id: String` | ✅ 数字 id 按内容读成字符串；空 id 复用匹配行或派生稳定身份，重复导入更新原行 |
 
 ### bookSource.json
 
@@ -152,14 +152,14 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 阅读设置不丢 | ⚠️ | 只有 3 类可手动套用，其余留档 |
 | 书签不丢 | ❌ | 文件在，库里没有 |
 | 历史不丢 | ❌ | 文件在，库里没有 |
-| 能迁出 legadoQ | ❌ | **没有备份导出功能** |
+| 能迁出 legadoQ | ✅ 原生六域可导出 | 个性化留档与图片不包含在默认备份中 |
 
 ## 6. 建议的兼容层切口（不改代码，只定边界）
 
 1. **先修字段名与位置**（已完成）：`group` → `group_id` 映射、`durChapterPos` → `char_offset`。这两项决定「换过来能不能接着读」。
 2. **再补表**：书签/高亮/阅读记录/搜索历史各自建表或并入现有表，否则永远是「留档不能用」。
 3. **最后做适配器**：现在 `BackupImporter` 是「解析 → 直接写 DAO」，没有中间模型。要支持 MD3/兄弟包的多套字段，需要 `BackupDocument` 中间层 + 每包一个 adapter；否则每加一个包就改一次 `shelfOf`。
-4. **导出与导入同时设计**：没有导出，兼容就是单向漏斗；适配器的字段映射应当双向复用。
+4. **导出与导入同时设计**：默认六域已支持导出；后续个性化留档与图片适配器的字段映射应当双向复用。
 
 ## 7. 复现命令
 
