@@ -88,6 +88,37 @@ class ReplaceRuleTest {
     }
 
     @Test
+    fun `legacy rules without ids keep stable identity across retries`() {
+        val path = Files.createTempFile("legado-replace-rules-legacy-id", ".sqlite").toString()
+        try {
+            val db = Database(path)
+            db.initialize()
+            val legacy = ReplaceRule(
+                name = "旧包规则",
+                pattern = "旧文案",
+                replacement = "新文案",
+                scope = "示例书",
+                group = "净化",
+            )
+
+            val first = db.importReplaceRules(listOf(legacy))
+            val firstId = db.listReplaceRules().single().id
+            val retry = db.importReplaceRules(listOf(legacy.copy(replacement = "重试更新")))
+
+            assertEquals(1, first.imported)
+            assertEquals(0, first.updated)
+            assertEquals(0, retry.imported)
+            assertEquals(1, retry.updated)
+            assertTrue("空 id 要派生成稳定身份", firstId.startsWith("legacy_"))
+            assertEquals(firstId, db.listReplaceRules().single().id)
+            assertEquals("重试应更新原行而不是堆重复规则", "重试更新", db.getReplaceRule(firstId)!!.replacement)
+            db.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
     fun `database replace rules CRUD and import export`() {
         val path = Files.createTempFile("legado-replace-rules-test", ".sqlite").toString()
         try {

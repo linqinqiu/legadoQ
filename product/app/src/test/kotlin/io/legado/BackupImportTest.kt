@@ -69,6 +69,7 @@ class BackupImportTest {
             assertEquals(1, sources.size)
             assertEquals("https://example.com/", sources.first().id)
             assertEquals(1, database.listReplaceRules().size)
+            assertEquals("上游数字 id 要原样转成本机字符串 id", "1767407348980", database.listReplaceRules().single().id)
 
             val shelf = database.listBookshelf()
             assertEquals(1, shelf.size)
