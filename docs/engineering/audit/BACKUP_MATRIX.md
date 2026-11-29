@@ -121,6 +121,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `bookSourceGroup` | 导入值 + 本机体检标签合并 | ✅ 设计正确 |
 | `customOrder` | 写入 `sort_order`；本机非空排序优先保留 | ✅ 新源与未排序源恢复包内位置 |
 | `bookSourceUrl` 带 `#` 注解 | 归一化成域名主键 | ⚠️ 两条同域源会合并 |
+| V1.x `ruleSearchUrl` / `ruleFindUrl` | `searchUrl` / `exploreUrl` | ✅ 迁移 key/page、`@Header`、charset、JS 占位符与 `@body` POST |
 
 ### rssSources.json
 
