@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
 import io.legado.model.ExploreTab
+import io.legado.rules.JsSandbox
 import io.legado.rules.RuleExecutionException
 import io.legado.rules.RuleRunner
 
@@ -153,6 +154,174 @@ class RuleRunnerTest {
         assertEquals("https://vol.example/c/1", chapters[1].url)
         assertTrue(chapters[2].isVolume)
         assertEquals("第二章", chapters[3].title)
+    }
+
+    @Test
+    fun `formatJs 在最终目录上逐章格式化标题并保留 gInt`() {
+        val source = """{
+            "bookSourceUrl":"https://format.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"gInt++; index + ':' + title + ':' + chapter.url + ':' + gInt"}
+        }"""
+        val tocJson = """{"data":[{"title":"第一章","url":"/c/1"},{"title":"第二章","url":"/c/2"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format.example/toc")
+
+        assertEquals(
+            listOf(
+                "1:第一章:https://format.example/c/1:1",
+                "2:第二章:https://format.example/c/2:2",
+            ),
+            chapters.map { it.title },
+        )
+    }
+
+    @Test
+    fun `formatJs 直接返回值按上游 Rhino 对象语义转字符串`() {
+        val source = """{
+            "bookSourceUrl":"https://format-return.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"index === 1 ? 789 : false"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-return.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-return.example/toc")
+
+        assertEquals(listOf("789.0", "false"), chapters.map { it.title })
+    }
+
+    @Test
+    fun `formatJs 回写 chapter 修改且单章异常不阻断后续`() {
+        val source = """{
+            "bookSourceUrl":"https://format-mutate.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"chapter.url = chapter.url + '?formatted=' + index; if (index === 2) throw new Error('bad'); chapter.title = chapter.title + '#' + gInt++"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"},{"title":"丙","url":"/c/3"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-mutate.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-mutate.example/toc")
+
+        assertEquals(listOf("甲#0", "乙", "丙#1"), chapters.map { it.title })
+        assertEquals(
+            listOf(
+                "https://format-mutate.example/c/1?formatted=1",
+                "https://format-mutate.example/c/2?formatted=2",
+                "https://format-mutate.example/c/3?formatted=3",
+            ),
+            chapters.map { it.url },
+        )
+    }
+
+    @Test
+    fun `formatJs 使用去重和倒序后的最终序号`() {
+        val source = """{
+            "bookSourceUrl":"https://format-order.example",
+            "ruleToc":{"chapterList":"-$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"index + ':' + title"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"甲重复","url":"/c/1"},{"title":"乙","url":"/c/2"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-order.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-order.example/toc")
+
+        assertEquals(listOf("1:乙", "2:甲"), chapters.map { it.title })
+    }
+
+    @Test
+    fun `formatJs 重绑定 chapter 不影响真实章节`() {
+        val source = """{
+            "bookSourceUrl":"https://format-rebind.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"if (index === 1) chapter = null; index + ':' + title"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-rebind.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-rebind.example/toc")
+
+        assertEquals(listOf("1:甲", "2:乙"), chapters.map { it.title })
+        assertEquals(listOf("https://format-rebind.example/c/1", "https://format-rebind.example/c/2"), chapters.map { it.url })
+    }
+
+    @Test
+    fun `formatJs 只回写已知字段且不丢章节`() {
+        val source = """{
+            "bookSourceUrl":"https://format-snapshot.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"if (index === 1) { chapter.self = chapter; chapter.title = true; chapter.url = 123; chapter.updateTime = 456; undefined; } else { chapter.toJSON = function () { return null; }; chapter.title = 789; chapter.url = false; chapter.updateTime = false; undefined; }"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-snapshot.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-snapshot.example/toc")
+
+        assertEquals(listOf("true", "789"), chapters.map { it.title })
+        assertEquals(listOf("123", "false"), chapters.map { it.url })
+        assertEquals(listOf("456", "false"), chapters.map { it.updateTime })
+    }
+
+    @Test
+    fun `formatJs 章节属性按 Java setter 语义转换包装类型`() {
+        val source = """{
+            "bookSourceUrl":"https://format-wrapped.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"if (index === 1) { chapter.title = new String('包装'); chapter.url = new String('https://format-wrapped.example/w'); chapter.isVolume = true; chapter.isVip = true; chapter.index = new Number(4); chapter.updateTime = new Number(123); undefined; }"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-wrapped.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-wrapped.example/toc")
+
+        assertEquals(listOf("包装", "乙"), chapters.map { it.title })
+        assertEquals(listOf("https://format-wrapped.example/w", "https://format-wrapped.example/c/2"), chapters.map { it.url })
+        assertEquals(listOf(true, false), chapters.map { it.isVolume })
+        assertEquals(listOf(true, false), chapters.map { it.isVip })
+        assertEquals(listOf("123", null), chapters.map { it.updateTime })
+        assertEquals(listOf(4, 1), chapters.map { it.index })
+    }
+
+    @Test
+    fun `formatJs 不能误改整批章节容器或收集器`() {
+        val source = """{
+            "bookSourceUrl":"https://format-scope.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"if (index === 1) { try { __chapters.length = 0; } catch (ignored) {} try { __legadoCollect = null; } catch (ignored) {} } title + '#' + index"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"},{"title":"丙","url":"/c/3"}]}"""
+        val runner = RuleRunner { url -> if (url == "https://format-scope.example/toc") tocJson else error("unexpected $url") }
+
+        val chapters = runner.chapters(source, "https://format-scope.example/toc")
+
+        assertEquals(listOf("甲#1", "乙#2", "丙#3"), chapters.map { it.title })
+    }
+
+    @Test
+    fun `formatJs 整批超时保留已完成章节的修改`() {
+        val source = """{
+            "bookSourceUrl":"https://format-timeout.example",
+            "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
+                       "formatJs":"(function () { if (index === 1) { chapter.url += '?formatted=1'; return title + '#1'; } var started = Date.now(); while (Date.now() - started < 1000) {} return title + '#' + index; })()"}
+        }"""
+        val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"},{"title":"丙","url":"/c/3"}]}"""
+        val runner = RuleRunner(
+            { url -> if (url == "https://format-timeout.example/toc") tocJson else error("unexpected $url") },
+            sandbox = JsSandbox(jsTimeoutMs = 1_000L),
+        )
+
+        val chapters = runner.chapters(source, "https://format-timeout.example/toc")
+
+        assertEquals(listOf("甲#1", "乙", "丙"), chapters.map { it.title })
+        assertEquals(
+            listOf(
+                "https://format-timeout.example/c/1?formatted=1",
+                "https://format-timeout.example/c/2",
+                "https://format-timeout.example/c/3",
+            ),
+            chapters.map { it.url },
+        )
     }
 
     @Test

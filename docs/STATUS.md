@@ -4,7 +4,7 @@
 > 更细的命令与时间戳见 `product/docs/restructure/facts.md`。facts.md 是**带日期的快照**，用于复现当时的数字；
 > 当前版本 / 构建号以 `product/app/build.gradle` 与 `/healthz` 为准；版本门禁从 `product/` 执行 `npm run version:check`。
 >
-> 当前仓库版本 **0.3.0 / build 56** ｜ 活跃分支 `main` ｜ 远端 `linqinqiu/legadoQ` ｜ **2026-11-29 当前状态**：非 HTTP 书源体检、内容身份 v2/v3 迁移、阅读器刷新手势与桌面便携包说明已进入 `main`；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-29 本轮全量验收：后端 **1,189 项 / 168 suite**、前端 **1,196 项 / 154 文件**、两项类型检查、33 项脚本测试通过；2026-11-28 的 **1,157 / 1,188 项**保留为历史快照。当轮标准构建、fatJar 与 1234 资源一致性见 facts.md §30，本轮未重启日常服务。
+> 当前仓库版本 **0.3.0 / build 56** ｜ 活跃分支 `main` ｜ 远端 `linqinqiu/legadoQ` ｜ **2026-11-29 当前状态**：非 HTTP 书源体检、内容身份 v2/v3 迁移、目录 `formatJs`、阅读器刷新手势与桌面便携包说明已进入 `main`；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-29 目录 `formatJs` 修复全量验收：后端 **1,198 项 / 168 suite**（6 跳过）；前端沿用同日既有全量结果 **1,196 项 / 154 文件**，两项类型检查与 33 项脚本测试已通过；2026-11-28 的 **1,157 / 1,188 项**保留为历史快照。当轮标准构建、fatJar 与 1234 资源一致性见 facts.md §30，本轮未重启日常服务。
 > 历史隔离验收仍按原日期使用：11-28 备份浏览器 **73 项**，11-27 真实手机备份样本 **81 项**。真实供应商账号、NAS 私网、手机 App 恢复和桌面发行包尚未验收；WebDAV 浏览器远端响应仍为模拟。历史书源版本可预览后全局启用，支持显式别名书籍保全关联及强制安全快照；见 facts.md §24–26。
 > 上游核对固定 MD3 与 Luoyacheng 提交，CONNECT 同次写入首包丢失已用修复前超时、修复后通过验证并进入运行 jar；活跃连接关闭/half-close 回收已由 PinnedProxy 的 active 集合 + 单向 EOF 尾响应宽限 + 定时回收修复并通过 12 项判据（含 3 项新增，见 facts.md §31），2026-11-29 重打 fatJar 并重启 1234 后已进入运行 jar（`/healthz sha=daad338`）；非 BMP URL 编码已由 `2b809caa` 修复（逐 `Char` 改按码点编码，`RuleUrlSupportTest` 三条判据实测 BUILD SUCCESSFUL），不再是候选，见 facts.md §33。
 > 本文只写**现在真实具备的能力**，规划中的东西放在最后「已知缺口」一节，且明确标注是缺口。
@@ -127,7 +127,7 @@
 
 | 门禁 | 命令 | 现状 |
 |---|---|---|
-| 后端测试 | 在 `product/` 执行 `./gradlew.bat :app:test --no-daemon --max-workers=1` | **1,157 项 / 164 suite / 0 失败 / 0 错误 / 0 跳过**（2026-11-28 全量实测，17m55s；XML 求和），含搜索截止/取消、CONNECT 首包、历史书源版本、备份/WebDAV 回归。本轮未复跑 `:core:data:test`；较早的定向结果不与全量加总 |
+| 后端测试 | 在 `product/` 执行 `./gradlew.bat :app:test --no-daemon --max-workers=1` | **1,198 项 / 168 suite / 0 失败 / 0 错误 / 6 跳过**（2026-11-29 全量实测，8m15s；XML 求和），含目录 `formatJs`、搜索截止/取消、CONNECT 首包、历史书源版本、备份/WebDAV 回归。本轮未复跑 `:core:data:test`；较早的定向结果不与全量加总 |
 | 路由组挂载 | `cd product && ./gradlew :app:test --tests '*RouteMountTest'` | 每个 `*Routes.kt` 的入口函数必须在 `Routes.kt` 的 `apiRoutes` 里挂载；反向也不许留没有文件的调用 |
 | Web 测试 | `npm.cmd --prefix product/web test` | **1,188 项 / 153 个文件 / 0 失败、取消或跳过**（2026-11-28 最新全量实测，83,477.548 ms），含历史版本入口、预览/确认状态、别名默认不选与 API 回归；保留 WebDAV、迁移、搜索及订阅回归 |
 | 类型检查 | `npm.cmd --prefix product/web run check` / `run check:test` | 两项均通过（2026-11-28）；应用 `tsc -b` 与测试类型分别执行 |
@@ -227,7 +227,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 | WebDAV 真实服务与私网能力 | 手动公网 HTTPS 列目录、上传回读校验及拉取预览已实现；受控 HTTP 和模拟远端的真实浏览器流程已验 | 尚未用公网供应商账号验收；NAS 私网直连当前被网络守卫阻止。未来须设计限定 host/port 的能力并同时约束 pinned proxy，不能全局关闭 SSRF。连续双向同步还需离线编辑、删除和多端冲突协议 |
 | ReaderScreen 未拆完 | 已拆出 TTS、目录（`ReaderCatalog`）、设置（`settingsPanel/`）、缓存状态与章节加载、笔记状态（`useReaderNotes`）、划线高亮（`NoteHighlights`）、正文画布（`ReaderBody`）、分页测量（`usePaginationMeasurement`）与跳转原语（`useReaderPositionJump`）；`ReaderScreen.tsx` 仍有 **2,345 行**，剩下的是跨模块状态编排与交互接线（段落点击 / 划词 / 图片放大 / 翻页落点） | 剩下这块是交互核心，拆它要先补交互判据，否则改坏了静态测试看不见 |
 | 后端覆盖率偏低的大包 | 2026-11-23 覆盖率快照（随全量 `:app:test`）：整体行覆盖 **74.52%**，`tts` 已从 2026-11-09 的 **56.6%**（601 行）升到 **75.81%**（831 行）；`http` / `ai` 仍是最薄的两块（旧快照 49.3% / 65.8%，本轮未单独复核） | `tts` 的纯逻辑与路由层已补判据；剩下的缺口几乎都在真网络与 WS 协议路径上，要覆盖得先改设计（把端点做成可注入），不是补测试能解决的 |
-| 书源宿主 API 与字段缺口 | `java.t2s`/`s2t` **已实现**（2026-11-16，`rules/ScriptConvert.kt` + `/dict/opencc.txt`，与前端「简繁转换」同一份 OpenCC 表；判据 `ScriptConvertTest` 6 项 + `JsScriptConvertBridgeTest` 3 项）；`preUpdateJs` 36 / `formatJs` 6 / `concurrentRate` 42 / `webJs` 8 条非空但零执行，现已在校验里逐项告警。（`globalThis.environment` 已实现，2cdf9d8） | 受影响的是具体源，不是整条链路；排序与证据见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md` |
+| 书源宿主 API 与字段缺口 | `java.t2s`/`s2t`、`globalThis.environment` 与 `ruleToc.formatJs` **已实现**；formatJs 于 2026-11-29 对照上游固定提交 `330e606`，在目录最终顺序后逐章执行并撤销旧告警（`RuleRunnerTest` 9 项 + `SourceValidateWarningsTest` 1 项；直接返回值与章节属性按上游语义转换，内部批次容器与收集器对源脚本隔离，整批超时保留已完成章节）。`preUpdateJs` 36 / `concurrentRate` 42 / `webJs` 8 条仍只告警不执行（2026-11-13 快照计数） | 受影响的是具体源，不是整条链路；证据与后续处置见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md` |
 | 图标小尺寸清晰度 | 512 插画细分多，16–24px 仍糊；ICO 尺寸声明已修（按档渲染 16/24/32/48/64/128/256） | 任务栏/托盘辨识度（要根治得换扁平标记，待定） |
 | 可观测性 | 解析/规则求值/出站抓取已有分阶段耗时与失败率（`GET /api/diagnostics` 的 `stages`，运行日志页可展开）；前端已接 `fetchWithMetrics` 与 `pagination_measure`，但只有控制台 `__legadoPerf.report()`，没有界面与持久化 | 界面卡顿能取到原始数据，但仍靠控制台手查，没形成产品化观测 |
 | 发布链路 | 有打包脚本与手动发布，未做签名 | 产物未签名 |
@@ -237,7 +237,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 
 ## 8. 一句话总结
 
-后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器，当前版本 **0.3.0 / build 56**、153 端点/19 组。2026-11-29 已进入 `main` 的修复包括非 HTTP 书源体检、内容身份 v2/v3 迁移、阅读器刷新手势、CONNECT 首包与桌面便携包说明；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-29 后端 **1,189 项 / 168 suite**、前端 **1,196 项 / 154 文件**、类型检查与 **33 项脚本测试**全量通过；2026-11-28 的 **1,157 / 1,188 项**保留为历史快照，本轮未重启日常 1234。历史隔离浏览器 73 项与真实样本 81 项保留原日期；真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。代理活跃连接退出的 12 项判据与当轮运行 jar 记录见 facts.md §31–33。
+后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器，当前版本 **0.3.0 / build 56**、153 端点/19 组。2026-11-29 已进入 `main` 的修复包括非 HTTP 书源体检、内容身份 v2/v3 迁移、目录 `formatJs`、阅读器刷新手势、CONNECT 首包与桌面便携包说明；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-29 后端 **1,198 项 / 168 suite**、前端 **1,196 项 / 154 文件**、类型检查与 **33 项脚本测试**全量通过；2026-11-28 的 **1,157 / 1,188 项**保留为历史快照，本轮未重启日常 1234。历史隔离浏览器 73 项与真实样本 81 项保留原日期；真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。代理活跃连接退出的 12 项判据与当轮运行 jar 记录见 facts.md §31–33。
 
 ---
 ## 9. 数字口径

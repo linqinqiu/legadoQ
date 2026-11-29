@@ -91,14 +91,14 @@ class SourceValidateWarningsTest {
     }
 
     @Test
-    fun `formatJs 有值会告警服务端不执行`() {
+    fun `formatJs 已支持不再产生不执行告警`() {
         val r = validate(
             """{"bookSourceUrl":"https://d","searchUrl":"https://d/s",
-               "ruleToc":{"chapterList":"$.c","chapterName":"$.t","chapterUrl":"$.u","formatJs":"result"},
+               "ruleToc":{"chapterList":"$.c","chapterName":"$.t","chapterUrl":"$.u","formatJs":"index + ':' + title"},
                "ruleContent":{"content":"$.content"}}"""
         )
         assertTrue(r.valid)
-        assertTrue(r.warnings.any { it.contains("formatJs") })
+        assertFalse("formatJs 已支持，不该再告警", r.warnings.any { it.contains("formatJs") })
     }
 
     @Test
