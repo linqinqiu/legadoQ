@@ -1,3 +1,5 @@
+import type { ImportResponse } from './api/types'
+
 export function extractSourcesFromRaw(raw: unknown): unknown[] {
   if (!raw) return []
   if (Array.isArray(raw)) return raw
@@ -45,4 +47,21 @@ export function sanitizeImageUrl(url: string | null | undefined): string | null 
     return trimmed
   }
   return null
+}
+
+export function formatSourceImportResult(result: ImportResponse): string {
+  const parts = [`新增 ${result.imported || 0} 个`, `更新 ${result.updated || 0} 个`]
+  if (result.skipped > 0) parts.push(`跳过 ${result.skipped} 个`)
+  let message = `导入完成：${parts.join('，')}`
+  if (result.errors.length > 0) {
+    const summary = result.errors.slice(0, 3).join('；') +
+      (result.errors.length > 3 ? ` 等共 ${result.errors.length} 项错误` : '')
+    message += ` (${summary})`
+  }
+  if (result.warnings.length > 0) {
+    const summary = result.warnings.slice(0, 2).join('；') +
+      (result.warnings.length > 2 ? ` 等共 ${result.warnings.length} 项告警` : '')
+    message += `（兼容性告警：${summary}）`
+  }
+  return message
 }

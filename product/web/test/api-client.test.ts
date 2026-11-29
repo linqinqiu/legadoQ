@@ -77,6 +77,27 @@ test('api client - 不设身份：请求里不再带任何令牌，但 Content-T
   }
 })
 
+test('api client - import preserves compatibility warnings', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (): Promise<Response> => new Response(JSON.stringify({
+    imported: 1,
+    updated: 0,
+    skipped: 0,
+    errors: [],
+    warnings: ['告警源：preUpdateJs 不执行'],
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+
+  try {
+    const result = await api.import(['{"bookSourceUrl":"https://source.test"}'])
+    assert.deepEqual(result.warnings, ['告警源：preUpdateJs 不执行'])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('api client - cover helper URL encoding', () => {
   const coverUrl = api.cover('covers/book1?key=val')
   assert.equal(coverUrl, '/api/covers/covers%2Fbook1%3Fkey%3Dval')

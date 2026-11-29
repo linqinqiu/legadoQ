@@ -261,6 +261,7 @@ export type ImportResponse = {
   updated: number
   skipped: number
   errors: string[]
+  warnings: string[]
 }
 
 export type DebugTrace = {

@@ -11,7 +11,7 @@ import { SourceHealthModal } from './SourceHealthModal'
 import { SourceLoginModal } from './SourceLoginModal'
 import { SourceShareModal } from './SourceShareModal'
 import { SourceSummary, api } from '../../lib/api'
-import { parseSourceJsonText } from '../../lib/sourceImport'
+import { formatSourceImportResult, parseSourceJsonText } from '../../lib/sourceImport'
 import { decodeImportText, fetchImportText } from '../../lib/importFromUrl'
 import { showContextMenu } from '../../components/ContextMenu'
 import { toast } from '../../components/Toast'
@@ -444,16 +444,13 @@ export function SourcesPage({ selected, onSelect }: {
     const importedCount = result.imported || 0
     const updatedCount = result.updated || 0
     const skippedCount = result.skipped || 0
-    const parts = [`新增 ${importedCount} 个`, `更新 ${updatedCount} 个`]
-    if (skippedCount > 0) parts.push(`跳过 ${skippedCount} 个`)
-    let msg = `导入完成：${parts.join('，')}`
-    if (result.errors && result.errors.length > 0) {
-      const errorSummary = result.errors.slice(0, 3).join('；') + (result.errors.length > 3 ? ` 等共 ${result.errors.length} 项错误` : '')
-      msg += ` (${errorSummary})`
-    }
-    setNotice(msg)
+    setNotice(formatSourceImportResult(result))
     if (importedCount > 0 || updatedCount > 0) {
-      toast.success(`已导入/更新 ${importedCount + updatedCount} 个书源`)
+      if (result.warnings.length > 0) {
+        toast.warning(`已导入/更新 ${importedCount + updatedCount} 个书源，${result.warnings.length} 项兼容性告警`)
+      } else {
+        toast.success(`已导入/更新 ${importedCount + updatedCount} 个书源`)
+      }
     } else if (skippedCount > 0) {
       toast.error(result.errors?.[0] || '书源未能导入，请检查格式')
     }

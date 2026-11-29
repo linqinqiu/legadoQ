@@ -67,7 +67,7 @@ export const sources = {
       `/api/sources/export${ids && ids.length > 0 ? `?${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}` : ''}`,
     ),
   import: (sources: string[]) =>
-    request<{ imported: number; updated: number; skipped: number; errors: string[] }>(
+    request<ImportResponse>(
       '/api/sources/import',
       { method: 'POST', body: JSON.stringify({ sources }) },
     ),

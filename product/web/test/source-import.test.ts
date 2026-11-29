@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extractSourcesFromRaw, parseSourceJsonText, sanitizeImageUrl } from '../src/lib/sourceImport.ts'
+import { extractSourcesFromRaw, formatSourceImportResult, parseSourceJsonText, sanitizeImageUrl } from '../src/lib/sourceImport.ts'
 
 test('Source Import - extractSourcesFromRaw handles direct array', () => {
   const sources = [
@@ -65,6 +65,20 @@ test('Source Import - parseSourceJsonText parses shareBookSource format with cus
   assert.equal(parsed.length, 1)
   assert.equal((parsed[0] as any).bookSourceUrl, '大灰狼融合VIP5.0')
   assert.equal((parsed[0] as any).bookSourceName, '🍅大灰狼聚合5.8.20(vip完全版)')
+})
+
+test('Source Import - formatSourceImportResult shows bounded compatibility warnings', () => {
+  const message = formatSourceImportResult({
+    imported: 1,
+    updated: 0,
+    skipped: 0,
+    errors: [],
+    warnings: ['告警源：preUpdateJs 不执行', '另一源：webView 需要真浏览器', '第三源：没有规则'],
+  })
+  assert.equal(
+    message,
+    '导入完成：新增 1 个，更新 0 个（兼容性告警：告警源：preUpdateJs 不执行；另一源：webView 需要真浏览器 等共 3 项告警）',
+  )
 })
 
 test('Sanitize Image URL - validates safe protocols and rejects dangerous ones', () => {

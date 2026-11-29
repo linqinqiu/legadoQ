@@ -24,6 +24,7 @@ data class ParsedSource(
      */
     val hasRules: Boolean = true,
     val json: String,
+    val warnings: List<String> = emptyList(),
 )
 
 /** 判"有没有规则"时认的五个对象。 */
@@ -48,12 +49,8 @@ object SourceCodec {
     }
 
     fun validate(text: String): ValidateResponse = try {
-        parse(text)
-        val warnings = runCatching {
-            val obj = json.parseToJsonElement(text.trim().removePrefix("﻿")) as? JsonObject
-            obj?.let { scanIncompatibilities(it) }.orEmpty()
-        }.getOrDefault(emptyList())
-        ValidateResponse(true, emptyList(), warnings)
+        val parsed = parse(text)
+        ValidateResponse(true, emptyList(), parsed.warnings)
     } catch (error: IllegalArgumentException) {
         ValidateResponse(false, listOf(error.message ?: "JSON 无效"), emptyList())
     }
@@ -105,6 +102,7 @@ object SourceCodec {
             hasLogin = hasLogin,
             hasRules = hasRules(objectValue),
             json = normalizedJson,
+            warnings = scanIncompatibilities(objectValue),
         )
     }
 

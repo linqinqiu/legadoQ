@@ -316,6 +316,9 @@ internal fun Database.importSourcesOn(db: java.sql.Connection, rawSources: List<
             errors += "第 ${index + 1} 项：${error.message}"
         }
     }
+    val warnings = unique.values.flatMap { parsed ->
+        parsed.warnings.map { warning -> "${parsed.name}：$warning" }
+    }
     var imported = 0
     var updated = 0
     db.prepareStatement("select version, source_group from source where id = ?").use { current ->
@@ -343,7 +346,13 @@ internal fun Database.importSourcesOn(db: java.sql.Connection, rawSources: List<
             save.executeBatch()
         }
     }
-    return ImportResponse(imported, updated, rawSources.size - unique.size, errors)
+    return ImportResponse(
+        imported = imported,
+        updated = updated,
+        skipped = rawSources.size - unique.size,
+        errors = errors,
+        warnings = warnings,
+    )
 }
 
 /**
