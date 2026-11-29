@@ -4,7 +4,7 @@
 > 更细的命令与时间戳见 `product/docs/restructure/facts.md`。facts.md 是**带日期的快照**，用于复现当时的数字；
 > 当前版本 / 构建号以 `product/app/build.gradle` 与 `/healthz` 为准；版本门禁从 `product/` 执行 `npm run version:check`。
 >
-> 当前仓库版本 **0.3.0 / build 56** ｜ 活跃分支 `refactor/rebuild` ｜ 远端 `linqinqiu/legadoQ` ｜ **2026-11-28 交付验收**：搜索截止/取消、CONNECT 首包、备份迁移预览与历史书源版本、订阅刷新、启动资源校验及 Windows 构建修复已分批提交推送至 `54234ae`。后端全量 **1,157 项 / 164 suite**、前端全量 **1,188 项 / 153 文件**、两项类型检查、33 项脚本测试通过。标准前端构建与 fatJar 已重建，日常 **1234 已重启**：`/healthz` 返回 `sha=54234ae`、`ui=index-D_PSZVLP.js`，40 个静态文件在 dist / processResources / jar / HTTP 四处 SHA-256 一致，0 资源失败。命令与交付边界见 facts.md §30。
+> 当前仓库版本 **0.3.0 / build 56** ｜ 活跃分支 `main` ｜ 远端 `linqinqiu/legadoQ` ｜ **2026-11-29 当前状态**：非 HTTP 书源体检、内容身份迁移平铺、阅读器刷新手势与桌面便携包说明已进入 `main`；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-28 全量验收数字保留为历史快照：后端 **1,157 项 / 164 suite**、前端 **1,188 项 / 153 文件**、两项类型检查、33 项脚本测试通过；当轮标准构建、fatJar 与 1234 资源一致性见 facts.md §30，本轮未重启日常服务。
 > 历史隔离验收仍按原日期使用：11-28 备份浏览器 **73 项**，11-27 真实手机备份样本 **81 项**。真实供应商账号、NAS 私网、手机 App 恢复和桌面发行包尚未验收；WebDAV 浏览器远端响应仍为模拟。历史书源版本可预览后全局启用，支持显式别名书籍保全关联及强制安全快照；见 facts.md §24–26。
 > 上游核对固定 MD3 与 Luoyacheng 提交，CONNECT 同次写入首包丢失已用修复前超时、修复后通过验证并进入运行 jar；活跃连接关闭/half-close 回收已由 PinnedProxy 的 active 集合 + 单向 EOF 尾响应宽限 + 定时回收修复并通过 12 项判据（含 3 项新增，见 facts.md §31），2026-11-29 重打 fatJar 并重启 1234 后已进入运行 jar（`/healthz sha=daad338`）；非 BMP URL 编码已由 `2b809caa` 修复（逐 `Char` 改按码点编码，`RuleUrlSupportTest` 三条判据实测 BUILD SUCCESSFUL），不再是候选，见 facts.md §33。
 > 本文只写**现在真实具备的能力**，规划中的东西放在最后「已知缺口」一节，且明确标注是缺口。
@@ -134,7 +134,7 @@
 | 交付契约与工具脚本 | `node tools/verify/delivery-check.mjs` / `npm.cmd --prefix product run test:scripts` | **SELF TEST 30/30、交付契约 PASS、脚本用例 33/33（2026-11-28，见 facts.md §30）**；CI 的 quality job 已纳入第六道脚本门禁，release 等待 quality → build → desktop 全链完成 |
 | 覆盖率 | `:app:jacocoTestReport` / `web: test:coverage` | 后端行 **76.16%**（11,506/15,108；2026-11-28 随全量 `:app:test` 产出的 `jacocoTestReport`）；前端行 **63.51%**（2026-11-09 快照，本轮未重跑 `npm run coverage`） |
 | 端点文档一致 | `cd product && npm run docs:api-check` | 通过：153 条端点、19 个分组与文档一致；备份组 12 条 |
-| 更新日志 | `cd product && npm run changelog:check` | 通过：提交后无待记录改动（2026-11-28，检查边界 `54234ae`）；搜索、迁移/备份、书源版本、订阅刷新与启动构建修复均已提交并记录 |
+| 更新日志 | `cd product && npm run changelog:check` | 2026-11-29 已补记桌面便携包退出说明；历史全量门禁与检查边界见 facts.md §30，当前结果以 `changelog:check` 与 CI 为准 |
 | 版本单一来源 | `cd product && npm run version:check` | 通过：8 处版本均为 **0.3.0**，build **56** |
 | 真浏览器门禁 | `product/tools/verify/*-check.mjs` | **51** 个 `*-check.mjs`（该目录下共 78 个 `.mjs`，其中约 40 个要活服务 + 真浏览器）：阅读排版、笔记、备份、缓存、登录跨域抓取等多条 |
 | 备份隔离浏览器验收（2026-11-28） | `npm.cmd --prefix product run verify:backup-preview-ui` | 最新 fatJar **73 项通过**；真实版本列表/预览/启用、规则与书籍状态保全、verified 安全快照、留档字节不变、重放拒绝及 390px 按钮可达；保留此前备份/WebDAV 流程。40 静态文件 SHA-256 对齐，0 页面异常，临时目录已清理。WebDAV 远端响应模拟，不等同供应商账号验收 |
@@ -225,7 +225,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 | 搜索取消的真实源与上游代理验证 | WS 已接整批截止、部分结果提示、固定 worker 及停止/断连取消；受控 HTTP 已验证头等待中断、响应体关闭和迟到响应关闭 | 忽略中断的第三方代码仍可能延迟收尾；尚未证明 PinnedProxy 上游连接与代理线程立即退出，需用真实多跳/登录源补验 |
 | 书源版本身份与手机完整迁移 | 历史版本列表/只读预览/显式启用与可选别名保全关联已通过最新后端 **91 项**定向及浏览器 **73 项**合成夹具验收；确认前强制 verified 快照，整库恢复另有关闭重开服务测试。2026-11-27 真实样本 **81 项**及 82 本书/进度、12 项留档哈希一致仍按此前日期使用，本轮未重跑真实样本 | 可执行身份仍以标准化 ID 为单位；样本中的 5,571 个 ID、1,126 个冲突组与 1,870 个被合并版本沿用此前样本口径。默认导入仍取最后一条，历史规则需单独预览启用，不提供同 ID 多版本同时执行；别名关联需明确选择且目标冲突时拒绝。默认六原生域导出不带历史留档，显式迁移包另带清单与留档；两者均不含封面、本地书、缓存或完整数据库，手机 App 恢复未验。完整包先解析再选域，普通留档仍在提交后保存，不承诺跨存储原子性或全域同一时刻快照 |
 | WebDAV 真实服务与私网能力 | 手动公网 HTTPS 列目录、上传回读校验及拉取预览已实现；受控 HTTP 和模拟远端的真实浏览器流程已验 | 尚未用公网供应商账号验收；NAS 私网直连当前被网络守卫阻止。未来须设计限定 host/port 的能力并同时约束 pinned proxy，不能全局关闭 SSRF。连续双向同步还需离线编辑、删除和多端冲突协议 |
-| ReaderScreen 未拆完 | 已拆出 TTS、目录（`ReaderCatalog`）、设置（`settingsPanel/`）、缓存状态与章节加载、笔记状态（`useReaderNotes`）、划线高亮（`NoteHighlights`）、正文画布（`ReaderBody`）、分页测量（`usePaginationMeasurement`）与跳转原语（`useReaderPositionJump`）；`ReaderScreen.tsx` 仍有 **2,346 行**，剩下的是跨模块状态编排与交互接线（段落点击 / 划词 / 图片放大 / 翻页落点） | 剩下这块是交互核心，拆它要先补交互判据，否则改坏了静态测试看不见 |
+| ReaderScreen 未拆完 | 已拆出 TTS、目录（`ReaderCatalog`）、设置（`settingsPanel/`）、缓存状态与章节加载、笔记状态（`useReaderNotes`）、划线高亮（`NoteHighlights`）、正文画布（`ReaderBody`）、分页测量（`usePaginationMeasurement`）与跳转原语（`useReaderPositionJump`）；`ReaderScreen.tsx` 仍有 **2,345 行**，剩下的是跨模块状态编排与交互接线（段落点击 / 划词 / 图片放大 / 翻页落点） | 剩下这块是交互核心，拆它要先补交互判据，否则改坏了静态测试看不见 |
 | 后端覆盖率偏低的大包 | 2026-11-23 覆盖率快照（随全量 `:app:test`）：整体行覆盖 **74.52%**，`tts` 已从 2026-11-09 的 **56.6%**（601 行）升到 **75.81%**（831 行）；`http` / `ai` 仍是最薄的两块（旧快照 49.3% / 65.8%，本轮未单独复核） | `tts` 的纯逻辑与路由层已补判据；剩下的缺口几乎都在真网络与 WS 协议路径上，要覆盖得先改设计（把端点做成可注入），不是补测试能解决的 |
 | 书源宿主 API 与字段缺口 | `java.t2s`/`s2t` **已实现**（2026-11-16，`rules/ScriptConvert.kt` + `/dict/opencc.txt`，与前端「简繁转换」同一份 OpenCC 表；判据 `ScriptConvertTest` 6 项 + `JsScriptConvertBridgeTest` 3 项）；`preUpdateJs` 36 / `formatJs` 6 / `concurrentRate` 42 / `webJs` 8 条非空但零执行，现已在校验里逐项告警。（`globalThis.environment` 已实现，2cdf9d8） | 受影响的是具体源，不是整条链路；排序与证据见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md` |
 | 图标小尺寸清晰度 | 512 插画细分多，16–24px 仍糊；ICO 尺寸声明已修（按档渲染 16/24/32/48/64/128/256） | 任务栏/托盘辨识度（要根治得换扁平标记，待定） |
@@ -237,7 +237,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 
 ## 8. 一句话总结
 
-后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器，当前版本 **0.3.0 / build 56**、153 端点/19 组。2026-11-28 已将搜索、备份/历史版本、订阅刷新、启动构建及 CONNECT 首包修复分批提交推送；后端 **1,157 项**、前端 **1,188 项**全量通过。标准 dist 与 fatJar 已重建并重启日常 1234，40 个静态文件四处哈希一致，旧实例资源 404 已消除。历史隔离浏览器 73 项与真实样本 81 项保留原日期；真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。代理活跃连接退出已修（12 项判据，含 3 项新增）并已进入运行 jar（`/healthz sha=daad338`）。取证见 facts.md §24–32。
+后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器，当前版本 **0.3.0 / build 56**、153 端点/19 组。2026-11-29 已进入 `main` 的修复包括非 HTTP 书源体检、内容身份迁移平铺、阅读器刷新手势、CONNECT 首包与桌面便携包说明；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-28 后端 **1,157 项**、前端 **1,188 项**全量通过是历史快照，本轮未重跑全量或重启日常 1234。历史隔离浏览器 73 项与真实样本 81 项保留原日期；真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。代理活跃连接退出的 12 项判据与当轮运行 jar 记录见 facts.md §31–33。
 
 ---
 ## 9. 数字口径
