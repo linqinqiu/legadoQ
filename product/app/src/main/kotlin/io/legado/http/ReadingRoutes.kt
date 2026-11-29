@@ -11,6 +11,7 @@ import io.legado.content.ContentProcessor
 import io.legado.data.Database
 import io.legado.data.cacheBookContent
 import io.legado.data.cachedContent
+import io.legado.data.clearTocCache
 import io.legado.data.deleteContentProcess
 import io.legado.data.getContentProcess
 import io.legado.data.getCachedChaptersFallback
@@ -91,7 +92,8 @@ fun Route.readingRoutes(
             val request = call.receive<BookRequest>()
             val cachedToc = database.getTocCache(request.sourceId, request.bookUrl)
                 ?: database.getTocCache(request.sourceId, request.bookUrl.removeSuffix("/toc") + "/toc")
-            if (cachedToc != null && cachedToc.isNotEmpty()) {
+            // force = 用户手动「刷新目录」：跳过缓存，不走早退，让它重取详情拿最新目录地址。
+            if (!request.force && cachedToc != null && cachedToc.isNotEmpty()) {
                 call.respond(cachedToc)
                 return@post
             }
@@ -112,7 +114,11 @@ fun Route.readingRoutes(
                 try {
                     withContext(Dispatchers.IO) {
                     withTimeout(4000) {
-                        val direct = runCatching { runner.chapters(source.json, request.bookUrl) }.getOrNull()
+                        // 刷新目录：清掉按书页地址和派生地址存的旧缓存，强制重取详情拿最新 tocUrl，
+                        // 用新地址再取一次目录。这样轮换目录地址的源（preUpdateJs 的典型意图）能拿到新章节。
+                        if (request.force) database.clearTocCache(request.sourceId, request.bookUrl)
+                        val direct = if (request.force) null
+                            else runCatching { runner.chapters(source.json, request.bookUrl) }.getOrNull()
                         // 目录地址常常不等于书页地址（`tocUrl` 要从详情里再取一次），
                         // 按书页取目录会**安静地返回空列表**而不是报错，所以空结果同样要回落到详情。
                         val chapters = if (!direct.isNullOrEmpty()) direct else {

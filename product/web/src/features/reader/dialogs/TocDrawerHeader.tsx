@@ -2,7 +2,7 @@ import { Icon } from '../../../icons'
 import { IconButton } from '../IconButton'
 
 /**
- * 目录抽屉的标题栏（章名 + 书架 / 换源 / 刷新 / 倒序 / 关闭五颗键）。
+ * 目录抽屉的标题栏（章名 + 书架 / 换源 / 刷新目录 / 刷新正文 / 倒序 / 关闭）。
  *
  * 从 `ReaderScreen` 抽出来（PROPOSAL-019 F）：只有标题与五个开关回调，
  * 跟目录内容、翻页、进度都不相干。
@@ -14,7 +14,7 @@ import { IconButton } from '../IconButton'
  * 已删除（用户 2026-11-02「部分重复的功能也改掉」）。笔记面板打开时额外出现
  * 一颗「回到目录」——那是返回动作，不是第二个笔记入口。
  */
-export function TocDrawerHeader({ chapterTitle, chapterCount, tocReverse, onToggleReverse, notesPanel, onBackToToc, onOpenSourceSwitch, onOpenRefresh, inShelf, onToggleShelf, onClose }: {
+export function TocDrawerHeader({ chapterTitle, chapterCount, tocReverse, onToggleReverse, notesPanel, onBackToToc, onOpenSourceSwitch, onRefreshToc, onOpenRefresh, inShelf, onToggleShelf, onClose }: {
   /** 当前正在读那一章的标题（已过简繁转换）；空表示还没定位到章。 */
   chapterTitle: string | null
   chapterCount: number
@@ -25,6 +25,8 @@ export function TocDrawerHeader({ chapterTitle, chapterCount, tocReverse, onTogg
   onBackToToc: () => void
   /** 换源：用户要求把入口从目录底部挪到目录顶端（「换源保留在目录侧放到顶端」）。 */
   onOpenSourceSwitch: () => void
+  /** 刷新目录（清目录缓存、重取详情里的新目录地址）。本地书没有书源可回，调用方不传就不出这颗键。 */
+  onRefreshToc?: () => void
   /** 刷新正文（单章/批量回源重取）。本地书没有书源可回，调用方不传就不出这颗键。 */
   onOpenRefresh?: () => void
   /** 这本书在不在书架里；决定「加书架」按钮是加还是移出。 */
@@ -56,6 +58,13 @@ export function TocDrawerHeader({ chapterTitle, chapterCount, tocReverse, onTogg
           icon="sliders"
           onClick={onOpenSourceSwitch}
         />
+        {onRefreshToc && (
+          <IconButton
+            label="刷新目录（目录地址变了、章节对不上时用）"
+            icon="refresh"
+            onClick={onRefreshToc}
+          />
+        )}
         {onOpenRefresh && (
           <IconButton
             label="刷新正文（单章或批量回源重取）"

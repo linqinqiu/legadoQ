@@ -31,10 +31,11 @@ export interface ReaderCatalogProps {
   onSelectChapter: (index: number) => void
   onCloseDrawer: () => void
 
-  // —— 标题栏上的五个开关 ——
+  // —— 标题栏上的开关 ——
   notesPanel: boolean
   onBackToToc: () => void
   onOpenSourceSwitch: () => void
+  onRefreshToc?: () => void
   onOpenRefresh?: () => void
   inShelf: boolean
   onToggleShelf: () => void
@@ -64,6 +65,7 @@ export function ReaderCatalog({
   notesPanel,
   onBackToToc,
   onOpenSourceSwitch,
+  onRefreshToc,
   onOpenRefresh,
   inShelf,
   onToggleShelf,
@@ -106,6 +108,7 @@ export function ReaderCatalog({
         notesPanel={notesPanel}
         onBackToToc={onBackToToc}
         onOpenSourceSwitch={onOpenSourceSwitch}
+        onRefreshToc={onRefreshToc}
         onOpenRefresh={onOpenRefresh}
         inShelf={inShelf}
         onToggleShelf={onToggleShelf}
