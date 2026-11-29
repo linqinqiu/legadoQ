@@ -1,5 +1,6 @@
 package io.legado.source
 
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -22,17 +23,22 @@ import io.legado.rules.RuleRunner
  *
  * `webView` / `loginUrl` 这类落在我们能力边界外的源单独定类，不并入「失效」，
  * 免得「一键停用失效源」把还能看的源关掉。
+ *
+ * 非 HTTP 地址只让「源地址」不可校验，搜索仍照跑；搜索失败或零结果优先保留原分档。
  */
 class SourceHealth(private val runner: RuleRunner) {
 
     /** 单个源的体检。keyword 优先用源自带的 checkKeyWord（上游就是这语义），没有才用调用方给的。 */
     suspend fun probe(id: String, name: String, rawJson: String, fallbackKeyword: String, slowMs: Long = SLOW_MS): SourceHealthCheckItem {
-        val validation = SourceCodec.validate(rawJson)
+        val sourceJson = rawJson.trim().removePrefix("\uFEFF")
+        val validation = SourceCodec.validate(sourceJson)
         if (!validation.valid) {
             return item(id, name, ok = false, 0L, category = "invalid", error = validation.errors.firstOrNull() ?: "书源规则语法无效")
         }
 
-        val root = rawJson.objectValue()
+        val root = sourceJson.objectValue()
+        val sourceUrl = (root.string("bookSourceUrl") ?: root.string("sourceUrl") ?: root.string("url")).orEmpty()
+        val sourceAddress = sourceAddressKind(sourceUrl)
         val searchUrl = root.string("searchUrl").orEmpty()
         val loginUrl = root.string("loginUrl").orEmpty()
         // 发现页地址在**顶层 exploreUrl**（`ruleExplore` 里只有条目规则），与 searchUrl 同一层。
@@ -42,6 +48,13 @@ class SourceHealth(private val runner: RuleRunner) {
         val keyword = (checkKeyWord ?: fallbackKeyword).take(24)
         // webView 由参数解析器如实给出，不再靠对原文做字符串嗅探
         val wantsWebView = runner.splitUrlOptions(searchUrl).second?.webView == true
+
+        if (sourceAddress == SourceAddress.INVALID) {
+            return item(
+                id, name, ok = false, 0L, category = "broken",
+                error = "书源地址不是有效的 HTTP/HTTPS 链接：$sourceUrl（没有发出请求）。",
+            )
+        }
 
         /*
          * 没配搜索地址的源**一次网络都不发**，单独定档（用户 2026-10-03：「书源的体检当前出了问题」）。
@@ -62,7 +75,7 @@ class SourceHealth(private val runner: RuleRunner) {
         }
 
         val started = System.nanoTime()
-        val outcome = withContext(Dispatchers.IO) { runCatching { runner.search(rawJson, keyword) } }
+        val outcome = withContext(Dispatchers.IO) { runCatching { runner.search(sourceJson, keyword) } }
         val elapsed = (System.nanoTime() - started) / 1_000_000
 
         val failure = outcome.exceptionOrNull()
@@ -87,12 +100,33 @@ class SourceHealth(private val runner: RuleRunner) {
                 },
             )
         }
+        val uncheckable = sourceAddress == SourceAddress.NON_HTTP
         return item(
-            id, name, ok = true, elapsed,
-            category = if (elapsed > slowMs) "slow" else "valid",
+            id, name, ok = !uncheckable, elapsed,
+            category = if (uncheckable) "uncheckable" else if (elapsed > slowMs) "slow" else "valid",
             statusCode = 200,
-            error = "搜到 ${results.size} 条（关键词「$keyword」）",
+            error = if (uncheckable) "源地址不是 HTTP 链接，无法校验源地址；搜索仍成功，搜到 ${results.size} 条（关键词「$keyword」）。"
+            else "搜到 ${results.size} 条（关键词「$keyword」）",
         )
+    }
+
+    private fun sourceAddressKind(rawUrl: String): SourceAddress {
+        val normalized = rawUrl.substringBefore("##").substringBefore("#").trim()
+        val fixed = if (normalized.startsWith("//")) "https:$normalized" else normalized
+        val uri = runCatching { URI(fixed) }.getOrNull() ?: return SourceAddress.INVALID
+        val scheme = uri.scheme?.lowercase() ?: return SourceAddress.INVALID
+        if (scheme != "http" && scheme != "https") return SourceAddress.NON_HTTP
+
+        val authority = uri.rawAuthority?.takeIf { it.isNotBlank() } ?: return SourceAddress.INVALID
+        val hostPort = authority.substringAfterLast('@')
+        if (hostPort.endsWith(':')) return SourceAddress.INVALID
+        val host = if (hostPort.startsWith("[")) hostPort.substringBefore(']').removePrefix("[")
+        else hostPort.substringBeforeLast(':')
+        if (host.isBlank()) return SourceAddress.INVALID
+        val port = if (hostPort.startsWith("[")) hostPort.substringAfter(']').removePrefix(":")
+        else if (':' in hostPort) hostPort.substringAfterLast(':') else ""
+        if (port.isNotEmpty() && port.toIntOrNull() !in 0..65535) return SourceAddress.INVALID
+        return SourceAddress.HTTP
     }
 
     private fun item(id: String, name: String, ok: Boolean, latencyMs: Long, category: String, statusCode: Int = 0, error: String? = null) =
@@ -121,6 +155,8 @@ class SourceHealth(private val runner: RuleRunner) {
             .joinToString(" ← ")
             .take(300)
     }
+
+    private enum class SourceAddress { HTTP, NON_HTTP, INVALID }
 
     private companion object {
         const val SLOW_MS = 2_500L

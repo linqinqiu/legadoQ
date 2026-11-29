@@ -384,8 +384,9 @@ legadoq-dist-v0.8.2/
 `POST /api/sources/health-check` **一次跑完才回**（并发 16、单个默认 5 秒超时，全库 5,574 份源时是几十分钟量级），
 没有进度流 —— 客户端要把超时设得比这更长，或者只点名 `ids` 分批跑。回包是 `{total, successCount, slowCount, failedCount, durationMs, results[]}`。
 它的分档口径值得注意：**没发过请求的源不算"连不上"** —— 没配 `searchUrl` 的进 `no_search`、
-只有发现页的进 `explore_only`，这两档不进"失效"计数，也不会被一键停用圈走。
-AI 要"帮我修库"时，先让它给出分档统计，再决定动作，不要直接按 `!ok` 批量删。
+只有发现页的进 `explore_only`；`bookSourceUrl` 不是 HTTP/HTTPS 的源仍实跑搜索，其他检查通过但源地址无法校验时进
+`uncheckable`。这三类都不能按连不上处理，也不会被一键停用/删除圈走。响应的 `failedCount` 只是 `!ok` 的
+“未完整通过”数，不等于失效数；AI 要“帮我修库”时，先按 `statusCategory` 分档，再决定动作，不要直接按 `!ok` 批量删。
 
 
 ### 出错怎么读（原 AI-AGENT §7）

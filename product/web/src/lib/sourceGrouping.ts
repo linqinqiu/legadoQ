@@ -75,10 +75,10 @@ export function autoTagBatches(
   const buckets = new Map<HealthTier, string[]>()
   for (const row of rows) {
     const tier = tierOf(row.statusCategory)
-    // `good` 不在这里自动打（"可用"是一次完整体检的结论）；`unconfigured` 也不打 ——
-    // "没配搜索地址"是源写死的属性，每轮体检都一样，打成标签只是把 652 条分组字符串改脏，
-    // 想按它筛的人可以在结果里看「未配搜索」那一档，或到面板上显式点一次「打标签」。
-    if (tier === 'good' || tier === 'unconfigured') continue
+    // `good` 不在这里自动打（"可用"是一次完整体检的结论）；`unconfigured` 与 `uncheckable` 也不打 ——
+    // "没配搜索地址"和"源地址不是 HTTP"都是源写死的属性，每轮体检都一样，
+    // 打成标签只是把分组字符串改脏，想按它筛的人可以在结果里看独立档位。
+    if (tier === 'good' || tier === 'unconfigured' || row.statusCategory === 'uncheckable') continue
     if (alreadyTagged.has(row.id) || currentTiers(currentGroups[row.id] ?? '').includes(tier)) continue
     const ids = buckets.get(tier) ?? []
     ids.push(row.id)

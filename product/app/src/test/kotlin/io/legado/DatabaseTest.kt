@@ -1,6 +1,7 @@
 package io.legado
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,8 +21,10 @@ import io.legado.data.coverContentType
 import io.legado.data.deleteSubscription
 import io.legado.data.finishBookCache
 import io.legado.data.getProgress
+import io.legado.data.healthSearchOrder
 import io.legado.data.importSources
 import io.legado.data.listBookshelf
+import io.legado.data.listHealthResults
 import io.legado.data.listSearchSourceRecords
 import io.legado.data.listSourceRecords
 import io.legado.data.listSources
@@ -29,6 +32,7 @@ import io.legado.data.listSubscriptions
 import io.legado.data.recordSubscriptionFailure
 import io.legado.data.removeBookshelf
 import io.legado.data.saveBookshelf
+import io.legado.data.saveHealthResults
 import io.legado.data.saveProgress
 import io.legado.data.saveSubscription
 import io.legado.data.setBookshelfCompleted
@@ -41,6 +45,7 @@ import io.legado.model.BookshelfWriteRequest
 import io.legado.model.ChapterContent
 import io.legado.model.ReadingProgress
 import io.legado.model.SearchResult
+import io.legado.model.SourceHealthCheckItem
 import io.legado.model.SubscriptionWriteRequest
 
 class DatabaseTest {
@@ -245,6 +250,35 @@ class DatabaseTest {
             assertTrue(named.getValue("https://disabled.example").json.contains("停用"))
             database.close()
         } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    @Test
+    fun `uncheckable health results persist without becoming search priority`() {
+        val path = temporaryDatabase()
+        val database = Database(path)
+        try {
+            database.initialize()
+            database.saveHealthResults(listOf(
+                SourceHealthCheckItem(
+                    id = "local://source",
+                    name = "本地源",
+                    ok = false,
+                    latencyMs = 120L,
+                    statusCode = 200,
+                    statusCategory = "uncheckable",
+                    error = "源地址不是 HTTP 链接",
+                ),
+            ))
+
+            val saved = database.listHealthResults().single()
+            assertEquals("uncheckable", saved.statusCategory)
+            assertFalse(saved.ok)
+            assertEquals("源地址不是 HTTP 链接", saved.error)
+            assertEquals(2 to 120L, database.healthSearchOrder().getValue("local://source"))
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
     }
 
     @Test

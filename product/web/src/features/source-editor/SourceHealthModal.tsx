@@ -16,23 +16,37 @@ interface SourceHealthModalProps {
 
 /**
  * 体检结论分档。只有「确认可用性有问题」的四类允许被一键停用/删除；
- * empty / blocked / needs_login / needs_webview 是「我们这边差能力或差登录」，
+ * empty / blocked / needs_login / needs_webview 是「我们这边差能力或差登录」，uncheckable 是「源地址不是 HTTP」，
  * 把它们一起关掉就是上一轮把整库 4,874 个源停成 2 个的那种事故。
  */
 export const HEALTH_LABELS: Record<string, string> = {
   valid: '正常', slow: '迟缓', empty: '零结果', blocked: '访问受限', needs_login: '需登录',
   needs_webview: '需渲染JS', unreachable: '连不上', tls: '证书问题', broken: '规则失效', invalid: '结构错误',
-  // 这两类是"这个源在本服务里做不了搜索"，不是"这个站连不上"：服务端一个请求都没发（见 SourceHealth.probe）
-  explore_only: '仅发现', no_search: '未配搜索',
+  // no_search / explore_only 一个请求都没发；uncheckable 的搜索已实跑，只是源地址不是 HTTP。
+  explore_only: '仅发现', no_search: '未配搜索', uncheckable: '无法校验',
 }
 const DEAD_STATES = ['unreachable', 'tls', 'broken', 'invalid']
 const PENDING_STATES = ['empty', 'blocked', 'needs_login', 'needs_webview']
 const UNCONFIGURED_STATES = ['explore_only', 'no_search']
+const UNCHECKABLE_STATES = ['uncheckable']
 const isDead = (state: string) => DEAD_STATES.includes(state)
 const isPending = (state: string) => PENDING_STATES.includes(state)
 const isUnconfigured = (state: string) => UNCONFIGURED_STATES.includes(state)
+const isUncheckable = (state: string) => UNCHECKABLE_STATES.includes(state)
 
-type TabFilter = 'all' | 'valid' | 'slow' | 'pending' | 'unconfigured' | 'dead'
+export type HealthTabFilter = 'all' | 'valid' | 'slow' | 'pending' | 'unconfigured' | 'uncheckable' | 'dead'
+
+export function matchesHealthTab(state: string, tab: HealthTabFilter): boolean {
+  switch (tab) {
+    case 'all': return true
+    case 'valid': return state === 'valid'
+    case 'slow': return state === 'slow'
+    case 'pending': return isPending(state)
+    case 'unconfigured': return isUnconfigured(state)
+    case 'uncheckable': return isUncheckable(state)
+    case 'dead': return isDead(state)
+  }
+}
 
 /**
  * 确认框里要念出来的名字：最多三个 + 「等共 N 个」。
@@ -57,7 +71,10 @@ export function healthyDisabledOf(
   sources: SourceSummary[],
 ): SourceHealthCheckItem[] {
   const enabledById = new Map(sources.map(source => [source.id, source.enabled]))
-  return results.filter(item => item.ok && enabledById.get(item.id) === false)
+  return results.filter(item =>
+    item.ok && (item.statusCategory === 'valid' || item.statusCategory === 'slow')
+    && enabledById.get(item.id) === false,
+  )
 }
 
 export function SourceHealthModal({
@@ -78,7 +95,7 @@ export function SourceHealthModal({
   const progress = { total: run.total, checked: run.checked }
   const durationMs = run.durationMs
   const results = run.results
-  const [activeTab, setActiveTab] = useState<TabFilter>('all')
+  const [activeTab, setActiveTab] = useState<HealthTabFilter>('all')
   const [filterQuery, setFilterQuery] = useState('')
   const [busyAction, setBusyAction] = useState<string | null>(null)
 
@@ -99,26 +116,24 @@ export function SourceHealthModal({
     let slow = 0
     let pending = 0
     let unconfigured = 0
+    let uncheckable = 0
     let dead = 0
     for (const r of results) {
       if (r.statusCategory === 'valid') valid++
       else if (r.statusCategory === 'slow') slow++
       else if (isDead(r.statusCategory)) dead++
       else if (isUnconfigured(r.statusCategory)) unconfigured++
+      else if (isUncheckable(r.statusCategory)) uncheckable++
       else pending++
     }
     // 「体检通过但当前停用」——批量启用那条只认这个数，别的档一个都不碰
     const healthyDisabled = healthyDisabledOf(results, sources).length
-    return { total: results.length, valid, slow, pending, unconfigured, dead, healthyDisabled }
+    return { total: results.length, valid, slow, pending, unconfigured, uncheckable, dead, healthyDisabled }
   }, [results, sources])
 
   const filteredResults = useMemo(() => {
     return results.filter(item => {
-      if (activeTab === 'valid' && item.statusCategory !== 'valid') return false
-      if (activeTab === 'slow' && item.statusCategory !== 'slow') return false
-      if (activeTab === 'dead' && !isDead(item.statusCategory)) return false
-      if (activeTab === 'pending' && !isPending(item.statusCategory)) return false
-      if (activeTab === 'unconfigured' && !isUnconfigured(item.statusCategory)) return false
+      if (!matchesHealthTab(item.statusCategory, activeTab)) return false
       if (filterQuery) {
         const q = filterQuery.toLowerCase()
         return item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
@@ -243,7 +258,7 @@ export function SourceHealthModal({
    * 大部分其实好好的」—— 没有这个按钮，人就只能一个个点回去。
    *
    * 只认**本轮体检通过**（valid / slow）且**当前停用**的源；别的档一个都不碰：
-   * 「待确认」「未配搜索」那些不是坏，但也不该被这条顺手打开。
+   * 「待确认」「未配搜索」「无法校验」那些不是坏，但也不该被这条顺手打开。
    */
   const handleBatchEnableHealthy = async () => {
     const healthyDisabled = healthyDisabledOf(results, sources)
@@ -431,6 +446,14 @@ export function SourceHealthModal({
               onClick={() => setActiveTab('unconfigured')}
             >
               未配搜索 ({stats.unconfigured})
+            </button>
+            <button
+              type="button"
+              data-tier="uncheckable"
+              className={`health-tab-btn ${activeTab === 'uncheckable' ? 'active' : ''}`}
+              onClick={() => setActiveTab('uncheckable')}
+            >
+              无法校验 ({stats.uncheckable})
             </button>
             <button
               type="button"

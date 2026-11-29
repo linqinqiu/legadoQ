@@ -16,9 +16,13 @@ import io.legado.source.SourceHealth
  */
 class SourceHealthTest {
 
-    private fun source(extra: String = "") = """{
-        "bookSourceUrl":"https://source.example",
-        "searchUrl":"/search?keyword={{key}}&pi={{page}}",
+    private fun source(
+        extra: String = "",
+        bookSourceUrl: String = "https://source.example",
+        searchUrl: String = "/search?keyword={{key}}&pi={{page}}",
+    ) = """{
+        "bookSourceUrl":"$bookSourceUrl",
+        "searchUrl":"$searchUrl",
         "ruleSearch":{"bookList":"$.data","name":"$.title","bookUrl":"/books/{{$.book_id}}"$extra}
     }"""
 
@@ -31,6 +35,66 @@ class SourceHealthTest {
         assertEquals("valid", result.statusCategory)
         assertTrue(result.ok)
         assertTrue("结论里要写清搜到了几条: ${result.error}", result.error!!.contains("1 条"))
+    }
+
+    @Test
+    fun `a valid source with a utf-8 bom is still checked normally`() = runBlocking {
+        val fetched = mutableListOf<String>()
+        val health = SourceHealth(RuleRunner { url -> fetched += url; hits })
+        val result = health.probe("https://source.example", "带 BOM 的源", "\uFEFF" + source(), "都市")
+
+        assertEquals("带 BOM 的合法源仍应实跑搜索", 1L, fetched.size.toLong())
+        assertEquals("valid", result.statusCategory)
+        assertTrue(result.ok)
+    }
+
+    @Test
+    fun `a non-http source still searches but cannot be fully validated`() = runBlocking {
+        val fetched = mutableListOf<String>()
+        val health = SourceHealth(RuleRunner { url -> fetched += url; hits })
+        val result = health.probe(
+            "local-source", "本地规则源",
+            source(bookSourceUrl = "local://check-source", searchUrl = "https://search.example/search?keyword={{key}}"),
+            "都市",
+        )
+
+        assertEquals("只应实跑搜索，不应另探源地址", 1L, fetched.size.toLong())
+        assertTrue("请求应是绝对搜索地址: $fetched", fetched.single().startsWith("https://search.example/"))
+        assertEquals("uncheckable", result.statusCategory)
+        assertFalse(result.ok)
+        assertTrue("结论要说明源地址不是 HTTP: ${result.error}", result.error!!.contains("不是 HTTP"))
+        assertTrue("搜索成功的事实仍要保留: ${result.error}", result.error!!.contains("1 条"))
+    }
+
+    @Test
+    fun `non-http sources keep search failures instead of hiding them as uncheckable`() = runBlocking {
+        val raw = source(bookSourceUrl = "file:///books/source.json", searchUrl = "https://search.example/search?keyword={{key}}")
+
+        val empty = SourceHealth(RuleRunner { """{"data":[]}""" }).probe("file-source", "文件源", raw, "都市")
+        assertEquals("empty", empty.statusCategory)
+        assertFalse(empty.ok)
+
+        val dns = SourceHealth(RuleRunner { throw UnknownHostException("search.example") })
+            .probe("file-source", "文件源", raw, "都市")
+        assertEquals("unreachable", dns.statusCategory)
+        assertFalse(dns.ok)
+    }
+
+    @Test
+    fun `malformed http source urls are broken before any search request`() = runBlocking {
+        var calls = 0
+        val health = SourceHealth(RuleRunner { calls++; hits })
+
+        for (url in listOf("http://[", "https://", "http:///missing-host")) {
+            val result = health.probe(
+                url, "畸形地址",
+                source(bookSourceUrl = url, searchUrl = "https://search.example/search?keyword={{key}}"),
+                "都市",
+            )
+            assertEquals(url, "broken", result.statusCategory)
+            assertFalse(url, result.ok)
+        }
+        assertEquals("畸形源地址不应发出搜索请求", 0, calls)
     }
 
     @Test

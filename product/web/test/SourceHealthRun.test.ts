@@ -207,6 +207,25 @@ test('startHealthRun - 跑完一轮把结论写进基线（可用 fake fetch 完
   }
 })
 
+test('startHealthRun - 完成提示把无法校验从待确认中单独列出', async () => {
+  const server = fakeHealthServer(id => (id === 'local' ? 'uncheckable' : 'needs_login'))
+  const toasts: string[] = []
+  try {
+    await runOnce({
+      ids: ['local', 'login'],
+      storage: fakeStorage(),
+      onToast: message => { toasts.push(message) },
+    })
+  } finally {
+    server.restore()
+  }
+
+  assert.equal(toasts.length, 1)
+  assert.match(toasts[0], /1 个待确认/)
+  assert.match(toasts[0], /1 个无法校验/)
+  assert.doesNotMatch(toasts[0], /2 个待确认/)
+})
+
 test('startHealthRun - 相对上次基线的变化计数：变差/变好分开记，新源不算变', async () => {
   // 上次基线：a 好、b 坏、c 待确认。本轮：a 变坏、b 变好、c 不变、d 是新源。
   const storage = fakeStorage({
@@ -384,12 +403,13 @@ test('过程中的自动分组 - 只圈不能正常使用的，且只打标签',
     { id: 'dead', statusCategory: 'unreachable' },
     { id: 'broken', statusCategory: 'broken' },
     { id: 'login', statusCategory: 'needs_login' },
+    { id: 'local', statusCategory: 'uncheckable' },
     { id: 'unknown', statusCategory: 'something_new' },
   ]
   const buckets = autoTagBatches(rows, {}, new Set())
   const byTier = new Map(buckets.map(bucket => [bucket.tier, bucket.ids]))
   assert.deepEqual(byTier.get('bad'), ['dead', 'broken'], '连不上与规则失效进「体检异常」')
-  assert.deepEqual(byTier.get('pending'), ['login', 'unknown'], '需登录与认不出的进「体检待确认」，不当成坏')
+  assert.deepEqual(byTier.get('pending'), ['login', 'unknown'], '需登录与认不出的进「体检待确认」，不当成坏；非 HTTP 源不自动改分组')
   assert.deepEqual(byTier.get('good') ?? [], [], '可用的不在这里自动打 —— "可用"是一整轮的结论')
   assert.deepEqual([...byTier.keys()].sort(), ['bad', 'pending'])
 })
