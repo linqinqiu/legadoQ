@@ -1,6 +1,5 @@
 package io.legado.data
 
-import io.legado.data.db.ContentIdentityMigration
 import io.legado.data.db.Migration
 import java.sql.Connection
 

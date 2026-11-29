@@ -1,6 +1,5 @@
-package io.legado.data.db
+package io.legado.data
 
-import io.legado.data.SchemaVersion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
