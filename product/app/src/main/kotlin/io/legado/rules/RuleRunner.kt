@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -29,6 +30,8 @@ import org.mozilla.javascript.NativeJSON
 import org.mozilla.javascript.NativeObject
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
+import org.mozilla.javascript.Undefined
+import org.mozilla.javascript.Wrapper
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.InetAddress
@@ -80,6 +83,7 @@ import io.legado.model.SearchResult
 class RuleRunner(
     private val responseFetcher: ((String) -> String)? = null,
     internal var database: PortBundle? = null,
+    private val sandbox: JsSandbox? = null,
 ) {
     constructor(database: PortBundle) : this(null, database)
     constructor(responseFetcher: (String) -> String) : this(responseFetcher, null)
@@ -103,7 +107,7 @@ class RuleRunner(
         io.legado.ops.NetworkSecurity.newHttpClient(connectTimeout = Duration.ofSeconds(10), followRedirects = HttpClient.Redirect.NEVER)
     }
     internal val json = Json { ignoreUnknownKeys = true }
-    internal val jsSandbox = JsSandbox(this)
+    internal val jsSandbox = sandbox ?: JsSandbox(this)
 
     /**
      * Legado 的 `ruleData`：`@put:{k:…}` 存下的变量要活到**后面的调用**。
@@ -784,7 +788,8 @@ class RuleRunner(
         val source = sourceJson.objectValue()
         source.string("mainJs")?.takeIf { it.isNotBlank() }?.let { return JsSourceRunner(this, source).chapters(tocUrl) }
         val sourceUrl = source.string("bookSourceUrl")
-        return jsSandbox.withSourceContext(sourceContext(source, sourceUrl)) {
+        val context = sourceContext(source, sourceUrl)
+        return jsSandbox.withSourceContext(context) {
             val rule = source.objectValue("ruleToc") ?: throw RuleExecutionException("该书源未配置 ruleToc")
             val rawListRule = rule.string("chapterList") ?: throw RuleExecutionException("缺少 ruleToc.chapterList")
             // 上游允许 `-` 前缀表示倒序目录、`+` 表示显式正序（BookChapterList.analyzeChapterList）。
@@ -830,7 +835,7 @@ class RuleRunner(
                 }
             }
             val ordered = if (reverse) collected.values.reversed() else collected.values.toList()
-            ordered.mapIndexed { index, entry ->
+            val chapters = ordered.mapIndexed { index, entry ->
                 Chapter(
                     index = index,
                     title = entry.name.ifBlank { if (entry.isVolume) "" else "第 ${index + 1} 章" },
@@ -840,6 +845,134 @@ class RuleRunner(
                     updateTime = entry.updateTime,
                 )
             }
+            val formatJs = rule.string("formatJs")?.trim().orEmpty()
+            if (formatJs.isEmpty()) chapters else formatTocChapters(chapters, formatJs, context)
+        }
+    }
+
+    private fun formatTocChapters(chapters: List<Chapter>, formatJs: String, context: JsExecutionContext): List<Chapter> {
+        val payload = chapters.map { chapter ->
+            mapOf(
+                "index" to chapter.index,
+                "title" to chapter.title,
+                "url" to chapter.url,
+                "isVolume" to chapter.isVolume,
+                "isVip" to chapter.isVip,
+                "updateTime" to chapter.updateTime,
+            )
+        }
+        val snapshots = mutableListOf<List<Any?>>()
+        val failures = mutableListOf<Pair<Int, String>>()
+        val collect = object : BaseFunction() {
+            override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any?>): Any? {
+                val values = args.getOrNull(0) as? Scriptable
+                if (values != null) {
+                    val length = (ScriptableObject.getProperty(values, "length") as? Number)?.toInt() ?: 0
+                    if (length == 7) {
+                        snapshots += (0 until 7).map { ScriptableObject.getProperty(values, it) }
+                    }
+                }
+                val error = args.getOrNull(1)
+                if (error != null && error !== Context.getUndefinedValue()) {
+                    failures += snapshots.size - 1 to error.toString()
+                }
+                return Context.getUndefinedValue()
+            }
+        }
+        // 上游共用一个 Rhino bindings：gInt 跨章保留，chapter 的原地修改也要回写。
+        val encodedFormatJs = JsonPrimitive(formatJs).toString()
+        val script = """
+            var __legadoMakeFormatter = function () {
+              var gInt = 0;
+              return function (chapter, index, title) {
+                var __formatError = null;
+                var __formatted = null;
+                try {
+                  __formatted = eval($encodedFormatJs);
+                } catch (__error) {
+                  try {
+                    __formatError = String(__error && __error.message ? __error.message : __error);
+                  } catch (__ignored) {
+                    __formatError = 'formatJs error';
+                  }
+                }
+                return [__formatted, __formatError];
+              };
+            };
+            (function () {
+              var __chapters = __legadoChapters;
+              var __collect = __legadoCollect;
+              var __formatter = __legadoMakeFormatter();
+              delete __legadoChapters;
+              delete __legadoCollect;
+              delete __legadoMakeFormatter;
+              for (var __i = 0; __i < __chapters.length; __i++) {
+                var __chapter = __chapters[__i];
+                var __fallback = [__i + 1, __chapter.title, __chapter.url, __chapter.isVolume, __chapter.isVip, __chapter.updateTime, null];
+                var __result = __formatter(__chapter, __i + 1, __chapter.title);
+                var __values = [__chapter.index, __chapter.title, __chapter.url, __chapter.isVolume, __chapter.isVip, __chapter.updateTime, __result[0]];
+                try {
+                  if (__values[0] !== null && __values[0] !== undefined) __values[0] = Number(__values[0]);
+                  if (__values[1] !== null && __values[1] !== undefined) __values[1] = String(__values[1]);
+                  if (__values[2] !== null && __values[2] !== undefined) __values[2] = String(__values[2]);
+                  if (typeof __values[3] !== 'boolean') __values[3] = __fallback[3];
+                  if (typeof __values[4] !== 'boolean') __values[4] = __fallback[4];
+                  if (__values[5] !== null && __values[5] !== undefined) __values[5] = String(__values[5]);
+                } catch (__ignored) {
+                  __values = __fallback;
+                }
+                __collect(__values, __result[1]);
+              }
+            })()
+        """.trimIndent()
+        runCatching {
+            jsSandbox.eval(script, mapOf("__legadoChapters" to payload, "__legadoCollect" to collect), context)
+        }
+        if (failures.isNotEmpty()) {
+            val first = failures.first()
+            logRuleExecution(
+                "目录 formatJs 部分章节执行失败",
+                mapOf(
+                    "function" to "formatTocChapters",
+                    "sourceId" to context.sourceId.orEmpty(),
+                    "failedChapters" to failures.size.toString(),
+                    "totalChapters" to chapters.size.toString(),
+                    "firstFailedIndex" to (first.first + 1).toString(),
+                    "errorMessage" to first.second.take(500),
+                ),
+            )
+        }
+        if (snapshots.size < chapters.size) {
+            logRuleExecution(
+                "目录 formatJs 执行中断",
+                mapOf(
+                    "function" to "formatTocChapters",
+                    "sourceId" to context.sourceId.orEmpty(),
+                    "completedChapters" to snapshots.size.toString(),
+                    "totalChapters" to chapters.size.toString(),
+                    "errorMessage" to (context.lastError ?: "目录 formatJs 未完成").take(500),
+                ),
+            )
+        }
+        fun stringValue(value: Any?): String? = when (value) {
+            is CharSequence -> value.toString()
+            is Number, is Boolean -> Context.toString(value)
+            else -> null
+        }
+
+        return chapters.mapIndexed { index, original ->
+            val values = snapshots.getOrNull(index)
+            if (values == null || values.size != 7) return@mapIndexed original
+            val returned = if (values[6] is Wrapper) (values[6] as Wrapper).unwrap() else values[6]
+            val directTitle = if (returned == null || returned is Undefined) null else returned.toString()
+            Chapter(
+                index = (values[0] as? Number)?.toInt() ?: original.index,
+                title = directTitle ?: stringValue(values[1]) ?: original.title,
+                url = stringValue(values[2]) ?: original.url,
+                isVolume = values[3] as? Boolean ?: original.isVolume,
+                isVip = values[4] as? Boolean ?: original.isVip,
+                updateTime = if (values[5] == null) null else stringValue(values[5]) ?: original.updateTime,
+            )
         }
     }
 

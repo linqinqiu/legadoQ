@@ -70,7 +70,7 @@ legadoQ 的规则引擎实现面**比第一阶段报告的印象完整**：`&&`�
 | **`java.refreshTocUrl` / `refreshBookUrl`** | ❌ | `rules/` 零命中 | **9 / 10；2 / 2** | 书源换域名后目录地址不更新 |
 | `concurrentRate` | ❌ | 无执行点 | **14** | 并发限速不生效；上游用它防封 |
 | `ruleToc.preUpdateJs` | ❌ | 无执行点；仅 `SourceCodec` 告警 | **9** | 上游在更新目录前执行 |
-| `ruleToc.formatJs` | ❌ | 无执行点；仅告警 | 本语料 0 | 本机库 6 条（2026-11-13 研究） |
+| `ruleToc.formatJs` | ✅ | `RuleRunner.chapters()` / `formatTocChapters()`；目录去重、排序、编号后执行 | 本语料 0 | 本机库 6 条（2026-11-13 研究）；2026-11-29 核心语义对齐上游固定提交 `330e606`，`chapter` 暴露五个上游共有字段并扩展 `updateTime` |
 | `ruleContent.webJs` | ❌ | 无执行点；仅告警 | 本语料 0 | 本机库 8 条 |
 | `webView: true`（源级开关） | — | 仅体检标记 `needs_webview` | 本语料 0 | 服务端没有 Android WebView，架构决定 |
 | `ruleReview` 详情层 | ⚠️ | `RuleRunner.reviews()` | 本语料 0 | 只读详情；统计/回复/写操作零执行 |
@@ -109,7 +109,7 @@ legadoQ 的规则引擎实现面**比第一阶段报告的印象完整**：`&&`�
 2. **`java.refreshTocUrl` / `refreshBookUrl`**：本质是改 `book.tocUrl` / `book.bookUrl` 的内存值，成本小；不做则 `preUpdateJs` 修了也没用。
 3. **`concurrentRate`**：解析 `"N/ms"` 并加单源节流，成本中等，收益是批量体检/缓存不被封。
 4. **`java.webView`**：服务端无解，只能明确判 `needs_webview` 并在导入时告警；不要假装支持。
-5. **`preUpdateJs` / `formatJs` / `webJs`**：在 1、2 落地后再接执行点，否则脚本里调用的方法仍然是 `undefined`。
+5. **`preUpdateJs` / `webJs`**：`formatJs` 已于 2026-11-29 实现；其余两项仍受目录刷新契约与无 WebView 架构限制。
 
 ## 7. 复现命令
 

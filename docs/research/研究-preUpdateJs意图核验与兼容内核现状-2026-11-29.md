@@ -36,17 +36,17 @@ for f in product/data/backups/*.sqlite; do "$SQ" "$f" "select count(*) from sour
 
 ---
 
-## 2. 四项零执行字段的当前状态（源码复核）
+## 2. 字段执行缺口与当前状态（源码复核）
 
 | 字段 | 非空条数（11-13 快照） | 当前执行点 | 判定 |
 |---|---:|---|---|
 | `ruleToc.preUpdateJs` | 36（32 条只想刷新 `tocUrl`） | 全仓无执行；`refreshTocUrl`/`reGetBook` **未绑定** | 见 §3 |
-| `ruleToc.formatJs` | 6 | `rules/` 全仓 grep 无执行 | 维持告警，收益小 |
+| `ruleToc.formatJs` | 6 | `RuleRunner.chapters()` → `formatTocChapters()`，目录最终顺序后逐章执行 | 已实现并撤销不执行告警 |
 | `concurrentRate` | 42 | 无每源速率闸门；只有全局并发（`Semaphore`：缓存 `CACHE_CONCURRENCY`、搜索/体检 16、批量刷新 3），`java.sleep` 单次上限 `MAX_SLEEP_MS` | 维持告警，形态不符（每源限速 vs 全局并发） |
 | `ruleContent.webJs` | 8 | N/A（无 WebView） | 形态冲突，非缺口 |
 
 佐证行：
-- `source/SourceCodec.kt:220-232`：校验时对四项逐条告警（非空才提示）。
+- `source/SourceCodec.kt` 的 `scanIncompatibilities()`：对仍未执行的 `preUpdateJs` / `concurrentRate` / `webJs` 逐条告警（非空才提示）。
 - `JsSandbox.kt:1500-1505`：`refreshBookInfo`/`refreshBookToc`/`refreshContent` 绑的是 `reUiFn`，只置 `reRenderUi=true`（UI 重渲染信号），**不重取数据**；`refreshTocUrl`/`reGetBook` 连这个都没有。
 - `compatibility.md:54`：上游语义与本机计数均已登记。
 
@@ -88,7 +88,7 @@ for f in product/data/backups/*.sqlite; do "$SQ" "$f" "select count(*) from sour
 
 1. **不要实现 `preUpdateJs`（任意 JS）**。32/36 条的真实意图只是「取详情拿新 `tocUrl`」；执行任意 JS 是高风险、无契约（`refreshTocUrl` 语义都没绑定），收益不抵风险。这与 11-13 文档 §5.4 的判断一致。
 2. **若要补，补的是「刷新目录」链路**（非 JS）：新增一个动作 = 重取详情（`runner.details`）→ 拿新 `details.tocUrl` → 清该 `(source_id, book_url)` 的 `book_toc_cache` → 用新地址重取目录并落缓存。落点：`ShelfDao`/`CacheDao` 加失效函数 + `ReadingRoutes` 加端点 + UI 一个按钮。属 P1 产品能力，**需单独排期与验收**，本轮不做。
-3. **`formatJs`/`concurrentRate`/`webJs`**：维持校验告警。形态冲突或收益过小，不建议现在投入。
+3. **`formatJs` 已实现**（2026-11-29）：按上游 `BookChapterList.kt` 在目录最终顺序后逐章执行，支持 `index` / `title` / `chapter` / `gInt` 与单章异常隔离；`concurrentRate` / `webJs` 仍维持校验告警。
 4. **文案错配（§3.4）**：一行改动，可随下次阅读器改动顺手修。
 
 ---
@@ -102,8 +102,8 @@ grep -rn 't2s\|s2t' product/app/src/main/kotlin/io/legado/rules/JsSandbox.kt
 grep -n 'environment' product/app/src/main/kotlin/io/legado/rules/JsSandbox.kt | head
 git show -s --format='%h %ad %s' --date=short f8d41cf 2cdf9d8
 
-# 零执行字段
-grep -rn -E 'preUpdateJs|formatJs|concurrentRate' product/app/src/main/kotlin/
+# 未执行字段与已实现的 formatJs
+grep -rn -E 'preUpdateJs|concurrentRate|formatJs' product/app/src/main/kotlin/
 grep -rn -E 'refreshTocUrl|reGetBook' product/app/src/main/kotlin/ || echo 'NOT BOUND'
 
 # 三条打开路径
