@@ -11,6 +11,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.legado.backup.LegacyBackup
+import io.legado.rules.RuleRunner
+import java.nio.charset.Charset
 
 /**
  * 跨版本备份兼容的回归锁。语料形状取自上游 `ImportOldData.kt` 的老字段表，
@@ -74,6 +76,33 @@ class LegacyBackupTest {
     fun `explore url keeps one entry per line after migration`() {
         val migrated = obj(checkNotNull(LegacyBackup.toNewSourceJson(obj(oldSource))))
         assertEquals("榜单::/top\n推荐::/rec", migrated.text("exploreUrl"))
+    }
+
+    @Test
+    fun `old search url migrates request options and preserves js placeholders`() {
+        val oldUrl = """@Header:{"Referer":"https://old.example"}https://old.example/{{java.md5Encode(searchKey)}}?q=searchKey&p=searchPage-1@body=searchKey&offset=searchPage+1|charset=gbk"""
+        val migrated = checkNotNull(LegacyBackup.toNewUrl(oldUrl))
+        val (url, options) = RuleRunner { "" }.splitUrlOptions(migrated)
+
+        assertEquals("https://old.example/{{java.md5Encode(key)}}?q={{key}}&p={{page-1}}", url)
+        assertEquals("POST", options?.method)
+        assertEquals(mapOf("Referer" to "https://old.example"), options?.headers)
+        assertEquals("body={{key}}&offset={{page+1}}", options?.body)
+        assertEquals(Charset.forName("GBK"), options?.charset)
+    }
+
+    @Test
+    fun `multiline explore urls migrate options independently`() {
+        val migrated = checkNotNull(LegacyBackup.toNewUrls(
+            "https://a.example/?searchKey@x=1\nhttps://b.example/?searchPage|charset=utf-8"
+        ))
+        assertEquals(
+            listOf(
+                """https://a.example/?{{key}},{"method":"POST","body":"x=1"}""",
+                """https://b.example/?{{page}},{"charset":"utf-8"}""",
+            ),
+            migrated.lines(),
+        )
     }
 
     @Test

@@ -28,6 +28,9 @@ import kotlinx.serialization.json.put
 object LegacyBackup {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val headerPattern = Regex("@Header:\\{.+?\\}", RegexOption.IGNORE_CASE)
+    private val jsPattern = Regex("\\{\\{.+?}}", RegexOption.IGNORE_CASE)
+    private val pageOffsetPattern = Regex("searchPage([+-]1)")
 
     /** 老格式书源的判别键：出现任意一个、且没有现版本的 `ruleSearch`，就当作老源。 */
     private val OLD_MARKERS = setOf(
@@ -223,13 +226,48 @@ object LegacyBackup {
             .joinToString("\n").takeIf { it.isNotBlank() }
     }
 
-    /** 老 `searchUrl` 用 `=searchKey` / `=searchPage`，现版本是 `{{key}}` / `{{page}}`。 */
+    /** 老 URL 模板与请求选项一起迁移；既有 `{{…}}` JS 表达式只改占位变量名，不改表达式。 */
     internal fun toNewUrl(oldUrl: String?): String? {
         if (oldUrl.isNullOrBlank()) return null
         if (oldUrl.startsWith("<js>", ignoreCase = true)) {
             return oldUrl.replace("=searchKey", "={{key}}").replace("=searchPage", "={{page}}")
         }
-        return oldUrl.replace("=searchKey", "={{key}}").replace("=searchPage", "={{page}}")
+        var url: String = oldUrl
+        val options = mutableMapOf<String, String>()
+        headerPattern.find(url)?.let { header ->
+            url = url.replace(header.value, "")
+            options["headers"] = header.value.substring(8)
+        }
+        val urlList = url.split("|")
+        url = urlList[0]
+        if (urlList.size > 1) options["charset"] = urlList[1].split("=")[1]
+
+        val jsList = ArrayList<String>()
+        jsPattern.findAll(url).forEachIndexed { index, match ->
+            jsList += match.value
+            url = url.replace(match.value, "\$$index")
+        }
+        url = url.replace("{", "<").replace("}", ">")
+            .replace("searchKey", "{{key}}")
+            .replace(Regex("<searchPage([+-]1)>")) { "{{page${it.groupValues[1]}}}" }
+            .replace(pageOffsetPattern) { "{{page${it.groupValues[1]}}}" }
+            .replace("searchPage", "{{page}}")
+        jsList.forEachIndexed { index, script ->
+            url = url.replace("\$$index", script.replace("searchKey", "key").replace("searchPage", "page"))
+        }
+
+        val bodyList = url.split("@")
+        url = bodyList[0]
+        if (bodyList.size > 1) {
+            options["method"] = "POST"
+            options["body"] = bodyList[1]
+        }
+        if (options.isNotEmpty()) {
+            url += "," + buildJsonObject {
+                options.forEach { (key, value) -> put(key, value) }
+            }.toString()
+        }
+        return url
     }
 
     /**
