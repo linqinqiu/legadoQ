@@ -3,10 +3,15 @@ package io.legado.ops
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
@@ -34,11 +39,16 @@ internal class PinnedProxy(
     /** 测试注入用：数解析次数、模拟重绑定。默认走系统解析。 */
     private val resolve: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) },
     /** 测试注入用：默认直连解析出来的地址。 */
-    private val connect: (InetAddress, Int) -> Socket = { address, port -> Socket(address, port) },
+    private val connect: ((InetAddress, Int) -> Socket)? = null,
+    /** 仅单向 EOF 后启用；正常的长连接不设置读超时。 */
+    private val halfCloseTimeoutMs: Int = 5_000,
 ) : AutoCloseable {
 
     private val server = ServerSocket(0, BACKLOG, InetAddress.getLoopbackAddress())
     private val closed = AtomicBoolean(false)
+    private val active = ConcurrentHashMap.newKeySet<Socket>()
+
+    init { require(halfCloseTimeoutMs > 0) }
 
     /** 交给 `ProxySelector.of(InetSocketAddress(loopback, port))` 的端口。 */
     val port: Int = server.localPort
@@ -47,7 +57,10 @@ internal class PinnedProxy(
         thread(isDaemon = true, name = "pinned-proxy-${if (allowLoopback) "loopback" else "strict"}") {
             while (!closed.get()) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
-                thread(isDaemon = true) { runCatching { handle(socket) } }
+                if (!track(socket)) continue
+                thread(isDaemon = true) {
+                    try { runCatching { handle(socket) } } finally { release(socket) }
+                }
             }
         }
         return this
@@ -56,6 +69,32 @@ internal class PinnedProxy(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         runCatching { server.close() }
+        active.forEach { release(it) }
+    }
+
+    private fun track(socket: Socket): Boolean {
+        active.add(socket)
+        // close 可能发生在 add 之前或之后，两种次序都必须关闭 socket。
+        if (closed.get()) { release(socket); return false }
+        return true
+    }
+
+    private fun release(socket: Socket) {
+        runCatching { socket.close() }
+        active.remove(socket)
+    }
+
+    private fun openOrigin(address: InetAddress, port: Int): Socket {
+        val socket = connect?.invoke(address, port) ?: Socket()
+        check(track(socket)) { "Proxy closed" }
+        try {
+            // 在 connect 前登记，让 close 可以中断正在建立的生产连接。
+            if (connect == null) socket.connect(InetSocketAddress(address, port), ORIGIN_TIMEOUT_MS)
+            return socket
+        } catch (failure: Exception) {
+            release(socket)
+            throw failure
+        }
     }
 
     private fun handle(client: Socket) = client.use {
@@ -81,10 +120,21 @@ internal class PinnedProxy(
             Target.Blocked -> return respondAndClose(client, "403 Forbidden")
             Target.Unreachable -> return respondAndClose(client, "502 Bad Gateway", ERROR_UNREACHABLE)
             is Target.Ready -> {
-                val origin = runCatching { connect(target.address, port) }.getOrElse {
+                val origin = runCatching { openOrigin(target.address, port) }.getOrElse {
                     return respondAndClose(client, "502 Bad Gateway", ERROR_UNREACHABLE)
                 }
-                origin.use {
+                val expiry = AtomicReference<ScheduledFuture<*>?>()
+                val halfClosed = AtomicBoolean(false)
+                val onEof = {
+                    if (halfClosed.compareAndSet(false, true)) {
+                        expiry.set(HALF_CLOSE_REAPER.schedule({
+                            release(client)
+                            release(origin)
+                        }, halfCloseTimeoutMs.toLong(), TimeUnit.MILLISECONDS))
+                    }
+                    Unit
+                }
+                try {
                     val out = client.getOutputStream()
                     out.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
                     out.flush()
@@ -92,14 +142,31 @@ internal class PinnedProxy(
                     origin.soTimeout = 0
                     val upstream = thread(isDaemon = true) {
                         // 读头时可能预读了隧道首包，必须继续消费同一缓冲流。
-                        runCatching { input.copyTo(origin.getOutputStream()) }
+                        relay(input, origin, client, onEof)
                     }
-                    runCatching { origin.getInputStream().copyTo(client.getOutputStream()) }
-                    runCatching { client.shutdownInput() }
-                    upstream.join(TUNNEL_JOIN_MS)
-                    runCatching { origin.close() }
+                    relay(origin.getInputStream(), client, origin, onEof)
+                    upstream.join(halfCloseTimeoutMs.toLong())
+                    // join 到期后关闭两个端点，不能留下阻塞在 copyTo 的线程。
+                    release(client)
+                    release(origin)
+                    upstream.join(halfCloseTimeoutMs.toLong())
+                } finally {
+                    release(origin)
+                    expiry.get()?.cancel(false)
                 }
             }
+        }
+    }
+
+    private fun relay(input: InputStream, destination: Socket, source: Socket, onEof: () -> Unit) {
+        try {
+            input.copyTo(destination.getOutputStream())
+            destination.shutdownOutput()
+            // EOF 只关闭发送方向，给源站保留返回尾响应的机会；静默时限后回收。
+            onEof()
+        } catch (_: Exception) {
+            release(source)
+            release(destination)
         }
     }
 
@@ -117,10 +184,10 @@ internal class PinnedProxy(
             is Target.Ready -> resolved.address
         }
 
-        val origin = runCatching { connect(address, port) }.getOrElse {
+        val origin = runCatching { openOrigin(address, port) }.getOrElse {
             return respondAndClose(client, "502 Bad Gateway", ERROR_UNREACHABLE)
         }
-        origin.use {
+        try {
             origin.soTimeout = ORIGIN_TIMEOUT_MS
             val path = buildString {
                 append(uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/")
@@ -144,6 +211,8 @@ internal class PinnedProxy(
             val response = BufferedInputStream(origin.getInputStream())
             response.copyTo(client.getOutputStream())
             client.getOutputStream().flush()
+        } finally {
+            release(origin)
         }
     }
 
@@ -247,8 +316,10 @@ internal class PinnedProxy(
         private const val BACKLOG = 64
         private const val HEAD_TIMEOUT_MS = 15_000
         private const val ORIGIN_TIMEOUT_MS = 60_000
-        private const val TUNNEL_JOIN_MS = 5_000L
         private const val MAX_HEAD_BYTES = 64 * 1024
+        private val HALF_CLOSE_REAPER = java.util.concurrent.ScheduledThreadPoolExecutor(1) { task ->
+            Thread(task, "pinned-proxy-half-close").apply { isDaemon = true }
+        }.apply { removeOnCancelPolicy = true }
 
         /** 逐跳头与连接管理头：由代理重写，不能原样带给源站。 */
         private val HOP_BY_HOP = setOf("host", "connection", "proxy-connection", "keep-alive", "te", "trailer", "upgrade")
