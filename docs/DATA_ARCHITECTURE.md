@@ -1,14 +1,14 @@
 # legadoQ 数据架构：统一内容身份落地设计
 
 > 性质：设计 + 落地记录（DATA_ARCHITECTURE.md），对应规划 §5 与 P1。
-> 状态：**v2 迁移已产品化并注册进 `SchemaVersion.steps`**：新增 4 张表，现有 21 张表一行不改、一列不加；产品读写路径尚未接入，仍按 `(source_id, book_url)` 读写。
+> 状态：**v2 建表回填与 v3 自动归并修复均已产品化并注册进 `SchemaVersion.steps`，当前 `TARGET=3`**：新增 4 张表，现有 21 张表一行不改、一列不加；产品读写路径尚未接入，仍按 `(source_id, book_url)` 读写。
 > 实测基线：`948eaf3`；schema 真源 `product/core/data/src/main/kotlin/io/legado/data/core/Schema.kt`。
 > 实现：`product/app/src/main/kotlin/io/legado/data/ContentIdentityMigration.kt`。
-> 迁移测试：`product/app/src/test/kotlin/io/legado/data/ContentIdentityMigrationTest.kt`（11 项）+ `product/app/src/test/kotlin/io/legado/data/SchemaVersionTest.kt`（8 项）。
+> 迁移测试：`product/app/src/test/kotlin/io/legado/data/ContentIdentityMigrationTest.kt`（15 项）+ `product/app/src/test/kotlin/io/legado/data/SchemaVersionTest.kt`（8 项）。
 
 ---
 
-## 1. 为什么要做、为什么现在只做设计
+## 1. 为什么要做、如何分两步落地
 
 规划要求"统一内容身份"（Work / ContentItem / SourceEntry / LocalAsset 四层），并特别强调"不要把书名当全局唯一 ID"。这是最高风险改造：它触及所有书/章节/进度表。
 
@@ -44,7 +44,7 @@
 ### 2.3 迁移框架（复用，不重造）
 
 - `Schema.createTables(db)`：只建表/索引/触发器，幂等（`Schema.kt:14`）。
-- `SchemaVersion`：`pragma user_version` 存版本号；`BASELINE=1`、`UNIFIED_IDENTITY=2`、`TARGET=2`；`steps` 注册表 `1 to ::baseline`、`2 to ContentIdentityMigration::migrate`（`SchemaVersion.kt:30-47`）。
+- `SchemaVersion`：`pragma user_version` 存版本号；`BASELINE=1`、`UNIFIED_IDENTITY=2`、`IDENTITY_REPAIR=3`、`TARGET=3`；`steps` 注册表依次为 `1 to ::baseline`、`2 to ContentIdentityMigration::migrate`、`3 to ContentIdentityMigration::repairAutomaticMerges`（`SchemaVersion.kt:29-50`）。
 - `migrate(db, target, plan)`：逐级升级，版本与迁移动作同事务，失败回滚、库停在旧版可原地重试（`SchemaVersion.kt:68-90`）。
 - 新增一步的做法（框架注释已写明）：`TARGET` 加一，在 `steps` 注册 `新版本号 to 动作`；动作必须能在旧库形状上跑（`SchemaVersion.kt:25-26`）。
 
@@ -72,8 +72,8 @@ Work (稳定 work_id)
 ### 3.2 设计决策（关键）
 
 1. **不等价替换，采用叠加层**：新增 4 张表，不删不改现有 21 张表的任何列。现有 DAO 继续按 `(source_id, book_url)` 读写，零改动。
-2. **`work_id` 是稳定 UUID**，不由书名生成。书名只作为回填时的**分组线索**（best-effort 种子），用户后续可纠正合并/拆分。
-3. **回填是幂等的**：重复运行不产生重复 `work`/`content_item`（用稳定键 + `on conflict` 约束）。
+2. **`work_id` 是稳定 UUID**，不由书名生成。v2 曾把书名/作者作为回填时的**分组线索**（best-effort 种子）；v3 已把多内容作品拆回独立作品，后续只能由用户显式合并/拆分。
+3. **回填是幂等的**：重复运行不产生重复 `work`/`content_item`（`source_entry` 主键预查 + `content_item` 唯一约束）。
 4. **`SourceEntry` 保留原始 `(source_id, book_url)`**，作为新旧模型的桥：现有代码可按这个二元组找到对应的 `work_id`。
 5. **专业类型数据不外移**：漫画页序、音频位置、EPUB CFI 仍留在各自专属结构，通用层只存身份与关系，不存内容。
 
@@ -121,31 +121,34 @@ create table if not exists local_asset (
 create index if not exists idx_asset_path on local_asset(file_path);
 ```
 
-说明：`locator_key` 已物化为真实列（DDL 草案曾遗漏它却在 `unique` 中引用，那是无效 SQL，已按实现修正）。`unique (work_id, kind, locator_key)` 与 `source_entry` 主键共同保证回填幂等。显式拆分会把该行的 `locator_key` 置空，避免被后续逻辑误判为可自动合并。
+说明：`locator_key` 已物化为真实列（DDL 草案曾遗漏它却在 `unique` 中引用，那是无效 SQL，已按实现修正）。`unique (work_id, kind, locator_key)` 与 `source_entry` 主键共同保证回填幂等。显式拆分会把该行的 `locator_key` 置空，避免定位键冲突并标记该内容已由用户显式拆分。
 
-## 4. 迁移步骤（v1 → v2）
+## 4. 迁移步骤（v1 → v2 → v3）
 
-1. **建 4 张新表**（§3.3 DDL），全部 `if not exists`，在 `SchemaVersion.steps` 注册 `UNIFIED_IDENTITY to ContentIdentityMigration::migrate`。
-2. **回填 `work` + `content_item` + `source_entry`**：遍历 `book_shelf` 每一行 `(source_id, book_url, name, author)`：
-   - 以 `(name, author)` 为分组线索，best-effort 归到同一 `work`；`author` 用 `coalesce` 处理 null。
+1. **v2 建 4 张新表**（§3.3 DDL），全部 `if not exists`，在 `SchemaVersion.steps` 注册 `UNIFIED_IDENTITY to ContentIdentityMigration::migrate`。
+2. **v2 回填 `work` + `content_item` + `source_entry`**：遍历 `book_shelf` 每一行 `(source_id, book_url, name, author)`：
+   - 以 `(name, author)` 为分组线索，best-effort 归到同一 `work`；`author` 用 `coalesce` 处理 null。这是**已发布的 v2 历史语义，不再改写**。
    - 每个 `book_shelf` 行生成一个 `content_item(kind='online', locator_key=source_id|book_url)` 和一个 `source_entry(source_id, book_url)` 桥。
    - 先查 `source_entry` 是否已存在再回填，保证幂等；**不改动 `book_shelf` 一行**。
-3. **回填 `local_asset`**：当前本地书无统一表，v2 只建空表结构，待本地文件中心落地后由写入路径填充；迁移不臆造数据。
-4. **版本号落盘**：与现有框架一致，`setCurrent(db, 2)` 与建表/回填同事务。
+3. **v2 回填 `local_asset`**：当前本地书无统一表，v2 只建空表结构，待本地文件中心落地后由写入路径填充；迁移不臆造数据。
+4. **v2 版本号落盘**：与现有框架一致，`setCurrent(db, 2)` 与建表/回填同事务。
+5. **v3 修正自动归并**：把含多个 `content_item` 的 `work` 保留首项，其余内容新建 `work` 后只改 `work_id`；`content_id`、`source_entry`、`locator_key` 与 `book_shelf` 均不变。新作品标题/作者取关联书架行，缺失时用“未命名”。当前合并/拆分能力尚未接 UI/API，因此 v2 库中的多内容作品都来自历史自动归并；重跑不会再拆。
+6. **版本号落盘**：`setCurrent(db, 3)` 与 v3 修复同事务；失败整批回滚到 v2，可原地重试。
 
 ## 5. 兼容判据（验收标准）
 
-实测：`SchemaVersionTest` 8 项 + `ContentIdentityMigrationTest` 11 项，全部通过（Gradle `:app:test`，2026-11-28）。
+实测：`SchemaVersionTest` 8 项 + `ContentIdentityMigrationTest` 15 项，全部通过（Gradle `:app:test`，2026-11-29）。
 
 | 类别 | 判据 |
 | --- | --- |
 | 幂等 | 同一库跑两次迁移，4 张表行数不变；重复运行不产生重复 work/content_item |
 | 旧数据不丢 | 迁移前后 `book_shelf`/`reading_progress` 行数与各列值完全一致 |
 | 桥接正确 | 每个 `(source_id, book_url)` 都能在 `source_entry` 找到唯一对应 `content_id` |
-| 同名分组 | 同名同作者的多个来源归到同一 `work`；不同作者不错误合并 |
-| 空库 | 全新库建表后可迁移，`user_version` 到 2，无异常 |
+| v2 历史分组 | 同名同作者的多个来源曾归到同一 `work`；不同作者不错误合并 |
+| v3 修复 | 多内容作品拆回独立作品；`content_id`/`source_entry`/`locator_key`/书架不变，重入不重复拆 |
+| 空库 | 全新库建表后可迁移；v2 到 `user_version=2`，完整升级到 v3，均无异常 |
 | 版本回退保护 | 库版本 > TARGET 时拒绝启动（复用框架既有语义） |
-| 事务回滚 | 回填中途失败，4 张新表与版本号一起回滚，库停在 v1 可重试 |
+| 事务回滚 | 回填中途失败，4 张新表与版本号一起回滚，库停在 v1 可重试；v3 修复失败则拆分与版本一起回滚到 v2 |
 | 本地表空 | `local_asset` 迁移后为空表（不臆造本地文件数据） |
 | `workIdOf` | `(source_id, book_url)` → 稳定 `work_id`；未映射返回 `null` |
 | `mergeWork` | 显式合并后桥接仍可达、源作品删除；目标不存在/自合并/重复合并均返回 `false` |
@@ -154,7 +157,7 @@ create index if not exists idx_asset_path on local_asset(file_path);
 ## 6. 已落地的边界
 
 - **新增**：`docs/DATA_ARCHITECTURE.md`（本文）、`ContentIdentityMigration.kt`、`ContentIdentityMigrationTest.kt`。
-- **修改**：`SchemaVersion.kt`（注册 v2）、`SchemaVersionTest.kt`（旧测试钉回 `BASELINE` 语义）。
+- **修改**：`SchemaVersion.kt`（注册 v2/v3）、`SchemaVersionTest.kt`（旧测试钉回 `BASELINE` 语义）、`ContentIdentityMigrationTest.kt`（v3 修复、重入、回滚与完整升级判据）。
 - **未改**：`Schema.kt`（21 张表）、`Migration.kt`、`build.gradle`、任何 DAO/ROUTE/UI。
 - 迁移逻辑是**产品代码**，已由 `Database.kt:97` 的启动迁移实际调用；测试直接调用同一实现，不再有测试内参考实现。
 - 显式合并/拆分是**数据层能力**，尚未接到任何 UI/API；不会自动触发。
@@ -162,7 +165,8 @@ create index if not exists idx_asset_path on local_asset(file_path);
 ## 7. 后续接入清单
 
 1. ~~把 v2 迁移提升为产品代码并注册 `SchemaVersion.steps`~~（已完成）。
-2. ~~提供 `work_id` 查询接口~~（已完成：`ContentIdentityMigration.workIdOf`），但书架/阅读器尚未调用。
-3. 本地文件中心落地后，填充 `local_asset` 与 `content_item(kind='local')`。
-4. ~~数据层显式合并/拆分~~（已完成：`mergeWork`/`splitContent`）；**业务规则仍未接**：何时触发、权限、冲突提示、撤销，需在 UI/API 层定义。
-5. 把书架/阅读器读路径切到 `work_id` 聚合，同时保持 `(source_id, book_url)` 写路径不变，验证双模型共存。
+2. ~~修正 v2 按书名/作者自动归并，新增 v3 保守修复~~（已完成）。
+3. ~~提供 `work_id` 查询接口~~（已完成：`ContentIdentityMigration.workIdOf`），但书架/阅读器尚未调用。
+4. 本地文件中心落地后，填充 `local_asset` 与 `content_item(kind='local')`。
+5. ~~数据层显式合并/拆分~~（已完成：`mergeWork`/`splitContent`）；**业务规则仍未接**：何时触发、权限、冲突提示、撤销，需在 UI/API 层定义。
+6. 把书架/阅读器读路径切到 `work_id` 聚合，同时保持 `(source_id, book_url)` 写路径不变，验证双模型共存。

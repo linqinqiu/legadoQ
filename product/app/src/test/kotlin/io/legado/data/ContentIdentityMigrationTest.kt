@@ -16,7 +16,7 @@ import java.sql.DriverManager
  *
  * 验证的是**产品实现** [ContentIdentityMigration]：四层身份表如何从现有 (source_id, book_url)
  * 数据回填、是否幂等、是否不碰旧表、失败是否整批回滚，以及 work_id 桥接查询与显式合并/拆分。
- * 迁移已注册为 `SchemaVersion.steps` 的 v2；这里沿用「只吃一个 Connection」的测试风格，
+ * v2 建表回填与 v3 自动归并修复均已注册为 `SchemaVersion.steps`；这里沿用「只吃一个 Connection」的测试风格，
  * 不经过 Database，与 SchemaVersionTest 一致。
  */
 class ContentIdentityMigrationTest {
@@ -109,6 +109,11 @@ class ContentIdentityMigrationTest {
         db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.UNIFIED_IDENTITY) }
     }
 
+    private fun migrateToV3(db: Connection) {
+        db.exec("pragma user_version = ${SchemaVersion.BASELINE}")
+        db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.IDENTITY_REPAIR) }
+    }
+
     // ==================== 判据 1：幂等 ====================
 
     @Test
@@ -187,7 +192,7 @@ class ContentIdentityMigrationTest {
     // ==================== 判据 4：同名分组 ====================
 
     @Test
-    fun `同名同作者归同一作品，不同作者不错误合并`() {
+    fun `v2 历史迁移按同名同作者归并，不同作者不合并`() {
         val fixture = fixture("ci-grouping")
         try {
             val db = fixture.connection
@@ -206,6 +211,140 @@ class ContentIdentityMigrationTest {
             assertNotNull("s1 必须能桥接到 work_id", workOfS1)
             assertEquals("同名的 s1/s2 必须同 work", workOfS1, workOfS2)
             assertTrue("不同作者的 s3 必须是另一个 work", workOfS1 != workOfS3)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `v3 修复把同名同作者的自动归并拆回独立作品`() {
+        val fixture = fixture("ci-v3-repair")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            db.insertShelf("s2", "https://b/2", "书A", "作者X")
+            db.insertShelf("s3", "https://b/3", "书A", "作者X")
+            migrateToV2(db)
+            assertEquals("v2 历史行为先归并成一个作品", 1L, db.countOf("work"))
+
+            val contentBefore = listOf("s1", "s2", "s3").associateWith { contentIdOf(db, it, "https://b/${it.removePrefix("s")}") }
+            val locatorBefore = contentBefore.mapValues { (_, id) -> locatorOf(db, id!!) }
+
+            db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.IDENTITY_REPAIR) }
+
+            assertEquals(SchemaVersion.IDENTITY_REPAIR, SchemaVersion.current(db))
+            assertEquals("每个来源都应成为独立作品", 3L, db.countOf("work"))
+            assertEquals("内容载体不增不减", 3L, db.countOf("content_item"))
+            assertEquals("来源桥不增不减", 3L, db.countOf("source_entry"))
+            val workIds = listOf("s1", "s2", "s3").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") }
+            assertEquals("work_id 必须彼此独立", 3, workIds.toSet().size)
+            contentBefore.forEach { (sourceId, contentId) ->
+                assertEquals("content_id 保持不变", contentId, contentIdOf(db, sourceId, "https://b/${sourceId.removePrefix("s")}"))
+                assertEquals("locator_key 保持不变", locatorBefore[sourceId], locatorOf(db, contentId!!))
+            }
+            assertEquals("旧书架一行不动", 3L, db.countOf("book_shelf"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `v3 修复重入不重复拆分也不改身份桥`() {
+        val fixture = fixture("ci-v3-idempotent")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            db.insertShelf("s2", "https://b/2", "书A", "作者X")
+            migrateToV2(db)
+
+            val contentBefore = listOf("s1", "s2").associateWith { contentIdOf(db, it, "https://b/${it.removePrefix("s")}") }
+            val locatorBefore = contentBefore.mapValues { (_, id) -> locatorOf(db, id!!) }
+            db.inTransaction { ContentIdentityMigration.repairAutomaticMerges(db) }
+            val countsAfterFirst = ContentIdentityMigration.TABLES.associateWith { db.countOf(it) }
+            val worksAfterFirst = listOf("s1", "s2").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") }
+
+            db.inTransaction { ContentIdentityMigration.repairAutomaticMerges(db) }
+
+            countsAfterFirst.forEach { (table, count) ->
+                assertEquals("重入不得改变 $table 行数", count, db.countOf(table))
+            }
+            assertEquals("重入不得改动 work_id", worksAfterFirst,
+                listOf("s1", "s2").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") })
+            contentBefore.forEach { (sourceId, contentId) ->
+                assertEquals("content_id 保持不变", contentId, contentIdOf(db, sourceId, "https://b/${sourceId.removePrefix("s")}"))
+                assertEquals("locator_key 保持不变", locatorBefore[sourceId], locatorOf(db, contentId!!))
+            }
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `v3 失败时拆分与版本一起回滚，可原地重试`() {
+        val fixture = fixture("ci-v3-rollback")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            db.insertShelf("s2", "https://b/2", "书A", "作者X")
+            migrateToV2(db)
+            val worksBefore = listOf("s1", "s2").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") }
+            val boom = IllegalStateException("模拟 v3 修复炸了")
+
+            val error = runCatching {
+                db.inTransaction {
+                    SchemaVersion.migrate(
+                        db,
+                        target = SchemaVersion.IDENTITY_REPAIR,
+                        plan = mapOf(SchemaVersion.IDENTITY_REPAIR to { c ->
+                            ContentIdentityMigration.repairAutomaticMerges(c)
+                            throw boom
+                        }),
+                    )
+                }
+            }.exceptionOrNull()
+
+            assertNotNull(error)
+            assertEquals("真因要能传上来", "模拟 v3 修复炸了", error?.message)
+            assertEquals("版本号不得前进", SchemaVersion.UNIFIED_IDENTITY, SchemaVersion.current(db))
+            assertEquals("拆分必须随事务回滚", 1L, db.countOf("work"))
+            assertEquals("失败后仍保持 v2 的同一 work", 1, worksBefore.toSet().size)
+            assertEquals("失败不得改动 work_id", worksBefore,
+                listOf("s1", "s2").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") })
+            assertEquals("内容载体不增不减", 2L, db.countOf("content_item"))
+            assertEquals("来源桥不增不减", 2L, db.countOf("source_entry"))
+
+            db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.IDENTITY_REPAIR) }
+
+            assertEquals(SchemaVersion.IDENTITY_REPAIR, SchemaVersion.current(db))
+            assertEquals("重试后拆成两个作品", 2L, db.countOf("work"))
+            assertEquals("重试后 work_id 彼此独立", 2,
+                listOf("s1", "s2").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") }.toSet().size)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `全新库逐级升到 v3 后同名同作者仍是独立作品`() {
+        val fixture = fixture("ci-v3-full-upgrade")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            db.insertShelf("s2", "https://b/2", "书A", "作者X")
+
+            migrateToV3(db)
+
+            assertEquals(SchemaVersion.TARGET, SchemaVersion.current(db))
+            assertEquals("每个来源都应成为独立作品", 2L, db.countOf("work"))
+            assertEquals("内容载体不增不减", 2L, db.countOf("content_item"))
+            assertEquals("来源桥不增不减", 2L, db.countOf("source_entry"))
+            assertEquals("work_id 必须彼此独立", 2,
+                listOf("s1", "s2").map { ContentIdentityMigration.workIdOf(db, it, "https://b/${it.removePrefix("s")}") }.toSet().size)
+            assertEquals("旧书架一行不动", 2L, db.countOf("book_shelf"))
         } finally {
             fixture.close()
         }
