@@ -29,19 +29,34 @@ class RuleBranchAndSelectorDialectTest {
         </body></html>
     """.trimIndent()
 
-    private fun sourceWithBookList(bookList: String, bookUrl: String = "class.title@tag.a@href"): String = """
+    private fun sourceWithBookList(
+        bookList: String,
+        bookUrl: String = "class.title@tag.a@href",
+        name: String = "class.title@tag.a@text",
+    ): String = """
         {
           "bookSourceUrl": "https://dialect.example",
           "searchUrl": "/search?k={{key}}",
           "ruleSearch": {
             "bookList": "$bookList",
-            "name": "class.title@tag.a@text",
+            "name": "$name",
             "bookUrl": "$bookUrl"
           }
         }
     """.trimIndent()
 
     private fun search(source: String) = RuleRunner { searchHtml }.search(source, "漫画")
+
+    @Test
+    fun `field ownText excludes inline child text while text includes it`() {
+        val html = """<html><body><h2 class="title"><a href="/b/1">正文<span class="tag">角标</span></a></h2></body></html>"""
+        val source = sourceWithBookList("class.title", name = "tag.a@ownText")
+        val ownText = RuleRunner { html }.search(source, "书").map { it.name }
+        val text = RuleRunner { html }.search(source.replace("@ownText", "@text"), "书").map { it.name }
+
+        assertEquals(listOf("正文"), ownText)
+        assertEquals(listOf("正文角标"), text)
+    }
 
     @Test
     fun `list rule with double ampersand unions both branches instead of being parsed as css`() {
