@@ -134,6 +134,11 @@ export type Chapter = {
   isVolume?: boolean
 }
 
+export type TocRefreshResult = {
+  chapters: Chapter[]
+  tocUrl: string
+}
+
 export type ReadingProgress = {
   sourceId: string
   bookUrl: string

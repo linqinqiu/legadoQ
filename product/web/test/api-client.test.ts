@@ -211,12 +211,16 @@ test('api.saveProgress - keepalive; no logical position omits all fields; explic
   }
 })
 
-test('api client - refreshToc 强制回源带 force:true，普通 chapters 不带', async () => {
+test('api client - refreshToc 强制回源带 force:true 并返回新目录地址', async () => {
   const originalFetch = globalThis.fetch
   const bodies: any[] = []
   globalThis.fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    bodies.push(JSON.parse(String(init?.body ?? '{}')))
-    return new Response(JSON.stringify([]), {
+    const body = JSON.parse(String(init?.body ?? '{}'))
+    bodies.push(body)
+    return new Response(JSON.stringify(body.force ? {
+      chapters: [{ index: 0, title: '新章', url: '/new' }],
+      tocUrl: '/toc/new',
+    } : []), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     })
@@ -225,8 +229,12 @@ test('api client - refreshToc 强制回源带 force:true，普通 chapters 不�
     await api.chapters('src', 'book')
     assert.deepEqual(bodies[0], { sourceId: 'src', bookUrl: 'book' })
 
-    await api.refreshToc('src', 'book')
+    const refreshed = await api.refreshToc('src', 'book')
     assert.deepEqual(bodies[1], { sourceId: 'src', bookUrl: 'book', force: true })
+    assert.deepEqual(refreshed, {
+      chapters: [{ index: 0, title: '新章', url: '/new' }],
+      tocUrl: '/toc/new',
+    })
   } finally {
     globalThis.fetch = originalFetch
   }

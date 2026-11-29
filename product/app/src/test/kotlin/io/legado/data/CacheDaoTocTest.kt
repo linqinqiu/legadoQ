@@ -2,6 +2,7 @@ package io.legado.data
 
 import io.legado.model.Chapter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.nio.file.Files
@@ -38,6 +39,28 @@ class CacheDaoTocTest {
             assertNull(database.getTocCache("src", "$bookUrl?page=2"))
             assertEquals(1, database.getTocCache("src", "https://src.com/other/999")?.size)
             assertEquals(1, database.getTocCache("other", bookUrl)?.size)
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `refresh invalidates a pending ordinary write even when toc url stays the same`() {
+        val path = temporaryDatabase()
+        val database = Database(path).also { it.initialize() }
+        try {
+            val bookUrl = "https://src.com/book/100"
+            val stale = listOf(Chapter(0, "旧章", "ch-old"))
+            val fresh = listOf(Chapter(0, "新章", "ch-new"))
+            database.saveTocCache("src", bookUrl, stale)
+            val pendingVersion = database.tocCacheVersion("src", bookUrl)
+
+            database.replaceTocCacheAndBookshelfUrl("src", bookUrl, bookUrl, fresh)
+            val written = database.saveTocCacheIfUnchanged("src", bookUrl, listOf(bookUrl), stale, pendingVersion)
+
+            assertFalse(written)
+            assertEquals(fresh, database.getTocCache("src", bookUrl))
         } finally {
             database.close()
             Files.deleteIfExists(java.nio.file.Path.of(path))

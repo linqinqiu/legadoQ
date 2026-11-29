@@ -89,6 +89,95 @@ fun Database.saveTocCache(sourceId: String, tocUrl: String, chapters: List<Chapt
     }
 }
 
+internal data class TocCacheVersion(val bookshelfTocUrl: String?, val aliasUpdatedAt: Long?)
+
+internal fun Database.tocCacheVersion(sourceId: String, bookUrl: String): TocCacheVersion = connect { db ->
+    readTocCacheVersion(db, sourceId, bookUrl)
+}
+
+private fun readTocCacheVersion(db: java.sql.Connection, sourceId: String, bookUrl: String): TocCacheVersion {
+    val bookshelfTocUrl = db.prepareStatement("select toc_url from book_shelf where source_id=? and book_url=?").use { stmt ->
+        stmt.setString(1, sourceId)
+        stmt.setString(2, bookUrl)
+        stmt.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+    }
+    val aliasUpdatedAt = db.prepareStatement("select updated_at from book_toc_cache where source_id=? and toc_url=?").use { stmt ->
+        stmt.setString(1, sourceId)
+        stmt.setString(2, bookUrl)
+        stmt.executeQuery().use { rs -> if (rs.next()) rs.getLong(1) else null }
+    }
+    return TocCacheVersion(bookshelfTocUrl, aliasUpdatedAt)
+}
+
+internal fun Database.saveTocCacheIfUnchanged(
+    sourceId: String,
+    bookUrl: String,
+    tocUrls: List<String>,
+    chapters: List<Chapter>,
+    expected: TocCacheVersion,
+): Boolean = transaction { db ->
+    if (readTocCacheVersion(db, sourceId, bookUrl) != expected) return@transaction false
+    val now = System.currentTimeMillis()
+    db.prepareStatement("""
+        insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)
+        values(?, ?, ?, ?)
+        on conflict(source_id, toc_url) do update set
+            chapters_json = excluded.chapters_json, updated_at = excluded.updated_at
+    """.trimIndent()).use { stmt ->
+        tocUrls.distinct().forEach { key ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, key)
+            stmt.setString(3, Json.encodeToString(chapters))
+            stmt.setLong(4, now)
+            stmt.addBatch()
+        }
+        stmt.executeBatch()
+    }
+    true
+}
+
+fun Database.replaceTocCacheAndBookshelfUrl(
+    sourceId: String,
+    bookUrl: String,
+    tocUrl: String,
+    chapters: List<Chapter>,
+) = transaction { db ->
+    val previousVersion = readTocCacheVersion(db, sourceId, bookUrl)
+    val previousTocUrl = previousVersion.bookshelfTocUrl
+    db.prepareStatement("delete from book_toc_cache where source_id=? and toc_url=?").use { stmt ->
+        listOf(bookUrl, bookUrl.removeSuffix("/toc") + "/toc", previousTocUrl)
+            .filterNotNull()
+            .distinct()
+            .forEach { key ->
+                stmt.setString(1, sourceId)
+                stmt.setString(2, key)
+                stmt.executeUpdate()
+            }
+    }
+    val now = maxOf(System.currentTimeMillis(), (previousVersion.aliasUpdatedAt ?: 0L) + 1)
+    db.prepareStatement("""
+        insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)
+        values(?, ?, ?, ?)
+        on conflict(source_id, toc_url) do update set
+            chapters_json = excluded.chapters_json, updated_at = excluded.updated_at
+    """.trimIndent()).use { stmt ->
+        listOf(tocUrl, bookUrl).distinct().forEach { key ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, key)
+            stmt.setString(3, Json.encodeToString(chapters))
+            stmt.setLong(4, now)
+            stmt.addBatch()
+        }
+        stmt.executeBatch()
+    }
+    db.prepareStatement("update book_shelf set toc_url=? where source_id=? and book_url=?").use { stmt ->
+        stmt.setString(1, tocUrl)
+        stmt.setString(2, sourceId)
+        stmt.setString(3, bookUrl)
+        stmt.executeUpdate()
+    }
+}
+
 fun Database.importLocalBook(
     bookId: String,
     parsed: ParsedBook,

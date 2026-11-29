@@ -886,13 +886,13 @@
       "path": "/api/books/chapters",
       "write": true,
       "group": "阅读",
-      "purpose": "取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：清旧缓存并重取详情拿最新目录地址",
+      "purpose": "取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：重取详情拿最新目录地址，成功后清旧缓存、保存新地址并回传结果，失败不回落旧缓存",
       "body": {
         "sourceId": "书源地址",
         "bookUrl": "书页地址",
         "force": "可选，默认 false；true=强制回源重取目录并覆盖缓存（用户点「刷新目录」时用）"
       },
-      "response": "[{index,title,url,isVolume}]；本地书没有目录 404"
+      "response": "普通请求 [{index,title,url,isVolume}]；force=true 返回 {chapters,tocUrl}；本地书没有目录 404，强制刷新空目录或失败 502"
     },
     {
       "method": "POST",
