@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { healthyDisabledOf, previewNames } from '../src/features/source-editor/SourceHealthModal.tsx'
+import { HEALTH_LABELS, healthyDisabledOf, matchesHealthTab, previewNames } from '../src/features/source-editor/SourceHealthModal.tsx'
 import type { SourceHealthCheckItem, SourceSummary } from '../src/lib/api.ts'
 
 /**
@@ -44,6 +44,7 @@ test('healthyDisabledOf - 只认「体检通过 + 当前停用」', () => {
     item({ id: 'slow-disabled', name: '慢但停用', statusCategory: 'slow', latencyMs: 4200 }),
     item({ id: 'dead-disabled', name: '连不上', ok: false, statusCategory: 'unreachable', error: '超时' }),
     item({ id: 'needs-login', name: '需登录', ok: false, statusCategory: 'needs_login' }),
+    item({ id: 'uncheckable-disabled', name: '无法校验', ok: true, statusCategory: 'uncheckable' }),
     item({ id: 'not-in-list', name: '清单里没有' }),
   ]
   const sources = [
@@ -52,6 +53,7 @@ test('healthyDisabledOf - 只认「体检通过 + 当前停用」', () => {
     source({ id: 'slow-disabled', enabled: false }),
     source({ id: 'dead-disabled', enabled: false }),
     source({ id: 'needs-login', enabled: false }),
+    source({ id: 'uncheckable-disabled', enabled: false }),
     // not-in-list 故意不给：清单没刷新到位时不许猜它是停用的
   ]
   const picked = healthyDisabledOf(results, sources).map(r => r.id)
@@ -59,8 +61,21 @@ test('healthyDisabledOf - 只认「体检通过 + 当前停用」', () => {
     '只有「通过(valid/slow) + 停用 + 清单里查得到」这三条同时成立才该被启用')
   assert.ok(!picked.includes('dead-disabled'), '连不上的源不该被这条顺手打开')
   assert.ok(!picked.includes('needs-login'), '待确认档不该被这条顺手打开')
+  assert.ok(!picked.includes('uncheckable-disabled'), '无法校验不是完整通过，不该被这条顺手打开')
   assert.ok(!picked.includes('not-in-list'), '清单里没有的 id 不许猜')
   assert.ok(!picked.includes('ok-enabled'), '本来就启用的不该重复启用')
+})
+
+test('HEALTH_LABELS - 无法校验有独立中文标签', () => {
+  assert.equal(HEALTH_LABELS.uncheckable, '无法校验')
+})
+
+test('matchesHealthTab - 无法校验独立筛选，不混进待确认或失效', () => {
+  assert.equal(matchesHealthTab('uncheckable', 'uncheckable'), true)
+  assert.equal(matchesHealthTab('uncheckable', 'all'), true)
+  assert.equal(matchesHealthTab('uncheckable', 'pending'), false)
+  assert.equal(matchesHealthTab('uncheckable', 'dead'), false)
+  assert.equal(matchesHealthTab('needs_login', 'uncheckable'), false)
 })
 
 test('healthyDisabledOf - 全空 / 全停用 / 全启用三种极端都不抛、也不乱认', () => {

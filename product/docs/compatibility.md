@@ -84,7 +84,7 @@
 1. **需要执行 JS 过挑战/风控的站点**：服务端没有真浏览器，正文与目录都可能拿不到 → 体检给 `needs_webview`（§4 第一条），不是停用的理由。
 2. **`ruleReview` 类书源的统计/回复/互动**：段评详情列表已只读支持（§4.1），但段落徽章数、子评论与发帖/点赞仍为空（§4）。
 3. **依赖白名单外 Java 类的 `jsLib`**：`Packages` / `JavaImporter` 只提供声明的类，Java 反射被禁用；取不到的类表现为 `undefined`，通常是某个字段恒空而不是报错。
-4. **顶层没配 `searchUrl` 的源**：只能当发现页用，界面单列「未配搜索」一档，**不计入"连不上"**，也不参与一键停用/删除（`source/SourceHealth.kt` 的 `probe()` 中 `no_search` / `explore_only` 分支、`web/src/sources/sourceGrouping.ts`）。
+4. **顶层没配 `searchUrl` 的源**：只能当发现页用，界面单列「未配搜索」一档，**不计入"连不上"**，也不参与一键停用/删除；`bookSourceUrl` 不是 HTTP/HTTPS 的源仍实跑搜索，其他检查通过但源地址无法校验时单列「无法校验」（`uncheckable`），同样不进失效集合（`source/SourceHealth.kt` 的 `probe()`、`web/src/lib/sourceGrouping.ts`）。
 5. **纯前端渲染的登录页**：内置反代浏览器帮不上（表单挂在框架里、或先要过挑战），要改填表或粘 Cookie。
 6. **跨书源的"同一本书"身份**：只能是书名 + 作者，章节坐标只能是标题 —— 换源时 `sourceId + bookUrl` 两个都会变。这条目前只在前端有实现与判据，服务端侧没有对应实现。
 7. **`java.t2s` / `java.s2t`（繁简转换）已实现**（2026-11-16）：表与前端「简繁转换」设置同一份（OpenCC，`tools/gen-script-dict.mjs` 生成 `rules/ScriptConvert.kt` 用的 `/dict/opencc.txt`），词组最长匹配 + s2t 收尾过台港字形表。此前为零实现：脚本调用直接失败，依赖它做繁简转换的正文/目录规则整章拿不到。2026-11-13 按本机 5,600 条源实测：30 / 7 条源使用（11 条在 `ruleContent` 正文级）；证据与计数口径见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md`。

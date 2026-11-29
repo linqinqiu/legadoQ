@@ -17,7 +17,7 @@
     "确认没问题才写库：PUT /api/sources/{id}（单条，体是 {\"json\": 字符串, \"version\": 可选}）或 POST /api/sources/import（一批，按 id 覆盖式 upsert）",
     "回读用它核对：GET /api/sources/{id} 回的是信封 {id, json, version, updatedAt}，书源本体在 json 那个**字符串**里，要自己 parse；下一次 PUT 把 version 原样带上就能挡住并发覆盖",
     "要登录的源：GET /api/sources/{id}/login-ui 看它要什么表单，POST /api/sources/{id}/login-cookie 直接灌 Cookie，或走 browser/session → browser/page → browser/submit 那套反代，实在不行用 browser/external-login 拉真浏览器抓",
-    "整库巡检用 POST /api/sources/health-check：它是**阻塞式**长任务（并发 16、单个默认 5 秒超时），一次跑完才回统计；每条源给 statusCategory（valid / slow / empty / blocked / needs_login / needs_webview / unreachable / tls / broken / invalid）"
+    "整库巡检用 POST /api/sources/health-check：它是**阻塞式**长任务（并发 16、单个默认 5 秒超时），一次跑完才回统计；每条源给 statusCategory（valid / slow / empty / blocked / needs_login / needs_webview / unreachable / tls / broken / invalid / explore_only / no_search / uncheckable）；非 HTTP 源仍实跑搜索，其他检查通过但源地址无法校验时给 uncheckable，不进失效停用/删除集合"
   ],
   "endpoints": [
     {

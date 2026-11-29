@@ -87,7 +87,7 @@ data class SourceHealthCheckItem(
     val ok: Boolean,
     val latencyMs: Long,
     val statusCode: Int = 0,
-    /** valid · slow · empty · blocked · needs_login · needs_webview · unreachable · tls · broken · invalid */
+    /** valid · slow · empty · blocked · needs_login · needs_webview · unreachable · tls · broken · invalid · explore_only · no_search · uncheckable */
     val statusCategory: String,
     val error: String? = null,
 )

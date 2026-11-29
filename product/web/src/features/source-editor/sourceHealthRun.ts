@@ -244,15 +244,17 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
         baselineChanged: diff.changed, baselineWorse: diff.worse, baselineBetter: diff.better,
       })
       // 结论按本轮点到的那些源算（`merged` 里可能还留着上一轮别的范围的源）。
-      // 不再用服务端的 failedCount：它等于 `!ok`，把"没配搜索"和"真连不上"混成一个数。
+      // 不再用服务端的 failedCount：它等于 `!ok`，把"没配搜索"、"无法校验"和"真连不上"混成一个数。
       const tiers = tierCounts(options.ids.map(id => merged.get(id)).filter(Boolean) as SourceHealthCheckItem[])
+      const uncheckable = options.ids.filter(id => merged.get(id)?.statusCategory === 'uncheckable').length
       const changeNote = diff.changed > 0
         ? `；对比上一轮体检，${diff.changed} 个源结论变了`
           + (diff.worse > 0 ? `（其中 ${diff.worse} 个变差）` : '')
         : ''
       options.onToast(
         `体检完成：${tiers.good} 个能搜到书，${tiers.bad} 个确认有问题，`
-        + `${tiers.pending} 个待确认，${tiers.unconfigured} 个没配搜索地址（没发过请求，不算坏）`
+        + `${tiers.pending - uncheckable} 个待确认，${tiers.unconfigured} 个没配搜索地址（没发过请求，不算坏）`
+        + (uncheckable > 0 ? `，${uncheckable} 个无法校验` : '')
         + (autoTagged > 0 ? `；过程中已给 ${autoTagged} 个分好体检标签` : '')
         + changeNote,
         'info',
