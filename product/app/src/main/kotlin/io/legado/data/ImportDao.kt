@@ -2,6 +2,7 @@ package io.legado.data
 
 import io.legado.model.BackupShelfEntry
 import io.legado.model.BackupSubscriptionEntry
+import io.legado.model.BookGroupImportEntry
 import io.legado.model.ImportResponse
 import io.legado.model.LibraryImportResult
 import io.legado.source.ParsedRssSource
@@ -65,16 +66,18 @@ internal fun Database.importRssSourcesOn(db: java.sql.Connection, rawSources: Li
  * **不照抄手机那套号码**：`groupId` 是手机自己库里的自增号，本机同号可能完全是另一个组
  * （本机 1 号往往已经是导入本地书时建的「本地」）。所以按名字找已有组、没有就新建，
  * 返回「手机号 → 本机号」映射给书架条目落组用；同名组只留一个，重复导入不堆第二份。
+ * 新组采用包内 `order`，已有本机组保留自己的排序；非法或缺失的 `order` 回退到新建 ID。
  */
-fun Database.importBookGroups(groups: List<Pair<Long, String>>): Map<Long, Long> =
+internal fun Database.importBookGroups(groups: List<BookGroupImportEntry>): Map<Long, Long> =
     transaction { importBookGroupsOn(it, groups) }
 
 /** [importBookGroups] 的**事务内实现**：只落库、不开事务（见 [importRssSourcesOn]）。 */
-internal fun Database.importBookGroupsOn(db: java.sql.Connection, groups: List<Pair<Long, String>>): Map<Long, Long> {
+internal fun Database.importBookGroupsOn(db: java.sql.Connection, groups: List<BookGroupImportEntry>): Map<Long, Long> {
     val mapping = LinkedHashMap<Long, Long>()
     if (groups.isEmpty()) return mapping
-    groups.forEach { (phoneId, rawName) ->
-        val name = rawName.trim()
+    groups.forEach { group ->
+        val phoneId = group.phoneId
+        val name = group.name.trim()
         if (phoneId <= 0 || name.isEmpty() || name == "全部" || mapping.containsKey(phoneId)) return@forEach
         val existing = db.prepareStatement("select group_id from book_group where name = ? collate nocase").use { find ->
             find.setString(1, name)
@@ -84,7 +87,7 @@ internal fun Database.importBookGroupsOn(db: java.sql.Connection, groups: List<P
             q.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
         }.also { id ->
             db.prepareStatement("insert into book_group(group_id, name, sort_order, created_at) values(?,?,?,?)").use {
-                it.setLong(1, id); it.setString(2, name); it.setInt(3, id.toInt()); it.setLong(4, System.currentTimeMillis())
+                it.setLong(1, id); it.setString(2, name); it.setInt(3, group.order ?: id.toInt()); it.setLong(4, System.currentTimeMillis())
                 it.executeUpdate()
             }
         }

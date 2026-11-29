@@ -86,6 +86,9 @@ data class KeptBackupEntry(
     val updatedAt: Long,
 )
 
+/** 备份包 `bookGroup.json` 中的一条分组记录（上游 BookGroup），仅用于导入。 */
+data class BookGroupImportEntry(val phoneId: Long, val name: String, val order: Int?)
+
 /** 备份包 `sourceSub.json` 中的一条书源订阅地址（上游 RuleSub），仅用于导入。 */
 data class BackupSubscriptionEntry(val url: String, val enabled: Boolean)
 

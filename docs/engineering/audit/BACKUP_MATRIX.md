@@ -37,8 +37,8 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 条目 | 上游 | legadoQ 处理 | 数据结局 | 风险 |
 | --- | --- | --- | --- | --- |
 | `bookSource.json` | 全量书源 | **原生导入** `source` 表 | 可用 | 主键归一化会合并带 `#` 注解的同 URL 源；`customOrder` 已映射 `sort_order`，本机已有排序优先保留 |
-| `replaceRule.json` | 全量替换规则 | **原生导入** `replace_rule` 表 | 可用 | `scopeSource` 布尔标记未保留（`scope` / `excludeScope` 的书源范围筛选已支持）；空 id 重试会重复（见 P0-1） |
-| `bookGroup.json` | 分组 | **原生导入** `book_group` 表 | 部分可用 | 只取 `groupId/groupName`；`cover/order/enableRefresh/show/bookSort/onlyUpdateRead` 全丢 |
+| `replaceRule.json` | 全量替换规则 | **原生导入** `replace_rule` 表 | 部分可用 | `scopeSource` 布尔标记未保留；它控制上游书源导入时的 JSON 替换，不是 `scope` / `excludeScope` 的书源范围筛选 |
+| `bookGroup.json` | 分组 | **原生导入** `book_group` 表 | 部分可用 | `order` 已写入 `sort_order`，本机已有排序优先保留；`cover/enableRefresh/show/bookSort/onlyUpdateRead` 仍不导入 |
 | `bookshelf.json` | 书架 + 进度 | **原生导入** `book_shelf` + `reading_progress` | 部分可用 | 见 §3 字段级矩阵，含 `group` 字段名读错 |
 | `rssSources.json` | RSS 源 | **原生导入** `rss_source` 表 | 可用（payload 原样） | `enabled` 被备份覆盖（与书源策略不同，已文档化） |
 | `cookies.json` | AES 加密凭据 | **原生导入** `cookie` 表 | 可用 | 需备份密码；解密失败只跳过本节 |
@@ -100,7 +100,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | --- | --- | --- |
 | `groupId` / `groupName` | 映射成本机组号 + 名字 | ✅ |
 | `cover` | 无 | ❌ 分组封面丢失 |
-| `order` | 无（用本机 `sort_order`） | ❌ |
+| `order` | 写入 `sort_order`；本机已有排序优先保留 | ✅ 新组恢复包内位置 |
 | `enableRefresh` / `show` / `bookSort` / `onlyUpdateRead` | 无 | ❌ 分组行为设置丢失 |
 
 ### replaceRule.json
@@ -108,7 +108,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 上游 | legadoQ | 结局 |
 | --- | --- | --- |
 | `name/group/pattern/replacement/scope/excludeScope/scopeTitle/scopeContent/isEnabled/isRegex/order/timeoutMillisecond` | 同名 | ✅ |
-| **`scopeSource`** | 模型与表都没有 | ❌ 只作用于「书源名」的规则会变成作用于全部 |
+| **`scopeSource`** | 模型与表都没有 | ❌ 上游用于书源导入时的 JSON 替换；本服务没有该执行点，`scope` / `excludeScope` 是另一套范围筛选 |
 | `previewText` | 无 | ❌ 仅预览文本，影响小 |
 | `id: Long` | `id: String` | ⚠️ 需确认数字 id 能被 `text()` 读成字符串（`NEEDS_SAMPLE`） |
 
@@ -144,7 +144,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 目标 | 现状 | 缺口 |
 | --- | --- | --- |
 | 书架书籍不丢 | ✅ 基本成立 | 同名同作者的书上游有唯一索引，legadoQ 按 `(source, bookUrl)`，可能多一条 |
-| 分组不丢 | ⚠️ 部分已修 | `group` 已认；分组封面/排序/行为设置仍不导入 |
+| 分组不丢 | ⚠️ 部分已修 | `group` 与 `order` 已认；分组封面/行为设置仍不导入 |
 | 阅读进度不丢 | ⚠️ 部分已修 | 章序号与章内偏移都在；当前章名仍丢 |
 | 书源配置不丢 | ✅ | `customOrder` 已恢复，本机已有手动排序优先保留 |
 | 替换规则不丢 | ⚠️ | `scopeSource` 标记丢；`scope` / `excludeScope` 范围筛选已支持 |

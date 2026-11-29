@@ -4,6 +4,7 @@ import io.legado.data.Database
 import io.legado.data.importBookGroupsOn
 import io.legado.data.importLibraryOn
 import io.legado.model.BackupShelfEntry
+import io.legado.model.BookGroupImportEntry
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -94,7 +95,7 @@ class TransactionTest {
             // 复现 0.2.35 事故的形状：事务里调一个"自己管事务"的导入函数，随后抛错。
             runCatching {
                 database.transaction { db ->
-                    database.importBookGroupsOn(db, listOf(7L to "备份分组"))
+                    database.importBookGroupsOn(db, listOf(BookGroupImportEntry(7L, "备份分组", null)))
                     database.importLibraryOn(
                         db,
                         listOf(
