@@ -32,8 +32,11 @@ object SchemaVersion {
     /** 统一内容身份：新增 work/content_item/source_entry/local_asset 四表并回填。 */
     const val UNIFIED_IDENTITY = 2
 
+    /** 修正 v2 按书名/作者自动归并：多内容作品拆回独立作品。 */
+    const val IDENTITY_REPAIR = 3
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = UNIFIED_IDENTITY
+    const val TARGET = IDENTITY_REPAIR
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -43,6 +46,7 @@ object SchemaVersion {
     internal val steps: Map<Int, (Connection) -> Unit> = mapOf(
         BASELINE to ::baseline,
         UNIFIED_IDENTITY to ContentIdentityMigration::migrate,
+        IDENTITY_REPAIR to ContentIdentityMigration::repairAutomaticMerges,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */

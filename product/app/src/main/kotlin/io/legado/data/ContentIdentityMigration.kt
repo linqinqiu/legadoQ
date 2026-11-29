@@ -8,7 +8,7 @@ import java.util.UUID
  *
  * 设计见 docs/DATA_ARCHITECTURE.md。核心约束：
  * 1. 只增不改——新建 4 张表并从 book_shelf 回填，现有 21 张表一行不改、一列不加。
- * 2. work_id 是稳定 UUID，不由书名派生；书名/作者只是回填时的分组线索（初始种子）。
+ * 2. work_id 是稳定 UUID，不由书名派生；v2 曾按书名/作者自动分组，v3 起拆回每个来源独立作品。
  * 3. 幂等——source_entry 主键 + content_item unique(work_id,kind,locator_key) 保证重跑不重复。
  * 4. source_entry 保留 (source_id, book_url) 作为新旧模型桥：现有代码按该二元组读写，不受影响。
  *
@@ -71,6 +71,54 @@ object ContentIdentityMigration {
             db.prepareStatement("insert into source_entry(source_id,book_url,content_id) values(?,?,?)").use { st ->
                 st.setString(1, row.sourceId); st.setString(2, row.bookUrl)
                 st.setString(3, contentId); st.executeUpdate()
+            }
+        }
+    }
+
+    /**
+     * v3 修复：把 v2 按 (title, author) 自动归并到一起的内容重新拆成独立作品。
+     * 保留每个 work 的第一条 content_item，其余内容新建 work 后只改 work_id；
+     * content_id / source_entry / locator_key 一律不动。必须在写事务内调用。
+     */
+    fun repairAutomaticMerges(db: Connection) {
+        val mergedWorkIds = buildList {
+            db.createStatement().use { st ->
+                st.executeQuery(
+                    """select work_id from content_item
+                       group by work_id having count(*) > 1
+                       order by work_id""",
+                ).use { rs -> while (rs.next()) add(rs.getString(1)) }
+            }
+        }
+        mergedWorkIds.forEach { workId ->
+            val contentIds = db.prepareStatement(
+                "select content_id from content_item where work_id=? order by created_at, content_id",
+            ).use { st ->
+                st.setString(1, workId)
+                st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
+            }
+            contentIds.drop(1).forEach { contentId ->
+                val (title, author) = db.prepareStatement(
+                    """select bs.name, bs.author
+                       from source_entry se join book_shelf bs
+                         on bs.source_id=se.source_id and bs.book_url=se.book_url
+                       where se.content_id=?""",
+                ).use { st ->
+                    st.setString(1, contentId)
+                    st.executeQuery().use { rs ->
+                        if (rs.next()) (rs.getString(1) ?: "未命名") to rs.getString(2)
+                        else ("未命名" to null)
+                    }
+                }
+                val now = System.currentTimeMillis()
+                val newWorkId = UUID.randomUUID().toString()
+                db.prepareStatement("insert into work(work_id,title,author,created_at,updated_at) values(?,?,?,?,?)").use { st ->
+                    st.setString(1, newWorkId); st.setString(2, title); st.setString(3, author)
+                    st.setLong(4, now); st.setLong(5, now); st.executeUpdate()
+                }
+                db.prepareStatement("update content_item set work_id=? where content_id=?").use { st ->
+                    st.setString(1, newWorkId); st.setString(2, contentId); st.executeUpdate()
+                }
             }
         }
     }

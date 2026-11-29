@@ -3,7 +3,7 @@
 > 基线提交：`948eaf3`（2026-11-28，`fix(rules): restore source.ruleContent script compatibility`）
 > 核验日期：2026-11-28 ｜ 方法：源码实测 + 运行时契约 + 可复现命令，不采信过期文档数字。
 > 边界：`54234ae` 是本基线的祖先（运行状态提交）；工作树另有 PinnedProxy/测试/CHANGELOG 的在途改动，**不纳入本基线**。
-> 基线之后的变更（**不回改本快照的数字**）：P1 已把统一内容身份 v2 迁移产品化并注册进 `SchemaVersion`（`TARGET=2`，新增 `work`/`content_item`/`source_entry`/`local_asset` 四表）。因此下文「表数量 21 张」「BASELINE/TARGET=1」「四层身份尚未落地」均为 `948eaf3` 时的历史状态；最新口径见 `docs/DATA_ARCHITECTURE.md`。
+> 基线之后的变更（**不回改本快照的数字**）：P1 已把统一内容身份 v2 迁移产品化并注册进 `SchemaVersion`（新增 `work`/`content_item`/`source_entry`/`local_asset` 四表），v3 又把 v2 按书名/作者自动归并的作品拆回独立作品（当前 `TARGET=3`）。因此下文「表数量 21 张」「BASELINE/TARGET=1」「四层身份尚未落地」均为 `948eaf3` 时的历史状态；最新口径见 `docs/DATA_ARCHITECTURE.md`。
 
 ## 0. 怎么用这份文档
 
