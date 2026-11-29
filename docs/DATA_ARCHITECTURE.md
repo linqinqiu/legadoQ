@@ -3,8 +3,8 @@
 > 性质：设计 + 落地记录（DATA_ARCHITECTURE.md），对应规划 §5 与 P1。
 > 状态：**v2 迁移已产品化并注册进 `SchemaVersion.steps`**：新增 4 张表，现有 21 张表一行不改、一列不加；产品读写路径尚未接入，仍按 `(source_id, book_url)` 读写。
 > 实测基线：`948eaf3`；schema 真源 `product/core/data/src/main/kotlin/io/legado/data/core/Schema.kt`。
-> 实现：`product/app/src/main/kotlin/io/legado/data/db/ContentIdentityMigration.kt`。
-> 迁移测试：`product/app/src/test/kotlin/io/legado/data/db/ContentIdentityMigrationTest.kt`（11 项）+ `product/app/src/test/kotlin/io/legado/data/SchemaVersionTest.kt`（8 项）。
+> 实现：`product/app/src/main/kotlin/io/legado/data/ContentIdentityMigration.kt`。
+> 迁移测试：`product/app/src/test/kotlin/io/legado/data/ContentIdentityMigrationTest.kt`（11 项）+ `product/app/src/test/kotlin/io/legado/data/SchemaVersionTest.kt`（8 项）。
 
 ---
 
