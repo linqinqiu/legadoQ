@@ -446,6 +446,7 @@ internal class NodeValue private constructor(
                 }
                 "all" -> listOf(Elements(elements).outerHtml()).filter { it.isNotBlank() }
                 "text" -> elements.mapNotNull { it.text().takeIf(String::isNotBlank) }
+                "ownText" -> elements.mapNotNull { it.ownText().takeIf(String::isNotEmpty) }
                 // 上游按文本节点取，再逐元素用换行拼（`<div>a<br>b</div>` 是两行）。
                 "textNodes", "textNode" -> elements.mapNotNull { el ->
                     el.textNodes().map { it.text().trim() }.filter { it.isNotEmpty() }
