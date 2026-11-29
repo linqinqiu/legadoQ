@@ -36,8 +36,8 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 
 | 条目 | 上游 | legadoQ 处理 | 数据结局 | 风险 |
 | --- | --- | --- | --- | --- |
-| `bookSource.json` | 全量书源 | **原生导入** `source` 表 | 可用 | 主键归一化会合并带 `#` 注解的同 URL 源；`customOrder` 丢失 |
-| `replaceRule.json` | 全量替换规则 | **原生导入** `replace_rule` 表 | 可用 | `scopeSource` 字段无落点；空 id 重试会重复（见 P0-1） |
+| `bookSource.json` | 全量书源 | **原生导入** `source` 表 | 可用 | 主键归一化会合并带 `#` 注解的同 URL 源；`customOrder` 已映射 `sort_order`，本机已有排序优先保留 |
+| `replaceRule.json` | 全量替换规则 | **原生导入** `replace_rule` 表 | 可用 | `scopeSource` 布尔标记未保留（`scope` / `excludeScope` 的书源范围筛选已支持）；空 id 重试会重复（见 P0-1） |
 | `bookGroup.json` | 分组 | **原生导入** `book_group` 表 | 部分可用 | 只取 `groupId/groupName`；`cover/order/enableRefresh/show/bookSort/onlyUpdateRead` 全丢 |
 | `bookshelf.json` | 书架 + 进度 | **原生导入** `book_shelf` + `reading_progress` | 部分可用 | 见 §3 字段级矩阵，含 `group` 字段名读错 |
 | `rssSources.json` | RSS 源 | **原生导入** `rss_source` 表 | 可用（payload 原样） | `enabled` 被备份覆盖（与书源策略不同，已文档化） |
@@ -119,7 +119,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 全部字段 | `payload` 原样保存 | ✅ 字段不丢 |
 | `enabled` | 刻意保留本机值 | ✅ 设计正确 |
 | `bookSourceGroup` | 导入值 + 本机体检标签合并 | ✅ 设计正确 |
-| `customOrder` | 导入不写 `sort_order` | ❌ 书源排序丢失 |
+| `customOrder` | 写入 `sort_order`；本机非空排序优先保留 | ✅ 新源与未排序源恢复包内位置 |
 | `bookSourceUrl` 带 `#` 注解 | 归一化成域名主键 | ⚠️ 两条同域源会合并 |
 
 ### rssSources.json
@@ -146,8 +146,8 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 书架书籍不丢 | ✅ 基本成立 | 同名同作者的书上游有唯一索引，legadoQ 按 `(source, bookUrl)`，可能多一条 |
 | 分组不丢 | ⚠️ 部分已修 | `group` 已认；分组封面/排序/行为设置仍不导入 |
 | 阅读进度不丢 | ⚠️ 部分已修 | 章序号与章内偏移都在；当前章名仍丢 |
-| 书源配置不丢 | ✅ | 排序丢 |
-| 替换规则不丢 | ⚠️ | `scopeSource` 丢 |
+| 书源配置不丢 | ✅ | `customOrder` 已恢复，本机已有手动排序优先保留 |
+| 替换规则不丢 | ⚠️ | `scopeSource` 标记丢；`scope` / `excludeScope` 范围筛选已支持 |
 | RSS 不丢 | ✅ | |
 | 阅读设置不丢 | ⚠️ | 只有 3 类可手动套用，其余留档 |
 | 书签不丢 | ❌ | 文件在，库里没有 |

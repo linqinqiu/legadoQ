@@ -7,6 +7,7 @@ import org.junit.Test
 import java.nio.file.Files
 import io.legado.data.Database
 import io.legado.data.clearSourceOrder
+import io.legado.data.importSources
 import io.legado.data.listSources
 import io.legado.data.reorderSources
 import io.legado.data.saveSource
@@ -64,6 +65,72 @@ class SourceOrderTest {
             assertEquals(listOf("https://d.test/", "https://a.test/", "https://b.test/", "https://c.test/"), list.map { it.url })
             assertEquals(listOf(1, 2), list.map { it.sortOrder }.take(2))
             assertNull("没在这一列里的源不该被顺手钉位", list.first { it.url == "https://b.test/" }.sortOrder)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `导入采用 customOrder 零值也是明确位置`() {
+        val fixture = fixture("legado-source-order-import")
+        try {
+            val result = fixture.database.importSources(
+                listOf(
+                    """{"bookSourceUrl":"https://c.test/","bookSourceName":"源 C","customOrder":3}""",
+                    """{"bookSourceUrl":"https://a.test/","bookSourceName":"源 A","customOrder":0}""",
+                    """{"bookSourceUrl":"https://b.test/","bookSourceName":"源 B","customOrder":2}""",
+                )
+            )
+
+            assertEquals(3, result.imported)
+            val list = fixture.database.listSources(null)
+            assertEquals(listOf("https://a.test/", "https://b.test/", "https://c.test/"), list.map { it.url })
+            assertEquals(listOf(0, 2, 3), list.map { it.sortOrder })
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `导入保留本机手动排序 未排序源采用包内顺序`() {
+        val fixture = fixture("legado-source-order-import-conflict")
+        try {
+            addSource(fixture.database, "https://pinned.test/", "本机已排序")
+            addSource(fixture.database, "https://unsorted.test/", "本机未排序")
+            fixture.database.reorderSources(listOf("https://pinned.test/"))
+
+            fixture.database.importSources(
+                listOf(
+                    """{"bookSourceUrl":"https://pinned.test/","bookSourceName":"本机已排序","customOrder":99}""",
+                    """{"bookSourceUrl":"https://unsorted.test/","bookSourceName":"本机未排序","customOrder":2}""",
+                )
+            )
+
+            val list = fixture.database.listSources(null)
+            assertEquals(1, list.first { it.url == "https://pinned.test/" }.sortOrder)
+            assertEquals(2, list.first { it.url == "https://unsorted.test/" }.sortOrder)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `非法 customOrder 不阻断导入也不会钉住位置`() {
+        val fixture = fixture("legado-source-order-import-invalid")
+        try {
+            val result = fixture.database.importSources(
+                listOf(
+                    """{"bookSourceUrl":"https://text.test/","bookSourceName":"文本值","customOrder":"2"}""",
+                    """{"bookSourceUrl":"https://overflow.test/","bookSourceName":"溢出值","customOrder":2147483648}""",
+                    """{"bookSourceUrl":"https://broken.test/","bookSourceName":"坏值","customOrder":"abc"}""",
+                )
+            )
+
+            assertEquals(3, result.imported)
+            assertTrue(result.errors.isEmpty())
+            val list = fixture.database.listSources(null)
+            assertEquals(2, list.first { it.url == "https://text.test/" }.sortOrder)
+            assertTrue(list.filter { it.url != "https://text.test/" }.all { it.sortOrder == null })
         } finally {
             fixture.close()
         }

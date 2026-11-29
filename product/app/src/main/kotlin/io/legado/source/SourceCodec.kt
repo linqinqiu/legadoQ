@@ -23,6 +23,7 @@ data class ParsedSource(
      * 导入不报错、列表里也看得见，但一步都跑不出来。存成列，列表才筛得出来。
      */
     val hasRules: Boolean = true,
+    val customOrder: Int? = null,
     val json: String,
     val warnings: List<String> = emptyList(),
 )
@@ -101,6 +102,7 @@ object SourceCodec {
             isJs = !objectValue.string("mainJs").isNullOrBlank(),
             hasLogin = hasLogin,
             hasRules = hasRules(objectValue),
+            customOrder = objectValue.int("customOrder"),
             json = normalizedJson,
             warnings = scanIncompatibilities(objectValue),
         )
@@ -175,6 +177,9 @@ object SourceCodec {
             else -> null
         }
     }
+
+    private fun JsonObject.int(key: String): Int? =
+        (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()
 
     /**
      * 静态扫「已知不兼容写法」，产出给人看的提示（不执行、不改校验的 valid 结论）。
