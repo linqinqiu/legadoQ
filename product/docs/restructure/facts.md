@@ -940,3 +940,14 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 ### 32.3 仍开着的边界
 
 非 BMP URL 编码仍是未运行确认候选（facts.md §29）；真实 HTTPS WebDAV 供应商账号/NAS 私网、手机 App 双向格式恢复、搜索真实源、桌面正式包尚未验收；架构辅助门禁 G4/G8（§31.2）由已推送的 e582174 带入，不在 CI，本轮未处理。
+
+## 33. 2026-11-29 非 BMP URL 编码候选的运行确认（关闭 §29.1 「尚未运行确认」）
+
+§29.1 / §30.4 / §31.3 / §32.3 反复标注「非 BMP URL 编码仅是未运行确认候选」。本轮按证据优先原则收口：
+
+- **代码现状**（`git blame` 实测）：`rules/RuleUrlSupport.kt` 的 `encodeIllegalUrlChars` 在 `2b809caa`（2026-11-28 18:58）已从逐 `Char` 改为 `codePointAt` + `Character.toChars` + `charCount` 遍历，代理对不再被拆开；0x20 单独编码为 `%20`，非 BMP 码点按完整 UTF-8 四字节百分号编码。该提交随 `continuous-2b809caa` 已推送。
+- **判据已存在**：`app/src/test/kotlin/io/legado/rules/RuleUrlSupportTest.kt` 的 `非 BMP 字符按完整码点编码`（😀→`%F0%9F%98%80`、𠀀→`%F0%A0%80%80`、混合空格）、`解析含空格和 emoji 的 URL 保留原始查询语义`、`孤立代理项仍替换为问号而不抛异常` 三条判据与修复同批提交。
+- **运行确认**（本轮实测）：`cd product && ./gradlew :app:test --no-daemon --tests "io.legado.rules.RuleUrlSupportTest"` → BUILD SUCCESSFUL（12m14s，含首次全量重编 Kotlin）。判据真实跑通，非静态推断。
+
+结论：非 BMP URL 编码候选已修复且有运行判据支撑，不再是「未运行确认候选」。历史各节原文不回改，以本节为准。其余 §32.3 边界（真实供应商账号 / NAS 私网 / 手机 App 双向恢复 / 真实源搜索 / 桌面正式包）仍开着。
+
