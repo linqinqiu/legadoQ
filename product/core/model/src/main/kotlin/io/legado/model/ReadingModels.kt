@@ -37,6 +37,7 @@ import kotlinx.serialization.Serializable
     /** `ruleToc.updateTime` 的原文；源没配置或取不到时为 null。 */
     val updateTime: String? = null,
 )
+@Serializable data class TocRefreshResult(val chapters: List<Chapter>, val tocUrl: String)
 @Serializable data class ContentRequest(
     val sourceId: String,
     val chapterUrl: String = "",

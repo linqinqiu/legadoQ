@@ -355,7 +355,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const bookUrl = currentBook.bookUrl
     const currentUrl = currentBook.chapters[chapterIndex]?.url
     try {
-      const chapters = await api.refreshToc(sourceId, bookUrl)
+      const { chapters, tocUrl } = await api.refreshToc(sourceId, bookUrl)
       if (!chapters.length) {
         toast.error('没取到目录，可能书源暂时不可用')
         return
@@ -364,7 +364,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (nextIndex < 0) nextIndex = Math.min(chapterIndex, chapters.length - 1)
       // 卷分组头没有正文地址，不能当作当前章打开
       while (nextIndex < chapters.length - 1 && chapters[nextIndex].isVolume) nextIndex += 1
-      const next = { ...currentBook, chapters }
+      const next = { ...currentBook, chapters, details: { ...currentBook.details, tocUrl } }
       setCurrentBook(next)
       setChapterIndex(nextIndex)
       setFlowKey(chapters[nextIndex]?.url ?? `toc-${nextIndex}`)

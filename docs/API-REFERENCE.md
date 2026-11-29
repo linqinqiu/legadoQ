@@ -177,7 +177,7 @@
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
 | POST | `/api/books/details` | 是 | 取一本书的详情（顺带把封面异步抓进缓存）；请求体：sourceId=书源地址，bookUrl=书页地址 |
-| POST | `/api/books/chapters` | 是 | 取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：清旧缓存并重取详情拿最新目录地址；请求体：sourceId=书源地址，bookUrl=书页地址，force=可选，默认 false；true=强制回源重取目录并覆盖缓存（用户点「刷新目录」时用） |
+| POST | `/api/books/chapters` | 是 | 取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：重取详情拿最新目录地址，成功后清旧缓存、保存新地址并回传结果，失败不回落旧缓存；请求体：sourceId=书源地址，bookUrl=书页地址，force=可选，默认 false；true=强制回源重取目录并覆盖缓存（用户点「刷新目录」时用） |
 | POST | `/api/books/reviews` | 是 | 取某章/某段的段评详情列表（只读；书源须配 ruleReview.detailListRule，统计徽章/子评论/发帖不在此端点）；请求体：sourceId=书源地址，url=段评详情地址（reviewDetailUrl 解析后的地址），page=可选，页码，默认 1 |
 | POST | `/api/books/content` | 是 | 取一章正文（净化规则已套上；离线缓存命中就直接给缓存；有 AI 覆盖就回覆盖版）；请求体：sourceId=书源地址，chapterUrl=章节地址，bookUrl=可选，用于查缓存与套书级净化规则，force=可选，true = 跳过缓存强制回源重取并覆盖（失败不回旧正文） |
 | POST | `/api/books/content-refresh` | 是 | 批量刷新正文：只回源列出的这些章并覆盖缓存（单次最多 60 章，并发 3）；请求体：sourceId=书源地址，bookUrl=书页地址，chapterUrls=["章节地址数组"] |

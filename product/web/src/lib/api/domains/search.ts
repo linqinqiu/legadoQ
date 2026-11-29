@@ -13,6 +13,7 @@ import type {
   RssSourceSummary,
   SearchResult,
   SearchStreamEvent,
+  TocRefreshResult,
 } from '../types'
 
 /** 搜索。 */
@@ -92,9 +93,9 @@ export const book = {
       body: JSON.stringify({ sourceId, bookUrl }),
       signal,
     }),
-  /** 手动刷新目录：清服务端旧缓存并重取详情拿最新目录地址。 */
+  /** 手动刷新目录：重取详情与目录，成功后同步新目录地址和缓存。 */
   refreshToc: (sourceId: string, bookUrl: string, signal?: AbortSignal) =>
-    request<Chapter[]>('/api/books/chapters', {
+    request<TocRefreshResult>('/api/books/chapters', {
       method: 'POST',
       body: JSON.stringify({ sourceId, bookUrl, force: true }),
       signal,

@@ -11,16 +11,17 @@ import io.legado.content.ContentProcessor
 import io.legado.data.Database
 import io.legado.data.cacheBookContent
 import io.legado.data.cachedContent
-import io.legado.data.clearTocCache
 import io.legado.data.deleteContentProcess
 import io.legado.data.getContentProcess
 import io.legado.data.getCachedChaptersFallback
 import io.legado.data.saveContentProcess
+import io.legado.data.saveTocCacheIfUnchanged
+import io.legado.data.tocCacheVersion
 import io.legado.data.getEnabledReplaceRulesForScope
 import io.legado.data.getSource
 import io.legado.data.getTocCache
 import io.legado.data.listBookshelf
-import io.legado.data.saveTocCache
+import io.legado.data.replaceTocCacheAndBookshelfUrl
 import io.legado.localbook.LocalBookParser
 import io.legado.model.ApiError
 import io.legado.model.BookDetails
@@ -32,8 +33,10 @@ import io.legado.model.ContentRefreshRequest
 import io.legado.model.ContentRefreshResult
 import io.legado.model.ContentRequest
 import io.legado.model.ReviewsRequest
+import io.legado.model.TocRefreshResult
 import io.legado.rules.JsSandbox
 import io.legado.rules.RuleExecutionException
+import io.legado.rules.RuleIoCancellation
 import io.legado.rules.RuleRunner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +93,8 @@ fun Route.readingRoutes(
         post("/books/chapters") {
             if (!call.requireSameOriginWrite()) return@post
             val request = call.receive<BookRequest>()
+            // 先取版本再查缓存：force 若夹在两步之间，后续迟写仍会被版本判据拦住。
+            val cacheVersion = database.tocCacheVersion(request.sourceId, request.bookUrl)
             val cachedToc = database.getTocCache(request.sourceId, request.bookUrl)
                 ?: database.getTocCache(request.sourceId, request.bookUrl.removeSuffix("/toc") + "/toc")
             // force = 用户手动「刷新目录」：跳过缓存，不走早退，让它重取详情拿最新目录地址。
@@ -99,6 +104,10 @@ fun Route.readingRoutes(
             }
             val fallbackFromContent = database.getCachedChaptersFallback(request.sourceId, request.bookUrl)
             if (request.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID) {
+                if (request.force) {
+                    call.respond(HttpStatusCode.BadGateway, ApiError("toc_refresh_failed", "本地书籍没有可刷新的在线目录"))
+                    return@post
+                }
                 if (fallbackFromContent.isNotEmpty()) {
                     call.respond(fallbackFromContent)
                 } else {
@@ -113,29 +122,49 @@ fun Route.readingRoutes(
             call.respondCatching {
                 try {
                     withContext(Dispatchers.IO) {
-                    withTimeout(4000) {
-                        // 刷新目录：清掉按书页地址和派生地址存的旧缓存，强制重取详情拿最新 tocUrl，
-                        // 用新地址再取一次目录。这样轮换目录地址的源（preUpdateJs 的典型意图）能拿到新章节。
-                        if (request.force) database.clearTocCache(request.sourceId, request.bookUrl)
-                        val direct = if (request.force) null
-                            else runCatching { runner.chapters(source.json, request.bookUrl) }.getOrNull()
-                        // 目录地址常常不等于书页地址（`tocUrl` 要从详情里再取一次），
-                        // 按书页取目录会**安静地返回空列表**而不是报错，所以空结果同样要回落到详情。
-                        val chapters = if (!direct.isNullOrEmpty()) direct else {
-                            val details = runner.details(source.json, request.bookUrl)
-                            runner.chapters(source.json, details.tocUrl).also { database.saveTocCache(request.sourceId, details.tocUrl, it) }
+                        withTimeout(4000) {
+                            RuleIoCancellation.run {
+                                if (request.force) {
+                                    val details = runner.details(source.json, request.bookUrl)
+                                    val chapters = runner.chapters(source.json, details.tocUrl)
+                                    if (chapters.isEmpty()) throw RuleExecutionException("刷新目录失败：书源返回空目录")
+                                    database.replaceTocCacheAndBookshelfUrl(request.sourceId, request.bookUrl, details.tocUrl, chapters)
+                                    TocRefreshResult(chapters, details.tocUrl)
+                                } else {
+                                    val direct = runCatching { runner.chapters(source.json, request.bookUrl) }.getOrNull()
+                                    // 目录地址常常不等于书页地址（`tocUrl` 要从详情里再取一次），
+                                    // 按书页取目录会安静地返回空列表而不是报错，所以空结果同样要回落到详情。
+                                    if (!direct.isNullOrEmpty()) {
+                                        database.saveTocCacheIfUnchanged(
+                                            request.sourceId,
+                                            request.bookUrl,
+                                            listOf(request.bookUrl),
+                                            direct,
+                                            cacheVersion,
+                                        )
+                                        direct
+                                    } else {
+                                        val details = runner.details(source.json, request.bookUrl)
+                                        val chapters = runner.chapters(source.json, details.tocUrl)
+                                        if (chapters.isNotEmpty()) {
+                                            database.saveTocCacheIfUnchanged(
+                                                request.sourceId,
+                                                request.bookUrl,
+                                                listOf(details.tocUrl, request.bookUrl),
+                                                chapters,
+                                                cacheVersion,
+                                            )
+                                        }
+                                        chapters
+                                    }
+                                }
+                            }
                         }
-                        if (chapters.isNotEmpty()) {
-                            database.saveTocCache(request.sourceId, request.bookUrl, chapters)
-                        }
-                        chapters
-                    }
                     }
                 } catch (error: Throwable) {
-                    // 客户端真取消（JobCancellationException）要原样上抛，别兜底后对着已断的连接 respond；
-                    // 本地 withTimeout 抛的 TimeoutCancellationException 才是「这次超时」，继续走回落。
+                    // 客户端真取消要原样上抛；本地超时和 force 刷新失败都不能冒充旧目录成功。
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
-                    if (fallbackFromContent.isNotEmpty()) {
+                    if (!request.force && fallbackFromContent.isNotEmpty()) {
                         fallbackFromContent
                     } else {
                         throw (error as? RuleExecutionException ?: RuleExecutionException(error.message ?: "获取章节列表失败"))

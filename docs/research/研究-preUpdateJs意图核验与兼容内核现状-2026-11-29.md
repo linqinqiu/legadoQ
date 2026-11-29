@@ -118,3 +118,10 @@ grep -rn 'delete from book_toc_cache' product/app/src/main/kotlin/
 /e/Apps/DevTools/android-sdk/platform-tools/sqlite3.exe \
   "file:E:/legado/product/data/legado.sqlite?mode=ro" "select count(*) from source;"
 ```
+
+## 6. 处置记录（2026-11-30）
+
+- **「刷新目录」链路已补齐，但仍不执行 `preUpdateJs`**：`POST /api/books/chapters` 的 `force=true` 现在先重取详情与目录，成功且目录非空后才在同一事务内清旧缓存、写入新缓存并更新已有 `book_shelf.toc_url`；响应改为 `{chapters,tocUrl}`，普通请求仍返回章节数组。空目录、超时、上游异常或本地书强制刷新统一返回 502，不再用正文缓存派生目录冒充刷新成功。
+- 清理只针对书页地址、明确的 `/toc` 派生地址和事务内读到的旧书架指针，不再用子串匹配误删同前缀书籍。普通请求回源前记录缓存版本，写回时在事务内校验；若强制刷新已先提交，即使目录地址不变也靠别名缓存时间戳拦住迟到旧写入。4 秒截止复用 `RuleIoCancellation` 中断阻塞调用，任一步写入失败整体回滚。
+- 阅读器 `handleRefreshToc` 同时更新 `chapters` 与 `details.tocUrl`，并写回 sessionStorage；未加架书籍只写目录缓存，不插入书架记录。
+- 判据：`TocRefreshHttpTest` 十项（成功回传与指针更新、普通冷请求数组与双地址缓存、空目录 502、上游异常 502、写入失败回滚、超时 502、未加架不插入、同前缀缓存不误删、本地书 force 502、迟到普通请求不覆盖）+ `CacheDaoTocTest` 三项（精确与派生缓存清理、通配符按字面量、同地址刷新仍使旧写入失效）+ `api-client.test.ts` 的刷新响应形状回归；HTTP 夹具把 `preUpdateJs` 设为抛错，强制刷新仍成功，证明未执行。`preUpdateJs` / `concurrentRate` / `webJs` 的零执行状态不变。
