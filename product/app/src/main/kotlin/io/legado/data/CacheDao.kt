@@ -59,6 +59,21 @@ internal fun readTocChapters(db: java.sql.Connection, sourceId: String, bookUrl:
 internal fun tocChapterIndex(db: java.sql.Connection, sourceId: String, bookUrl: String, chapterUrl: String): Int =
     readTocChapters(db, sourceId, bookUrl)?.firstOrNull { it.url == chapterUrl }?.index ?: 0
 
+/**
+ * 清掉一本书的目录缓存（「刷新目录」用）：按 `instr` 匹配而不按精确等号 ——
+ * 目录地址可能轮换（`preUpdateJs` 的典型意图），旧缓存的 `toc_url` 不再等于当前地址，
+ * 但仍是当前 `bookUrl` 的派生态。用 `instr` 才能把它们一并清掉；`like '%x%'` 会把
+ * bookUrl 里的 `%`/`_` 当通配符误删别的书，所以这里沿用移出书架那处的写法。
+ */
+fun Database.clearTocCache(sourceId: String, bookUrl: String): Int = write { db ->
+    db.prepareStatement("delete from book_toc_cache where source_id=? and (toc_url=? or instr(toc_url, ?) > 0)").use { stmt ->
+        stmt.setString(1, sourceId)
+        stmt.setString(2, bookUrl)
+        stmt.setString(3, bookUrl)
+        stmt.executeUpdate()
+    }
+}
+
 fun Database.saveTocCache(sourceId: String, tocUrl: String, chapters: List<Chapter>) = write { db ->
     db.prepareStatement("""
         insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)

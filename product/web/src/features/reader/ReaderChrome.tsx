@@ -52,6 +52,7 @@ export interface ReaderChromeProps {
     onCloseDrawer: () => void
     onBackToToc: () => void
     onOpenSourceSwitch: () => void
+    onRefreshToc?: () => void
     onOpenRefresh?: () => void
     onToggleShelf: () => void
     onJumpNote: (note: BookNote) => void
@@ -171,6 +172,7 @@ export function ReaderChrome({
         notesPanel={notesPanel}
         onBackToToc={actions.onBackToToc}
         onOpenSourceSwitch={actions.onOpenSourceSwitch}
+        onRefreshToc={actions.onRefreshToc}
         onOpenRefresh={actions.onOpenRefresh}
         inShelf={inShelf}
         onToggleShelf={actions.onToggleShelf}

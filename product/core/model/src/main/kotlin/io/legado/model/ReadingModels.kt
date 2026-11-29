@@ -2,7 +2,16 @@ package io.legado.model
 
 import kotlinx.serialization.Serializable
 
-@Serializable data class BookRequest(val sourceId: String, val bookUrl: String)
+@Serializable data class BookRequest(
+    val sourceId: String,
+    val bookUrl: String,
+    /**
+     * 强制回源重取并覆盖目录缓存。用户手动「刷新目录」时才带 ——
+     * 平时命中缓存就直接回，省一次站点请求；这里必须能表达"我不要缓存、目录地址可能变了"。
+     * 与 [ContentRequest.force] 同一约定，字段默认 false 保证老客户端零改动。
+     */
+    val force: Boolean = false,
+)
 @Serializable data class BookDetails(
     val sourceId: String,
     val name: String,

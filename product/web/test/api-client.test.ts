@@ -210,3 +210,24 @@ test('api.saveProgress - keepalive; no logical position omits all fields; explic
     globalThis.fetch = originalFetch
   }
 })
+
+test('api client - refreshToc 强制回源带 force:true，普通 chapters 不带', async () => {
+  const originalFetch = globalThis.fetch
+  const bodies: any[] = []
+  globalThis.fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    bodies.push(JSON.parse(String(init?.body ?? '{}')))
+    return new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  try {
+    await api.chapters('src', 'book')
+    assert.deepEqual(bodies[0], { sourceId: 'src', bookUrl: 'book' })
+
+    await api.refreshToc('src', 'book')
+    assert.deepEqual(bodies[1], { sourceId: 'src', bookUrl: 'book', force: true })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

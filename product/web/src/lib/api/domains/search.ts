@@ -92,6 +92,13 @@ export const book = {
       body: JSON.stringify({ sourceId, bookUrl }),
       signal,
     }),
+  /** 手动刷新目录：清服务端旧缓存并重取详情拿最新目录地址。 */
+  refreshToc: (sourceId: string, bookUrl: string, signal?: AbortSignal) =>
+    request<Chapter[]>('/api/books/chapters', {
+      method: 'POST',
+      body: JSON.stringify({ sourceId, bookUrl, force: true }),
+      signal,
+    }),
   content: async (
     sourceId: string,
     chapterUrl: string,

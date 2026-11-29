@@ -184,6 +184,7 @@ export const api = {
   // book
   details: book.details,
   chapters: book.chapters,
+  refreshToc: book.refreshToc,
   content: book.content,
   refreshChapters: book.refreshChapters,
   bookSearch: bookSearch.run,

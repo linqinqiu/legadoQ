@@ -344,6 +344,41 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }
 
   /**
+   * 用户点「刷新目录」：清服务端目录缓存，按最新详情里的目录地址重取章节表。
+   * 站点改版后章节 URL 可能整批变化，这里尽量按 URL 找回正在读那一章；找不到才退回同序号，
+   * 不把读者丢回第一章。预载正文与续接窗口一起清，免得旧章正文挂到新目录的同序号章节上。
+   * 本地书没有书源可回，调用方不传这个回调。
+   */
+  const handleRefreshToc = async () => {
+    const sourceId = currentBook.details.sourceId
+    const bookUrl = currentBook.bookUrl
+    const currentUrl = currentBook.chapters[chapterIndex]?.url
+    try {
+      const chapters = await api.refreshToc(sourceId, bookUrl)
+      if (!chapters.length) {
+        toast.error('没取到目录，可能书源暂时不可用')
+        return
+      }
+      let nextIndex = currentUrl ? chapters.findIndex(item => item.url === currentUrl) : -1
+      if (nextIndex < 0) nextIndex = Math.min(chapterIndex, chapters.length - 1)
+      // 卷分组头没有正文地址，不能当作当前章打开
+      while (nextIndex < chapters.length - 1 && chapters[nextIndex].isVolume) nextIndex += 1
+      const next = { ...currentBook, chapters }
+      setCurrentBook(next)
+      setChapterIndex(nextIndex)
+      setFlowKey(chapters[nextIndex]?.url ?? `toc-${nextIndex}`)
+      setFlowTail([])
+      setFlowHead([])
+      clearPreload()
+      sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: next, index: nextIndex }))
+      void syncCacheStatus()
+      toast.success(`目录已刷新，共 ${chapters.length} 章`)
+    } catch (error) {
+      toast.error(`刷新目录失败：${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  /**
    * 手动刷新正文之后，屏幕上挂着的三处正文都要跟着换：当前章、下方续接段、向前接的段。
    * 服务端缓存此时已经是新正文，这里重取命中缓存、不会二次回源；失败只影响界面这一份，
    * 缓存里已是新内容，翻页回来仍能看到。
@@ -2171,6 +2206,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onCloseDrawer: () => setActiveDrawer(null),
         onBackToToc: () => notesApi.setNotesPanel(false),
         onOpenSourceSwitch: () => { setActiveDrawer(null); setShowSourceSwitch(true) },
+        onRefreshToc: currentBook.details.sourceId === 'loc_book' ? undefined : handleRefreshToc,
         onOpenRefresh: currentBook.details.sourceId === 'loc_book' ? undefined : () => setShowRefreshChapters(true),
         onToggleShelf: () => void toggleShelf(),
         onJumpNote: jumpToNote,
