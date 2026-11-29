@@ -28,7 +28,7 @@ legadoQ 的规则引擎实现面**比第一阶段报告的印象完整**：`&&`�
 | 未识别字段保留 | ✅ | `source` 表存 `payload`，编辑不重新序列化模型 | 这是兼容性的关键底座 |
 | 主键归一化（剥 `#` / `##` 注解） | ⚠️ | `SourceCodec.normalizeSourceId` | 上游把带注解的源视为两条独立记录；legadoQ 合并为一条。同名不同注解的源会互相覆盖 |
 | RSS 源导入 | ✅ | `SourceCodec.parseRss` | |
-| 书源排序 `customOrder` | ❌ | `SourcesDao.importSources` 的 insert 列表无 `sort_order` | 导入后排序丢失，需要用户重排 |
+| 书源排序 `customOrder` | ✅ | `SourcesDao.importSourcesOn` 写入 `sort_order` | 新源与本机未排序源采用导入值；本机已有手动排序优先保留，非法值不阻断导入 |
 
 ## 3. 规则语法矩阵
 

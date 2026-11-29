@@ -28,6 +28,7 @@ import io.legado.data.listReplaceRules
 import io.legado.data.listRssSources
 import io.legado.data.listSources
 import io.legado.data.listSubscriptions
+import io.legado.data.reorderSources
 import io.legado.data.rssSourceIsEnabled
 import io.legado.data.saveProgress
 import io.legado.data.setCookieForUrl
@@ -422,13 +423,14 @@ class BackupImportTest {
             database.importSources(
                 listOf("""{"bookSourceUrl":"https://keep.example","bookSourceName":"本机筛过的源","enabled":false,"bookSourceGroup":"旧分组"}""")
             )
+            database.reorderSources(listOf("https://keep.example"))
             val localGroup = database.createBookGroup("追更中")
             val archive = directory.resolve("backup.zip")
             writeArchive(
                 archive,
                 mapOf(
                     "bookSource.json" to
-                        """[{"bookSourceUrl":"https://keep.example","bookSourceName":"本机筛过的源（备份里改了名）","enabled":true,"bookSourceGroup":"手机分组"},{"bookSourceUrl":"https://fresh.example","bookSourceName":"备份带来的新源","enabled":true}]""",
+                        """[{"bookSourceUrl":"https://keep.example","bookSourceName":"本机筛过的源（备份里改了名）","enabled":true,"bookSourceGroup":"手机分组","customOrder":99},{"bookSourceUrl":"https://fresh.example","bookSourceName":"备份带来的新源","enabled":true,"customOrder":4}]""",
                     "bookGroup.json" to """[{"groupId":77,"groupName":"追更中"},{"groupId":88,"groupName":"完结"},{"groupId":0,"groupName":"默认分组"}]""",
                     "bookshelf.json" to
                         """[{"name":"新书","author":"某作者","bookUrl":"https://keep.example/book/1","origin":"https://keep.example","tocUrl":"https://keep.example/book/1","group":77,"durChapterIndex":3,"durChapterTime":1782343455600},{"name":"老格式书","bookUrl":"https://keep.example/book/3","origin":"https://keep.example","tocUrl":"https://keep.example/book/3","groupId":88,"durChapterIndex":2},{"name":"没带组的书","bookUrl":"https://keep.example/book/2","origin":"https://keep.example","tocUrl":"https://keep.example/book/2"}]""",
@@ -441,8 +443,11 @@ class BackupImportTest {
             assertFalse("已存在的书源必须仍是本机那台的停用状态", kept.enabled)
             assertEquals("本机筛过的源（备份里改了名）", kept.name)
             assertEquals("分组等内容照常更新", "手机分组", kept.group)
+            assertEquals("备份不能覆盖本机已经排好的位置", 1, kept.sortOrder)
+            val fresh = database.listSources(null).first { it.url == "https://fresh.example" }
             // 新入库的源没有"本机选择"可保留，按包内值
-            assertTrue(database.listSources(null).first { it.url == "https://fresh.example" }.enabled)
+            assertTrue(fresh.enabled)
+            assertEquals("新源采用包内 customOrder", 4, fresh.sortOrder)
 
             val groups = database.listBookGroups()
             assertEquals(2, summary.bookGroups)

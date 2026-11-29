@@ -330,8 +330,8 @@ internal fun Database.importSourcesOn(db: java.sql.Connection, rawSources: List<
         // `source_group` 反过来：备份里的分类**照常更新**（那是书源作者写的，比本机旧值新）。
         // 但体检标签是我们自己打在这个字段里的，覆盖一次就没了 —— 所以写之前把本机那几个
         // 体检标签并回去（见 [mergeHealthTags]）。用户自己写的标签仍以备份为准。
-        db.prepareStatement("""insert into source(id,name,source_url,source_group,enabled,is_js,payload,version,updated_at,has_login,has_rules)
-            values(?,?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set name=excluded.name,source_url=excluded.source_url,source_group=excluded.source_group,is_js=excluded.is_js,payload=excluded.payload,version=excluded.version,updated_at=excluded.updated_at,has_login=excluded.has_login,has_rules=excluded.has_rules""").use { save ->
+        db.prepareStatement("""insert into source(id,name,source_url,source_group,enabled,is_js,payload,version,updated_at,has_login,has_rules,sort_order)
+            values(?,?,?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set name=excluded.name,source_url=excluded.source_url,source_group=excluded.source_group,is_js=excluded.is_js,payload=excluded.payload,version=excluded.version,updated_at=excluded.updated_at,has_login=excluded.has_login,has_rules=excluded.has_rules,sort_order=coalesce(source.sort_order,excluded.sort_order)""").use { save ->
             unique.values.forEach { parsed ->
                 current.setString(1, parsed.id)
                 val (version, localGroup) = current.executeQuery().use { result ->
@@ -341,7 +341,9 @@ internal fun Database.importSourcesOn(db: java.sql.Connection, rawSources: List<
                 save.setString(1, parsed.id); save.setString(2, parsed.name); save.setString(3, parsed.url)
                 save.setString(4, mergeHealthTags(parsed.group, localGroup))
                 save.setInt(5, if (parsed.enabled) 1 else 0); save.setInt(6, if (parsed.isJs) 1 else 0); save.setString(7, parsed.json)
-                save.setLong(8, (version ?: 0) + 1); save.setLong(9, System.currentTimeMillis()); save.setInt(10, if (parsed.hasLogin) 1 else 0); save.setInt(11, if (parsed.hasRules) 1 else 0); save.addBatch()
+                save.setLong(8, (version ?: 0) + 1); save.setLong(9, System.currentTimeMillis()); save.setInt(10, if (parsed.hasLogin) 1 else 0); save.setInt(11, if (parsed.hasRules) 1 else 0)
+                if (parsed.customOrder == null) save.setNull(12, java.sql.Types.INTEGER) else save.setInt(12, parsed.customOrder)
+                save.addBatch()
             }
             save.executeBatch()
         }
