@@ -314,7 +314,13 @@ data class SourceLoginStateRecord(
 @Serializable data class SourceWriteRequest(val json: String, val version: Long? = null)
 @Serializable data class SourceValidateRequest(val json: String? = null)
 @Serializable data class ImportRequest(val sources: List<String>, val overwrite: Boolean = true)
-@Serializable data class ImportResponse(val imported: Int, val updated: Int = 0, val skipped: Int, val errors: List<String>)
+@Serializable data class ImportResponse(
+    val imported: Int,
+    val updated: Int = 0,
+    val skipped: Int,
+    val errors: List<String>,
+    val warnings: List<String> = emptyList(),
+)
 @Serializable data class SubscriptionWriteRequest(val url: String, val enabled: Boolean = true)
 @Serializable data class SourceSubscription(
     val id: Long,

@@ -114,7 +114,7 @@ class ApiRoutesHttpTest {
 
             // 2. Import valid sources
             val sampleSource1 = """{"bookSourceUrl":"https://source1.com","bookSourceName":"测试源1","searchUrl":"/search?k={{key}}","ruleSearch":{"bookList":"$.data","name":"$.title","bookUrl":"/b/{{$.id}}"}}"""
-            val sampleSource2 = """{"bookSourceUrl":"https://source2.com","bookSourceName":"测试源2","searchUrl":"/search?k={{key}}","ruleSearch":{"bookList":"$.data","name":"$.title","bookUrl":"/b/{{$.id}}"}}"""
+            val sampleSource2 = """{"bookSourceUrl":"https://source2.com","bookSourceName":"测试源2","searchUrl":"/search?k={{key}}","ruleSearch":{"bookList":"$.data","name":"$.title","bookUrl":"/b/{{$.id}}"},"ruleToc":{"preUpdateJs":"java.refreshTocUrl()"}}"""
 
             val importResp = client.post("/api/sources/import") {
                 contentType(ContentType.Application.Json)
@@ -123,6 +123,7 @@ class ApiRoutesHttpTest {
             assertEquals(HttpStatusCode.OK, importResp.status)
             val importResult = importResp.body<ImportResponse>()
             assertEquals(2, importResult.imported)
+            assertTrue(importResult.warnings.any { it.contains("测试源2") && it.contains("preUpdateJs") })
 
             // 3. List sources
             val listResp = client.get("/api/sources")

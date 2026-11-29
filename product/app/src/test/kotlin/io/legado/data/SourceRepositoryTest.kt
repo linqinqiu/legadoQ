@@ -256,4 +256,40 @@ class SourceRepositoryTest {
             fixture.close()
         }
     }
+
+    @Test
+    fun `导入回传书源名与兼容性告警`() {
+        val fixture = fixture("legado-repo-source-import-warnings")
+        try {
+            val warningSource = """{"bookSourceUrl":"https://src-probe.example/warn","bookSourceName":"告警源","searchUrl":"/s","ruleSearch":{"bookList":"$.data"},"ruleToc":{"preUpdateJs":"java.refreshTocUrl()"}}"""
+            val cleanSource = """{"bookSourceUrl":"https://src-probe.example/clean","bookSourceName":"干净源","searchUrl":"/s","ruleSearch":{"bookList":"$.data"}}"""
+
+            val imported = fixture.repository.importSources(listOf(warningSource, cleanSource))
+
+            assertEquals(2, imported.imported)
+            assertEquals(1, imported.warnings.size)
+            assertTrue(imported.warnings.single().contains("告警源"))
+            assertTrue(imported.warnings.single().contains("preUpdateJs"))
+            assertTrue(imported.warnings.single().contains("不执行"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `重复书源只按最终版本回兼容性告警`() {
+        val fixture = fixture("legado-repo-source-import-duplicate-warning")
+        try {
+            val warningSource = """{"bookSourceUrl":"https://src-probe.example/same","bookSourceName":"同名源","searchUrl":"/s","ruleSearch":{"bookList":"$.data"},"ruleToc":{"preUpdateJs":"java.refreshTocUrl()"}}"""
+            val cleanSource = """{"bookSourceUrl":"https://src-probe.example/same","bookSourceName":"同名源","searchUrl":"/s","ruleSearch":{"bookList":"$.data"}}"""
+
+            val imported = fixture.repository.importSources(listOf(warningSource, cleanSource))
+
+            assertEquals(1, imported.imported)
+            assertEquals(1, imported.skipped)
+            assertTrue(imported.warnings.isEmpty())
+        } finally {
+            fixture.close()
+        }
+    }
 }

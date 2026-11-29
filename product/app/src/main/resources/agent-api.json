@@ -150,7 +150,7 @@
         ],
         "overwrite": "服务端不看这个字段：导入永远是按 id 覆盖式 upsert（已在库的保留本机启用/停用选择），别指望 false 能跳过同名"
       },
-      "response": "{imported,updated,skipped,errors[]}",
+      "response": "{imported,updated,skipped,errors[],warnings[]}；warnings 是成功解析书源的兼容性告警，按最终去重结果返回，errors 仍只表示解析失败",
       "group": "书源"
     },
     {
@@ -611,7 +611,7 @@
       "write": true,
       "group": "书源订阅",
       "purpose": "立刻更新这一个订阅（去抓那个地址，把拿到的书源入库）",
-      "response": "{imported,updated,skipped,errors}；抓取失败 502 subscription_update_failed"
+      "response": "{imported,updated,skipped,errors[],warnings[]}；warnings 为订阅书源的兼容性告警；抓取失败 502 subscription_update_failed"
     },
     {
       "method": "POST",
@@ -808,7 +808,7 @@
           "每份是 RSS 源 JSON 字符串"
         ]
       },
-      "response": "{imported,updated,skipped,errors}"
+      "response": "{imported,updated,skipped,errors[],warnings[]}；RSS 导入的 warnings 目前为空"
     },
     {
       "method": "POST",
