@@ -149,4 +149,4 @@ jobs:
       # 阈值按当前实测结构标定（见 tools/verify/depth-check.mjs 顶部）。
       # 2026-11 起改为「显式基线 + 只许单调缩小」：新过深文件红，基线该缩没缩也红。
       - name: 目录深度门禁
-        run: node product/tools/verify/depth-check.mjs
+        run: node tools/verify/depth-check.mjs
