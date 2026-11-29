@@ -10,6 +10,7 @@ import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
 import { Icon } from '../../icons'
 import { contentImageUrl, findFirstFullyVisibleParagraphIndex, isAtBottomBoundary, isAtTopBoundary, isInteractiveReaderTarget, isSameSiteAsset, isTapGesture, paginateWheelStep, swipeDirection, ViewportBounds } from './interaction/readerInteractions'
+import { shouldFinishReaderGesture, shouldStartReaderGesture, type ReaderGestureStart } from './interaction/readerGestures'
 import { contentRecoveryLabel, resolveContentRecovery } from '../../lib/shelfSourceFallback'
 import { readerImageSrc } from './content/readerImage'
 import { TapAction, zoneAt } from './interaction/tapZones'
@@ -187,7 +188,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const restoredRef = useRef(false)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const lastScrollYRef = useRef(0)
-  const pointerStartRef = useRef<{ x: number; y: number; target: EventTarget | null; hadSelection: boolean } | null>(null)
+  const pointerStartRef = useRef<(ReaderGestureStart & { x: number; y: number; target: EventTarget | null }) | null>(null)
   const boundaryTimerRef = useRef<number | null>(null)
   const targetInitialPageRef = useRef<'first' | 'last' | null>(null)
   const initialPagePositionRef = useRef<number | null>(null)
@@ -1961,8 +1962,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 只认主键。右键是"叫出上下文菜单"的手势，不是翻页：原来这里没判 button，
     // 右键点正文会一路走到 `paginateTapZone` / `scrollTapZone`，于是"右键 → 取消菜单"之后
     // 页面已经翻了一页 / 正文往上滚了一屏（用户 2026-10-04：「鼠标右键点击正文页面取消后正文莫名向上移动」）。
-    if (event.button !== 0) return
-    if (loading || activeDrawer || isInteractiveReaderTarget(event.target)) return
+    if (!shouldStartReaderGesture({
+      button: event.button,
+      loading,
+      drawerOpen: !!activeDrawer,
+      interactive: isInteractiveReaderTarget(event.target),
+    })) return
     // 「手上选着字」这件事必须在**落下那一刻**记下来，不能等抬手再看：
     // 抬手点别处时，选区已经被那次点击收掉了（`getSelection().toString()` 变空），
     // 于是"选着字时点一下"会当成普通点 → 照样翻页 —— 选字时点右边仍然会翻，
@@ -2035,8 +2040,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
     const start = pointerStartRef.current
     pointerStartRef.current = null
-    if (event.button !== 0) return
-    if (!start || loading || isInteractiveReaderTarget(event.target) || isInteractiveReaderTarget(start.target) || start.hadSelection) return
+    // 新手势已在 pointerdown 拦过加载态；抬手时刷新不能撤销这次翻页。
+    if (!start || !shouldFinishReaderGesture(start, {
+      button: event.button,
+      interactive: isInteractiveReaderTarget(event.target),
+      startInteractive: isInteractiveReaderTarget(start?.target ?? null),
+    })) return
 
     if (activeDrawer) {
       setActiveDrawer(null)
@@ -2064,6 +2073,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         runTapAction(zoneAt(settings.tapZones.scroll, event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height))
       }
     }
+  }
+
+  const onPointerCancel = () => {
+    pointerStartRef.current = null
   }
 
   /**
@@ -2232,7 +2245,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       uiV2={uiV2}
       flowKey={flowKey}
       refs={{ main: readerMainRef, viewport: viewportRef, body: bodyRef, anchor: anchorSectionRef, sentinel: chunkSentinelRef }}
-      events={{ onMouseUp: notesApi.onReaderMouseUp, onPointerDown, onPointerUp, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu }}
+      events={{ onMouseUp: notesApi.onReaderMouseUp, onPointerDown, onPointerUp, onPointerCancel, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu }}
       pagination={{
         pageIndex, pageCount, stride, columnWidth, columnGap, isDoubleColumn,
         pageAnim, fading, slideAnimOn, coverTurn, coverEntered, onCoverTransitionEnd,

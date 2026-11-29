@@ -36,6 +36,7 @@ export interface ReaderBodyProps {
     onMouseUp: (event: ReactMouseEvent<HTMLElement>) => void
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void
     onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void
+    onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void
     onWheel: (event: ReactWheelEvent<HTMLDivElement>) => void
     onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
   }
@@ -206,9 +207,9 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
   )
 
   return (
-    <section ref={refs.main} className="reader-main" onMouseUp={events.onMouseUp}>
+    <section ref={refs.main} className="reader-main" onMouseUp={events.onMouseUp} onPointerDown={events.onPointerDown} onPointerUp={events.onPointerUp} onPointerCancel={events.onPointerCancel} onContextMenu={events.onContextMenu}>
       {pageMode === 'paginate' ? (
-        <div className="reader-paginated-wrap" onPointerDown={events.onPointerDown} onPointerUp={events.onPointerUp} onWheel={events.onWheel} onContextMenu={events.onContextMenu}>
+        <div className="reader-paginated-wrap" onWheel={events.onWheel}>
           <div ref={refs.viewport} className={`reader-paginated-viewport ${pagination.isDoubleColumn ? 'is-double-column' : ''}${pagination.pageAnim === 'fade' && pagination.fading ? ' is-fading' : ''}`}>
             <div className={`reader-paginated-track${pagination.slideAnimOn ? ' is-anim-slide' : ''}`} style={{ transform: `translateX(-${pagination.pageIndex * pagination.stride}px)` }}>
               <article ref={refs.body} key={flowKey} className={`reader-paginated-column-body chapter-enter${stale ? ' is-stale' : ''}`} style={{ columnWidth: `${pagination.columnWidth}px`, columnGap: `${pagination.columnGap}px` }}>
@@ -240,7 +241,7 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
           </footer>
         </div>
       ) : (
-        <article className={`reading-content chapter-enter${stale ? ' is-stale' : ''}`} key={flowKey} onPointerDown={events.onPointerDown} onPointerUp={events.onPointerUp} onContextMenu={events.onContextMenu}>
+        <article className={`reading-content chapter-enter${stale ? ' is-stale' : ''}`} key={flowKey}>
           <section ref={refs.anchor} className="reader-flow-chapter" data-chapter-index={chapter?.index ?? 0}>
             <h1>{convert(shownTitle ?? '')}</h1>
             {stale && <p className="reader-chapter-incoming" role="status">正在载入：{convert(incomingTitle)}</p>}
