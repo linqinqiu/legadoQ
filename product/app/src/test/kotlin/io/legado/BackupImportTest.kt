@@ -405,6 +405,32 @@ class BackupImportTest {
         }
     }
 
+    @Test
+    fun `backup import keeps local group order and applies upstream order to new groups`() {
+        val directory = Files.createTempDirectory("legado-backup-group-order")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            database.createBookGroup("追更中")
+            val archive = directory.resolve("groups.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookGroup.json" to """[{"groupId":77,"groupName":"追更中","order":99},{"groupId":88,"groupName":"后到","order":20},{"groupId":99,"groupName":"先到","order":10},{"groupId":100,"groupName":"坏值","order":"abc"}]""",
+                ),
+            )
+
+            assertEquals(4, BackupImporter(database).import(archive).bookGroups)
+            assertEquals(
+                listOf("追更中", "坏值", "先到", "后到"),
+                database.listBookGroups().map { it.name },
+            )
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     /**
      * 备份导入**绝不覆盖本机书源的启用选择**：这台库里「4,876 源只启用 2 个」是用户的策展，
      * 而手机备份里几乎全是 `enabled=true`（实测那份手机备份是 7,278/7,441 条启用位为 true），覆盖一次就是

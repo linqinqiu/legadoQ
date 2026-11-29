@@ -3,6 +3,7 @@ package io.legado
 import io.legado.backup.BackupExporter
 import io.legado.backup.BackupImporter
 import io.legado.model.BackupShelfEntry
+import io.legado.model.BookGroupImportEntry
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.ReadingProgress
 import io.legado.model.ReplaceRule
@@ -12,6 +13,7 @@ import io.legado.data.assignBookGroup
 import io.legado.data.createBookGroup
 import io.legado.data.forEachRssPayload
 import io.legado.data.forEachShelfEntry
+import io.legado.data.importBookGroups
 import io.legado.data.importRssSources
 import io.legado.data.importSources
 import io.legado.data.saveReplaceRule
@@ -211,6 +213,40 @@ class BackupExportRoundTripTest {
     }
 
     @Test
+    fun `分组包往返保留本机排序`() {
+        val directory = Files.createTempDirectory("legado-backup-group-order-roundtrip")
+        val source = Database(directory.resolve("source.sqlite").toString())
+        val target = Database(directory.resolve("target.sqlite").toString())
+        try {
+            source.initialize()
+            target.initialize()
+            source.importBookGroups(
+                listOf(
+                    BookGroupImportEntry(77L, "后到", 20),
+                    BookGroupImportEntry(88L, "先到", 10),
+                ),
+            )
+            assertEquals(listOf("先到", "后到"), source.listBookGroups().map { it.name })
+
+            val bytes = ByteArrayOutputStream().also { BackupExporter.exportBookGroups(source, it) }.toByteArray()
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                assertEquals("bookGroup.json", zip.nextEntry?.name)
+                val text = zip.readBytes().toString(Charsets.UTF_8)
+                assertTrue("导出要显式带上上游 order", text.contains("\"order\":0") && text.contains("\"order\":1"))
+            }
+
+            val archive = directory.resolve("groups.zip")
+            Files.write(archive, bytes)
+            assertEquals(2, BackupImporter(target).import(archive).bookGroups)
+            assertEquals(listOf("先到", "后到"), target.listBookGroups().map { it.name })
+        } finally {
+            source.close()
+            target.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `导出的 RSS 源包能原样导回空库`() {
         val directory = Files.createTempDirectory("legado-backup-export-rss")
         val source = Database(directory.resolve("source.sqlite").toString())
@@ -286,6 +322,7 @@ class BackupExportRoundTripTest {
                 assertEquals("bookGroup.json", zip.nextEntry?.name)
                 val groupsText = zip.readBytes().toString(Charsets.UTF_8)
                 assertTrue("分组要一起导出", groupsText.contains("玄幻"))
+                assertTrue("书架包里的分组也要显式带上 order", groupsText.contains("\"order\":0"))
             }
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 zip.nextEntry

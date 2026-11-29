@@ -107,9 +107,7 @@ internal object BackupExporter {
             val groups = database.listBookGroups()
             if (groups.isNotEmpty()) {
                 writeArrayEntry(zip, GROUPS_ENTRY) { emit ->
-                    for (group in groups) {
-                        emit(buildJsonObject { put("groupId", group.id); put("groupName", group.name) }.toString())
-                    }
+                    groups.forEachIndexed { order, group -> emit(groupJson(group, order)) }
                 }
             }
             writeArrayEntry(zip, SHELF_ENTRY) { emit ->
@@ -215,13 +213,18 @@ internal object BackupExporter {
      * **保留原 groupId，不重编号**：书架那一路（bookshelf.json 的 group 字段）引用的就是这个号，
      * 导入侧 importBookGroupsOn 再按名字把它映射成本机 id。这里一重编，书就自动掉进空分组。
      *
-     * 与替换规则一样是几十条量级，拼数组一次写完。
+     * 与替换规则一样是几十条量级，拼数组一次写完；按当前列表顺序写连续 `order`，不依赖数组次序隐式表达排序。
      */
     fun exportBookGroups(database: Database, out: OutputStream) =
-        writeJsonArray(out, GROUPS_ENTRY) { emit -> database.listBookGroups().forEach { emit(groupJson(it)) } }
+        writeJsonArray(out, GROUPS_ENTRY) { emit ->
+            database.listBookGroups().forEachIndexed { order, group -> emit(groupJson(group, order)) }
+        }
 
-    private fun groupJson(group: BookGroup): String =
-        buildJsonObject { put("groupId", group.id); put("groupName", group.name) }.toString()
+    private fun groupJson(group: BookGroup, order: Int): String = buildJsonObject {
+        put("groupId", group.id)
+        put("groupName", group.name)
+        put("order", order)
+    }.toString()
 
     /**
      * 导出**原生域备份**：一个包里放全部六域（默认入口），不含个性化留档与图片。
@@ -238,7 +241,9 @@ internal object BackupExporter {
     internal fun writeAll(database: Database, zip: ZipOutputStream) {
             writeArrayEntry(zip, SOURCES_ENTRY) { emit -> database.forEachSourcePayload(emit) }
             writeArrayEntry(zip, RULES_ENTRY) { emit -> database.exportReplaceRules(null).forEach { emit(ruleJson(it)) } }
-            writeArrayEntry(zip, GROUPS_ENTRY) { emit -> database.listBookGroups().forEach { emit(groupJson(it)) } }
+            writeArrayEntry(zip, GROUPS_ENTRY) { emit ->
+                database.listBookGroups().forEachIndexed { order, group -> emit(groupJson(group, order)) }
+            }
             writeArrayEntry(zip, RSS_ENTRY) { emit -> database.forEachRssPayload(emit) }
             writeArrayEntry(zip, SUBSCRIPTIONS_ENTRY) { emit ->
                 database.listSubscriptions().forEach { emit(subscriptionJson(it)) }

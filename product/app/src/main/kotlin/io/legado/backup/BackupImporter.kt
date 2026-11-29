@@ -36,6 +36,7 @@ import io.legado.model.BackupImportPreview
 import io.legado.model.BackupSectionPreview
 import io.legado.model.BackupShelfEntry
 import io.legado.model.BackupSubscriptionEntry
+import io.legado.model.BookGroupImportEntry
 import io.legado.model.ImportResponse
 import io.legado.model.KeptBackupEntry
 import io.legado.model.LibraryImportResult
@@ -192,7 +193,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
 
     private data class PreparedBackup(
         val sources: List<String>, val rules: List<ReplaceRule>, val shelf: List<BackupShelfEntry>,
-        val groups: List<Pair<Long, String>>, val rss: List<String>,
+        val groups: List<BookGroupImportEntry>, val rss: List<String>,
         val subscriptions: List<BackupSubscriptionEntry>, val present: Set<String>,
         val pendingKeeps: List<Pair<String, String>>, val cookieRows: List<CookieRow>,
         val cookieNote: String? = null,
@@ -291,7 +292,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val rawShelf = mutableListOf<JsonElement>()
         val rules = mutableListOf<ReplaceRule>()
         val shelf = mutableListOf<BackupShelfEntry>()
-        val groups = mutableListOf<Pair<Long, String>>()
+        val groups = mutableListOf<BookGroupImportEntry>()
         val rss = mutableListOf<String>()
         val subscriptions = mutableListOf<BackupSubscriptionEntry>()
         val cookieRows = mutableListOf<CookieRow>()
@@ -363,7 +364,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         sources: List<String>,
         rules: List<ReplaceRule>,
         shelf: List<BackupShelfEntry>,
-        groups: List<Pair<Long, String>>,
+        groups: List<BookGroupImportEntry>,
         rss: List<String>,
         subscriptions: List<BackupSubscriptionEntry>,
         present: Set<String>,
@@ -625,17 +626,17 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     }
 
     /**
-     * `bookGroup.json`（上游 `Backup.kt:285` ← `bookGroupDao.all`）：只取 `groupId + groupName`。
-     * `cover/order/show/bookSort/onlyUpdateRead` 是手机端的展示偏好，服务端没有对应行为，不假装承接。
+     * `bookGroup.json`（上游 `Backup.kt:285` ← `bookGroupDao.all`）：取 `groupId/groupName/order`。
+     * `cover/show/bookSort/onlyUpdateRead` 是手机端的展示与刷新偏好，服务端没有对应行为，不假装承接。
      */
-    private fun parseBookGroups(text: String): List<Pair<Long, String>> =
+    private fun parseBookGroups(text: String): List<BookGroupImportEntry> =
         LegacyBackup.elementsOf(text).mapNotNull(::groupOf)
 
-    private fun groupOf(element: JsonElement): Pair<Long, String>? {
+    private fun groupOf(element: JsonElement): BookGroupImportEntry? {
         val group = element as? JsonObject ?: return null
         val id = group.number("groupId") ?: return null
         val name = group.text("groupName")?.trim() ?: return null
-        return id to name
+        return BookGroupImportEntry(id, name, group.int("order"))
     }
 
     /**
@@ -685,6 +686,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
     private fun JsonObject.number(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()
 
     internal companion object {
         val SECTION_IDS = setOf("sources", "rules", "shelf", "groups", "rss", "subscriptions", "cookies", "kept")
