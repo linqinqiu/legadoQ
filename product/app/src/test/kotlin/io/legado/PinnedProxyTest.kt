@@ -12,6 +12,9 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -197,6 +200,119 @@ class PinnedProxyTest {
     }
 
     // ---- helpers ----
+
+    @Test
+    fun `关闭代理会释放 CONNECT 明文响应与未完成请求头连接`() {
+        listOf("CONNECT", "GET", "HEAD_ONLY").forEach { mode ->
+            val peer = AtomicReference<Socket>()
+            val received = CountDownLatch(1)
+            val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).also { closables += it }
+            if (mode != "HEAD_ONLY") thread(isDaemon = true) {
+                server.accept().also { socket ->
+                    peer.set(socket)
+                    socket.soTimeout = 2_000
+                    if (mode == "GET") readHead(socket)
+                    received.countDown()
+                }
+            }
+            val proxy = pinnedProxy(true).also { closables += it }
+            Socket(InetAddress.getLoopbackAddress(), proxy.port).use { client ->
+                client.soTimeout = 2_000
+                val request = when (mode) {
+                    "CONNECT" -> "CONNECT 127.0.0.1:${server.localPort} HTTP/1.1\r\n\r\n"
+                    "GET" -> "GET http://127.0.0.1:${server.localPort}/ HTTP/1.1\r\n\r\n"
+                    else -> "GET "
+                }
+                client.getOutputStream().write(request.toByteArray())
+                client.getOutputStream().flush()
+                if (mode == "CONNECT") assertTrue(readHead(client).contains("200"))
+                if (mode != "HEAD_ONLY") assertTrue(received.await(2, TimeUnit.SECONDS))
+                // 请求头连接还没被 accept 也应在关闭后立即拒绝；不依赖线程名或内部集合。
+                try {
+                    proxy.close()
+                    proxy.close()
+                    assertSocketClosed(client, "$mode 客户端")
+                    peer.get()?.let { assertSocketClosed(it, "$mode 源站") }
+                } finally {
+                    peer.get()?.close()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `CONNECT 半关闭传递 EOF 并保留源站尾响应`() {
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).also { closables += it }
+        val request = AtomicReference<String>()
+        val completed = CountDownLatch(1)
+        thread(isDaemon = true) {
+            server.accept().use { origin ->
+                origin.soTimeout = 2_000
+                runCatching {
+                    request.set(String(origin.getInputStream().readBytes()))
+                    origin.getOutputStream().write("tail-response".toByteArray())
+                    origin.getOutputStream().flush()
+                }
+            }
+            completed.countDown()
+        }
+        val proxy = pinnedProxy(true).also { closables += it }
+        Socket(InetAddress.getLoopbackAddress(), proxy.port).use { client ->
+            client.soTimeout = 3_000
+            client.getOutputStream().write("CONNECT 127.0.0.1:${server.localPort} HTTP/1.1\r\n\r\nrequest".toByteArray())
+            client.getOutputStream().flush()
+            assertTrue(readHead(client).contains("200"))
+            client.shutdownOutput()
+            assertEquals("tail-response", readAll(client))
+            assertTrue(completed.await(2, TimeUnit.SECONDS))
+            assertEquals("request", request.get())
+        }
+    }
+
+    private fun assertSocketClosed(socket: Socket, label: String) {
+        val result = runCatching { socket.getInputStream().read() }
+        assertTrue("$label 未及时关闭：$result", result.getOrNull() == -1 ||
+            result.exceptionOrNull() is java.net.SocketException)
+    }
+
+    @Test
+    fun `CONNECT 半关闭后静默源站在期限内回收`() {
+        val peer = AtomicReference<Socket>()
+        val received = CountDownLatch(1)
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).also { closables += it }
+        thread(isDaemon = true) {
+            server.accept().also { origin ->
+                peer.set(origin)
+                received.countDown()
+            }
+        }
+        val proxy = PinnedProxy(allowLoopback = true, halfCloseTimeoutMs = 200).start().also { closables += it }
+        Socket(InetAddress.getLoopbackAddress(), proxy.port).use { client ->
+            client.soTimeout = 2_000
+            client.getOutputStream().write("CONNECT 127.0.0.1:${server.localPort} HTTP/1.1\r\n\r\n".toByteArray())
+            client.getOutputStream().flush()
+            assertTrue(readHead(client).contains("200"))
+            assertTrue(received.await(2, TimeUnit.SECONDS))
+            try {
+                client.shutdownOutput()
+                assertSocketClosed(client, "静默源站对应客户端")
+                val connected = peer.get()
+                connected.soTimeout = 2_000
+                assertSocketClosed(connected, "静默源站")
+                // 仅传 EOF 仍可能留下连接：持续写到关闭/RST，确认对端释放。
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                var released = false
+                while (!released && System.nanoTime() < deadline) {
+                    released = runCatching {
+                        connected.getOutputStream().write(ByteArray(1024))
+                        connected.getOutputStream().flush()
+                    }.isFailure
+                    if (!released) Thread.sleep(10)
+                }
+                assertTrue("源站连接必须完整关闭，不能只收到发送方向 EOF", released)
+            } finally { peer.get()?.close() }
+        }
+    }
 
     private fun pinnedProxy(allowLoopback: Boolean): PinnedProxy =
         PinnedProxy(allowLoopback = allowLoopback).start()

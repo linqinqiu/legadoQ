@@ -891,3 +891,27 @@ fatJar **BUILD SUCCESSFUL in 3m39s**；产物 `E:\legado\product\app\build\libs\
 ### 30.4 保留的后续边界
 
 本轮完成源码推送和本机运行更新，未发布正式三资产发行包或合并 main。`PinnedProxy.close()` 活跃连接/half-close 静默源站回收仍需补负向判据并修复；非 BMP URL 编码仅为候选。真实 HTTPS WebDAV 供应商账号/NAS 私网、手机 App 双向格式恢复、搜索真实源和桌面正式包尚未验收。§26 的 73 项浏览器与 §24 的 81 项手机样本隔离结果保留原日期，不冒充本轮重跑。
+
+## 31. 2026-11-29 PinnedProxy 活跃连接回收与 half-close 收尾
+
+本节关闭 §29.3 / §30.4 登记的「活跃连接关闭 / half-close 静默源站回收」遗留。基线：工作树在途三文件（`PinnedProxy.kt` +95/-12、`PinnedProxyTest.kt` +116、`CHANGELOG.md`），跨 11-28、11-29 两份核验文档被记录为「有意义的在途修复」；本轮只做验证、补日志、更新状态，不改实现。
+
+### 31.1 改动内容（在途，非本轮新写）
+
+`core/ops/PinnedProxy.kt`：
+
+- `active = ConcurrentHashMap.newKeySet<Socket>()` 跟踪所有已接入的连接（含握手未完成、正在 connect 的生产连接）；`track()` 对 close 先于/后于 add 两种次序都保证关闭，`release()`=close + 从集合移除；`close()` 关监听 socket 后遍历 `active` 全关。
+- `openOrigin()` 用 `Socket()` 空壳先登记再 `connect(...)`，让 `close()` 能中断正在建连的 socket；测试注入的 `connect` lambda 仍直连（自带已连接 socket）。
+- CONNECT 隧道把双向 `copyTo` 换成 `relay()`：读端 EOF 时先 `destination.shutdownOutput()`（只关单向，给源站回尾响应的机会），再 `onEof()` 经一次性 `halfClosed` 闸调度 `HALF_CLOSE_REAPER`（daemon 单线程池，`removeOnCancelPolicy`）在 `halfCloseTimeoutMs`（默认 5s）后强关两端；下游 relay 返回后 `upstream.join` 两次并强关，finally 取消定时任务。异常路径 `relay()` 直接关两端。
+- 明文 `forward()` 的 `origin.use` 换成 try/finally + `release(origin)`，确保响应回流后释放。
+
+### 31.2 实测判据
+
+- `PinnedProxyTest` **12/12**（JUnit XML `tests=12 skipped=0 failures=0 errors=0`），其中新增 3 项：`关闭代理会释放 CONNECT 明文响应与未完成请求头连接`、`CONNECT 半关闭传递 EOF 并保留源站尾响应`、`CONNECT 半关闭后静默源站在期限内回收`（注入 `halfCloseTimeoutMs=200`）。
+- 后端全量 `./gradlew :app:test --no-daemon` **BUILD SUCCESSFUL**（7m39s）；单测单独跑也是 BUILD SUCCESSFUL（1m11s）。
+- 核心门禁：`changelog:check` / `version:check`（0.3.0/build56 八处一致）/ `docs:api-check`（153 端点 / 19 组）全绿。
+- 架构门禁 `node tools/verify/architecture-check.mjs` 报 G4/G8 两条，均非本轮引入：G4 命中 `LibraryRestoreDao.kt` / `SourceVersionDao.kt` 的 `connect{}` 只读预览事务（autoCommit=false + rollback，不写数据）；G8 为 styles.css 6788 > 6760。两者由已推送的 `e582174` 带入，且该脚本不在 CI、非 npm script，仅本地辅助门禁，本轮不扩大范围处理。
+
+### 31.3 状态
+
+改动仍在工作树（未提交），CHANGELOG 已补 PinnedProxy 尾响应/连接回收条目与 `071430b` 手动刷新目录条目。版本保持 0.3.0/build56，未打 jar、未重启日常 1234（纯源码修复，运行 jar 更新另排）。非 BMP URL 编码仍是未运行确认候选。
