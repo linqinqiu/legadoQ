@@ -300,6 +300,13 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val pendingKeeps = mutableListOf<Pair<String, String>>()
 
         for (entry in elements) {
+            val keepName = entry.name?.takeUnless { isNativeName(it) }?.let { name ->
+                BackupStore.KEEP_NAMES.firstOrNull { it.equals("$name.json", ignoreCase = true) }
+            }
+            if (keep != null && keepName != null) {
+                pendingKeeps += keepName to entry.value.toString()
+                continue
+            }
             val obj = entry.value as? JsonObject ?: continue
             when (sectionOf(obj)) {
                 Section.SOURCE -> { rawSources += obj; sourceOf(obj)?.let { sources += it } }
@@ -520,7 +527,13 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val out = mutableListOf<JsonEntry>()
         fun walk(value: JsonElement, name: String?) {
             when (value) {
-                is JsonArray -> value.forEach { walk(it, name) }
+                is JsonArray -> {
+                    if (name != null && !isNativeName(name) && isKeepName("$name.json")) {
+                        out += JsonEntry(name, value)
+                    } else {
+                        value.forEach { walk(it, name) }
+                    }
+                }
                 is JsonObject -> {
                     if (name != null && isKeepName("$name.json")) {
                         out += JsonEntry(name, value)
@@ -539,18 +552,22 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun isKeepName(name: String): Boolean =
         BackupStore.KEEP_NAMES.any { it.equals(name, ignoreCase = true) }
 
+    private fun isNativeName(name: String): Boolean =
+        (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
+            .any { it.equals("$name.json", ignoreCase = true) }
+
     /**
      * 按字段特征认小节。书源认 `bookSourceUrl` / 老格式标记，RSS 认 `sourceUrl`；
      * 两者都有时是书源（书源自己也允许 `sourceUrl` 作为地址别名）。
      */
     private fun sectionOf(obj: JsonObject): Section? = when {
         LegacyBackup.isOldSource(obj) || obj.containsKey("bookSourceUrl") -> Section.SOURCE
+        // 上游 RuleSub 必带 url/type/autoUpdate；`sourceUrl` 是可空的可选项，不能拿它当判据。
+        obj.containsKey("url") && obj.containsKey("type") && obj.containsKey("autoUpdate") -> Section.SUBSCRIPTION
         obj.containsKey("sourceUrl") && !obj.containsKey("bookSourceUrl") -> Section.RSS
         obj.containsKey("pattern") && (obj.containsKey("replacement") || obj.containsKey("isRegex") ||
             obj.containsKey("isEnabled") || obj.containsKey("isEnable")) -> Section.RULE
         obj.containsKey("groupId") && obj.containsKey("groupName") -> Section.GROUP
-        // 上游 RuleSub 必带 url/type/autoUpdate；`sourceUrl` 是可空的可选项，不能拿它当判据。
-        obj.containsKey("url") && obj.containsKey("type") && obj.containsKey("autoUpdate") -> Section.SUBSCRIPTION
         obj.containsKey("url") && obj.containsKey("cookie") -> Section.COOKIE
         obj.containsKey("bookUrl") || obj.containsKey("noteUrl") || obj.containsKey("bookInfoBean") -> Section.SHELF
         else -> null
