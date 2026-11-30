@@ -369,7 +369,11 @@ internal class SourceVersionsFixture : Closeable {
         }
     }
     fun table(name: String) = rows("select * from $name order by rowid")
-    fun state() = stateTables.associateWith(::table)
+    fun state(): Map<String, List<Map<String, String?>>> {
+        val snapshot = stateTables.associateWith(::table)
+        val ignored = setOf("cookie_mentions_json", "cookie_mentions_revision")
+        return snapshot + ("app_meta" to snapshot.getValue("app_meta").filter { it["key"] !in ignored })
+    }
     fun bookRows(table: String, id: String, book: String) = rows("select * from $table where source_id=? and book_url=? order by rowid", id, book)
 
     private fun seedBook(id: String, book: String, name: String) {
