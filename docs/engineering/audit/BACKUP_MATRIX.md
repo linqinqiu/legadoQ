@@ -59,6 +59,8 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `config` / `videoConfig` | 客户端偏好 | 排除 | 不导入 | 含设备参数与绝对路径 |
 | MD3 额外 8 项 | 主题/首页/记录详情等 | 存为文件 | 不可用 | 无对应表；至少没丢 |
 
+**裸 JSON 文件名边界**：上游用固定文件名导出顶层数组。本机在根节点为数组、文件名精确命中 `BackupStore.KEEP_NAMES`（忽略大小写）时按该节整体处理，包括 `bookMemo.json` / `highlightRule.json` 这类上游会写出的空数组；`sourceSub.json` 同时导入订阅表并留档。改名数组仍走字段分类；无包装键书签数组仅在非空且元素都含上游书签字段时识别。
+
 **结论**（2026-11-26 更新：`sourceSub.json` 已接入 `source_subscription` 表）：七个核心节能进库；其余 20+ 节里，只有 3 节能「手动套用」，8 节是「留档但不能用」，其余是刻意不收。对用户来说，「备份导进来了」与「我的书签/高亮/阅读记录回来了」是两件事。
 
 ## 3. 字段级矩阵：bookshelf.json（最关键）

@@ -164,7 +164,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
                 "原样保存文件，个性化条目覆盖同名留档；冲突版本按内容保留，不自动激活；不会自动套用阅读样式或分章规则")
         }
         return BackupImportPreview(sections, buildList {
-            add("模块括号内的数量表示包内可解析条目，不是预计新增数；书架与进度另列处理预测，无效书源或 RSS 条目在实际导入时单独报告")
+            add("模块括号内的数量表示包内可解析条目，个性化留档按文件数；这些数量不是预计新增数，书架与进度另列处理预测，无效书源或 RSS 条目在实际导入时单独报告")
             // 真实手机包可同时包含同站点不同 # 注解的规则版本；当前主键会去掉注解。
             // 不在这里改变标识/覆盖协议，但确认前必须明确暴露合并数量，不能把包内数量当恢复数。
             val archive = data.sourceArchive
@@ -286,7 +286,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val size = runCatching { Files.size(file) }.getOrDefault(0L)
         require(size <= MAX_JSON_BYTES) { "JSON 备份超过 ${MAX_JSON_BYTES / 1024 / 1024} MiB，已拒绝" }
         val text = decode(Files.readAllBytes(file)).trim().removePrefix("\uFEFF")
-        val elements = collectJsonEntries(text)
+        val elements = collectJsonEntries(text, file.fileName.toString())
         require(elements.isNotEmpty()) {
             "不是可识别的 Legado 备份：文件既不是 zip，也不是带书源 / 书架 / 替换规则的 JSON"
         }
@@ -539,10 +539,11 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
      * 就收下；否则当包装对象继续下钻。包装键命中 [BackupStore.KEEP_NAMES] 时整个值原样收下，
      * 不再拆散 —— 书签数组要作为一个文件保存，拆成一条条会把上一条覆盖掉。
      */
-    private fun collectJsonEntries(text: String): List<JsonEntry> {
+    private fun collectJsonEntries(text: String, fileName: String): List<JsonEntry> {
         val root = runCatching { Json.parseToJsonElement(text) }.getOrElse {
             throw IllegalArgumentException("不是可识别的 Legado 备份：文件既不是 zip，也不是合法 JSON")
         }
+        val canonicalName = (root as? JsonArray)?.let { canonicalKeepName(fileName) }
         val out = mutableListOf<JsonEntry>()
         fun walk(value: JsonElement, name: String?) {
             when (value) {
@@ -564,12 +565,18 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
                 else -> {}
             }
         }
-        if (root is JsonArray && root.isNotEmpty() && root.all(::isBookmark)) {
-            out += JsonEntry("bookmark", root)
-        } else {
-            walk(root, null)
+        when {
+            root is JsonArray && canonicalName != null -> out += JsonEntry(canonicalName, root)
+            root is JsonArray && root.isNotEmpty() && root.all(::isBookmark) -> out += JsonEntry("bookmark", root)
+            else -> walk(root, null)
         }
         return out
+    }
+
+    private fun canonicalKeepName(fileName: String): String? {
+        if (!fileName.endsWith(".json", ignoreCase = true)) return null
+        val name = fileName.dropLast(5)
+        return name.takeIf { isKeepName("$it.json") }
     }
 
     private fun isBookmark(value: JsonElement): Boolean {
