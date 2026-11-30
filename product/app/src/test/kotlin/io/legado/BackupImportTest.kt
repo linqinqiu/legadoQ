@@ -228,6 +228,39 @@ class BackupImportTest {
     }
 
     @Test
+    fun `top-level bookmark array is kept whole and never becomes shelf`() {
+        val directory = Files.createTempDirectory("legado-backup-top-level-bookmarks")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("bookmarks.json")
+            Files.writeString(backup, """[
+              {"time":1,"bookName":"甲书","bookUrl":"https://old.example/book/1","chapterIndex":2,"chapterPos":10,"chapterName":"第二章","content":"甲书签"},
+              {"time":2,"bookName":"乙书","chapterIndex":3,"chapterPos":20,"chapterName":"第三章","content":"乙书签"}
+            ]""")
+
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(backup)
+            assertNull(preview.sections.firstOrNull { it.id == "shelf" })
+            assertEquals(1, preview.sections.single { it.id == "kept" }.items)
+
+            val summary = importer.import(backup)
+
+            assertEquals(0, summary.books)
+            assertTrue(database.listBookshelf().isEmpty())
+            assertTrue(summary.keptSections.any { it.name.equals("bookmark.json", ignoreCase = true) })
+            val bookmarks = Json.parseToJsonElement(checkNotNull(keep.read("bookmark.json"))).jsonArray
+            assertEquals(2, bookmarks.size)
+            assertEquals("甲书", bookmarks[0].jsonObject["bookName"]?.jsonPrimitive?.content)
+            assertEquals("乙书", bookmarks[1].jsonObject["bookName"]?.jsonPrimitive?.content)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `GB18030 编码的备份包导入后中文不变乱码`() {
         // 老备份/网盘转存常见 GB18030。上一版 `runCatching { String(bytes, UTF_8) }` 从不抛异常，
         // GB18030 回退是死代码：整包中文被替换成 U+FFFD，书源名字变成一串问号一样的方块。

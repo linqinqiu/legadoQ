@@ -564,8 +564,18 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
                 else -> {}
             }
         }
-        walk(root, null)
+        if (root is JsonArray && root.isNotEmpty() && root.all(::isBookmark)) {
+            out += JsonEntry("bookmark", root)
+        } else {
+            walk(root, null)
+        }
         return out
+    }
+
+    private fun isBookmark(value: JsonElement): Boolean {
+        val obj = value as? JsonObject ?: return false
+        return obj.containsKey("time") && obj.containsKey("bookName") &&
+            obj.containsKey("chapterName") && obj.containsKey("content")
     }
 
     private fun isKeepName(name: String): Boolean =
