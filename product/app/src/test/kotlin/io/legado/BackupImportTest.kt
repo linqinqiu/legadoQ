@@ -261,6 +261,143 @@ class BackupImportTest {
     }
 
     @Test
+    fun `top-level read config array is kept under its canonical file name`() {
+        val directory = Files.createTempDirectory("legado-backup-top-level-read-config")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("readConfig.json")
+            Files.writeString(backup, """[
+              {"name":"微信读书","bgStr":"#ffc0edc6","textColor":"#ff0b0b0b","textSize":24,"paragraphIndent":"　　"},
+              {"name":"预设1","bgStr":"#FFFFFF","textColor":"#000000","textSize":20,"paragraphIndent":"　　"}
+            ]""")
+
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(backup)
+            assertEquals(1, preview.sections.single { it.id == "kept" }.items)
+            assertTrue(preview.warnings.any { it.contains("个性化留档按文件数") })
+
+            val summary = importer.import(backup)
+
+            val kept = summary.keptSections.single { it.name.equals("readConfig.json", ignoreCase = true) }
+            assertEquals(2, kept.items)
+            val configs = Json.parseToJsonElement(checkNotNull(keep.read("readConfig.json"))).jsonArray
+            assertEquals(2, configs.size)
+            assertEquals("微信读书", configs[0].jsonObject["name"]?.jsonPrimitive?.content)
+            assertEquals("预设1", configs[1].jsonObject["name"]?.jsonPrimitive?.content)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `canonical file name takes precedence over bookmark fields`() {
+        val directory = Files.createTempDirectory("legado-backup-read-config-bookmark-fields")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("readConfig.json")
+            Files.writeString(backup, """[
+              {"name":"微信读书","time":1,"bookName":"甲书","chapterName":"第一章","content":"高亮","textSize":24}
+            ]""")
+
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(backup)
+            assertEquals(1, preview.sections.single { it.id == "kept" }.items)
+
+            val summary = importer.import(backup)
+
+            assertTrue(summary.keptSections.any { it.name.equals("readConfig.json", ignoreCase = true) })
+            assertTrue(summary.keptSections.none { it.name.equals("bookmark.json", ignoreCase = true) })
+            val config = Json.parseToJsonElement(checkNotNull(keep.read("readConfig.json"))).jsonArray.single().jsonObject
+            assertEquals("甲书", config["bookName"]?.jsonPrimitive?.content)
+            assertEquals("高亮", config["content"]?.jsonPrimitive?.content)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `empty canonical kept array is preserved`() {
+        val directory = Files.createTempDirectory("legado-backup-empty-book-memo")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("bookMemo.json")
+            Files.writeString(backup, "[]")
+
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(backup)
+            assertEquals(1, preview.sections.single { it.id == "kept" }.items)
+
+            val summary = importer.import(backup)
+
+            val kept = summary.keptSections.single { it.name.equals("bookMemo.json", ignoreCase = true) }
+            assertEquals(0, kept.items)
+            assertEquals("[]", keep.read("bookMemo.json")?.trim())
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `non json read config file name is not treated as a canonical section`() {
+        val directory = Files.createTempDirectory("legado-backup-read-config-extension")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("readConfig.txt")
+            Files.writeString(backup, """[{"name":"样式","bgStr":"#FFFFFF","textSize":20}]""")
+
+            val error = runCatching { BackupImporter(database, keep).preview(backup) }.exceptionOrNull()
+
+            assertTrue(error is IllegalArgumentException)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `top-level subscription array keeps extensions after native import`() {
+        val directory = Files.createTempDirectory("legado-backup-top-level-subscriptions")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("sourceSub.json")
+            Files.writeString(backup, """[
+              {"name":"订阅甲","url":"https://sub-a.example/list","type":0,"autoUpdate":true,"js":"alert(1)"},
+              {"name":"订阅乙","url":"https://sub-b.example/list","type":1,"autoUpdate":true,"showRule":"保留扩展字段"}
+            ]""")
+
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(backup)
+            assertEquals(2, preview.sections.single { it.id == "subscriptions" }.items)
+
+            val summary = importer.import(backup)
+
+            assertEquals(1, summary.subscriptions)
+            assertEquals("https://sub-a.example/list", database.listSubscriptions().single().url)
+            assertTrue(summary.keptSections.any { it.name.equals("sourceSub.json", ignoreCase = true) })
+            val subscriptions = Json.parseToJsonElement(checkNotNull(keep.read("sourceSub.json"))).jsonArray
+            assertEquals(2, subscriptions.size)
+            assertTrue(subscriptions.toString().contains("alert(1)"))
+            assertTrue(subscriptions.toString().contains("保留扩展字段"))
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `GB18030 编码的备份包导入后中文不变乱码`() {
         // 老备份/网盘转存常见 GB18030。上一版 `runCatching { String(bytes, UTF_8) }` 从不抛异常，
         // GB18030 回退是死代码：整包中文被替换成 U+FFFD，书源名字变成一串问号一样的方块。
