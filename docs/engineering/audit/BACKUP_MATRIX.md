@@ -45,13 +45,13 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `txtTocRule.json` | TXT 分章规则 | 存为文件 + **可套用**（`TocRulesRoutes.kt:134`） | 可用（手动套用） | 不是自动生效 |
 | `readConfig.json` | 阅读样式 | 存为文件 + **可套用** | 可用（手动套用） | |
 | `httpTTS.json` | 朗读引擎 | 存为文件 + **可套用** | 可用（手动套用） | |
-| `bookmark.json` | 书签 | 存为文件 | **不可用** | `book_note` 有 `bookmark` 列，但导入器不映射 |
+| `bookmark.json` | 书签 | 存为文件；裸 JSON 包装数组整体留档 | **不可用** | `book_note` 有 `bookmark` 列，但导入器不映射；MD3 新增的 `bookUrl` 不再触发书架误判 |
 | `highlight.json` / `highlightRule.json` | 高亮/高亮规则 | 存为文件 | **不可用** | 无对应表 |
 | `bookMemo.json` | 书籍笔记/想法 | 存为文件 | **不可用** | `book_note` 是段落笔记，粒度不同；未做映射 |
 | `readRecord.json` | 阅读记录 | 存为文件 | **不可用** | `reading_log` 表结构接近，可映射但未做 |
 | `searchHistory.json` | 搜索历史 | 存为文件 | **不可用** | 无对应表 |
 | `rssStar.json` | RSS 收藏 | 存为文件 | **不可用** | 无对应表 |
-| `sourceSub.json` | 书源订阅 | **原生导入** `source_subscription` 表 + 原样留档 | 可用（type=0 书源订阅） | 上游 `RuleSub.type=1`（RSS 订阅）/`=3`（替换规则）无本机对应表，跳过但仍留档；`autoUpdate` 对到本机 `enabled`；`name/js/showRule/sourceUrl` 等字段只留在文件里 |
+| `sourceSub.json` | 书源订阅 | **原生导入** `source_subscription` 表 + 原样留档 | 可用（type=0 书源订阅） | 上游 `RuleSub.type=1`（RSS 订阅）/`=3`（替换规则）无本机对应表，跳过但仍留档；`autoUpdate` 对到本机 `enabled`；裸 JSON 中可选 `sourceUrl` 不再触发 RSS 误判；`name/js/showRule/sourceUrl` 等字段只留在文件里 |
 | `keyboardAssists.json` / `dictRule.json` | 键盘助手/字典规则 | 存为文件 | **不可用** | 无消费方 |
 | `servers.json` | WebDAV/服务器配置 | 仅上报 | 不导入 | 含凭据，刻意不收 |
 | `autoTask.json` | 自动任务 | 排除 | 不导入 | 运行时调度，legadoQ 无对应能力 |
