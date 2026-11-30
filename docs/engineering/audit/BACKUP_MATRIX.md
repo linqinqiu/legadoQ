@@ -45,7 +45,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `txtTocRule.json` | TXT 分章规则 | 存为文件 + **可套用**（`TocRulesRoutes.kt:134`） | 可用（手动套用） | 不是自动生效 |
 | `readConfig.json` | 阅读样式 | 存为文件 + **可套用** | 可用（手动套用） | |
 | `httpTTS.json` | 朗读引擎 | 存为文件 + **可套用** | 可用（手动套用） | |
-| `bookmark.json` | 书签 | 存为文件；裸 JSON 包装数组整体留档 | **不可用** | `book_note` 有 `bookmark` 列，但导入器不映射；MD3 新增的 `bookUrl` 不再触发书架误判 |
+| `bookmark.json` | 书签 | 存为文件；裸 JSON 包装数组或无包装键的顶层书签数组整体留档 | **不可用** | `book_note` 有 `bookmark` 列，但导入器不映射；MD3 新增的 `bookUrl` 不再触发书架误判 |
 | `highlight.json` / `highlightRule.json` | 高亮/高亮规则 | 存为文件 | **不可用** | 无对应表 |
 | `bookMemo.json` | 书籍笔记/想法 | 存为文件 | **不可用** | `book_note` 是段落笔记，粒度不同；未做映射 |
 | `readRecord.json` | 阅读记录 | 存为文件 | **不可用** | `reading_log` 表结构接近，可映射但未做 |
