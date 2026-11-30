@@ -51,7 +51,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `readRecord.json` | 阅读记录 | 存为文件 | **不可用** | `reading_log` 表结构接近，可映射但未做 |
 | `searchHistory.json` | 搜索历史 | 存为文件 | **不可用** | 无对应表 |
 | `rssStar.json` | RSS 收藏 | 存为文件 | **不可用** | 无对应表 |
-| `sourceSub.json` | 书源订阅 | **原生导入** `source_subscription` 表 + 原样留档 | 可用（type=0 书源订阅） | 上游 `RuleSub.type=1`（RSS 订阅）/`=3`（替换规则）无本机对应表，跳过但仍留档；`autoUpdate` 对到本机 `enabled`；裸 JSON 中可选 `sourceUrl` 不再触发 RSS 误判；`name/js/showRule/sourceUrl` 等字段只留在文件里 |
+| `sourceSub.json` | 书源订阅 | **原生导入** `source_subscription` 表 + 原样留档 | 可用（type=0 书源订阅） | 上游 `RuleSub.type=1`（RSS 订阅）/`=3`（替换规则）无本机对应表，跳过但仍留档；`autoUpdate` 对到本机 `enabled`；裸 JSON 中可选 `sourceUrl` 不再触发 RSS 误判，多条订阅数组整体留档、不再逐条覆盖；`name/js/showRule/sourceUrl` 等字段只留在文件里 |
 | `keyboardAssists.json` / `dictRule.json` | 键盘助手/字典规则 | 存为文件 | **不可用** | 无消费方 |
 | `servers.json` | WebDAV/服务器配置 | 仅上报 | 不导入 | 含凭据，刻意不收 |
 | `autoTask.json` | 自动任务 | 排除 | 不导入 | 运行时调度，legadoQ 无对应能力 |

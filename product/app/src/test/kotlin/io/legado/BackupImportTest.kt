@@ -133,6 +133,71 @@ class BackupImportTest {
     }
 
     @Test
+    fun `bare json subscription array is kept whole after native import`() {
+        val directory = Files.createTempDirectory("legado-backup-json-subscriptions")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val backup = directory.resolve("subscriptions.json")
+            Files.writeString(backup, """{
+              "sourceSub": [
+                {"name":"订阅甲","url":"https://sub-a.example/list","type":0,"autoUpdate":true,"js":"alert(1)"},
+                {"name":"订阅乙","url":"https://sub-b.example/list","type":1,"autoUpdate":true,"showRule":"保留扩展字段"}
+              ]
+            }""")
+
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(backup)
+            assertEquals(2, preview.sections.single { it.id == "subscriptions" }.items)
+
+            val summary = importer.import(backup)
+
+            assertEquals(1, summary.subscriptions)
+            assertEquals("https://sub-a.example/list", database.listSubscriptions().single().url)
+            assertEquals(1, summary.keptSections.count { it.name.equals("sourceSub.json", ignoreCase = true) })
+            val kept = checkNotNull(keep.read("sourceSub.json"))
+            assertTrue(kept.trimStart().startsWith("["))
+            val subscriptions = Json.parseToJsonElement(kept).jsonArray
+            assertEquals(2, subscriptions.size)
+            assertEquals("订阅甲", subscriptions[0].jsonObject["name"]?.jsonPrimitive?.content)
+            assertEquals("订阅乙", subscriptions[1].jsonObject["name"]?.jsonPrimitive?.content)
+            assertTrue(kept.contains("alert(1)"))
+            assertTrue(kept.contains("保留扩展字段"))
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `bare json subscription preview counts all entries without archive store`() {
+        val directory = Files.createTempDirectory("legado-backup-json-subscription-preview")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            val backup = directory.resolve("subscriptions.json")
+            Files.writeString(backup, """{
+              "sourceSub": [
+                {"name":"订阅甲","url":"https://sub-a.example/list","type":0,"autoUpdate":true},
+                {"name":"订阅乙","url":"https://sub-b.example/list","type":1,"autoUpdate":true}
+              ]
+            }""")
+
+            val importer = BackupImporter(database)
+            val preview = importer.preview(backup)
+            assertEquals(2, preview.sections.single { it.id == "subscriptions" }.items)
+
+            val summary = importer.import(backup)
+            assertEquals(1, summary.subscriptions)
+            assertEquals("https://sub-a.example/list", database.listSubscriptions().single().url)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `bare json bookmark array is kept whole and never becomes shelf`() {
         val directory = Files.createTempDirectory("legado-backup-json-bookmarks")
         val database = Database(directory.resolve("legado.sqlite").toString())
