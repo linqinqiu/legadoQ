@@ -157,8 +157,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             section("groups", "分组", data.groups.size, "按名称合并并重编号；不勾选时新导入的书不分组")
             section("shelf", "书架与阅读进度", data.shelf.size, "书架与进度分别按所选策略处理；保留删除决定与已有书本机分组；同一本书重复记录取最后一条")
             section("rss", "RSS 订阅源", data.rss.size, "按地址覆盖内容和启用状态")
-            section("subscriptions", "书源订阅", maxOf(data.subscriptions.size,
-                data.pendingKeeps.count { it.first.lowercase() in SUB_NAMES.map(String::lowercase) }),
+            section("subscriptions", "书源订阅", maxOf(data.subscriptions.size, data.subscriptionCount),
                 "仅 type=0 按地址覆盖启用状态；原包扩展字段留档，其他订阅类型只留档")
             section("cookies", "登录凭据", data.cookieRows.size, "按域名合并凭据；需要单独勾选")
             section("kept", "个性化条目与恢复留档", data.pendingKeeps.count { it.first.lowercase() !in SUB_NAMES.map(String::lowercase) },
@@ -198,6 +197,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val pendingKeeps: List<Pair<String, String>>, val cookieRows: List<CookieRow>,
         val cookieNote: String? = null,
         val sourceArchive: BackupSourceArchive = BackupSourceArchive(emptyList(), emptyList()),
+        val subscriptionCount: Int = subscriptions.size,
     )
 
     private fun prepare(file: Path, password: String?): PreparedBackup {
@@ -222,7 +222,8 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val shelf = rawShelf.mapNotNull(::shelfOf)
         val groups = readSection(zip, nativeEntries, GROUP_NAMES)?.let(::parseBookGroups).orEmpty()
         val rss = readSection(zip, nativeEntries, RSS_NAMES)?.let(::parseRssSources).orEmpty()
-        val subscriptions = readSection(zip, nativeEntries, SUB_NAMES)?.let(::parseSubscriptions).orEmpty()
+        val rawSubscriptions = readSection(zip, nativeEntries, SUB_NAMES)?.let(LegacyBackup::elementsOf).orEmpty()
+        val subscriptions = rawSubscriptions.mapNotNull(::subscriptionOf)
         // 手机上只勾了个性化条目（书签 / 搜索历史 / TXT 分章规则…）导出的包也是合法备份：
         // 以前这类包会被判"不是可识别的 Legado 备份"整包拒收，用户看到的是"我明明导出来了"。
         val keepable = present.intersect(BackupStore.KEEP_NAMES.map { it.lowercase() }.toSet())
@@ -266,8 +267,11 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         }
 
         val cookies = prepareCookies(zip, nativeEntries, password)
+        val subscriptionCount = maxOf(rawSubscriptions.size, pendingKeeps
+            .filter { it.first.lowercase() in SUB_NAMES.map(String::lowercase) }
+            .sumOf { LegacyBackup.elementsOf(it.second).size })
         PreparedBackup(sources, rules, shelf, groups, rss, subscriptions, present, pendingKeeps, cookies.first, cookies.second,
-            BackupSourceArchive(rawSources, rawShelf))
+            BackupSourceArchive(rawSources, rawShelf), subscriptionCount = subscriptionCount)
     }
 
     /**
@@ -295,11 +299,25 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val groups = mutableListOf<BookGroupImportEntry>()
         val rss = mutableListOf<String>()
         val subscriptions = mutableListOf<BackupSubscriptionEntry>()
+        var subscriptionCount = 0
         val cookieRows = mutableListOf<CookieRow>()
         // 同 importZip：只登记，事务提交成功后才落盘。
         val pendingKeeps = mutableListOf<Pair<String, String>>()
 
         for (entry in elements) {
+            val subscriptionArray = entry.value as? JsonArray
+            if (subscriptionArray != null && entry.name?.let(::isSubscriptionName) == true) {
+                subscriptionCount += subscriptionArray.count { it is JsonObject }
+                subscriptionArray.forEach { element ->
+                    val obj = element as? JsonObject ?: return@forEach
+                    if (sectionOf(obj) == Section.SUBSCRIPTION) subscriptionOf(obj)?.let { subscriptions += it }
+                }
+                val keepName = entry.name.let { name ->
+                    BackupStore.KEEP_NAMES.firstOrNull { it.equals("$name.json", ignoreCase = true) }
+                }
+                if (keep != null && keepName != null) pendingKeeps += keepName to subscriptionArray.toString()
+                continue
+            }
             val keepName = entry.name?.takeUnless { isNativeName(it) }?.let { name ->
                 BackupStore.KEEP_NAMES.firstOrNull { it.equals("$name.json", ignoreCase = true) }
             }
@@ -315,6 +333,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
                 Section.GROUP -> groupOf(obj)?.let { groups += it }
                 Section.RSS -> rss += obj.toString()
                 Section.SUBSCRIPTION -> {
+                    subscriptionCount++
                     subscriptionOf(obj)?.let { subscriptions += it }
                     // 包装键是 sourceSub 时既落表、又原样留档：上游 RuleSub 的 name/js/showRule
                     // 等字段本机表没有落点，光进表会丢。
@@ -355,7 +374,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         }
 
         return PreparedBackup(sources, rules, shelf, groups, rss, subscriptions, present, pendingKeeps, cookieRows,
-            sourceArchive = BackupSourceArchive(rawSources, rawShelf))
+            sourceArchive = BackupSourceArchive(rawSources, rawShelf), subscriptionCount = subscriptionCount)
     }
 
     /**
@@ -528,7 +547,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         fun walk(value: JsonElement, name: String?) {
             when (value) {
                 is JsonArray -> {
-                    if (name != null && !isNativeName(name) && isKeepName("$name.json")) {
+                    if (name != null && (isSubscriptionName(name) || (!isNativeName(name) && isKeepName("$name.json")))) {
                         out += JsonEntry(name, value)
                     } else {
                         value.forEach { walk(it, name) }
@@ -555,6 +574,9 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun isNativeName(name: String): Boolean =
         (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
             .any { it.equals("$name.json", ignoreCase = true) }
+
+    private fun isSubscriptionName(name: String): Boolean =
+        SUB_NAMES.any { it.equals("$name.json", ignoreCase = true) }
 
     /**
      * 按字段特征认小节。书源认 `bookSourceUrl` / 老格式标记，RSS 认 `sourceUrl`；
@@ -662,9 +684,6 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
      * 本机订阅表只描述书源订阅，硬塞会让同步产物对不上。原包仍会原样留档，不丢这三种数据。
      * 上游 `autoUpdate` 对到本机 `enabled`（关掉的订阅留在列表里，可手动更新）。
      */
-    private fun parseSubscriptions(text: String): List<BackupSubscriptionEntry> =
-        LegacyBackup.elementsOf(text).mapNotNull(::subscriptionOf)
-
     private fun subscriptionOf(element: JsonElement): BackupSubscriptionEntry? {
         val obj = element as? JsonObject ?: return null
         val url = obj.text("url")?.trim()?.takeIf { it.isNotBlank() } ?: return null
