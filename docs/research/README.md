@@ -7,6 +7,7 @@
 > 用户可见变化看 [`product/CHANGELOG.md`](../../product/CHANGELOG.md)，逐轮工程记录看 [`../sessions/`](../sessions/)。
 
 ## 当前 frontier
+- [研究-真实书源语料核验上游API缺口-2026-12-01](研究-真实书源语料核验上游API缺口-2026-12-01.md) — 承接上游参考实现盘点 §4/§7：用本机三份真实书源语料（6755/7441/5598 条）按「正则真调用」核验 API 缺口。关键纠偏：queryTTF/replaceFont/cacheFile 等按子串数到 5/4/2 次是字段名命中，真调用全 0（"待真实源"可暂不移植）；唯一真实使用的是文件类 readTxtFile 4 / downloadFile 2，语义是「远程下载代码→读文件→eval」的远程代码加载，反而印证"安全上不该开"判定；contentBatch 本机 0 样本，维持需金样本结论
 - [研究-上游参考实现盘点-2026-12-01](研究-上游参考实现盘点-2026-12-01.md) — 固定上游 330e606 盘点「本仓还缺什么、哪些不该做」：单文件 JS 源（`model/jsSource/` 7 文件 1378 行）判定不实现执行、只把导入报错说准（同日落地）；`contentBatch`/`maxBatchSize` 是下一轮唯一值得移植项（N 章 1 请求，需真实样本，最小切片已列）；`queryTTF` 1055 行纯 `java.nio` 可移植但待字体加密源；`SourceLock`/Android 后台任务/文件类宿主 API 明确不做；宿主面 105 项上游 vs 102 项本仓、差集 58 项按四类给处置
 - [研究-文档frontier与源码一致性-2026-12-01](研究-文档frontier与源码一致性-2026-12-01.md) — 逐条核验索引/路线图标注「待办/未实现」的断言：段评阅读器 UI（`a86a956` 11-14）、PinnedProxy 资源回收（`daad338`）、非 BMP URL 编码、刷新目录 force 链路、concurrentRate 均已落地，属过期文档；真开放项只剩需外部资源或产品决策的部分（真实多跳源/WebDAV 公网/手机恢复/可观测性产品化/签名）。已纠偏 ROADMAP 5 处段评断言
 - [研究-每源并发率契约与落地判据-2026-12-01](研究-每源并发率契约与落地判据-2026-12-01.md) — 按上游固定提交 330e606 逐条对齐 `concurrentRate` 语义（固定窗口 `N/ms`、进程级每源记录、超限排队等待）：本仓零执行点、现有闸门都是端点级并发；给出"解析+每源窗口+有上限等待+可取消"最小契约、单一落点（`fetchDetailedImpl` 注入点之后）与三步落地/11 条单测判据；同日已按契约落地：`rules/SourceConcurrentRate.kt`（解析 + 固定窗口 + 有预算等待）、`RuleRunner` 五个抓取入口透传、JS 侧 `ajax`/`ajaxAll`/`post`/`get`/`connect`/`head` 与 `Packages.okhttp3.execute()` 同源限速，`LEGADO_CONCURRENT_RATE_WAIT_MS` 预算默认 10s，`SourceConcurrentRateTest` 11 条通过
