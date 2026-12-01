@@ -60,7 +60,9 @@ object SourceCodec {
         val cleanText = text.trim().removePrefix("\uFEFF")
         require(cleanText.toByteArray().size <= MAX_SOURCE_BYTES) { "书源不能超过 1 MiB" }
         val objectValue = try { json.parseToJsonElement(cleanText) as? JsonObject } catch (_: Exception) { null }
-            ?: throw IllegalArgumentException("书源必须是 JSON 对象")
+            ?: throw IllegalArgumentException(
+                if (looksLikeJsSourcePayload(cleanText)) JS_SOURCE_UNSUPPORTED_MESSAGE else "书源必须是 JSON 对象"
+            )
         val rawUrl = (objectValue.string("bookSourceUrl")
             ?: objectValue.string("sourceUrl")
             ?: objectValue.string("url"))?.trim()
@@ -236,6 +238,26 @@ object SourceCodec {
 
         return warnings
     }
+
+    /**
+     * 上游 Android 还有一种「单文件 JS 书源」：载荷整份是 `.js`（`var config = {bookSourceUrl…}` 加
+     * `function search/getBookInfo/getChapters/getContent`），不是 JSON 对象。本服务端只执行 JSON 源里的
+     * `mainJs` 片段，这种 `.js` 载荷整份导不进来；认出来以后要直说格式不支持，而不是回一句
+     * 「书源必须是 JSON 对象」让用户去猜哪段 JSON 坏了。
+     *
+     * 先排除 `{` / `[` 开头：那要么已经解析成 JSON、要么就是坏 JSON，不该被误判成 JS 源。
+     */
+    internal fun looksLikeJsSourcePayload(text: String): Boolean {
+        val trimmed = text.trimStart()
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) return false
+        return JS_SOURCE_FUNCTION.containsMatchIn(trimmed) || JS_SOURCE_CONFIG.containsMatchIn(trimmed)
+    }
+
+    private val JS_SOURCE_FUNCTION = Regex("""function\s+(?:search|getBookInfo|getChapters|getContent)\s*\(""")
+    private val JS_SOURCE_CONFIG = Regex("""(?:var|let|const)\s+config\s*=""")
+
+    private const val JS_SOURCE_UNSUPPORTED_MESSAGE =
+        "这是上游「单文件 JS 书源」（.js），本服务端暂不支持该格式；请改用 JSON 书源，或在手机端导出 JSON 后再导入"
 
     private const val MAX_SOURCE_BYTES = 1024 * 1024
 }
