@@ -284,4 +284,11 @@ data class CachedBookRequest(
     val tocRule: String? = null,
     /** 书源的 `bookSourceType`：0 文本 / 1 音频 / 2 图片(漫画) / 3 文件 / 4 视频。 */
     val sourceType: Int = 0,
+    /**
+     * 统一内容身份的稳定 id（见 docs/DATA_ARCHITECTURE.md）。由书架读路径经
+     * `source_entry → content_item` 桥接得到；老库未回填或无映射时为 null。
+     * 换源前后保持不变，是相对 (source_id, book_url) 的长期稳定标识。
+     * 默认 null：调用方（老客户端/测试夹具）无需改动即可构造。
+     */
+    val workId: String? = null,
 )

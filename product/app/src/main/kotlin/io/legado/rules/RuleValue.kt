@@ -40,6 +40,7 @@ internal class NodeValue private constructor(
      */
 ) {
     private val ruleVariables = mutableMapOf<String, String>()
+    private val writtenVariableKeys = mutableSetOf<String>()
 
     fun value(rule: String?, jsSandbox: JsSandbox? = null, rawBody: String? = null, baseUrl: String? = null): String? {
         if (rule.isNullOrBlank()) return null
@@ -202,8 +203,13 @@ internal class NodeValue private constructor(
             val raw = match.groupValues[1].trimStart()
             val inner = if (raw.startsWith("@@")) raw.substring(2).trimStart() else raw
             if (inner.isBlank()) return@replace ""
-            // 先查 `@put:` 存下的变量（上游 `{{}}` 与 `@get:{}` 是同一条正则匹配的）
-            ruleVariables[inner.trim()]?.let { return@replace it }
+            val name = inner.trim()
+            // 先查 `@put:` 存下的变量
+            ruleVariables[name]?.let { return@replace it }
+            // 单段裸标识符（如 `{{token}}`）不是 JSON 裸键：上游把它当变量/JS 表达式，未定义即空。
+            // 本仓以前回退到 valuePlain("token") → `$.token`，于是在正文 JSON 里提前取到了尚未 @put 的值。
+            // 内置模板名（page/key/baseUrl/result/title/…）保留原路径，不改动既有模板行为。
+            if (SIMPLE_VAR_NAME.matches(name) && name !in TEMPLATE_BUILTINS) return@replace ""
             // 花括号里既可能写取值路径，也可能写一整段 JS（`{{java.timeFormat(...)}}`）。
             // 只认 `$` 开头的话，实测语料里 1800 余行规则会被渲染成空白。
             if (isJsExpression(inner)) evaluateJs(jsSandbox, inner.trim(), rawBody, baseUrl) ?: ""
@@ -358,6 +364,7 @@ internal class NodeValue private constructor(
         PUT_VARIABLE.replace(rule) { match ->
             putPairs(match.groupValues[1]).forEach { (key, subRule) ->
                 ruleVariables[key] = value(subRule, jsSandbox, rawBody, baseUrl) ?: ""
+                writtenVariableKeys += key
             }
             ""
         }
@@ -478,6 +485,9 @@ internal class NodeValue private constructor(
      */
     internal fun snapshotVariables(): Map<String, String> = ruleVariables.toMap()
 
+    internal fun snapshotWrittenVariables(): Map<String, String> =
+        writtenVariableKeys.associateWith { ruleVariables[it].orEmpty() }
+
     internal fun seedVariables(initial: Map<String, String>) {
         if (initial.isNotEmpty()) ruleVariables.putAll(initial)
     }
@@ -588,6 +598,16 @@ internal class NodeValue private constructor(
     companion object {
         /** Legado JSON 规则里的裸键简写（`book_name` == `$.book_name`）。 */
         private val BARE_JSON_KEY = Regex("[A-Za-z_][\\w-]*(\\.[A-Za-z_][\\w-]*)*")
+        /** `{{单段标识符}}`：变量表未命中时即为空，不再当作 JSON 裸键回退。 */
+        private val SIMPLE_VAR_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
+        /**
+         * 不是变量而是内置占位/上下文的名字，保持原有 `valuePlain` 路径。
+         * 名字取自 5,601 源语料中规则字段内出现的全部裸标识符，加上上游 evalJS 的上下文绑定名。
+         */
+        private val TEMPLATE_BUILTINS = setOf(
+            "page", "key", "keyword", "baseUrl", "result", "title", "sourceId", "MLDS",
+            "java", "cookie", "source", "book", "chapter",
+        )
         /** `{{}}` 文本模板：value() 与 valueJson() 都要走，提到类级只编译一次（每字段取值都路过）。 */
         private val BRACE_TEMPLATE = Regex("\\{\\{(.*?)}}")
         private val JS_IDENT_PREFIX = Regex("^(?:java|cookie|source|book|chapter|result|baseUrl|key|page)\\b")

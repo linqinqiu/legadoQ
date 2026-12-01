@@ -171,7 +171,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 | C-02 | URL 分页 `<1,2,3>` | ✅ 已收口（0.2.39）：与上游语义一致，撤销误导告警 | 与上游语义兼容（可与 `{{page}}` 共存） | rules/RuleRunner |
 | C-03 | ruleReview 段评 | 🔶 详情层只读后端已支持；2026-11-13 核查阅读器 UI 尚未接入 | 当时建议：至少只读展示 | rules + reading + Web |
 | C-04 | WebView 依赖源 | 2026-11-12：按 `needs_webview` 分档 | 当时建议：保持明确分档；外部引擎属扩展层候选 | source 体检 |
-| C-05 | 宿主 API / 规则字段执行缺口 | 🔶 `java.t2s`/`s2t`、`globalThis.environment` 与 `ruleToc.formatJs` 已实现；`preUpdateJs` 36 / `concurrentRate` 42 / `webJs` 8 条仍只告警不执行（2026-11-13 快照计数） | 保留明确告警；`preUpdateJs` 先核意图，`concurrentRate` 需每源限速契约，`webJs` 受无 WebView 架构限制 | `rules/JsSandbox` + `rules/RuleRunner` |
+| C-05 | 宿主 API / 规则字段执行缺口 | 🔶 `java.t2s`/`s2t`、`globalThis.environment`、`ruleToc.formatJs` 与 `concurrentRate` 已实现（后者 2026-12-01 起每源固定窗口限速，见 `rules/SourceConcurrentRate.kt`）；`preUpdateJs` 36 / `webJs` 8 条仍只告警不执行（2026-11-13 快照计数） | 保留明确告警；`preUpdateJs` 先核意图，`webJs` 受无 WebView 架构限制 | `rules/JsSandbox` + `rules/RuleRunner` |
 
 ### 4.2 当时提出的主路径与体验建议（2026-11-12 历史快照）
 

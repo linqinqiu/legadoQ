@@ -75,4 +75,322 @@ class RuleVariableHandoffTest {
         assertEquals(1, chapters.size)
         assertTrue("搜索阶段 put 的 bid 应仍在：${chapters[0].url}", chapters[0].url.contains("bid=42"))
     }
+
+    @Test
+    fun `正文分页之间 @put 的章节变量能传到下一页`() {
+        val source = """{
+          "bookSourceUrl":"https://content-vars.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"{{token}}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        val fetched = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            fetched += url
+            when {
+                url.endsWith("/book/1") -> """{"name":"测试书","token":"BASE"}"""
+                url.endsWith("/page/1") -> """{"next":"/page/2","token":"ABC"}"""
+                url.endsWith("/page/2") -> """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookUrl = "https://content-vars.example/book/1"
+        runner.details(source, bookUrl)
+        fetched.clear()
+
+        val result = runner.content(source, "https://content-vars.example/page/1", bookUrl = bookUrl)
+
+        assertEquals(listOf("https://content-vars.example/page/1", "https://content-vars.example/page/2"), fetched)
+        assertEquals("BASE\n\nABC", result.content)
+    }
+
+    @Test
+    fun `正文 JS book putVariable 能供下一页模板取值使用`() {
+        val source = """{
+          "bookSourceUrl":"https://content-book-vars.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"{{token}}",
+            "nextContentUrl":"<js>book.putVariable('token', 'ABC'); '/page/2'</js>"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/book/1") -> """{"name":"测试书","token":"BASE"}"""
+                url.endsWith("/page/1") -> """{}"""
+                url.endsWith("/page/2") -> """{}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookUrl = "https://content-book-vars.example/book/1"
+        runner.details(source, bookUrl)
+
+        val result = runner.content(source, "https://content-book-vars.example/page/1", bookUrl = bookUrl)
+
+        assertEquals("BASE\n\nABC", result.content)
+    }
+
+    @Test
+    fun `章节变量跨次读取保留且不会污染其他章节`() {
+        val source = """{
+          "bookSourceUrl":"https://chapter-vars.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"{{token}}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        var chapterOneCalls = 0
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/book/1") -> """{"name":"测试书","token":"BASE"}"""
+                url.endsWith("/chapter/1") -> if (chapterOneCalls++ == 0) {
+                    """{"next":"","token":"A"}"""
+                } else {
+                    """{"next":""}"""
+                }
+                url.endsWith("/chapter/2") -> """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookUrl = "https://chapter-vars.example/book/1"
+        val chapterOneUrl = "https://chapter-vars.example/chapter/1"
+        runner.details(source, bookUrl)
+
+        assertEquals("BASE", runner.content(source, chapterOneUrl, bookUrl = bookUrl).content)
+        assertEquals("BASE", runner.content(source, "https://chapter-vars.example/chapter/2", bookUrl = bookUrl).content)
+        assertEquals("A", runner.content(source, chapterOneUrl, bookUrl = bookUrl).content)
+        assertEquals("BASE", runner.content(source, chapterOneUrl, bookUrl = bookUrl).content)
+    }
+
+    @Test
+    fun `同值章节 put 仍覆盖后续书籍变量`() {
+        val source = """{
+          "bookSourceUrl":"https://same-value-vars.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"{{token}}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        var detailCalls = 0
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/book/1") -> if (detailCalls++ == 0) {
+                    """{"name":"测试书","token":"BASE"}"""
+                } else {
+                    """{"name":"测试书","token":"NEW"}"""
+                }
+                url.endsWith("/chapter/1") -> """{"next":"","token":"BASE"}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookUrl = "https://same-value-vars.example/book/1"
+        val chapterUrl = "https://same-value-vars.example/chapter/1"
+        runner.details(source, bookUrl)
+
+        assertEquals("BASE", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+        runner.details(source, bookUrl)
+        assertEquals("BASE", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+    }
+
+    @Test
+    fun `末页清空章节变量后标题不沿用第一页旧值`() {
+        val source = """{
+          "bookSourceUrl":"https://title-vars.example",
+          "ruleContent":{
+            "content":"正文{{token}}",
+            "title":"标题@get:{token}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/page/1") -> """{"next":"/page/2","token":"FIRST"}"""
+                url.endsWith("/page/2") -> """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+
+        val result = runner.content(source, "https://title-vars.example/page/1", bookUrl = "https://title-vars.example/book/1")
+
+        assertEquals("正文\n\n正文FIRST", result.content)
+        assertEquals("标题", result.title)
+    }
+
+    /** 上游 `AnalyzeRule.get`: 章节空串回退书级，不是屏蔽书级。 */
+    @Test
+    fun `章节变量清空后 @get 回退书级变量`() {
+        val source = """{
+          "bookSourceUrl":"https://clear-fallback.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"正文@get:{token}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        var calls = 0
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/book/1") -> """{"name":"测试书","token":"BASE"}"""
+                url.endsWith("/chapter/1") -> if (calls++ == 0) """{"next":"","token":"A"}""" else """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookUrl = "https://clear-fallback.example/book/1"
+        val chapterUrl = "https://clear-fallback.example/chapter/1"
+        runner.details(source, bookUrl)
+
+        // 第一次：书级；第二次：章节 A 覆盖；第三次：章节被清空，回退书级
+        assertEquals("正文BASE", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+        assertEquals("正文A", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+        assertEquals("正文BASE", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+    }
+
+    /** `{{token}}` 是变量引用，不能把页面 JSON 里的同名裸键当成它的值。 */
+    @Test
+    fun `页面 JSON 裸键不会被下一页当作模板变量读取`() {
+        val source = """{
+          "bookSourceUrl":"https://bare-key.example",
+          "ruleContent":{
+            "content":"正文{{token}}",
+            "nextContentUrl":"$.next"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/page/1") -> """{"next":"/page/2","token":"FIRST"}"""
+                url.endsWith("/page/2") -> """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        assertEquals("正文\n\n正文", runner.content(source, "https://bare-key.example/page/1").content)
+    }
+
+    /** 正文用页首快照，标题用章末快照；两者可以不同，这是有意时序。 */
+    @Test
+    fun `正文用页首快照而标题用章末快照`() {
+        val source = """{
+          "bookSourceUrl":"https://timing.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"{{token}}",
+            "title":"标题@get:{token}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/book/1") -> """{"name":"测试书","token":"BASE"}"""
+                url.endsWith("/page/1") -> """{"next":"/page/2","token":"A"}"""
+                url.endsWith("/page/2") -> """{"next":"","token":"A"}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookUrl = "https://timing.example/book/1"
+        runner.details(source, bookUrl)
+
+        val result = runner.content(source, "https://timing.example/page/1", bookUrl = bookUrl)
+        // 正文第 1 页用页首快照（此时章变量还没 put，取书级 BASE）；标题用章末快照（A）。
+        assertEquals("BASE\n\nA", result.content)
+        assertEquals("标题A", result.title)
+    }
+
+    /** 标题里的 @put 发生在页快照之后，必须被收集并落盘。 */
+    @Test
+    fun `标题中的 @put 能持久化到下次读取`() {
+        val source = """{
+          "bookSourceUrl":"https://title-put.example",
+          "ruleContent":{
+            "content":"正文@get:{t}",
+            "title":"标题@put:{t:$.token}"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/chapter/1") -> """{"token":"FIRST"}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val chapterUrl = "https://title-put.example/chapter/1"
+        val bookUrl = "https://title-put.example/book/1"
+
+        assertEquals("正文", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+        assertEquals("正文FIRST", runner.content(source, chapterUrl, bookUrl = bookUrl).content)
+    }
+
+    /** 章节变量必须按 bookUrl 隔离，不能跨书串。 */
+    @Test
+    fun `章节变量按 bookUrl 隔离开`() {
+        val source = """{
+          "bookSourceUrl":"https://cross-book.example",
+          "ruleBookInfo":{"name":"$.name@put:{token:$.token}"},
+          "ruleContent":{
+            "content":"{{token}}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/book/1") -> """{"name":"书甲","token":"A"}"""
+                url.endsWith("/book/2") -> """{"name":"书乙","token":"B"}"""
+                url.endsWith("/chapter/1") -> """{"next":"","token":"FROM_A"}"""
+                url.endsWith("/chapter/2") -> """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val bookA = "https://cross-book.example/book/1"
+        val bookB = "https://cross-book.example/book/2"
+        runner.details(source, bookA)
+        runner.details(source, bookB)
+
+        // 书甲的章节写入 FROM_A；书乙读取时不能看到它
+        runner.content(source, "https://cross-book.example/chapter/1", bookUrl = bookA)
+        assertEquals("B", runner.content(source, "https://cross-book.example/chapter/2", bookUrl = bookB).content)
+    }
+
+    /** bookUrl 缺失时无法区分书，宁可不落章节缓存，也不能让两本书串变量。 */
+    @Test
+    fun `bookUrl 缺失时章节变量不落缓存`() {
+        val source = """{
+          "bookSourceUrl":"https://no-book-url.example",
+          "ruleContent":{
+            "content":"正文{{token}}",
+            "nextContentUrl":"$.next@put:{token:$.token}"
+          }
+        }"""
+        var calls = 0
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/chapter/1") -> if (calls++ == 0) """{"next":"","token":"A"}""" else """{"next":""}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        val chapterUrl = "https://no-book-url.example/chapter/1"
+
+        assertEquals("正文", runner.content(source, chapterUrl, bookName = "书甲").content)
+        assertEquals("正文", runner.content(source, chapterUrl, bookName = "书乙").content)
+    }
+
+    /** 收窄语义不能误伤 `{{$.path}}` 与带点上下文。 */
+    @Test
+    fun `模板中的 JSONPath 与 book 上下文保持原语义`() {
+        val source = """{
+          "bookSourceUrl":"https://template-keep.example",
+          "ruleContent":{
+            "content":"{{$.token}}|{{book.name}}"
+          }
+        }"""
+        val runner = RuleRunner { url ->
+            when {
+                url.endsWith("/chapter/1") -> """{"token":"FIRST","book":{"name":"书名"}}"""
+                else -> error("unexpected url: $url")
+            }
+        }
+        assertEquals("FIRST|书名", runner.content(
+            source, "https://template-keep.example/chapter/1", bookName = "书名",
+        ).content)
+    }
 }

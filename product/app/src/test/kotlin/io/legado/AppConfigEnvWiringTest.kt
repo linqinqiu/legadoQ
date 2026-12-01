@@ -59,6 +59,7 @@ class AppConfigEnvWiringTest {
         Binding("LEGADO_AI_ALLOW_LOOPBACK_BASEURL") { AppConfig.aiAllowLoopbackBaseUrl.toString() },
         Binding("LEGADO_AI_FORCE_TEXT_FALLBACK") { AppConfig.aiForceTextFallback.toString() },
         Binding("LEGADO_AI_NEVER_DOWNGRADE_PROTOCOL") { AppConfig.aiNeverDowngradeProtocol.toString() },
+        Binding("LEGADO_CONCURRENT_RATE_WAIT_MS") { AppConfig.concurrentRateWaitMs.toString() },
     )
 
     @Test

@@ -1253,6 +1253,8 @@ internal class JavaPackages(
                 // 阻塞期间指令观察器零回调，30 秒的 JS 上限对它无效；而它内部最坏
                 // 4 跳 × 20s + 重试 ≈ 100 秒。带上截止时刻后每一跳都被压进预算。
                 deadlineMs = BoundedJs.deadlineOrNull(),
+                // 每源限速：`Packages.okhttp3....execute()` 也是自动抓取，同样按源排队。
+                concurrentRate = execContext?.concurrentRate,
             )
         }.getOrElse { error ->
             RuleRunner.Fetched(data.url, fetchFailureText(error), 0, emptyMap())

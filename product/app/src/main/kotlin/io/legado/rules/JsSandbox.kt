@@ -33,6 +33,15 @@ data class JsExecutionContext(
     val sourceComment: String? = null,
     val ruleContent: JsonObject? = null,
     val database: PortBundle? = null,
+    /**
+     * 书源顶层 `concurrentRate` 原值（`"N/ms"` 或纯数字，解析见 `SourceConcurrentRate`）。
+     *
+     * 必须随上下文传到 JS 侧：`java.ajax` / `java.connect` / `java.getStrResponse` 与
+     * `Packages.okhttp3.execute()` 走的都是同一个 `RuleRunner.fetchResponse`，
+     * 不带下来这些抓取就绕过每源限速 —— 而脚本里的批量抓（ajaxAll 23 份源在用）恰恰
+     * 是最容易把源打封的路径。
+     */
+    val concurrentRate: String? = null,
     val initialLoginInfo: MutableMap<String, String> = mutableMapOf(),
     val isLongClick: Boolean = false,
     val toastMessages: MutableList<String> = mutableListOf(),
@@ -1222,10 +1231,11 @@ class JsSandbox(
                 if (urls.isEmpty()) return cx.newArray(top, emptyArray<Any>())
                 val sourceId = execContext?.sourceId
                 val db = execContext?.database
+                val rate = execContext?.concurrentRate
                 val fetched = urls.map { url ->
                     ajaxAllPool.submit(java.util.concurrent.Callable {
                         runCatching {
-                            runner?.fetchResponse(url = url, sourceId = sourceId, database = db)
+                            runner?.fetchResponse(url = url, sourceId = sourceId, database = db, concurrentRate = rate)
                         }.getOrElse { RuleRunner.Fetched(url, fetchFailureText(it), 0, emptyMap()) }
                             ?: RuleRunner.Fetched(url, "", 0, emptyMap())
                     })
@@ -1252,6 +1262,7 @@ class JsSandbox(
                         headers = headers,
                         body = body,
                         sourceId = execContext?.sourceId,
+                        concurrentRate = execContext?.concurrentRate,
                     )
                 }.getOrElse { RuleRunner.Fetched(url, fetchFailureText(it), 0, emptyMap()) }
                     ?: RuleRunner.Fetched(url, "", 0, emptyMap())
@@ -1269,7 +1280,12 @@ class JsSandbox(
                 if (args.size >= 2 || looksLikeUrl) {
                     val headers = args.getOrNull(1)?.let { parseJsMapOrJson(it) } ?: emptyMap()
                     val fetched = runCatching {
-                        runner?.fetchResponse(url = first, headers = headers, sourceId = execContext?.sourceId)
+                        runner?.fetchResponse(
+                            url = first,
+                            headers = headers,
+                            sourceId = execContext?.sourceId,
+                            concurrentRate = execContext?.concurrentRate,
+                        )
                     }.getOrElse { RuleRunner.Fetched(first, fetchFailureText(it), 0, emptyMap()) }
                     return responseView(cx, scope, fetched ?: RuleRunner.Fetched(first, "", 0, emptyMap()))
                 }
@@ -1852,7 +1868,12 @@ class JsSandbox(
                 val url = args.getOrNull(0)?.toString() ?: return ""
                 val headers = args.getOrNull(1)?.let { parseJsMapOrJson(it) } ?: emptyMap()
                 val fetched = runCatching {
-                    runner?.fetchResponse(url = url, headers = headers, sourceId = execContext?.sourceId)
+                    runner?.fetchResponse(
+                        url = url,
+                        headers = headers,
+                        sourceId = execContext?.sourceId,
+                        concurrentRate = execContext?.concurrentRate,
+                    )
                 }.getOrElse {
                     // 与 ajax/get/post 同一个口径：只递一句人话（见 fetchFailureText 的注释）。
                     return responseView(cx, scope, RuleRunner.Fetched(url.substringBefore(','), fetchFailureText(it), 0, emptyMap()))
@@ -1871,7 +1892,13 @@ class JsSandbox(
                 val url = args.getOrNull(0)?.toString() ?: return ""
                 val headers = args.getOrNull(1)?.let { parseJsMapOrJson(it) } ?: emptyMap()
                 val fetched = runCatching {
-                    runner?.fetchResponse(url = url, method = "HEAD", headers = headers, sourceId = execContext?.sourceId)?.copy(body = "")
+                    runner?.fetchResponse(
+                        url = url,
+                        method = "HEAD",
+                        headers = headers,
+                        sourceId = execContext?.sourceId,
+                        concurrentRate = execContext?.concurrentRate,
+                    )?.copy(body = "")
                 }.getOrNull() ?: RuleRunner.Fetched(url, "", 0, emptyMap())
                 return responseView(cx, scope, fetched)
             }

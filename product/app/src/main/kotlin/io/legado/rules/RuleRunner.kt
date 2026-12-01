@@ -187,7 +187,7 @@ class RuleRunner(
             // 搜索永远只取第一页，但**页码要显式给**：`<a,b,c>` 那一段没有页码就不展开（本机 50 份源的
             // searchUrl 用这个写法），实测语料里另有 2,644 条栏目地址用它，不给页码等于留一串尖括号在网址里。
             val rendered = renderUrl(urlTemplate, keyword, sourceUrl, page = 1, expandScripts = false).absolute(sourceUrl)
-            return fetchUrl(rendered, mergedOptions, keyword, sourceUrl, database)
+            return fetchUrl(rendered, mergedOptions, keyword, sourceUrl, database, source.string("concurrentRate"))
         }
 
         override fun parseSearchItems(
@@ -311,7 +311,7 @@ class RuleRunner(
             val analyzed = applyUrlScripts(resolved, "", page, sourceUrl)
             val (path, options) = splitUrlOptions(analyzed)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            val body = fetchUrl(renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl), mergedOptions, null, sourceUrl, database)
+            val body = fetchUrl(renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl), mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
             /*
              * `ruleExplore` 常常**存在但是空的**：实测全库 5,574 个源里 2,857 个的
              * `ruleExplore.bookList` 是空串，其中 2,828 个的 `ruleSearch.bookList` 可用。
@@ -359,7 +359,7 @@ class RuleRunner(
             val (path, options) = splitUrlOptions(analyzed)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
             val pageUrl = renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl)
-            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database)
+            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
             if (rawListRule.isNullOrBlank()) {
                 val feed = RssFeedParser.parse(body, sourceUrl)
                     ?: throw RuleExecutionException("该订阅源没有配置 ruleArticles，返回的也不是标准 RSS/Atom feed，服务端无法解析列表")
@@ -415,7 +415,7 @@ class RuleRunner(
             val (path, options) = splitUrlOptions(analyzed)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
             val pageUrl = renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl)
-            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database)
+            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
             val reverse = rawListRule.startsWith("-")
             val listRule = stripListPrefixMarkers(rawListRule.removePrefix("-"))
             val nodes = if (isJsRule(listRule)) jsListNodes(NodeValue.document(body), listRule, body, pageUrl) else nodeSelection.nodes(body, listRule)
@@ -471,7 +471,7 @@ class RuleRunner(
         return jsSandbox.withSourceContext(sourceContext(source, sourceUrl)) {
             val (path, options) = splitUrlOptions(link)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, null, sourceUrl, database)
+            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
             val root = NodeValue.document(body)
             val text = root.value(ruleContent, jsSandbox, body, link)?.preserveContentImages(link)?.cleanContent().orEmpty()
             if (text.isBlank()) {
@@ -502,7 +502,7 @@ class RuleRunner(
             val rendered = renderUrl(urlRule, keyword, sourceUrl, page = null)
             val (path, options) = splitUrlOptions(rendered)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, keyword, sourceUrl.ifEmpty { null }, database)
+            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, keyword, sourceUrl.ifEmpty { null }, database, source.string("concurrentRate"))
             val root = NodeValue.document(body)
             root.value(showRule, jsSandbox, body, path)
                 ?.preserveContentImages(path)
@@ -559,6 +559,7 @@ class RuleRunner(
             sourceComment = source.string("bookSourceComment"),
             ruleContent = source["ruleContent"] as? JsonObject,
             database = database,
+            concurrentRate = source.string("concurrentRate"),
             jsLib = source.string("jsLib")?.takeIf { it.isNotBlank() },
             loginScript = loginScript(source),
             loginUrl = source.string("loginUrl"),
@@ -676,7 +677,7 @@ class RuleRunner(
         } else {
             val (url, options) = splitUrlOptions(bookUrl)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            body = fetchUrl(url, mergedOptions, null, sourceUrl, database)
+            body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
             baseDoc = NodeValue.document(body)
         }
 
@@ -1003,7 +1004,7 @@ class RuleRunner(
         } else {
             val (url, options) = splitUrlOptions(pageUrl)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            body = fetchUrl(url, mergedOptions, null, sourceUrl, database)
+            body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
             val baseDoc = NodeValue.document(body)
             chapterNodes = if (isJsRule(listRule)) jsListNodes(baseDoc, listRule, body, pageUrl) else nodeSelection.nodes(body, listRule)
         }
@@ -1117,8 +1118,15 @@ class RuleRunner(
             return ChapterContent(cleanedTitle, cleanedText)
         }
 
+        val bookVariables = recallRuleData(sourceUrl, bookUrl).toMutableMap()
+        // 章节变量与书籍变量分开存储，避免同书不同章节互相覆盖。
+        // bookUrl 缺失时没有可靠身份：不设 chapterKey、也不落缓存，
+        // 否则两本书用同一个 chapterUrl 会读到对方写入的章节变量。
+        val chapterKey = bookUrl?.takeIf { it.isNotBlank() }?.let { "chapter\u0000$it\u0000$chapterUrl" }
+        val chapterVariables = chapterKey?.let { recallRuleData(sourceUrl, it).toMutableMap() } ?: mutableMapOf()
         val execContext = readingContext(sourceContext(source, sourceUrl), sourceUrl, bookUrl, bookName, chapterUrl)
-        return jsSandbox.withSourceContext(execContext) {
+            .copy(bookUrl = bookUrl, bookVariables = bookVariables)
+        val result = jsSandbox.withSourceContext(execContext) {
             val rule = source.objectValue("ruleContent") ?: throw RuleExecutionException("该书源未配置 ruleContent")
             val contentRule = rule.string("content") ?: throw RuleExecutionException("缺少 ruleContent.content")
             val nextRule = rule.string("nextContentUrl").orEmpty().trim()
@@ -1144,7 +1152,8 @@ class RuleRunner(
             var firstBody: String? = null
             while (queue.isNotEmpty() && pageTexts.size < MAX_CONTENT_PAGES) {
                 val pageUrl = queue.removeFirst()
-                val (root, body) = contentPage(source, sourceUrl, pageUrl, recallRuleData(sourceUrl, bookUrl))
+                val pageVariables = bookVariables + chapterVariables.filterValues { it.isNotEmpty() }
+                val (root, body) = contentPage(source, sourceUrl, pageUrl, pageVariables)
                 if (firstRoot == null) { firstRoot = root; firstBody = body }
                 var pageText = root.value(contentRule, jsSandbox, body, pageUrl)?.preserveContentImages(pageUrl)?.cleanContent().orEmpty()
                 // 「段落兜底」只给**规则没给出内容**的文本站救场。媒体源（音频/视频/文件）的正文
@@ -1197,16 +1206,23 @@ class RuleRunner(
                         .distinct()
                         .forEach { if (visited.add(it)) queue.addLast(it) }
                 }
+                chapterVariables.putAll(root.snapshotWrittenVariables())
             }
-            val root = firstRoot ?: throw RuleExecutionException("正文页取不到内容")
+            val bodyForTitle = firstBody.orEmpty()
+            // 标题/副文用「章节最终变量」，但不能再回改第 1 页的根节点：
+            // 第 1 页正文已经用页首快照算完，两者共用同一个 NodeValue 会让 {{}} 与 @get 处于不同时刻。
+            // 另起一个只承载章末变量的节点，求值顺序与结果不变。
+            val finalVars = bookVariables + chapterVariables.filterValues { it.isNotEmpty() }
+            val titleRoot = NodeValue.document(bodyForTitle).also { it.seedVariables(finalVars) }
             // 音频 / EPUB 直链：正文 JS 给 `yp_url` 赋了媒体地址 —— 这一章的"正文"就是那个地址。
             // 必须**先**判它：Rhino 会把赋值表达式的值当成脚本返回值（`yp_url = $.data.path` 的结果
             // 就是那串地址），于是 `pageText` 非空、根本走不到"文本为空"分支，mediaUrl 就丢了。
             val media = execContext.mediaUrl?.substringBefore(",{")?.trim()?.takeIf { it.isNotBlank() }
             if (media != null) {
-                return@withSourceContext ChapterContent(
-                    root.value(rule.string("title"), jsSandbox, firstBody, chapterUrl), media, media,
-                )
+                val title = titleRoot.value(rule.string("title"), jsSandbox, bodyForTitle, chapterUrl)
+                // 标题里的 @put 发生在页快照之后，必须在这里收集才能落盘。
+                chapterVariables.putAll(titleRoot.snapshotWrittenVariables())
+                return@withSourceContext ChapterContent(title, media, media)
             }
             // 视频源大量用 `java.startBrowser(播放页)`（本机库 15 个视频源里 12 个）：正文不是直链，
             // 而是一个播放页。把脚本请求打开的地址透出去，前端用 iframe / 外链兜底；
@@ -1214,9 +1230,9 @@ class RuleRunner(
             val openUrl = execContext.openUrl?.trim()?.takeIf { it.isNotBlank() }
             val sourceType = source.sourceType()
             if (openUrl != null && sourceType != 0 && sourceType != 2) {
-                return@withSourceContext ChapterContent(
-                    root.value(rule.string("title"), jsSandbox, firstBody, chapterUrl), openUrl, openUrl,
-                )
+                val title = titleRoot.value(rule.string("title"), jsSandbox, bodyForTitle, chapterUrl)
+                chapterVariables.putAll(titleRoot.snapshotWrittenVariables())
+                return@withSourceContext ChapterContent(title, openUrl, openUrl)
             }
             var text = pageTexts.filter { it.isNotBlank() }.joinToString("\n\n")
             if (text.isBlank()) {
@@ -1227,11 +1243,12 @@ class RuleRunner(
             // subContent：原版「副文规则，拼接在正文后面」（歌词/副内容等），缺省不影响既有行为。
             val subRule = rule.string("subContent")?.trim()
             if (!subRule.isNullOrEmpty()) {
-                val sub = root.value(subRule, jsSandbox, firstBody, chapterUrl)?.cleanContent().orEmpty()
+                val sub = titleRoot.value(subRule, jsSandbox, bodyForTitle, chapterUrl)?.cleanContent().orEmpty()
                 if (sub.isNotBlank()) text = if (text.isBlank()) sub else "$text\n\n$sub"
             }
 
-            var title = root.value(rule.string("title"), jsSandbox, firstBody, chapterUrl)
+            var title = titleRoot.value(rule.string("title"), jsSandbox, bodyForTitle, chapterUrl)
+            chapterVariables.putAll(titleRoot.snapshotWrittenVariables())
             if (replaceRules.isNotEmpty()) {
                 text = ContentProcessor.processContent(text, replaceRules, jsSandbox, bookName, title)
                 if (title != null) {
@@ -1244,6 +1261,9 @@ class RuleRunner(
             val sniffed = sniffMediaUrl(text, source.sourceType())
             if (sniffed != null) ChapterContent(title, sniffed, sniffed) else ChapterContent(title, text)
         }
+        rememberRuleData(sourceUrl, bookUrl, bookVariables)
+        chapterKey?.let { rememberRuleData(sourceUrl, it, chapterVariables) }
+        return result
     }
 
     /** 取正文的一页，返回（可继续取值的根节点，原始响应体）。聚合源的 `data:` 章节地址由规则自己取回正文。 */
@@ -1252,7 +1272,7 @@ class RuleRunner(
         if (dataPayload != null) return NodeValue.json(dataPayload).also { it.seedVariables(vars) } to dataPayload
         val (url, options) = splitUrlOptions(pageUrl)
         val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-        val body = fetchUrl(url, mergedOptions, null, sourceUrl, database)
+        val body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
         return NodeValue.document(body).also { it.seedVariables(vars) } to body
     }
 
@@ -1267,10 +1287,19 @@ class RuleRunner(
 
     // parseLoginUi / executeLoginAction / checkLoginStatus 已抽到 RuleLogin.kt（同包顶层扩展）
 
-    internal fun fetch(url: String, sourceId: String? = null, database: PortBundle? = null): String {
+    /**
+     * @param concurrentRate 书源顶层 `concurrentRate` 原值；非空时这一趟按源的并发率排队
+     *   （见 [SourceConcurrentRate]）。与上游 `AnalyzeUrl.concurrentRateLimiter` 同一语义。
+     */
+    internal fun fetch(
+        url: String,
+        sourceId: String? = null,
+        database: PortBundle? = null,
+        concurrentRate: String? = null,
+    ): String {
         val (cleanUrl, options) = splitUrlOptions(url)
         // 凭据（库内登录头 + 该域名的 Cookie 罐）由 buildRequest 按**每一跳的地址**合，这里不再预置
-        return fetchUrl(cleanUrl, options, null, sourceId, database ?: this.database)
+        return fetchUrl(cleanUrl, options, null, sourceId, database ?: this.database, concurrentRate)
     }
 
     /**
@@ -1300,6 +1329,8 @@ class RuleRunner(
          * 正文/封面）共用，不能因为给 JS 加一道闸就让常规抓取承担风险。
          */
         deadlineMs: Long? = null,
+        /** 书源 `concurrentRate` 原值，语义同 [fetch]。 */
+        concurrentRate: String? = null,
     ): Fetched {
         val (cleanUrl, parsed) = splitUrlOptions(url)
         val verb = method.uppercase().takeIf { it == "POST" || it == "HEAD" } ?: "GET"
@@ -1310,7 +1341,7 @@ class RuleRunner(
             headers = parsed?.headers.orEmpty() + headers,
             body = body ?: parsed?.body,
         )
-        return fetchDetailed(cleanUrl, options, null, sourceId, database ?: this.database, deadlineMs)
+        return fetchDetailed(cleanUrl, options, null, sourceId, database ?: this.database, deadlineMs, concurrentRate)
     }
 
 
@@ -1387,7 +1418,8 @@ class RuleRunner(
         keyword: String?,
         sourceId: String? = null,
         database: PortBundle? = null,
-    ): String = fetchDetailed(url, options, keyword, sourceId, database).body
+        concurrentRate: String? = null,
+    ): String = fetchDetailed(url, options, keyword, sourceId, database, null, concurrentRate).body
 
     /**
      * 一次抓取的完整结果。
@@ -1426,7 +1458,10 @@ class RuleRunner(
         sourceId: String? = null,
         database: PortBundle? = null,
         deadlineMs: Long? = null,
-    ): Fetched = Metrics.timed(STAGE_HTTP) { fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs) }
+        concurrentRate: String? = null,
+    ): Fetched = Metrics.timed(STAGE_HTTP) {
+        fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate)
+    }
 
     private fun fetchDetailedImpl(
         url: String,
@@ -1435,10 +1470,14 @@ class RuleRunner(
         sourceId: String? = null,
         database: PortBundle? = null,
         deadlineMs: Long? = null,
+        concurrentRate: String? = null,
     ): Fetched {
         RuleIoCancellation.ensureActive()
         fetchedFetcher?.let { return it(url) }
         responseFetcher?.let { return Fetched(url, it(url), 200, emptyMap()) }
+        // 每源限速：源写了 concurrentRate 就按它排队（等待有预算，超出即点名报错，见 SourceConcurrentRate）。
+        // 放在注入点**之后**：离线判据的替身不该真的睡。
+        SourceConcurrentRate.acquire(sourceId, concurrentRate, AppConfig.concurrentRateWaitMs, deadlineMs)
         val db = database ?: this.database
         var request = buildRequest(parseUri(url), options, keyword, sourceId, db)
         // 这一趟（跟随重定向的每一跳）收到的 Set-Cookie 原文，最后一起交给响应对象：

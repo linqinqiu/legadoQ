@@ -19,6 +19,7 @@ const drift = [];
 const keyRules = [
   ['禁读区', /docs\/archive/],
   ['版本纪律', /BUILD_NUMBER/],
+  ['版本与发行判断规范', /CHANGE_AND_RELEASE_GOVERNANCE\.md/],
   ['前端测试命令', /npm test|npm --prefix product\/web test/],
   ['后端测试命令', /gradlew :app:test/],
   ['AGENTS 指针', /AGENTS\.md/],

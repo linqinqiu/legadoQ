@@ -15,11 +15,8 @@ internal class SourceVersionSnapshotFailed : RuntimeException()
 
 /** A read transaction gives the preview one consistent view without creating a backup or writing. */
 internal fun Database.previewSourceVersion(source: ParsedSource, request: SourceVersionRequest,
-    candidates: List<SourceVersionLink>): SourceVersionPreview = connect { db ->
-    db.autoCommit = false
-    try { sourceVersionPlan(db, source, request, candidates) }
-    finally { try { db.rollback() } finally { db.autoCommit = true } }
-}
+    candidates: List<SourceVersionLink>): SourceVersionPreview =
+    readSnapshot { db -> sourceVersionPlan(db, source, request, candidates) }
 
 /** Serialize validation, forced safety snapshot and mutation with the normal database write lock. */
 internal fun Database.activateSourceVersion(source: ParsedSource, request: SourceVersionRequest,

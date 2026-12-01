@@ -76,15 +76,19 @@ test('parseChangelog - 只有 ## 不带方括号时不算版本（防止把正�
  * ① 随包文本确实存在且能被同一个解析器读出结构；
  * ② 最上面那条版本号必须等于 `app/build.gradle` 里的版本（改版本忘写日志是常见漂移）。
  */
-test('仓库 CHANGELOG 能解析，且最新一条就是当前版本号', () => {
+test('仓库 CHANGELOG 能解析，且最新一条已发行版本就是当前版本号', () => {
   const text = read('..', '..', 'CHANGELOG.md')
   const releases = parseChangelog(text)
   assert.ok(releases.length >= 1, 'CHANGELOG.md 至少要有一个 `## [版本号]` 段')
   const gradle = read('..', '..', 'app', 'build.gradle')
   const version = /version\s*=\s*['"]([^'"]+)['"]/.exec(gradle)?.[1]
   assert.ok(version, 'app/build.gradle 里要有 version = \'x.y.z\'（版本号唯一来源）')
-  assert.equal(releases[0].version, version, `CHANGELOG 最新一条是 ${releases[0].version}，但 gradle 报 ${version} —— 改了版本要补日志`)
-  assert.ok(releases[0].groups.length > 0 || releases[0].preamble.length > 0, '当前版本这一条不许是空的')
+  // 顶部 `## [Unreleased]` 记的是尚未发行的变化（记录 ≠ 发行），不参与「最新版本 = gradle 版本」的比对；
+  // 跳过它取第一条已发行版本。规范见 docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md。
+  const released = releases.filter(r => r.version !== 'Unreleased')
+  assert.ok(released.length >= 1, '至少要有一条已发行版本段 `## [x.y.z]`')
+  assert.equal(released[0].version, version, `最新已发行版本是 ${released[0].version}，但 gradle 报 ${version} —— 改了版本要补日志`)
+  assert.ok(released[0].groups.length > 0 || released[0].preamble.length > 0, '当前版本这一条不许是空的')
 })
 
 /**

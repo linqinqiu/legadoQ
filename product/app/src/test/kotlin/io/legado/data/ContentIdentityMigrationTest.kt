@@ -97,6 +97,12 @@ class ContentIdentityMigrationTest {
             st.executeQuery().use { if (it.next()) it.getString(1) else "" }
         }
 
+    private fun authorOfWork(db: Connection, workId: String): String? =
+        db.prepareStatement("select author from work where work_id=?").use { st ->
+            st.setString(1, workId)
+            st.executeQuery().use { if (it.next()) it.getString(1) else null }
+        }
+
     private fun locatorOf(db: Connection, contentId: String): String? =
         db.prepareStatement("select locator_key from content_item where content_id=?").use { st ->
             st.setString(1, contentId)
@@ -549,6 +555,149 @@ class ContentIdentityMigrationTest {
 
             assertEquals("不存在的内容返回 null", null,
                 db.inTransaction { ContentIdentityMigration.splitContent(db, "no-such-content") })
+        } finally {
+            fixture.close()
+        }
+    }
+
+    // ==================== 判据 12：写路径登记新书身份 ====================
+
+    @Test
+    fun `ensureIdentity 复用已映射身份，新书独立成作品且不重复登记`() {
+        val fixture = fixture("ci-ensure")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            migrateToV3(db)
+
+            // 迁移时 s1 已在架：ensureIdentity 必须复用，绝不重复建
+            val work1 = db.inTransaction {
+                ContentIdentityMigration.ensureIdentity(db, "s1", "https://b/1", "书A", "作者X")
+            }
+            db.inTransaction { ContentIdentityMigration.ensureIdentity(db, "s1", "https://b/1", "书A", "作者X") }
+            assertEquals("重复登记不堆作品", 1L, db.countOf("work"))
+            assertEquals(1L, db.countOf("content_item"))
+            assertEquals(1L, db.countOf("source_entry"))
+            assertEquals(work1, ContentIdentityMigration.workIdOf(db, "s1", "https://b/1"))
+
+            // 迁移后新加的书：即便同名同作者也不自动合并（v3 语义）
+            val work2 = db.inTransaction {
+                ContentIdentityMigration.ensureIdentity(db, "s2", "https://b/2", "书A", "作者X")
+            }
+            db.inTransaction { ContentIdentityMigration.ensureIdentity(db, "s2", "https://b/2", "书A", "作者X") }
+            assertTrue("同名同作者也不自动合并", work2 != work1)
+            assertEquals("书A", titleOfWork(db, work2))
+            assertEquals(2L, db.countOf("work"))
+            assertEquals(2L, db.countOf("content_item"))
+            assertEquals(2L, db.countOf("source_entry"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    // ==================== 判据 13：换源保留身份 ====================
+
+    @Test
+    fun `remapIdentity 换源沿用同一 work_id 与 content_id`() {
+        val fixture = fixture("ci-remap")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            migrateToV3(db)
+
+            val workBefore = ContentIdentityMigration.workIdOf(db, "s1", "https://b/1")!!
+            val contentBefore = contentIdOf(db, "s1", "https://b/1")
+            assertEquals("书A", titleOfWork(db, workBefore))
+            assertEquals("作者X", authorOfWork(db, workBefore))
+
+            // 换源后书名/作者变了：work 元数据必须跟着走，别停在旧来源那本书上。
+            db.inTransaction {
+                ContentIdentityMigration.remapIdentity(db, "s1", "https://b/1", "s2", "https://b/2", "书B", "作者Y")
+            }
+
+            assertEquals("换源后 work_id 必须稳定", workBefore, ContentIdentityMigration.workIdOf(db, "s2", "https://b/2"))
+            assertEquals("旧键映射应清除", null, ContentIdentityMigration.workIdOf(db, "s1", "https://b/1"))
+            assertEquals("content_id 复用", contentBefore, contentIdOf(db, "s2", "https://b/2"))
+            assertEquals("locator_key 同步成新键", "s2|https://b/2", locatorOf(db, contentBefore!!))
+            assertEquals("work.title 跟着换源后的书名走", "书B", titleOfWork(db, workBefore))
+            assertEquals("work.author 跟着换源后的作者走", "作者Y", authorOfWork(db, workBefore))
+            assertEquals("换源不新建作品", 1L, db.countOf("work"))
+            assertEquals("换源不新建内容", 1L, db.countOf("content_item"))
+            assertEquals("桥只有一条", 1L, db.countOf("source_entry"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `remapIdentity 旧键无映射时给新键建独立作品`() {
+        val fixture = fixture("ci-remap-fallback")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            migrateToV3(db)
+
+            db.inTransaction {
+                ContentIdentityMigration.remapIdentity(db, "old", "https://b/old", "new", "https://b/new", "书B", "作者Y")
+            }
+
+            val work = ContentIdentityMigration.workIdOf(db, "new", "https://b/new")
+            assertNotNull("新键必须能桥到作品", work)
+            assertEquals("书B", titleOfWork(db, work!!))
+            assertEquals(null, ContentIdentityMigration.workIdOf(db, "old", "https://b/old"))
+            assertEquals(1L, db.countOf("work"))
+            assertEquals(1L, db.countOf("source_entry"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `remapIdentity 同键换源是 no-op，不丢映射`() {
+        val fixture = fixture("ci-remap-same")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            migrateToV3(db)
+            val before = ContentIdentityMigration.workIdOf(db, "s1", "https://b/1")
+
+            db.inTransaction {
+                ContentIdentityMigration.remapIdentity(db, "s1", "https://b/1", "s1", "https://b/1", "书A", "作者X")
+            }
+
+            assertEquals(before, ContentIdentityMigration.workIdOf(db, "s1", "https://b/1"))
+            assertEquals(1L, db.countOf("source_entry"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `remapIdentity 换到已在架的书不覆盖新键身份`() {
+        val fixture = fixture("ci-remap-onto-existing")
+        try {
+            val db = fixture.connection
+            db.createShelfShape()
+            db.insertShelf("s1", "https://b/1", "书A", "作者X")
+            db.insertShelf("s2", "https://b/2", "书B", "作者Y")
+            migrateToV3(db)
+            val workNew = ContentIdentityMigration.workIdOf(db, "s2", "https://b/2")!!
+            val contentNew = contentIdOf(db, "s2", "https://b/2")
+            val locatorNew = locatorOf(db, contentNew!!)
+
+            db.inTransaction {
+                ContentIdentityMigration.remapIdentity(db, "s1", "https://b/1", "s2", "https://b/2", "书A", "作者X")
+            }
+
+            assertEquals("新键身份不被覆盖", workNew, ContentIdentityMigration.workIdOf(db, "s2", "https://b/2"))
+            assertEquals(contentNew, contentIdOf(db, "s2", "https://b/2"))
+            assertEquals("新键 locator 不动", locatorNew, locatorOf(db, contentNew))
+            assertEquals("旧键映射清除", null, ContentIdentityMigration.workIdOf(db, "s1", "https://b/1"))
+            assertEquals("源桥只剩一条", 1L, db.countOf("source_entry"))
+            assertEquals("作品只增不删", 2L, db.countOf("work"))
         } finally {
             fixture.close()
         }

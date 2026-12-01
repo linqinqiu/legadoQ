@@ -142,6 +142,16 @@ object AppConfig {
      */
     val jsTimeoutMs: Long = long("LEGADO_JS_TIMEOUT_MS", 30_000L)
 
+    /**
+     * 每源并发率（书源 `concurrentRate`）这一次请求最多等多久（毫秒，默 10000；设 0 = 关闭限速）。
+     *
+     * 上游 `ConcurrentRateLimiter` 是**无限等**（等的人是正在看书的用户）；服务端这里等待者可能是
+     * 批量体检的 16 路并行、缓存预取、或 JS 的 `ajaxAll` 线程池，无限等会把 IO 线程一起拖住。
+     * 因此给一个预算：窗口短于此值就静静排过去（源的 `"1/500"` 之类几乎无感），
+     * 只有源把间隔写得离谱（如 `"1/60000"`）才会在预算耗尽后**点名报错**，让人看出是源自己的配置。
+     */
+    val concurrentRateWaitMs: Long = long("LEGADO_CONCURRENT_RATE_WAIT_MS", 10_000L)
+
     /** 默认 64MB。抽成常量是为了判据能引用同一个数，而不是再抄一遍 `64 * 1024 * 1024`。 */
     internal const val DEFAULT_JS_HOST_BYTES = 64L * 1024 * 1024
 

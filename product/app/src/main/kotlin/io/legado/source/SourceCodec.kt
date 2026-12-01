@@ -220,16 +220,14 @@ object SourceCodec {
 
         /*
          * 存得下、可编辑、导入不报错，但后端根本没有执行点的字段。
-         * 本机库实测（2026-11-13）：preUpdateJs 非空 36 条、concurrentRate 42 条、webJs 8 条。
+         * 本机库实测（2026-11-13）：preUpdateJs 非空 36 条、webJs 8 条。
+         * （concurrentRate 42 条自 2026-12-01 起已由 `rules/SourceConcurrentRate.kt` 执行，不再算缺口。）
          * 静默会让用户以为「源坏了」或「服务端解析不了」，所以逐项说明。
          */
         val tocRule = obj["ruleToc"] as? JsonObject
         if (!tocRule?.string("preUpdateJs").isNullOrBlank()) {
             warnings += "配置了 ruleToc.preUpdateJs：本服务端不执行「更新目录前」的脚本。" +
                 "依赖它刷新目录地址（java.refreshTocUrl / java.reGetBook）的源，目录可能取不到或停在旧地址。"
-        }
-        if (!obj.string("concurrentRate").isNullOrBlank()) {
-            warnings += "配置了 concurrentRate：本服务端只有全局并发限制，书源自带的并发/间隔不会生效。"
         }
         val contentRule = obj["ruleContent"] as? JsonObject
         if (!contentRule?.string("webJs").isNullOrBlank()) {

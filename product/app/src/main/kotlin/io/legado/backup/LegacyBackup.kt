@@ -28,8 +28,39 @@ import kotlinx.serialization.json.put
 object LegacyBackup {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val headerPattern = Regex("@Header:\\{.+?\\}", RegexOption.IGNORE_CASE)
+    private val headerPattern = Regex("@Header:\\{", RegexOption.IGNORE_CASE)
     private val jsPattern = Regex("\\{\\{.+?}}", RegexOption.IGNORE_CASE)
+
+    /**
+     * 取 `@Header:{...}` 到与之配平的右花括号。老正则 `\{.+?\}` 非贪婪，遇到嵌套对象
+     * （如 `{"a":{"b":"c"}}`）会在第一个 `}` 截断，剩下的 `}` 被当成地址字符、又被
+     * 花括号规范化成 `>`，URL 开头被污染成 `>https://...`。这里按深度配平，且跳过
+     * 字符串字面量里的花括号。
+     */
+    private fun takeHeader(raw: String): String? {
+        val start = headerPattern.find(raw)?.range?.first ?: return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until raw.length) {
+            val c = raw[i]
+            if (inString) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') inString = false
+                continue
+            }
+            when (c) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return raw.substring(start, i + 1)
+                }
+            }
+        }
+        return null
+    }
     private val pageOffsetPattern = Regex("searchPage([+-]1)")
 
     /** 老格式书源的判别键：出现任意一个、且没有现版本的 `ruleSearch`，就当作老源。 */
@@ -234,13 +265,14 @@ object LegacyBackup {
         }
         var url: String = oldUrl
         val options = mutableMapOf<String, String>()
-        headerPattern.find(url)?.let { header ->
-            url = url.replace(header.value, "")
-            options["headers"] = header.value.substring(8)
+        takeHeader(url)?.let { header ->
+            url = url.replace(header, "")
+            options["headers"] = header.substring("@Header:".length)
         }
         val urlList = url.split("|")
         url = urlList[0]
-        if (urlList.size > 1) options["charset"] = urlList[1].split("=")[1]
+        // 老格式是 `|charset=xxx`；缺 `=` 时不能直接取 [1]，否则整条书源导入被越界异常中断。
+        if (urlList.size > 1) urlList[1].split('=', limit = 2).getOrNull(1)?.let { options["charset"] = it }
 
         val jsList = ArrayList<String>()
         jsPattern.findAll(url).forEachIndexed { index, match ->
@@ -256,7 +288,8 @@ object LegacyBackup {
             url = url.replace("\$$index", script.replace("searchKey", "key").replace("searchPage", "page"))
         }
 
-        val bodyList = url.split("@")
+        // 只按第一个 @ 拆地址与 body；body 里的 @（邮箱、URL、签名参数）要原样留下。
+        val bodyList = url.split("@", limit = 2)
         url = bodyList[0]
         if (bodyList.size > 1) {
             options["method"] = "POST"

@@ -105,6 +105,78 @@ class LegacyBackupTest {
         )
     }
 
+    // —— 旧 URL 选项迁移的边界回归（对应源码复审 §5 的边界表） ——
+
+    @Test
+    fun `charset without equals sign never aborts the whole import`() {
+        // 缺陷实证：修复前 `urlList[1].split("=")[1]` 在 `|charset` 无等号时抛越界，
+        // 让整份书源迁移失败。缺值应降级为「不带 charset 选项」，地址照样可用。
+        val migrated = checkNotNull(LegacyBackup.toNewUrl("https://x.dev/s?searchKey|charset"))
+        val (url, options) = RuleRunner { "" }.splitUrlOptions(migrated)
+        assertEquals("https://x.dev/s?{{key}}", url)
+        assertNull(options?.charset)
+    }
+
+    @Test
+    fun `empty charset value degrades to no option`() {
+        val migrated = checkNotNull(LegacyBackup.toNewUrl("https://x.dev/s?searchKey|charset="))
+        val (url, options) = RuleRunner { "" }.splitUrlOptions(migrated)
+        assertEquals("https://x.dev/s?{{key}}", url)
+        assertNull(options?.charset)
+    }
+
+    @Test
+    fun `unsupported charset is preserved verbatim for downstream to report`() {
+        // 不吞掉也不猜：仍写进 options，交给 splitUrlOptions / Charset.forName 给出明确错误。
+        val migrated = checkNotNull(LegacyBackup.toNewUrl("https://x.dev/s?searchKey|charset=not-a-charset"))
+        assertTrue(migrated.contains("\"charset\":\"not-a-charset\""))
+    }
+
+    @Test
+    fun `post body with at sign keeps the whole body instead of truncating`() {
+        // 缺陷实证：修复前 `split("@")` 取 bodyList[1]，body 里的第二个 @ 会把参数截断。
+        val oldUrl = "https://x.dev/s?searchKey@a=1@b=2"
+        val migrated = checkNotNull(LegacyBackup.toNewUrl(oldUrl))
+        val (url, options) = RuleRunner { "" }.splitUrlOptions(migrated)
+        assertEquals("https://x.dev/s?{{key}}", url)
+        assertEquals("POST", options?.method)
+        assertEquals("a=1@b=2", options?.body)
+    }
+
+    @Test
+    fun `header json with nested object stays intact and does not leak into url`() {
+        // 缺陷实证：修复前 headerPattern 非贪婪匹配到第一个 }，嵌套的 } 被当成地址字符，
+        // 又被花括号规范化成 '>'，URL 开头被污染成 '>https://...'。
+        val oldUrl = "@Header:{\"a\":{\"b\":\"c\"}}https://x.dev/s?searchKey"
+        val migrated = checkNotNull(LegacyBackup.toNewUrl(oldUrl))
+        val (url, options) = RuleRunner { "" }.splitUrlOptions(migrated)
+        assertEquals("https://x.dev/s?{{key}}", url)
+        // 嵌套对象值在 headerMapOf 里按 JsonElement.toString() 保留
+        assertEquals("""{"b":"c"}""", options?.headers?.get("a"))
+    }
+
+    @Test
+    fun `escaped quote and delimiter chars inside header survive migration`() {
+        val oldUrl = "@Header:{\"Referer\":\"https://x.dev/a\\\"b|c@d\"}https://x.dev/s?searchKey"
+        val migrated = checkNotNull(LegacyBackup.toNewUrl(oldUrl))
+        val (url, options) = RuleRunner { "" }.splitUrlOptions(migrated)
+        assertEquals("https://x.dev/s?{{key}}", url)
+        assertEquals("https://x.dev/a\"b|c@d", options?.headers?.get("Referer"))
+    }
+
+    @Test
+    fun `existing js expression braces are not rewritten as placeholders`() {
+        val migrated = checkNotNull(LegacyBackup.toNewUrl("https://x.dev/s?searchKey={{java.md5(a)}}"))
+        val (url, _) = RuleRunner { "" }.splitUrlOptions(migrated)
+        assertEquals("https://x.dev/s?{{key}}={{java.md5(a)}}", url)
+    }
+
+    @Test
+    fun `js url early return swaps only placeholders after equals`() {
+        val migrated = checkNotNull(LegacyBackup.toNewUrl("<js>a=searchKey;b=searchPage</js>"))
+        assertEquals("<js>a={{key}};b={{page}}</js>", migrated)
+    }
+
     @Test
     fun `flat rules become the nested rule objects`() {
         val migrated = obj(checkNotNull(LegacyBackup.toNewSourceJson(obj(oldSource))))

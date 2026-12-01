@@ -8,10 +8,10 @@
  * 这样版本真源仍然只有 `product/app/build.gradle` 一处，脚本不复制它。
  *
  * 流程（任一步失败即中止，不继续往下走）：
- *   1. 校验 7 处版本一致（复用 product/scripts/version-check.mjs）
- *   2. 校验 CHANGELOG 已有当前版本的小节
- *   3. 校验 tag 尚未存在、RELEASES.md 没有记过这一版
- *   4. 向 RELEASES.md 追加「版本 | 构建号 | 代码提交」
+*   1. 校验 8 处版本一致（复用 product/scripts/version-check.mjs）
+*   2. 校验 CHANGELOG 已有当前版本的小节
+*   3. 校验 tag 尚未存在、RELEASES.md 没有记过这一版
+*   4. bump 构建号并同步 docs/STATUS.md 抄本（同一提交），再向 RELEASES.md 追加「版本 | 构建号 | 代码提交」
  *   5. 提交这条记录，并在该提交上打 `vX.Y.Z` 注释 tag
  *   6. 推送分支与 tag（CI 会据此创建 GitHub Release）
  *
@@ -29,6 +29,7 @@ import { ROOT, buildNumber, bumpBuild, externalVersion } from "./version.mjs";
 
 const RELEASES = resolve(ROOT, "RELEASES.md");
 const CHANGELOG = resolve(ROOT, "product/CHANGELOG.md");
+const STATUS = resolve(ROOT, "docs/STATUS.md");
 const VERSION_CHECK = resolve(ROOT, "product/scripts/version-check.mjs");
 
 const argv = process.argv.slice(2);
@@ -68,6 +69,22 @@ function tryGit(args) {
 
 function read(path) {
   return readFileSync(path, "utf8");
+}
+
+/**
+ * BUILD_NUMBER 在记账时 +1，而 `docs/STATUS.md` 里的「版本 **x.y.z / build N**」是手抄本。
+ * 不同步就让 tag 带着旧构建号：CI 的 quality job 在 tag 上跑 version:check，当场飘红，
+ * 三个发行资产都出不来（0.3.0 就栽在这里：tag 上 BUILD_NUMBER=56、STATUS 仍写 55）。
+ * 发布脚本顺手抄齐这一处，不新增第二真源 —— 真源仍是 BUILD_NUMBER。
+ */
+function syncStatusBuild(build) {
+  const before = read(STATUS);
+  const after = before.replace(
+    /(版本\s*\*\*\d+\.\d+\.\d+\s*\/\s*build\s*)\d+(\*\*)/,
+    `$1${build}$2`,
+  );
+  if (after === before) fail("docs/STATUS.md 找不到「版本 **x.y.z / build N**」，无法同步构建号");
+  writeFileSync(STATUS, after);
 }
 
 function assertCleanWorktree() {
@@ -143,7 +160,8 @@ else console.log("[release] dry-run：跳过工作区清洁检查");
 // 所以：先 bump + 单独提交，再取 HEAD 记账。
 if (!dryRun) {
   bumpBuild({ quiet: true });
-  git(["add", "BUILD_NUMBER"]);
+  syncStatusBuild(build);
+  git(["add", "BUILD_NUMBER", "docs/STATUS.md"]);
   git(["commit", "-m", `chore(release): build ${build}`], { inherit: true });
 }
 const recordedHead = dryRun ? head : git(["rev-parse", "HEAD"]);

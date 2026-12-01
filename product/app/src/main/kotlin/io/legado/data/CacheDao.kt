@@ -215,6 +215,8 @@ fun Database.importLocalBook(
             stmt.setString(12, parsed.tocRuleUsed)
             stmt.executeUpdate()
         }
+        // 本地书走固定 sourceId + local:// url，同样登记统一身份；幂等，重导入不堆作品。
+        ContentIdentityMigration.ensureIdentity(db, sourceId, bookUrl, parsed.title, parsed.author)
 
         // 2. Insert cover into cover_cache if present
         if (coverKey != null && parsed.coverContentType != null) {
