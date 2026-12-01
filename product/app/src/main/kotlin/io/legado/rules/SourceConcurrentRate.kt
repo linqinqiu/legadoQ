@@ -1,6 +1,5 @@
 package io.legado.rules
 
-import io.legado.ops.Metrics
 import java.util.concurrent.ConcurrentHashMap
 
 /** 诊断页里的阶段名：排队等待单独一格，避免混进 `http` 让人误判站点慢。 */
@@ -70,6 +69,7 @@ internal object SourceConcurrentRate {
      * @param deadlineMs 外层墙钟截止时刻（JS `execute()` 那条路径才会给），与 [waitBudgetMs] 取小。
      * @param now / @param sleep 只为判据注入假时钟；生产默认即系统时钟与 [Thread.sleep]。
      */
+    /** @return 本轮真的等过的毫秒数（0 = 没等）。调用方拿它记诊断阶段，引擎本身不碰 infra。 */
     fun acquire(
         key: String?,
         raw: String?,
@@ -77,34 +77,25 @@ internal object SourceConcurrentRate {
         deadlineMs: Long? = null,
         now: () -> Long = System::currentTimeMillis,
         sleep: (Long) -> Unit = { Thread.sleep(it) },
-    ) {
-        if (waitBudgetMs <= 0L) return
-        val (accessLimit, interval) = parseConcurrentRate(raw) ?: return
-        val sourceKey = key?.takeIf { it.isNotBlank() } ?: return
+    ): Long {
+        if (waitBudgetMs <= 0L) return 0L
+        val (accessLimit, interval) = parseConcurrentRate(raw) ?: return 0L
+        val sourceKey = key?.takeIf { it.isNotBlank() } ?: return 0L
         var waited = 0L
-        var failed = false
-        try {
-            while (true) {
-                // 等待期间用户可能已经取消（关闭阅读器/翻走）：每轮都过一遍取消检查点。
-                RuleIoCancellation.ensureActive()
-                val remainingWait = claim(sourceKey, accessLimit, interval.toLong(), now())
-                if (remainingWait <= 0L) return
-                val budget = budgetOf(waitBudgetMs, deadlineMs, now)
-                if (waited + remainingWait > budget) {
-                    throw RuleExecutionException(
-                        "书源并发率限制：需等待 $remainingWait 毫秒，已超出本次等待预算 ${(budget - waited).coerceAtLeast(0)} 毫秒" +
-                            "（concurrentRate=$raw）",
-                    )
-                }
-                sleep(remainingWait)
-                waited += remainingWait
+        while (true) {
+            // 等待期间用户可能已经取消（关闭阅读器/翻走）：每轮都过一遍取消检查点。
+            RuleIoCancellation.ensureActive()
+            val remainingWait = claim(sourceKey, accessLimit, interval.toLong(), now())
+            if (remainingWait <= 0L) return waited
+            val budget = budgetOf(waitBudgetMs, deadlineMs, now)
+            if (waited + remainingWait > budget) {
+                throw RuleExecutionException(
+                    "书源并发率限制：需等待 $remainingWait 毫秒，已超出本次等待预算 ${(budget - waited).coerceAtLeast(0)} 毫秒" +
+                        "（concurrentRate=$raw）",
+                )
             }
-        } catch (error: Throwable) {
-            failed = true
-            throw error
-        } finally {
-            // 只有真的等过才记：不限速/当场放行的请求不该在诊断里凭空多一格调用数。
-            if (waited > 0L) Metrics.recordStage(STAGE_RATE_WAIT, waited, ok = !failed)
+            sleep(remainingWait)
+            waited += remainingWait
         }
     }
 
