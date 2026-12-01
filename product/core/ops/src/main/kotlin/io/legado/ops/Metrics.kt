@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicLong
  * （那要保留样本、还要防表无界增长）；这里只留每源累计量与均值。
  *
  * 2026-11-07 补上**分阶段耗时**（[recordStage]）：`search` / `details` / `toc` / `content` /
- * `js` / `http` 各一格。按书源那张表回答"哪个源慢"，这一张回答"慢在站点还是慢在脚本"。
+ * `js` / `http` 各一格；2026-12-01 再补 `rate`（书源 `concurrentRate` 的排队等待，见
+ * `rules/SourceConcurrentRate.kt`）。按书源那张表回答"哪个源慢"，这一张回答"慢在站点还是慢在脚本"。
  *
  * 阶段是**包含关系**，不是互斥切片：`content` 里跑 `js`，`js` 里可能发 `http`。所以读法是
  * "外层总耗时 − 内层耗时 = 这一层自己的开销"，而不是把几格相加当总时间。

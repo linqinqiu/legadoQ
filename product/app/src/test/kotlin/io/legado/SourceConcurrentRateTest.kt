@@ -1,10 +1,13 @@
 package io.legado
 
+import io.legado.ops.Metrics
 import io.legado.rules.RuleExecutionException
+import io.legado.rules.STAGE_RATE_WAIT
 import io.legado.rules.SourceConcurrentRate
 import io.legado.rules.parseConcurrentRate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -140,6 +143,24 @@ class SourceConcurrentRateTest {
 
         assertTrue("截止时刻已过应当直接报错，实际 $error", error is RuleExecutionException)
         assertTrue(error?.message.orEmpty().contains("已用尽"))
+    }
+
+    // ── 诊断 ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `排队等待单独记到 rate 阶段`() {
+        Metrics.reset()
+        var clock = 0L
+        val now = { clock }
+        val sleep: (Long) -> Unit = { ms -> clock += ms }
+
+        SourceConcurrentRate.acquire("k8", "1/1000", 60_000, now = now, sleep = sleep)
+        SourceConcurrentRate.acquire("k8", "1/1000", 60_000, now = now, sleep = sleep)
+
+        val stage = Metrics.snapshot().stages.firstOrNull { it.stage == STAGE_RATE_WAIT }
+        assertNotNull("等过一次就必须有 rate 阶段", stage)
+        assertEquals(1L, stage!!.calls)
+        assertEquals(1_000L, stage.maxLatencyMs)
     }
 
     // ── 取消 ────────────────────────────────────────────────────────────
