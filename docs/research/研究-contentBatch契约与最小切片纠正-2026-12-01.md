@@ -80,6 +80,28 @@ grep -n '"index"' /e/legado/product/app/src/main/kotlin/io/legado/rules/JsSandbo
 
 ## 6. 未决
 
-1. 真实 `contentBatch` 源的章节传参形态（章节对象 / url 字符串）——上游测试两种都覆盖，但本机语料无样本，无法断言真实源用哪种。
-2. 本仓 `ContentSaveToken` 轻量版的落点：复用现有缓存版本号还是新增字段，需在实现阶段核验 `CacheDao` 的写入版本机制。
+1. 真实 `contentBatch` 源的章节传参形态（章节对象 / url 字符串）——上游测试两种都覆盖，但本机语料无样本，无法断言真实源用哪种。**2026-12-01 复核**：三份语料（7441/6755/5598 条）连子串 `contentBatch` 命中都是 0，无法收口，维持"需金样本"结论。
+2. 本仓 `ContentSaveToken` 轻量版的落点：复用现有缓存版本号还是新增字段，需在实现阶段核验 `CacheDao` 的写入版本机制。**2026-12-01 已核验（见 §7）**：`book_content_cache` 无版本/令牌列、`cacheBookContent` 是无条件 upsert，本仓没有可复用的内容版本令牌，必须新增。
 3. 是否要做 JS 源 `getContentBatch` 分支：本仓不支持单文件 JS 源执行，可先只做普通源，留扩展点。
+
+## 7. 缓存版本令牌落点核验（收口未决 2，2026-12-01）
+
+只读核验本仓缓存写入路径，回答"`ContentSaveToken` 轻量版能否复用现有机制"：**不能，必须新增字段**。逐条事实：
+
+| 核验项 | 本仓现状 | 对 contentBatch 的意义 |
+|---|---|---|
+| 内容缓存表结构 | `Schema.kt:73-79` `book_content_cache` 主键 `(source_id, book_url, chapter_url)`，列只有 `chapter_index/title/content/cached_at`，**无 version/token 列** | 没有可复用的版本号字段 |
+| 内容缓存写入 | `CacheDao.kt:428-447 cacheBookContent`：`on conflict(...) do update` **无条件覆盖** content/title/cached_at | 迟到批量写会静默盖掉期间的单章刷新/编辑，正是令牌要防的场景 |
+| 写入调用点 | 3 处：`BookCacheService.kt:140`（整本缓存刷新）、`ReadingRoutes.kt:223` 与 `:256`（单章读取回填）——全部走无条件 upsert | 令牌若加，这 3 处都要过令牌校验，否则批次外写入仍能覆盖 |
+| `position_version` 能否借用 | `ReadingDao.kt:36-40` 的 `on conflict do update` 把 `position_version=excluded.position_version` **盲目覆盖**，是客户端传入值、**不是 CAS 守卫**；语义是"阅读位置版本记录" | 不能借用：它本身不防并发，借来也给不了令牌保护 |
+| 本仓真正的 CAS 样板 | `SourcesDao.kt:162-176 saveSource`：`expectedVersion` 不符抛 `VersionConflict`（`Database.kt:188`），路由翻 409（`SourcesRoutes.kt:268`） | 这是可照搬的模式：读当前版本→比对→不符拒绝→匹配才 `version+1` 写 |
+| 结论 | 内容缓存无任何乐观锁；唯一 CAS 样板在 `source` 表 | 轻量令牌=给 `book_content_cache` 加一列 `content_version`（或 `save_token`），请求开始时按章记录、回存时带值比对（照 `saveSource` 模式），3 个写入点统一接入。成本：一次迁移（参照 `position_version` 的 `Migration.kt` add column 幂等写法）+ 3 处写入改造 + 令牌生成/比对逻辑。**这坐实了承接文档完全遗漏的成本项** |
+
+复现：
+
+```bash
+grep -n 'book_content_cache' /e/legado/product/core/data/src/main/kotlin/io/legado/data/core/Schema.kt
+grep -n -A 20 'fun Database.cacheBookContent' /e/legado/product/app/src/main/kotlin/io/legado/data/CacheDao.kt
+grep -rn 'cacheBookContent' /e/legado/product/app/src/main/kotlin/
+grep -n 'expectedVersion\|VersionConflict' /e/legado/product/app/src/main/kotlin/io/legado/data/SourcesDao.kt
+```
