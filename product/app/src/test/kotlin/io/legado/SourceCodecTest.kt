@@ -2,6 +2,7 @@ package io.legado
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import io.legado.source.SourceCodec
@@ -93,5 +94,35 @@ class SourceCodecTest {
         assertEquals("🍅大灰狼聚合5.8.20(vip完全版)", parsed.name)
         assertEquals("大灰狼聚合", parsed.group)
         assertTrue(parsed.hasLogin)
+    }
+
+    @Test
+    fun `js source payload gets a format specific error`() {
+        // 上游单文件 JS 书源的形态：整份是 .js，不是 JSON。
+        val js = """
+            var config = {
+                bookSourceUrl: "https://js.example.com",
+                bookSourceName: "示例 JS 源"
+            };
+            function search(key, page) { return []; }
+            function getChapters(book) { return []; }
+            function getContent(chapter) { return ""; }
+        """.trimIndent()
+        val error = assertThrows(IllegalArgumentException::class.java) { SourceCodec.parse(js) }
+        assertTrue(error.message!!.contains("单文件 JS 书源"))
+        assertTrue(error.message!!.contains("暂不支持"))
+    }
+
+    @Test
+    fun `malformed json that is not a js source keeps the old error`() {
+        val error = assertThrows(IllegalArgumentException::class.java) { SourceCodec.parse("""{"bookSourceUrl":""") }
+        assertEquals("书源必须是 JSON 对象", error.message)
+    }
+
+    @Test
+    fun `normal json source is still parsed`() {
+        val parsed = SourceCodec.parse("""{"bookSourceUrl":"https://ok.example.com","bookSourceName":"正常"}""")
+        assertEquals("https://ok.example.com", parsed.id)
+        assertEquals("正常", parsed.name)
     }
 }
