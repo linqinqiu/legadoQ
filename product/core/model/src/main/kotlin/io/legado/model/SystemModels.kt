@@ -184,6 +184,6 @@ data class DiagnosticsSnapshot(
     val truncatedSearchRequests: Long,
     val trackedSources: Int,
     val topSources: List<SourceMetricSnapshot>,
-    /** 分阶段耗时：`search` / `details` / `toc` / `content` / `js` / `http`。 */
+    /** 分阶段耗时：`search` / `details` / `toc` / `content` / `js` / `http` / `rate`（并发率排队等待）。 */
     val stages: List<StageMetricSnapshot> = emptyList(),
 )

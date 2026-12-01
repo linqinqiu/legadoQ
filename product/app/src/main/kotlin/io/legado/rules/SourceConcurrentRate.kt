@@ -1,6 +1,10 @@
 package io.legado.rules
 
+import io.legado.ops.Metrics
 import java.util.concurrent.ConcurrentHashMap
+
+/** 诊断页里的阶段名：排队等待单独一格，避免混进 `http` 让人误判站点慢。 */
+internal const val STAGE_RATE_WAIT = "rate"
 
 /**
  * 书源顶层字段 `concurrentRate` 的解析：`null` = 不限速，否则 `(窗口内次数上限, 窗口毫秒)`。
@@ -78,20 +82,29 @@ internal object SourceConcurrentRate {
         val (accessLimit, interval) = parseConcurrentRate(raw) ?: return
         val sourceKey = key?.takeIf { it.isNotBlank() } ?: return
         var waited = 0L
-        while (true) {
-            // 等待期间用户可能已经取消（关闭阅读器/翻走）：每轮都过一遍取消检查点。
-            RuleIoCancellation.ensureActive()
-            val remainingWait = claim(sourceKey, accessLimit, interval.toLong(), now())
-            if (remainingWait <= 0L) return
-            val budget = budgetOf(waitBudgetMs, deadlineMs, now)
-            if (waited + remainingWait > budget) {
-                throw RuleExecutionException(
-                    "书源并发率限制：需等待 $remainingWait 毫秒，已超出本次等待预算 ${(budget - waited).coerceAtLeast(0)} 毫秒" +
-                        "（concurrentRate=$raw）",
-                )
+        var failed = false
+        try {
+            while (true) {
+                // 等待期间用户可能已经取消（关闭阅读器/翻走）：每轮都过一遍取消检查点。
+                RuleIoCancellation.ensureActive()
+                val remainingWait = claim(sourceKey, accessLimit, interval.toLong(), now())
+                if (remainingWait <= 0L) return
+                val budget = budgetOf(waitBudgetMs, deadlineMs, now)
+                if (waited + remainingWait > budget) {
+                    throw RuleExecutionException(
+                        "书源并发率限制：需等待 $remainingWait 毫秒，已超出本次等待预算 ${(budget - waited).coerceAtLeast(0)} 毫秒" +
+                            "（concurrentRate=$raw）",
+                    )
+                }
+                sleep(remainingWait)
+                waited += remainingWait
             }
-            sleep(remainingWait)
-            waited += remainingWait
+        } catch (error: Throwable) {
+            failed = true
+            throw error
+        } finally {
+            // 只有真的等过才记：不限速/当场放行的请求不该在诊断里凭空多一格调用数。
+            if (waited > 0L) Metrics.recordStage(STAGE_RATE_WAIT, waited, ok = !failed)
         }
     }
 
