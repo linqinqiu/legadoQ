@@ -24,9 +24,12 @@ export const HEALTH_LABELS: Record<string, string> = {
   needs_webview: '需渲染JS', unreachable: '连不上', tls: '证书问题', broken: '规则失效', invalid: '结构错误',
   // no_search / explore_only 一个请求都没发；uncheckable 的搜索已实跑，只是源地址不是 HTTP。
   explore_only: '仅发现', no_search: '未配搜索', uncheckable: '无法校验',
+  partial: '深度失败',
 }
 const DEAD_STATES = ['unreachable', 'tls', 'broken', 'invalid']
-const PENDING_STATES = ['empty', 'blocked', 'needs_login', 'needs_webview']
+// `partial` = 搜索成功但深度体检某一环失败（详情/目录/首章）。它已证实"这条源读不了"，
+// 但仍不肯直接判成"死源"：失败可能是鉴权/一次性抖动，扔进待确认让用户自己看，比自动停用安全。
+const PENDING_STATES = ['empty', 'blocked', 'needs_login', 'needs_webview', 'partial']
 const UNCONFIGURED_STATES = ['explore_only', 'no_search']
 const UNCHECKABLE_STATES = ['uncheckable']
 const isDead = (state: string) => DEAD_STATES.includes(state)
@@ -142,6 +145,9 @@ export function SourceHealthModal({
     })
   }, [results, activeTab, filterQuery])
 
+  // 深度体检默认关：整库跑的时候它是 4 倍请求量，只有用户明确想看"能不能读"时才开。
+  const [deepCheckEnabled, setDeepCheckEnabled] = useState(false)
+
   const startCheck = (targetIds?: string[]) => {
     const idsToCheck = targetIds ?? scoped.map(source => source.id)
     if (idsToCheck.length === 0) {
@@ -153,6 +159,7 @@ export function SourceHealthModal({
     // 分组标签也就能在**过程中**跟着打上，而不是跑完再让用户去点按钮。
     startHealthRun({
       ids: idsToCheck,
+      deep: deepCheckEnabled,
       previous: run.results,
       groupsOf: () => Object.fromEntries(sources.map(source => [source.id, source.group ?? ''])),
       onSourcesChange,
@@ -543,6 +550,18 @@ export function SourceHealthModal({
                     : `${results.length > 0 ? '重新体检' : '开始体检'}（${scoped.length} 个${includeDisabled ? '' : '启用中的'}）`}
               </span>
             </button>
+            <label
+              className="health-deep-toggle"
+              title="多探一步：详情页 → 目录 → 首章正文。每个源会多打 3 次请求，失败会单独标成「深度失败」并点名环节。"
+            >
+              <input
+                type="checkbox"
+                checked={deepCheckEnabled}
+                disabled={running}
+                onChange={event => setDeepCheckEnabled(event.target.checked)}
+              />
+              <span>深度体检</span>
+            </label>
             {stats.dead > 0 && !running && (
               <button
                 type="button"

@@ -51,10 +51,14 @@ export const sources = {
       method: 'POST',
       body: JSON.stringify({ action, ids, group }),
     }),
-  healthCheck: (ids?: string[], timeoutMs = 5000) =>
+  /**
+   * `deep` 打开后，每个搜索成功的源会多探「详情 → 目录 → 首章正文」三步（1 次请求变 4 次），
+   * 任何一环失败就把结论记成 `partial` 并在 `error` 里点名环节。默认关：整库体检时它会把耗时抬到 4 倍。
+   */
+  healthCheck: (ids?: string[], timeoutMs = 5000, deep = false) =>
     request<SourceHealthCheckResponse>('/api/sources/health-check', {
       method: 'POST',
-      body: JSON.stringify({ ids, timeoutMs }),
+      body: JSON.stringify({ ids, timeoutMs, deep }),
     }),
   reorder: (ids: string[]) =>
     request<{ updated: number }>('/api/sources/order', {

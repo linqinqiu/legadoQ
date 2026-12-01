@@ -78,6 +78,24 @@ data class SourceHealthCheckRequest(
     val timeoutMs: Long = 5000L,
     /** 体检用的搜索关键词；书源自带 checkKeyWord 时优先用源自己的。 */
     val keyword: String? = null,
+    /**
+     * 深度体检：搜索真的搜到书以后，再用**第一条结果**依次跑详情 → 目录 → 首章正文。
+     *
+     * 默认关闭：每个源会从 1 次请求变成 4 次，整库体检的成本与站点压力都翻几倍。
+     * 打开后结论写在 [SourceHealthCheckItem.deepCheck] 里（[SourceHealthCheckItem.statusCategory]
+     * 会变成 `partial`：能搜到书，但至少有一环取不到）。
+     */
+    val deep: Boolean = false,
+)
+
+/** 深度体检的结论：停在第一个失败的环节（成功时 `stage = "content"` 表示三环都过了）。 */
+@Serializable
+data class SourceDeepCheck(
+    /** `details` · `toc` · `content` */
+    val stage: String,
+    val ok: Boolean,
+    val latencyMs: Long = 0,
+    val error: String? = null,
 )
 
 @Serializable
@@ -87,9 +105,14 @@ data class SourceHealthCheckItem(
     val ok: Boolean,
     val latencyMs: Long,
     val statusCode: Int = 0,
-    /** valid · slow · empty · blocked · needs_login · needs_webview · unreachable · tls · broken · invalid · explore_only · no_search · uncheckable */
+    /**
+     * valid · slow · empty · blocked · needs_login · needs_webview · unreachable · tls · broken · invalid ·
+     * explore_only · no_search · uncheckable · partial（能搜到书，但深度体检有一环取不到）
+     */
     val statusCategory: String,
     val error: String? = null,
+    /** 只有请求里 `deep = true` 且搜索真的搜到书时才非空。 */
+    val deepCheck: SourceDeepCheck? = null,
 )
 
 @Serializable
