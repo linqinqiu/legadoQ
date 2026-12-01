@@ -282,7 +282,7 @@ class BackupImportTest {
 
             val kept = summary.keptSections.single { it.name.equals("readConfig.json", ignoreCase = true) }
             assertEquals(2, kept.items)
-            val configs = Json.parseToJsonElement(checkNotNull(keep.read("readConfig.json"))).jsonArray
+            val configs = Json.parseToJsonElement(checkNotNull(keep.read("readconfig.json"))).jsonArray
             assertEquals(2, configs.size)
             assertEquals("微信读书", configs[0].jsonObject["name"]?.jsonPrimitive?.content)
             assertEquals("预设1", configs[1].jsonObject["name"]?.jsonPrimitive?.content)
@@ -312,7 +312,7 @@ class BackupImportTest {
 
             assertTrue(summary.keptSections.any { it.name.equals("readConfig.json", ignoreCase = true) })
             assertTrue(summary.keptSections.none { it.name.equals("bookmark.json", ignoreCase = true) })
-            val config = Json.parseToJsonElement(checkNotNull(keep.read("readConfig.json"))).jsonArray.single().jsonObject
+            val config = Json.parseToJsonElement(checkNotNull(keep.read("readconfig.json"))).jsonArray.single().jsonObject
             assertEquals("甲书", config["bookName"]?.jsonPrimitive?.content)
             assertEquals("高亮", config["content"]?.jsonPrimitive?.content)
         } finally {
@@ -339,7 +339,7 @@ class BackupImportTest {
 
             val kept = summary.keptSections.single { it.name.equals("bookMemo.json", ignoreCase = true) }
             assertEquals(0, kept.items)
-            assertEquals("[]", keep.read("bookMemo.json")?.trim())
+            assertEquals("[]", keep.read("bookmemo.json")?.trim())
         } finally {
             database.close()
             directory.toFile().deleteRecursively()
