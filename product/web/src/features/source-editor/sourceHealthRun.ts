@@ -160,6 +160,8 @@ async function tagFailing(
 
 export type HealthRunStart = {
   ids: string[]
+  /** 深度体检：多探详情/目录/首章正文，每源 4 次请求。默认关。 */
+  deep?: boolean
   previous?: SourceHealthCheckItem[]
   groupsOf: () => Record<string, string>
   onSourcesChange: () => void
@@ -210,7 +212,7 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
       for (let offset = 0; offset < options.ids.length; offset += HEALTH_CHUNK) {
         if (cancelled) return
         const chunk = options.ids.slice(offset, offset + HEALTH_CHUNK)
-        const response = await api.healthCheckSources(chunk, 5000)
+        const response = await api.healthCheckSources(chunk, 5000, options.deep ?? false)
         for (const item of response.results) merged.set(item.id, item)
         pendingTag = pendingTag.concat(response.results)
         if (pendingTag.length >= TAG_FLUSH_AT) {

@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import io.legado.model.SearchResult
+import io.legado.model.SourceDeepCheck
 import io.legado.model.SourceHealthCheckItem
 import io.legado.rules.RuleRunner
 
@@ -29,7 +31,14 @@ import io.legado.rules.RuleRunner
 class SourceHealth(private val runner: RuleRunner) {
 
     /** 单个源的体检。keyword 优先用源自带的 checkKeyWord（上游就是这语义），没有才用调用方给的。 */
-    suspend fun probe(id: String, name: String, rawJson: String, fallbackKeyword: String, slowMs: Long = SLOW_MS): SourceHealthCheckItem {
+    suspend fun probe(
+        id: String,
+        name: String,
+        rawJson: String,
+        fallbackKeyword: String,
+        slowMs: Long = SLOW_MS,
+        deep: Boolean = false,
+    ): SourceHealthCheckItem {
         val sourceJson = rawJson.trim().removePrefix("\uFEFF")
         val validation = SourceCodec.validate(sourceJson)
         if (!validation.valid) {
@@ -101,13 +110,93 @@ class SourceHealth(private val runner: RuleRunner) {
             )
         }
         val uncheckable = sourceAddress == SourceAddress.NON_HTTP
+        val searchCategory = when {
+            uncheckable -> "uncheckable"
+            elapsed > slowMs -> "slow"
+            else -> "valid"
+        }
+        val searchNote = if (uncheckable) {
+            "源地址不是 HTTP 链接，无法校验源地址；搜索仍成功，搜到 ${results.size} 条（关键词「$keyword」）。"
+        } else {
+            "搜到 ${results.size} 条（关键词「$keyword」）"
+        }
+        if (!deep) {
+            return item(id, name, ok = !uncheckable, elapsed, searchCategory, statusCode = 200, error = searchNote)
+        }
+
+        // 深度体检：只拿第一条结果往下走。目的是把「能搜到书、但点进去读不了」分开报，
+        // 否则这种源在界面上和正常源长得一样，用户只能一本本点开试。
+        val deepStart = System.nanoTime()
+        val deepResult = deepCheck(sourceJson, results.first())
+        val deepElapsed = (System.nanoTime() - deepStart) / 1_000_000
         return item(
-            id, name, ok = !uncheckable, elapsed,
-            category = if (uncheckable) "uncheckable" else if (elapsed > slowMs) "slow" else "valid",
+            id, name,
+            ok = !uncheckable && deepResult.ok,
+            latencyMs = elapsed + deepElapsed,
+            category = if (deepResult.ok) searchCategory else "partial",
             statusCode = 200,
-            error = if (uncheckable) "源地址不是 HTTP 链接，无法校验源地址；搜索仍成功，搜到 ${results.size} 条（关键词「$keyword」）。"
-            else "搜到 ${results.size} 条（关键词「$keyword」）",
+            error = (
+                searchNote + "；深度体检：" + if (deepResult.ok) {
+                    "详情 → 目录 → 首章正文均通过"
+                } else {
+                    "${stageLabel(deepResult.stage)} 失败：${deepResult.error.orEmpty()}"
+                }
+                ).take(300),
+            deepCheck = deepResult,
         )
+    }
+
+    /**
+     * 用搜索的第一条结果依次跑详情 → 目录 → 首章正文，停在第一个失败的环节。
+     *
+     * 三环都复用 [RuleRunner] 的正常入口，所以以下行为与真实阅读一致：书源的 `concurrentRate`
+     * 照常生效（诊断页 `rate` 阶段能看到这一段），媒体直链判定、替换规则也都在。
+     * 目录为空单独算失败 —— 空目录不抛异常，但用户点进去一样什么都读不到。
+     */
+    private suspend fun deepCheck(sourceJson: String, hit: SearchResult): SourceDeepCheck {
+        var stage = "details"
+        var started = System.nanoTime()
+        fun failed(error: String) = SourceDeepCheck(
+            stage = stage,
+            ok = false,
+            latencyMs = (System.nanoTime() - started) / 1_000_000,
+            error = error.take(200),
+        )
+
+        val details = try {
+            runner.details(sourceJson, hit.bookUrl)
+        } catch (error: Throwable) {
+            return failed(describe(error))
+        }
+        val tocUrl = details.tocUrl.ifBlank { hit.bookUrl }
+
+        stage = "toc"
+        started = System.nanoTime()
+        val chapters = try {
+            runner.chapters(sourceJson, tocUrl)
+        } catch (error: Throwable) {
+            return failed(describe(error))
+        }
+        if (chapters.isEmpty()) return failed("目录一条都没解析出来（tocUrl=$tocUrl）")
+
+        stage = "content"
+        started = System.nanoTime()
+        val chapter = chapters.first()
+        val content = try {
+            runner.content(sourceJson, chapter.url, hit.name, hit.bookUrl)
+        } catch (error: Throwable) {
+            return failed(describe(error))
+        }
+        if (content.content.isBlank()) return failed("首章《${chapter.title.take(30)}》的正文是空的")
+
+        return SourceDeepCheck(stage = "content", ok = true, latencyMs = (System.nanoTime() - started) / 1_000_000)
+    }
+
+    private fun stageLabel(stage: String): String = when (stage) {
+        "details" -> "详情页解析"
+        "toc" -> "目录解析"
+        "content" -> "首章正文提取"
+        else -> stage
     }
 
     private fun sourceAddressKind(rawUrl: String): SourceAddress {
@@ -129,8 +218,25 @@ class SourceHealth(private val runner: RuleRunner) {
         return SourceAddress.HTTP
     }
 
-    private fun item(id: String, name: String, ok: Boolean, latencyMs: Long, category: String, statusCode: Int = 0, error: String? = null) =
-        SourceHealthCheckItem(id = id, name = name, ok = ok, latencyMs = latencyMs, statusCode = statusCode, statusCategory = category, error = error)
+    private fun item(
+        id: String,
+        name: String,
+        ok: Boolean,
+        latencyMs: Long,
+        category: String,
+        statusCode: Int = 0,
+        error: String? = null,
+        deepCheck: SourceDeepCheck? = null,
+    ) = SourceHealthCheckItem(
+        id = id,
+        name = name,
+        ok = ok,
+        latencyMs = latencyMs,
+        statusCode = statusCode,
+        statusCategory = category,
+        error = error,
+        deepCheck = deepCheck,
+    )
 
     /** 只有「确认真连不上」才判 unreachable；TLS/证书这类要单独留出来，别和死站混成一类。 */
     private fun classify(message: String, loginUrl: String, wantsWebView: Boolean): String = when {

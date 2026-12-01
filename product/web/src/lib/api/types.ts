@@ -717,6 +717,14 @@ export type BatchSourceResponse = {
 }
 
 /* ===== 书源健康 ===== */
+/** 深度体检的最后一环结论：`stage` 是失败停在哪一环（details/toc/content），全通过时是 content。 */
+export type SourceDeepCheck = {
+  stage: 'details' | 'toc' | 'content' | string
+  ok: boolean
+  latencyMs?: number
+  error?: string
+}
+
 export type SourceHealthCheckItem = {
   id: string
   name: string
@@ -725,6 +733,8 @@ export type SourceHealthCheckItem = {
   statusCode: number
   statusCategory: string
   error?: string
+  /** 只有请求里带了 `deep: true` 且搜索真的搜到书时才有值。 */
+  deepCheck?: SourceDeepCheck | null
 }
 
 export type SourceHealthCheckResponse = {

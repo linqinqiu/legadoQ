@@ -4235,6 +4235,24 @@ body:has(.pwa-install-banner) .app-shell {
   flex-wrap: wrap;
 }
 
+.health-deep-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.health-deep-toggle input {
+  cursor: pointer;
+}
+
+.health-deep-toggle input:disabled + span {
+  opacity: 0.5;
+}
+
 .health-actions-left,
 .health-actions-right {
   display: flex;

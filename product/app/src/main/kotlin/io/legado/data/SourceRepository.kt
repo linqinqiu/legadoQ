@@ -123,7 +123,7 @@ class SourceRepository(
                                 error = "书源记录不存在",
                             )
                         } else {
-                            health.probe(summary.id, summary.name, record.json, request.keyword ?: "都市", timeoutMs)
+                            health.probe(summary.id, summary.name, record.json, request.keyword ?: "都市", timeoutMs, deep = request.deep)
                         }
                     }
                 }
