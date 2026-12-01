@@ -3,6 +3,7 @@ package io.legado.data
 import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
 import io.legado.localbook.LocalBookParser
+import io.legado.model.BackupShelfEntry
 import io.legado.model.BookIdentifier
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.LocalBookUpload
@@ -64,6 +65,14 @@ class BookshelfRepositoryTest {
         ),
         null,
     )
+
+    /** 身份四表的行数快照：(work, content_item, source_entry)。 */
+    private fun Database.identityCounts(): Triple<Int, Int, Int> = connect { db ->
+        fun count(table: String) = db.createStatement().use { st ->
+            st.executeQuery("select count(*) from $table").use { rs -> rs.next(); rs.getInt(1) }
+        }
+        Triple(count("work"), count("content_item"), count("source_entry"))
+    }
 
     // ==================== 批量删除 ====================
 
@@ -287,6 +296,87 @@ class BookshelfRepositoryTest {
 
             assertTrue(fixture.database.listBookshelf().isEmpty())
             assertNull(fixture.database.getProgress(SOURCE, "$SOURCE/book/1"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    // ==================== 统一身份：写路径登记 + 读路径投影 ====================
+
+    @Test
+    fun `加书即登记身份，书架读路径拿到稳定 workId`() {
+        val fixture = fixture("legado-repo-identity-add")
+        try {
+            val book = addBook(fixture.database, "$SOURCE/book/1")
+            val workId = book.workId
+            assertNotNull("加书后应立刻有 work_id", workId)
+            assertEquals(workId, fixture.database.shelfBook(SOURCE, "$SOURCE/book/1")?.workId)
+            assertEquals(workId, fixture.database.listBookshelf().single().workId)
+            assertEquals(Triple(1, 1, 1), fixture.database.identityCounts())
+
+            // 重复 upsert 同一本：身份不重复，work_id 稳定
+            addBook(fixture.database, "$SOURCE/book/1")
+            assertEquals(workId, fixture.database.listBookshelf().single().workId)
+            assertEquals(Triple(1, 1, 1), fixture.database.identityCounts())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `换源保留 work_id，身份桥跟着迁到新键`() {
+        val fixture = fixture("legado-repo-identity-switch")
+        try {
+            val original = addBook(fixture.database, "$SOURCE/book/1").workId
+            assertNotNull(original)
+
+            val switched = fixture.database.switchBookshelf(
+                oldSourceId = SOURCE,
+                oldBookUrl = "$SOURCE/book/1",
+                request = BookshelfWriteRequest(
+                    sourceId = "$SOURCE/alt",
+                    bookUrl = "$SOURCE/alt/book/1",
+                    name = "探针书 $SOURCE/book/1",
+                    tocUrl = "$SOURCE/alt/book/1/toc",
+                ),
+                cover = null,
+            ).first
+
+            assertEquals("换源前后 work_id 必须稳定", original, switched.workId)
+            assertNull("旧键不再在架", fixture.database.shelfBook(SOURCE, "$SOURCE/book/1"))
+            assertEquals(original, fixture.database.listBookshelf().single().workId)
+            assertEquals(Triple(1, 1, 1), fixture.database.identityCounts())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `备份导入与本地书导入都登记统一身份`() = runBlocking {
+        val fixture = fixture("legado-repo-identity-import")
+        try {
+            val entry = BackupShelfEntry(
+                sourceId = SOURCE,
+                bookUrl = "$SOURCE/backup/1",
+                name = "备份书",
+                author = "作者",
+                tocUrl = "$SOURCE/backup/1/toc",
+                coverUrl = null,
+                completed = false,
+                chapterIndex = 0,
+                readAt = System.currentTimeMillis(),
+            )
+            val result = fixture.database.importLibrary(listOf(entry))
+            assertEquals(1, result.imported)
+            val imported = fixture.database.shelfBook(SOURCE, "$SOURCE/backup/1")
+            assertNotNull("备份导入的书也要有 work_id", imported?.workId)
+
+            val txt = "第一章 起风\n正文一。\n第二章 落雨\n正文二。".trimIndent().toByteArray(Charsets.UTF_8)
+            fixture.repository.importLocalBooks(listOf(LocalBookUpload("身份书.txt", txt)), tocRule = null)
+            val local = fixture.database.listBookshelf().single { it.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID }
+            assertNotNull("本地书也要有 work_id", local.workId)
+
+            assertEquals(Triple(2, 2, 2), fixture.database.identityCounts())
         } finally {
             fixture.close()
         }

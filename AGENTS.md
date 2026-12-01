@@ -10,6 +10,7 @@
 - **文档事实源优先级**：`product/CHANGELOG.md` > `docs/{ARCHITECTURE,STRUCTURE,API-REFERENCE}.md` > `product/docs/restructure/facts.md`；根 `CHANGELOG.md` 只是一行指针，别当第二事实源。
 - **动手前先 `git status`**（可能有并行 agent 的半成品，未提交改动未必是你的）。
 - **「某功能/代码在哪」先查 §8 速查表**：90% 的定位需求直接拿 `文件:符号`，不要探索、不要全仓 `grep`。表中没有再委派 `code-explorer` 子代理（§9）。
+- **版本与发行判断**：实质性任务结束后、或用户要求发版时，读 `docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md`——变更识别→影响评估→CHANGELOG→发行范围→PATCH/MINOR/0.x 决策→准入检查。开发提交不改对外版本；正式发行才递增版本，不允许因长期 0.x 而永久停在同一补丁号。规范与本文冲突时以该规范为准。
 
 ## 1. 仓库形态
 - 单一 git 仓；`product/` 是唯一产品（Kotlin/Ktor 后端 + React/Vite 前端 + 数据）。

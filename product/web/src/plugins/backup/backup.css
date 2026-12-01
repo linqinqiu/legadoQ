@@ -1,0 +1,41 @@
+/* ============================================================
+   备份恢复页（选包预览、按模块确认导入）
+   从全局 styles.css 迁出到组件级（架构门禁 G8：全局样式行数只许单调下降）。
+   通用页面布局（.backup-page 与 library/shelf/explore/rss 共用的那条）仍留在 styles.css。
+   ============================================================ */
+.backup-page { max-width: 920px; min-height: calc(100vh - 68px); margin: 0 auto; padding: 36px 32px; grid-template-columns: minmax(0, 1fr); }
+.backup-panel { min-width: 0; margin-top: var(--s-5); padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); }
+.backup-panel h2 { font-family: Georgia, "Noto Serif SC", serif; font-size: var(--t-xl); font-weight: 600; }
+.backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.backup-preview { display: grid; gap: var(--s-3); margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.backup-preview h3 { margin: 0; font-size: var(--t-md); font-weight: 600; }
+.backup-preview label { display: flex; align-items: center; gap: var(--s-2); }
+.backup-preview .backup-hint { margin-top: var(--s-1); }
+.backup-preview fieldset { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); }
+.backup-preview fieldset label { flex-wrap: wrap; }
+.backup-preview select { max-width: 100%; padding: var(--s-1); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-1); }
+.backup-password, .backup-url { flex: 1; min-width: min(220px, 100%); min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface-muted); color: var(--ink); outline: none; }
+.backup-password::placeholder, .backup-url::placeholder { color: var(--muted); }
+.backup-actions .primary-button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 16px; }
+.backup-actions .primary-button svg { width: 15px; height: 15px; }
+/* 备份密码不是导入的前置条件，所以不占主操作行：收在「包里有登录凭据？」后面 */
+.backup-password-row { display: grid; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.backup-password-row .backup-password { max-width: 420px; }
+/* 包里原样收下的条目：一条一行，能套用的给按钮，其余给下载 */
+.backup-kept-list { display: grid; gap: 6px; margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.backup-kept-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface-muted); }
+.backup-kept-label { color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+.backup-kept-meta { color: var(--muted); font-size: var(--t-sm); }
+.backup-kept-list .subtle-button { margin-left: auto; min-height: 28px; padding: 0 11px; font-size: var(--t-sm); text-decoration: none; }
+.backup-kept-download { color: var(--muted); }
+.backup-hint { margin-top: var(--s-3); color: var(--muted); font-size: var(--t-sm); line-height: 1.7; overflow-wrap: anywhere; }
+.backup-kept-subhead { margin-top: var(--s-4); color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+.backup-scope { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
+.backup-scope > div { display: grid; grid-template-columns: 108px 1fr; gap: var(--s-3); align-items: baseline; padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
+.backup-scope > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.backup-scope dt { color: var(--ink); font-size: var(--t-md); font-weight: 600; }
+.backup-scope dd { margin: 0; color: var(--muted); font-size: var(--t-md); line-height: 1.65; }
+@media (max-width: 640px) {
+  .backup-page { padding: var(--s-6) var(--s-4) calc(var(--s-7) + var(--safe-bottom)); }
+  .backup-scope > div { grid-template-columns: 1fr; gap: 2px; }
+}

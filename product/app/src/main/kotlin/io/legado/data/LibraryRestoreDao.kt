@@ -7,13 +7,9 @@ import io.legado.model.LibraryImportResult
 import java.security.MessageDigest
 import java.sql.Connection
 
-/** 只读快照：借用读连接，不经过写连接池，不提交任何数据。 */
+/** 只读快照：走门面的 readSnapshot，不经过写连接池，不提交任何数据。 */
 internal fun Database.previewLibraryRestore(entries: List<BackupShelfEntry>, policy: BackupLibraryPolicy, fileHash: String): LibraryRestorePlan =
-    connect { db ->
-        db.autoCommit = false
-        try { planLibraryRestore(db, entries, policy, fileHash) }
-        finally { try { db.rollback() } finally { db.autoCommit = true } }
-    }
+    readSnapshot { db -> planLibraryRestore(db, entries, policy, fileHash) }
 
 internal data class LibraryRestoreAction(val entry: BackupShelfEntry, val metadata: Boolean, val progress: Boolean)
 internal data class LibraryRestorePlan(val actions: List<LibraryRestoreAction>, val diff: BackupLibraryDiff, val token: String)
@@ -103,6 +99,8 @@ internal fun applyLibraryRestore(db: Connection, plan: LibraryRestorePlan): Libr
                     save.setString(4, entry.author); save.setString(5, entry.tocUrl); save.setString(6, entry.coverUrl)
                     save.setLong(7, entry.readAt.coerceAtLeast(0)); save.setInt(8, if (entry.completed) 1 else 0)
                     save.setLong(9, entry.groupId); save.addBatch()
+                    // 恢复进来的书登记统一身份；幂等，重复恢复同一份备份不堆作品。
+                    ContentIdentityMigration.ensureIdentity(db, entry.sourceId, entry.bookUrl, entry.name, entry.author)
                 }
                 if (action.progress) {
                     progress.setString(1, entry.sourceId); progress.setString(2, entry.bookUrl)

@@ -106,6 +106,10 @@ test('发布脚本只记账：校验、追加 RELEASES、打 tag、推送，不�
   assert.match(release, /git\(\["tag", "-a", tag/)
   assert.match(release, /git\(\["push", "origin", "HEAD"\]/)
   assert.match(release, /git\(\["push", "origin", tag\]/)
+  // tag 上 CI 的 quality job 会跑 version:check：bump 与 STATUS.md 抄本必须同一提交落库。
+  // 0.3.0 就是 tag 上 BUILD_NUMBER=56、STATUS 仍写 55，CI 直接红。
+  assert.match(release, /syncStatusBuild\(build\)/, '发布脚本 bump 时要同步 STATUS.md 的构建号抄本')
+  assert.match(release, /git\(\["add", "BUILD_NUMBER", "docs\/STATUS\.md"\]\)/, '构建号真源与抄本要在同一提交落库')
   // stdio: "inherit" 的 execFileSync 返回 null；提交/打 tag/推送都走这条，不能对返回值 trim。
   assert.match(release, /return inherit \? "" : output\.trim\(\)/)
   // 注释里可以说「改版本是 set-external 的事」，代码里不能真的去改。

@@ -172,6 +172,8 @@ internal fun Database.importLibraryOn(db: java.sql.Connection, entries: List<Bac
                 // 已在架的书保留本机分组，理由与书源 enabled 一样 —— 本机策展不被备份冲掉。
                 save.setLong(9, entry.groupId)
                 save.addBatch()
+                // 备份里带回来的书同样要进统一身份表；幂等，重复导入不堆作品。
+                ContentIdentityMigration.ensureIdentity(db, entry.sourceId, entry.bookUrl, entry.name, entry.author)
             }
             save.executeBatch()
         }

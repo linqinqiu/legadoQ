@@ -50,6 +50,9 @@ import { WallpaperLayer } from './components/WallpaperLayer'
 import { CookieModal } from './features/settings/CookieSection'
 import './styles.css'
 import './ui/material/glass.css'
+// 备份页样式从全局 styles.css 迁出到组件级（架构门禁 G8）；在此全局入口 import，
+// 不放在 BackupPage.tsx —— 那里被 node:test 直接 import，tsx 不认识 .css 扩展名。
+import './plugins/backup/backup.css'
 import { AppModal, Page, PageDialogKind } from './lib/nav'
 import { BookDetailModal } from './components/BookDetailModal'
 import { pageFromHash } from './lib/pageMeta'

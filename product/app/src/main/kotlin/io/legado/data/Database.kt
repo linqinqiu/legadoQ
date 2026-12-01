@@ -85,6 +85,18 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
     /** 读连接：先从池里复用，池空则新建；失效连接直接丢弃并重建。 */
     internal fun <T> connect(block: (java.sql.Connection) -> T): T = engine.read(block)
 
+    /**
+     * 只读一致性快照：借用读连接，关掉 autoCommit 让 block 内的多次查询看到同一时刻的视图，
+     * 结束一律 rollback 并复位——绝不写数据，也不进写连接池。预览类操作用它，避免各自在
+     * 门面外手动管理 autoCommit（架构门禁 G4）。异常也走同一回收路径。
+     */
+    internal fun <T> readSnapshot(block: (java.sql.Connection) -> T): T = connect { db ->
+        db.autoCommit = false
+        try { block(db) } finally {
+            try { db.rollback() } finally { db.autoCommit = true }
+        }
+    }
+
     /** 写连接：全局单写，复用同一连接，全局锁保护。 */
     internal fun <T> write(block: (java.sql.Connection) -> T): T = engine.write(block)
 

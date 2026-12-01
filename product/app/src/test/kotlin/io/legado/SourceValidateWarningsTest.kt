@@ -102,13 +102,13 @@ class SourceValidateWarningsTest {
     }
 
     @Test
-    fun `concurrentRate 有值会告警不生效`() {
+    fun `concurrentRate 已生效 不再告警`() {
         val r = validate(
             """{"bookSourceUrl":"https://d","searchUrl":"https://d/s","concurrentRate":"2/1000",
                "ruleSearch":{"bookList":"$.d","name":"$.t","bookUrl":"$.u"},"ruleContent":{"content":"$.c"}}"""
         )
         assertTrue(r.valid)
-        assertTrue(r.warnings.any { it.contains("concurrentRate") })
+        assertFalse("concurrentRate 已由 SourceConcurrentRate 执行，不该再告警", r.warnings.any { it.contains("concurrentRate") })
     }
 
     @Test

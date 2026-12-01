@@ -12,6 +12,7 @@
 5. 禁止「读一遍全仓再总结」式探索——那正是 token 爆炸根因。
 6. **禁读区**：`docs/archive/**`、`product/data/**`（用户书库）、`**/build/**`、`node_modules/**`、`dist/**`、`*.jar`——只按关键词 grep 或列清单，绝不整读。
 7. **版本纪律**：真源是 `product/app/build.gradle` 的 `version`；日常提交只涨 rev（自动的提交数），**构建号由发布脚本在 `npm run release` 时自动 +1**，不要手改 `BUILD_NUMBER`（`bump` 只作应急）。
+8. **版本与发行判断**：实质性任务后或要发版时，读 `docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md`，按其中流程判断 CHANGELOG 与 PATCH/MINOR/0.x 递增；开发提交不改对外版本，禁止因长期 0.x 永久停在同一补丁号。
 
 ## 热点（最常改、最烧 token，按需 grep 段，别整读）
 - 前端阅读器：`product/web/src/features/reader/` —— `ReaderScreen.tsx`(2346) 是状态中枢，**整读最烧 token**；跳转原语已抽到 `useReaderPositionJump.ts`，笔记状态在 `useReaderNotes.ts`，`toggleBookmark` 仍在 `ReaderScreen.tsx`。

@@ -41,7 +41,9 @@
 
 ### ① 定对外版本
 
-只在对外语义变化时改：
+只在对外语义变化时改。**发哪一档（PATCH / MINOR / 0.x 破坏性变更的升级与迁移）由完整发行范围
+决定，判据见 [`docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md`](docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md) §5；
+开发提交不递增对外版本，也不要因为长期处于 0.x 就停在同一补丁号**。
 
 ```bash
 node scripts/version.mjs set-external 0.2.11

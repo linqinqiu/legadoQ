@@ -18,7 +18,7 @@ import kotlinx.serialization.json.Json
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
 /** 书架列表与单本查询共用同一份 SELECT：两处各写一遍迟早会漂移成不同字段。 */
-internal const val SHELF_SELECT = "select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_id,(select max(t.updated_at) from book_toc_cache t where t.source_id=s.source_id and (t.toc_url=s.toc_url or t.toc_url=s.book_url)),s.toc_rule,coalesce(json_extract(src.payload,'\$.bookSourceType'),0) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url left join source src on src.id=s.source_id"
+internal const val SHELF_SELECT = "select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_id,(select max(t.updated_at) from book_toc_cache t where t.source_id=s.source_id and (t.toc_url=s.toc_url or t.toc_url=s.book_url)),s.toc_rule,coalesce(json_extract(src.payload,'\$.bookSourceType'),0),(select ci.work_id from source_entry se join content_item ci on ci.content_id=se.content_id where se.source_id=s.source_id and se.book_url=s.book_url) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url left join source src on src.id=s.source_id"
 
 fun Database.saveBookshelf(request: BookshelfWriteRequest, cover: CachedCover?): BookshelfItem = write { db ->
     val now = System.currentTimeMillis()
@@ -31,6 +31,9 @@ fun Database.saveBookshelf(request: BookshelfWriteRequest, cover: CachedCover?):
             on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=excluded.cover_url,cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=coalesce(excluded.alternate_sources,book_shelf.alternate_sources)""").use {
             it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, cover?.key); it.setLong(8, now); it.setString(9, altJson); it.executeUpdate()
         }
+        // 统一身份随手登记：新加/重加的书才有 work_id，身份表不再是只回填一次的死数据。
+        // 幂等且在同一事务里，重复 upsert 不会堆出第二个作品。
+        ContentIdentityMigration.ensureIdentity(db, request.sourceId, request.bookUrl, request.name, request.author)
         getBookshelf(db, request.sourceId, request.bookUrl)!!
     } catch (error: Throwable) { throw error } finally {  }
 }
@@ -332,6 +335,9 @@ fun Database.switchBookshelf(oldSourceId: String, oldBookUrl: String, request: B
             on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=excluded.alternate_sources""").use {
             it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, newCoverKey); it.setLong(8, now); it.setString(9, altJson); it.executeUpdate()
         }
+        // 换源沿用同一个 work_id：身份桥从旧键迁到新键，读者看到的书还是"同一本"。
+        // 旧键没映射（老库/迁移前）则退化给新键建独立作品。同一事务内完成。
+        ContentIdentityMigration.remapIdentity(db, oldSourceId, oldBookUrl, request.sourceId, request.bookUrl, request.name, request.author)
         val orphan = oldCover?.takeIf { value -> value != newCoverKey && db.prepareStatement("select 1 from book_shelf where cover_key=?").use { it.setString(1, value); !it.executeQuery().next() } }
         orphan?.let { value -> db.prepareStatement("delete from cover_cache where cache_key=?").use { it.setString(1, value); it.executeUpdate() } }
         getBookshelf(db, request.sourceId, request.bookUrl)!! to orphan
@@ -375,7 +381,8 @@ fun Database.forgetCover(key: String) = write { db ->
 }
 
 // `internal` 而不是 `private`：`BookshelfRepository` 复用同一套列映射，否则只能复制一遍
-// `SHELF_SELECT` 的 15 个下标 —— 那正是这类映射最容易漂移的地方（加一列就两边对不上）。
+// `SHELF_SELECT` 的 20 个下标 —— 那正是这类映射最容易漂移的地方（加一列就两边对不上）。
+// 新列一律追加在 SELECT 末尾（当前 work_id 为第 20 列），避免挪动既有下标。
 internal fun java.sql.ResultSet.toShelf(): BookshelfItem {
     val altJson = getString(15)
     val altSources = if (!altJson.isNullOrBlank()) {
@@ -404,6 +411,8 @@ internal fun java.sql.ResultSet.toShelf(): BookshelfItem {
         tocRule = getString(18),
         // 第 19 列：书源 `bookSourceType`（json_extract 自 source.payload；本地书无源行 → 0）
         sourceType = getInt(19),
+        // 第 20 列：统一内容身份 work_id（相关子查询取；老库未回填/换源前的书 → null）
+        workId = getString(20),
     )
 }
 

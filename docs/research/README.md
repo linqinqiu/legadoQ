@@ -7,6 +7,7 @@
 > 用户可见变化看 [`product/CHANGELOG.md`](../../product/CHANGELOG.md)，逐轮工程记录看 [`../sessions/`](../sessions/)。
 
 ## 当前 frontier
+- [研究-每源并发率契约与落地判据-2026-12-01](研究-每源并发率契约与落地判据-2026-12-01.md) — 按上游固定提交 330e606 逐条对齐 `concurrentRate` 语义（固定窗口 `N/ms`、进程级每源记录、超限排队等待）：本仓零执行点、现有闸门都是端点级并发；给出"解析+每源窗口+有上限等待+可取消"最小契约、单一落点（`fetchDetailedImpl` 注入点之后）与三步落地/11 条单测判据；同日已按契约落地：`rules/SourceConcurrentRate.kt`（解析 + 固定窗口 + 有预算等待）、`RuleRunner` 五个抓取入口透传、JS 侧 `ajax`/`ajaxAll`/`post`/`get`/`connect`/`head` 与 `Packages.okhttp3.execute()` 同源限速，`LEGADO_CONCURRENT_RATE_WAIT_MS` 预算默认 10s，`SourceConcurrentRateTest` 11 条通过
 - [研究-MD3与Luoyacheng网络边界核对-2026-11-28](研究-MD3与Luoyacheng网络边界核对-2026-11-28.md) — 固定两上游提交核对网络取消与参数编码；本仓 CONNECT 缓冲首包丢失已复现并修复，验证结果见 facts.md §29；后续优先代理关闭回收，其次验证非 BMP URL 编码候选
 - [研究-上游资源交付与启动一致性-2026-11-28](研究-上游资源交付与启动一致性-2026-11-28.md) — 固定提交核对 legado-web 的前端/jar 同次打包与独立运行镜像；补齐启动及复用时真实资源检查，30 项脚本测试、真实 jar 40 文件与实际启动器复用通过。日常 1234 的 10 个 JS/CSS 404 已复现但未重启；同日续修通过根 tmp 隔离恢复标准前端构建，33 项脚本、dist 和预算通过；jar 未重打，详见 facts.md §27–28
 - [研究-Legado生态建议核对与执行顺序-2026-11-27](研究-Legado生态建议核对与执行顺序-2026-11-27.md) — 核对九个生态入口、远端 README 与当前源码；搜索截止与取消见 facts.md §18，备份预览与冲突策略见 §19–20，隔离浏览器见 §21，真实手机样本及大包修复见 §22，冲突版本留档与显式迁移包见 §23–24，手动 WebDAV 传输见 §25；后续独立推进版本激活/书架关联协议，公网 WebDAV 账号、NAS 私网及手机 App 恢复仍待验收
