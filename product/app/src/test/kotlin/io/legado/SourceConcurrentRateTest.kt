@@ -2,6 +2,7 @@ package io.legado
 
 import io.legado.ops.Metrics
 import io.legado.rules.RuleExecutionException
+import io.legado.rules.RuleRunner
 import io.legado.rules.STAGE_RATE_WAIT
 import io.legado.rules.SourceConcurrentRate
 import io.legado.rules.parseConcurrentRate
@@ -148,15 +149,22 @@ class SourceConcurrentRateTest {
     // ── 诊断 ────────────────────────────────────────────────────────────
 
     @Test
-    fun `排队等待单独记到 rate 阶段`() {
+    fun `排队等待返回真的等过的毫秒数，并单独记到 rate 阶段`() {
         Metrics.reset()
+        SourceConcurrentRate.clear()
         var clock = 0L
         val now = { clock }
         val sleep: (Long) -> Unit = { ms -> clock += ms }
 
-        SourceConcurrentRate.acquire("k8", "1/1000", 60_000, now = now, sleep = sleep)
-        SourceConcurrentRate.acquire("k8", "1/1000", 60_000, now = now, sleep = sleep)
+        val first = SourceConcurrentRate.acquire("k8", "1/1000", 60_000, now = now, sleep = sleep)
+        val second = SourceConcurrentRate.acquire("k8", "1/1000", 60_000, now = now, sleep = sleep)
+        assertEquals("第一次当场放行", 0L, first)
+        assertEquals("第二次要等满一个窗口", 1_000L, second)
 
+        // 记指标在 RuleRunner 里（引擎不得依赖 io.legado.ops）：当场放行的不记，真等过的记一格。
+        val runner = RuleRunner { "" }
+        runner.recordRateWait(0L, ok = true)
+        runner.recordRateWait(second, ok = true)
         val stage = Metrics.snapshot().stages.firstOrNull { it.stage == STAGE_RATE_WAIT }
         assertNotNull("等过一次就必须有 rate 阶段", stage)
         assertEquals(1L, stage!!.calls)

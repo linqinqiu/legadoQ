@@ -4,14 +4,15 @@ import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import io.legado.model.SearchResult
 import io.legado.model.SourceDeepCheck
 import io.legado.model.SourceHealthCheckItem
 import io.legado.rules.RuleRunner
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 
 /**
  * 书源体检。
@@ -166,6 +167,7 @@ class SourceHealth(private val runner: RuleRunner) {
         val details = try {
             runner.details(sourceJson, hit.bookUrl)
         } catch (error: Throwable) {
+            throwIfCancelled(error)
             return failed(describe(error))
         }
         val tocUrl = details.tocUrl.ifBlank { hit.bookUrl }
@@ -175,6 +177,7 @@ class SourceHealth(private val runner: RuleRunner) {
         val chapters = try {
             runner.chapters(sourceJson, tocUrl)
         } catch (error: Throwable) {
+            throwIfCancelled(error)
             return failed(describe(error))
         }
         if (chapters.isEmpty()) return failed("目录一条都没解析出来（tocUrl=$tocUrl）")
@@ -185,11 +188,17 @@ class SourceHealth(private val runner: RuleRunner) {
         val content = try {
             runner.content(sourceJson, chapter.url, hit.name, hit.bookUrl)
         } catch (error: Throwable) {
+            throwIfCancelled(error)
             return failed(describe(error))
         }
         if (content.content.isBlank()) return failed("首章《${chapter.title.take(30)}》的正文是空的")
 
         return SourceDeepCheck(stage = "content", ok = true, latencyMs = (System.nanoTime() - started) / 1_000_000)
+    }
+
+    /** 取消不是「体检失败」：用户停了或超时就该整轮退出，别把 CancellationException 记成某环节坏了。 */
+    private fun throwIfCancelled(error: Throwable) {
+        if (error is CancellationException) throw error
     }
 
     private fun stageLabel(stage: String): String = when (stage) {

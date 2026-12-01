@@ -1463,6 +1463,18 @@ class RuleRunner(
         fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate)
     }
 
+    /**
+     * 把一次每源限速的等待记进诊断的 `rate` 阶段。
+     *
+     * 放在这里而不是 [SourceConcurrentRate] 里：`rules/SourceConcurrentRate.kt` 不得依赖
+     * `io.legado.ops`（`ArchitectureBoundaryTest` 的 engine → infra 判据，基线只许缩小），
+     * 而本文件早已在基线内。`waitedMs <= 0 && ok` 不记，免得当场放行的请求凭空多出调用数；
+     * 失败的那一次即使没等也记（calls +1 且 ok=false），这样「被预算拒绝」在诊断里看得见。
+     */
+    internal fun recordRateWait(waitedMs: Long, ok: Boolean) {
+        if (waitedMs > 0L || !ok) Metrics.recordStage(STAGE_RATE_WAIT, waitedMs, ok)
+    }
+
     private fun fetchDetailedImpl(
         url: String,
         options: UrlOptions?,
@@ -1477,7 +1489,16 @@ class RuleRunner(
         responseFetcher?.let { return Fetched(url, it(url), 200, emptyMap()) }
         // 每源限速：源写了 concurrentRate 就按它排队（等待有预算，超出即点名报错，见 SourceConcurrentRate）。
         // 放在注入点**之后**：离线判据的替身不该真的睡。
-        SourceConcurrentRate.acquire(sourceId, concurrentRate, AppConfig.concurrentRateWaitMs, deadlineMs)
+        var rateWait = 0L
+        try {
+            rateWait = SourceConcurrentRate.acquire(
+                sourceId, concurrentRate, AppConfig.concurrentRateWaitMs, deadlineMs,
+            )
+        } catch (error: Throwable) {
+            recordRateWait(rateWait, ok = false)
+            throw error
+        }
+        recordRateWait(rateWait, ok = true)
         val db = database ?: this.database
         var request = buildRequest(parseUri(url), options, keyword, sourceId, db)
         // 这一趟（跟随重定向的每一跳）收到的 Set-Cookie 原文，最后一起交给响应对象：
