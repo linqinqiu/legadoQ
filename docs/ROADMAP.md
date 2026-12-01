@@ -2,7 +2,7 @@
 
 > 本路线图基于 2026-11-11 至 2026-11-12 的调查与决策记录。当前发布版本、已完成功能及测试状态以 `docs/STATUS.md` 和 `product/CHANGELOG.md` 为准；路线条目执行前须复核源码与版本。
 
-> **当前基线（2026-11-28 工作树）**：版本为 **0.3.0 / build 56**，HTTP 契约为 153 条 / 19 组（新增手动 WebDAV 列目录、上传和拉取，以及历史书源版本列表、预览和启用共六条 POST；2026-11-24 新增匿名反馈提交与本人查询）。C-01 RSS/Atom 无列表规则直解、C-02 `<1,2,3>` 翻页已随 0.2.39 发布；C-03 段评详情已有只读后端实现，阅读器 UI 尚未接入。AI 整套已于 2026-11-17 移到 `product/experimental/ai/`，不参与编译/打包、`/api/agent` 不注册。测试与已知缺口见 `docs/STATUS.md`，用户可见交付以 `product/CHANGELOG.md` 为准。
+> **当前基线（2026-11-28 工作树）**：版本为 **0.3.0 / build 56**，HTTP 契约为 153 条 / 19 组（新增手动 WebDAV 列目录、上传和拉取，以及历史书源版本列表、预览和启用共六条 POST；2026-11-24 新增匿名反馈提交与本人查询）。C-01 RSS/Atom 无列表规则直解、C-02 `<1,2,3>` 翻页已随 0.2.39 发布；C-03 段评详情只读后端与阅读器浮层均已接入（`a86a956`，2026-11-14）：选中正文 / 正文右键 → 段评，走 `POST /api/books/reviews`；统计徽章、回复与写操作仍零执行。AI 整套已于 2026-11-17 移到 `product/experimental/ai/`，不参与编译/打包、`/api/agent` 不注册。测试与已知缺口见 `docs/STATUS.md`，用户可见交付以 `product/CHANGELOG.md` 为准。
 >
 > 本文后续借鉴材料和阶段建议采集于 2026-11-11 至 2026-11-12。它们是决策背景，不自动代表当前未完成项；开始工作前先核对 `product/docs/compatibility.md`、当前源码、更新日志和测试。
 
@@ -169,7 +169,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 |----|------|--------------|------------|----------|
 | C-01 | 标准 RSS/Atom 无列表规则 | ✅ 已收口（0.2.39）：标准 feed 无规则直解列目 | 标准 feed 可直解列目 | subscription + Web RSS |
 | C-02 | URL 分页 `<1,2,3>` | ✅ 已收口（0.2.39）：与上游语义一致，撤销误导告警 | 与上游语义兼容（可与 `{{page}}` 共存） | rules/RuleRunner |
-| C-03 | ruleReview 段评 | 🔶 详情层只读后端已支持；2026-11-13 核查阅读器 UI 尚未接入 | 当时建议：至少只读展示 | rules + reading + Web |
+| C-03 | ruleReview 段评 | ✅ 详情层只读后端 + 阅读器段评浮层均已落地（`a86a956` 2026-11-14，`ChapterReviewsDialog.tsx` + 划词/右键入口 + `POST /api/books/reviews`）；统计徽章、回复层、写操作仍零执行 | 只读展示目标态已达成；写操作仍不纳入主线 | rules + reading + Web |
 | C-04 | WebView 依赖源 | 2026-11-12：按 `needs_webview` 分档 | 当时建议：保持明确分档；外部引擎属扩展层候选 | source 体检 |
 | C-05 | 宿主 API / 规则字段执行缺口 | 🔶 `java.t2s`/`s2t`、`globalThis.environment`、`ruleToc.formatJs` 与 `concurrentRate` 已实现（后者 2026-12-01 起每源固定窗口限速，见 `rules/SourceConcurrentRate.kt`）；`preUpdateJs` 36 / `webJs` 8 条仍只告警不执行（2026-11-13 快照计数） | 保留明确告警；`preUpdateJs` 先核意图，`webJs` 受无 WebView 架构限制 | `rules/JsSandbox` + `rules/RuleRunner` |
 
@@ -209,7 +209,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 
 | 仓库 | 提供什么 | Web 可移植性 / 落点 | 优先级·状态 |
 |------|----------|---------------------|-------------|
-| **gedoor/legado** | 书源鼻祖：规则方言（@css:/@json:/@XPath:/@js:、&&\|\|%%、@put/@get、{{}}、##净化）、UrlOption、java.* 桥、nextTocUrl/nextContentUrl 翻页、ruleReview 段评、loginCheckJs/coverDecodeJs/jsLib；翻页/缓存/换源/简繁 UX | 服务端兼容基线；C-01/C-02 已交付，C-03 详情只读 API 已交付，阅读器 UI 未实现。⚠️原仓因侵权案已清空仅存公告，取证用 gitee 镜像与教程 | 持续对齐基线；具体缺口以兼容台账为准 |
+| **gedoor/legado** | 书源鼻祖：规则方言（@css:/@json:/@XPath:/@js:、&&\|\|%%、@put/@get、{{}}、##净化）、UrlOption、java.* 桥、nextTocUrl/nextContentUrl 翻页、ruleReview 段评、loginCheckJs/coverDecodeJs/jsLib；翻页/缓存/换源/简繁 UX | 服务端兼容基线；C-01/C-02 已交付，C-03 详情只读 API 与阅读器段评浮层均已交付。⚠️原仓因侵权案已清空仅存公告，取证用 gitee 镜像与教程 | 持续对齐基线；具体缺口以兼容台账为准 |
 | **Luoyacheng/legado-E**（阅读Sigma） | ⚠️**兼容增量**：`[newpage]` 正文分页、副文规则、`@webjs:`、eventListener+customButton、`java.refreshBookInfo/refreshBookToc/refreshContent/reLoginView/showBrowser`(半屏段评)`/showPhoto`、`chapter.update()`、`cache.get(onlyDisk)`、并发 skipRateLimit、登录检查规则、简介 HTML/MD/button、图片 click 键 | 书源会用、服务端不支持即报错。需逐项核实我们 JsSandbox 已支持哪些，再定缺口 | **兼容 backlog 待评估**（C-05+ 候选，先评估再决定是否插队 S0） |
 | **komikku-app/komikku** | 漫画阅读器 UX：隐藏分类、批量收藏/多条目合并/范围选择迁移、**封面自动取色主题**、宽幅封面、更新错误屏+条目迁移、智能更新预览、更新分组、保存搜索芯片、源推荐 Feed；阅读器 tap zones（L形/电纸书/边缘）、webtoon 长条、宽页分割、双击缩放、跳过已读 | Compose 控件不可移植，取 UX 范式。tap zones 我们已有（`reader/interaction/tapZones`） | L2/L3 UX backlog |
 | **FoedusProgramme/Gramophone** | 封面取色：确证**非 Palette API**，而是 Material `DynamicColorsOptions.setContentBasedSource(封面bitmap)` + `ColorUtils` HSL 派生背景/抬升/弱对比色，播放页 300ms 换色 | Web 等价：Canvas `getImageData` 量化选种子 + CSS transition。落点：阅读器/书详封面动态主题 | 封面主题链·组件①（S2 候选） |
@@ -257,7 +257,7 @@ L3  扩展与工程层 AI/可选引擎/同步/门禁/文档   → 差异化与�
 
 | 阶段 | 层级 | 主题 | 完成定义（可检查） |
 |------|------|------|-------------------|
-| S0 | L0 | C-01、C-02、C-03 | C-01/C-02 已完成；C-03 段评详情只读 API 与规则执行已支持，阅读器 UI 未实现 |
+| S0 | L0 | C-01、C-02、C-03 | C-01/C-02/C-03 只读展示目标态均已完成；C-03 段评详情只读 API、规则执行与阅读器浮层均已支持，写操作不在范围内 |
 | S1 | L1 | 阅读记录时间轴+章节维、缓存管理、换源说明 | 时间轴已在 0.2.37 发布；其余条目执行前复核 |
 | S2 | L2 | 书架多布局、主题导入导出、书级备注、虚拟分组 | 窄屏/宽屏各一套验收 |
 | S3 | L2+L1 | 发现样式、漫画体验收口、设置搜索强化 | 不新增顶级主导航 |
@@ -321,7 +321,7 @@ L2 新能力只挂入上述分区，避免再增加顶级设置岛。
 2. **C-02** URL 分页占位 `<1,2,3>` 与现有 `{{page}}` 共存  
 3. **C-03** `ruleReview` 段评只读展示  
 
-RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则与 API 已实现，阅读器 UI 尚未实现，因此 S0 不能整体标为完成。阅读记录时间轴于 0.2.37 发布。此节保留当时的建议顺序，不代表当前待办；当前优先级应从 `docs/STATUS.md`、`product/docs/compatibility.md` 与最新 Changelog 重新确定。
+RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则、API 与阅读器浮层（`a86a956` 2026-11-14）均已实现，S0 的只读展示目标态已完成（写操作不在范围内）。阅读记录时间轴于 0.2.37 发布。此节保留当时的建议顺序，不代表当前待办；当前优先级应从 `docs/STATUS.md`、`product/docs/compatibility.md` 与最新 Changelog 重新确定。
 
 ---
 
@@ -330,7 +330,7 @@ RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则�
 | 维度 | 结论（有文档支撑） |
 |------|-------------------|
 | legadoQ 定位 | 本地优先、书源规则兼容、无内置内容的本机阅读服务；架构与门禁已较完整 |
-| 最大客观短板 | 以当前 `product/docs/compatibility.md` 为准：段评仍缺阅读器 UI、统计徽章、回复与写操作；以及 WebView 源诚实分档 |
+| 最大客观短板 | 以当前 `product/docs/compatibility.md` 为准：段评只读详情层与阅读器浮层已交付，仍缺统计徽章、回复与写操作；以及 WebView 源诚实分档 |
 | MD3 最值得借的公开点 | 阅读记录多维度、书架多布局与平板友好、书籍备注、智能伴生分组、主题管理分享、缓存管理、设置搜索 |
 | 不应借的 | Android/Compose 栈、默认 WebView、comic 本地推理包、内容与书源内置 |
 | 长期方法 | L0→L1→L2→L3 分层；垂直切片；兼容表与契约同步；完成定义可检查 |
