@@ -303,7 +303,7 @@ class RuleRunnerTest {
         val source = """{
             "bookSourceUrl":"https://format-timeout.example",
             "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
-                       "formatJs":"(function () { if (index === 1) { chapter.url += '?formatted=1'; return title + '#1'; } var started = Date.now(); while (Date.now() - started < 1000) {} return title + '#' + index; })()"}
+                       "formatJs":"(function () { if (index === 1) { chapter.url += '?formatted=1'; return title + '#1'; } while (true) {} })()"}
         }"""
         val tocJson = """{"data":[{"title":"甲","url":"/c/1"},{"title":"乙","url":"/c/2"},{"title":"丙","url":"/c/3"}]}"""
         val runner = RuleRunner(
@@ -311,6 +311,8 @@ class RuleRunnerTest {
             sandbox = JsSandbox(jsTimeoutMs = 1_000L),
         )
 
+        // 死循环只可能以沙箱超时结束；原来的 `Date.now()` 忙等会和 1000ms 的沙箱上限赛跑，
+        // 一旦机器快、循环先结束，就会继续 append 出 `乙#2`（本用例曾在 CI 上偶发失败）。
         val chapters = runner.chapters(source, "https://format-timeout.example/toc")
 
         assertEquals(listOf("甲#1", "乙", "丙"), chapters.map { it.title })
