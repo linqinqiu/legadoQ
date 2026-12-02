@@ -15,7 +15,7 @@
 8. **版本与发行判断**：实质性任务后或要发版时，读 `docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md`，按其中流程判断 CHANGELOG 与 PATCH/MINOR/0.x 递增；开发提交不改对外版本，禁止因长期 0.x 永久停在同一补丁号。
 
 ## 热点（最常改、最烧 token，按需 grep 段，别整读）
-- 前端阅读器：`product/web/src/features/reader/` —— `ReaderScreen.tsx`(2346) 是状态中枢，**整读最烧 token**；跳转原语已抽到 `useReaderPositionJump.ts`，笔记状态在 `useReaderNotes.ts`，`toggleBookmark` 仍在 `ReaderScreen.tsx`。
+- 前端阅读器：`product/web/src/features/reader/` —— `ReaderScreen.tsx`(2319) 是状态中枢，**整读最烧 token**；跳转原语已抽到 `useReaderPositionJump.ts`，笔记状态在 `useReaderNotes.ts`，书签动作在 `useReaderBookmark.ts`。
 - 后端规则引擎：`product/app/src/main/kotlin/io/legado/rules/RuleRunner.kt`(1679) 是最大文件，改规则逻辑时按需 grep 段，别整读。
 - 书源清单单一数据源：`product/web/src/lib/sourceCatalog.ts`（订阅快照/加载/失效/替换），书源页与选源弹层都订阅它，别再各自请求 `api.sources()`。
 - 反馈与更新：`feedback/FeedbackLimiter.kt`（按 tokenHash 滑动窗口，超限 429）· `product/web/src/lib/updateHint.ts`（后台节流查新版本，圆点在 `AppHeader.tsx`）。
