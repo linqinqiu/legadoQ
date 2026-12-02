@@ -103,6 +103,14 @@ class RuleRunner(
      * 这类形状时就没抓手，所以留这个口子（优先于 `responseFetcher`）。
      */
     internal var fetchedFetcher: ((String) -> Fetched)? = null
+
+    /**
+     * 仅供判据注入「一次 HTTP 往返」的替身：重定向跳数上限、逐跳 Set-Cookie、截止时间这些边界，
+     * 真实 HTTP 服务验不了（第 5 跳必须不发、第 3 跳的 Cookie 必须带回落地响应）。生产恒为 null。
+     *
+     * 只是替换 `client.send` 这一层，`buildRequest`/`capToDeadline` 与响应解码仍走真实代码。
+     */
+    internal var httpSendOverride: ((HttpRequest) -> HttpResponse<InputStream>)? = null
     internal val client by lazy {
         io.legado.ops.NetworkSecurity.newHttpClient(connectTimeout = Duration.ofSeconds(10), followRedirects = HttpClient.Redirect.NEVER)
     }
