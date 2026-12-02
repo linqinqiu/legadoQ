@@ -307,27 +307,52 @@ fun Database.importLocalBook(
     }
 }
 
+/**
+ * 目录取不到时的兜底：把已经缓存过正文的章节当成目录返回，让离线阅读还能继续。
+ *
+ * 同一本书的缓存行 `book_url` 就是书架上的书页地址，所以优先按 `book_url` 精确命中。
+ * `chapter_url like` 只服务历史行（书页地址被改写、或旧版本没有落 `book_url`），因此：
+ * - LIKE 里的 `%`/`_` 必须转义，否则 `book_1` 里的 `_` 会被当成通配符；
+ * - 命中后还要在 Kotlin 侧核对 URL 边界，否则 `.../book/1` 会把 `.../book/12` 的缓存串进来；
+ * - 同一地址只保留第一条，避免历史行导致同一章在兜底目录里出现两次。
+ */
 fun Database.getCachedChaptersFallback(sourceId: String, bookUrl: String): List<Chapter> = connect { db ->
     db.prepareStatement("""
-        select chapter_url, title from book_content_cache
-        where source_id = ? and (book_url = ? or chapter_url like ?)
+        select book_url, chapter_url, title from book_content_cache
+        where source_id = ? and (book_url = ? or chapter_url like ? escape '\')
         order by rowid asc
     """.trimIndent()).use { stmt ->
         stmt.setString(1, sourceId)
         stmt.setString(2, bookUrl)
-        stmt.setString(3, "%$bookUrl%")
+        stmt.setString(3, "%${bookUrl.escapeLikePattern()}%")
         stmt.executeQuery().use { rs ->
             buildList {
+                val seen = HashSet<String>()
                 var index = 0
                 while (rs.next()) {
-                    val url = rs.getString(1)
-                    val title = rs.getString(2)?.ifBlank { null } ?: "第 ${index + 1} 章"
+                    val rowBookUrl = rs.getString(1)
+                    val url = rs.getString(2) ?: continue
+                    // 历史行靠 LIKE 命中，得再确认这个地址确实落在本书的 URL 边界内。
+                    if (rowBookUrl != bookUrl && !urlBelongsTo(url, bookUrl)) continue
+                    if (!seen.add(url)) continue
+                    val title = rs.getString(3)?.ifBlank { null } ?: "第 ${index + 1} 章"
                     add(Chapter(index++, title, url))
                 }
             }
         }
     }
 }
+
+/** 把字符串里的 LIKE 元字符转义，配合 SQL 里的 `escape '\'` 使用。 */
+private fun String.escapeLikePattern(): String =
+    replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+/** `chapterUrl` 是否落在 `bookUrl` 的 URL 边界上（`/book/1` 不能匹配 `/book/12`）。 */
+internal fun urlBelongsTo(chapterUrl: String, bookUrl: String): Boolean =
+    chapterUrl == bookUrl ||
+        chapterUrl.startsWith("$bookUrl/") ||
+        chapterUrl.startsWith("$bookUrl?") ||
+        chapterUrl.startsWith("$bookUrl#")
 
 fun Database.cachedContent(sourceId: String, bookUrl: String, chapterUrl: String): ChapterContent? = connect { db -> db.prepareStatement("select title,content from book_content_cache where source_id=? and book_url=? and chapter_url=?").use {
     it.setString(1, sourceId); it.setString(2, bookUrl); it.setString(3, chapterUrl); it.executeQuery().use { rs -> if (rs.next()) ChapterContent(rs.getString(1), rs.getString(2)) else null }

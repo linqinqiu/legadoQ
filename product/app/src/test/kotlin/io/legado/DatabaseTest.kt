@@ -20,6 +20,7 @@ import io.legado.data.cachedContent
 import io.legado.data.coverContentType
 import io.legado.data.deleteSubscription
 import io.legado.data.finishBookCache
+import io.legado.data.getCachedChaptersFallback
 import io.legado.data.getProgress
 import io.legado.data.healthSearchOrder
 import io.legado.data.importSources
@@ -424,6 +425,55 @@ class DatabaseTest {
 
             val empty = database.cachedChapterUrls("src-1", "book-non-existent")
             assertEquals(emptySet<String>(), empty)
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    @Test
+    fun `getCachedChaptersFallback 只取本书的缓存章节，前缀相同的另一本不串进来`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/ch-1", ChapterContent("第一章", "甲"))
+            // 这本书的地址以 `book/1` 为前缀：修之前 `chapter_url like '%book/1%'` 会把它也捞进来。
+            database.cacheBookContent("src-1", "https://src.com/book/10", "https://src.com/book/10/ch-1", ChapterContent("第一章", "乙"))
+
+            val fallback = database.getCachedChaptersFallback("src-1", "https://src.com/book/1")
+            assertEquals(listOf("https://src.com/book/1/ch-1"), fallback.map { it.url })
+            assertEquals(listOf("第一章"), fallback.map { it.title })
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    @Test
+    fun `getCachedChaptersFallback 不会把书页地址里的下划线当成通配符`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            database.cacheBookContent("src-1", "https://src.com/book_1", "https://src.com/book_1/ch-1", ChapterContent("第一章", "甲"))
+            // `_` 在 LIKE 里是「任意一个字符」：不转义时 `book_1` 会匹配 `bookX1`。
+            database.cacheBookContent("src-1", "https://src.com/bookX1", "https://src.com/bookX1/ch-1", ChapterContent("第一章", "乙"))
+
+            val fallback = database.getCachedChaptersFallback("src-1", "https://src.com/book_1")
+            assertEquals(listOf("https://src.com/book_1/ch-1"), fallback.map { it.url })
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    @Test
+    fun `getCachedChaptersFallback 同一地址只出现一次，并保留没有 book_url 的历史行`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/ch-1", ChapterContent("第一章", "甲"))
+            // 历史行：同一个章节地址落在另一个 book_url 下。
+            database.cacheBookContent("src-1", "https://src.com/book/1/toc", "https://src.com/book/1/ch-1", ChapterContent("第一章", "甲"))
+            // 旧版本没落 book_url 的行只能靠 LIKE 命中，必须仍然可用。
+            database.cacheBookContent("src-1", "", "https://src.com/book/1/ch-2", ChapterContent("第二章", "乙"))
+
+            val fallback = database.getCachedChaptersFallback("src-1", "https://src.com/book/1")
+            assertEquals(listOf("https://src.com/book/1/ch-1", "https://src.com/book/1/ch-2"), fallback.map { it.url })
+            assertEquals(listOf(0, 1), fallback.map { it.index })
             database.close()
         } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
     }
