@@ -27,6 +27,8 @@ import io.legado.model.BookshelfSourceSwitchRequest
 import io.legado.model.BookshelfStatusRequest
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.ContentRequest
+import io.legado.model.CachedChaptersResponse
+import io.legado.model.CachedChapterTextsResponse
 import io.legado.model.ReviewsRequest
 import io.legado.model.GlobalCookieListResponse
 import io.legado.model.ImportRequest
@@ -316,6 +318,60 @@ class ApiRoutesHttpTest {
             val deleteShelfResp = client.delete("/api/bookshelf?sourceId=https%3A%2F%2Fnewsrc.com&bookUrl=https%3A%2F%2Fnewsrc.com%2Fbook%2F1") {
             }
             assertEquals(HttpStatusCode.NoContent, deleteShelfResp.status)
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun `cached chapters routes report tocKnown and validate export params`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-cache-health", ".sqlite").toString()
+        val tempDir = Files.createTempDirectory("legado-routes-covers")
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
+                coverCacheDirectory = tempDir
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                    runCatching { tempDir.toFile().deleteRecursively() }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
+                install(HttpCookies)
+            }
+            val source = "https%3A%2F%2Fsrc.com"
+            val book = "https%3A%2F%2Fsrc.com%2Fbook%2F1"
+
+            // 1. 未知书籍不是「没有旧缓存」：列表必须显式说 tocKnown=false，别让界面上报「干净」。
+            val listResp = client.get("/api/bookshelf/cached-chapters?sourceId=$source&bookUrl=$book")
+            assertEquals(HttpStatusCode.OK, listResp.status)
+            val info = listResp.body<CachedChaptersResponse>()
+            assertFalse("拿不到目录时不能假装目录是空的", info.tocKnown)
+            assertEquals(0, info.orphanChapters.size)
+            assertEquals(0, info.cachedCount)
+
+            // 2. 缺参数要 400，不能返回一份空快照让前端以为成功。
+            val missing = client.get("/api/bookshelf/cached-chapters/export")
+            assertEquals(HttpStatusCode.BadRequest, missing.status)
+            assertTrue(missing.bodyAsText().contains("invalid_bookshelf"))
+
+            // 3. 未知书籍导出：200 + tocKnown=false + 空列表（接口契约的默认值）。
+            val exportResp = client.get("/api/bookshelf/cached-chapters/export?sourceId=$source&bookUrl=$book")
+            assertEquals(HttpStatusCode.OK, exportResp.status)
+            val texts = exportResp.body<CachedChapterTextsResponse>()
+            assertFalse(texts.tocKnown)
+            assertTrue(texts.chapters.isEmpty())
+            assertFalse(texts.truncated)
+
+            // 4. limit 越界由路由夹住（1..200），不报错。
+            val clamped = client.get("/api/bookshelf/cached-chapters/export?sourceId=$source&bookUrl=$book&limit=0")
+            assertEquals(HttpStatusCode.OK, clamped.status)
+            assertTrue(clamped.body<CachedChapterTextsResponse>().chapters.isEmpty())
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }
