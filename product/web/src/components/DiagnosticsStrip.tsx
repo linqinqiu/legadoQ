@@ -1,16 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, type DiagnosticsSnapshot } from '../lib/api'
-
-/** 阶段 id → 中文名。没登记的原样显示，免得新阶段被藏起来。 */
-const STAGE_LABEL: Record<string, string> = {
-  search: '搜索',
-  explore: '发现',
-  details: '详情',
-  toc: '目录',
-  content: '正文',
-  js: '脚本',
-  http: '网络',
-}
+import { stageLabel } from '../lib/stageLabels'
 
 /**
  * 「这次运行到底慢在哪」。
@@ -56,7 +46,7 @@ export function DiagnosticsStrip() {
           {snapshot.truncatedSearchRequests > 0 ? `（截断 ${snapshot.truncatedSearchRequests}）` : ''}
           {` · 跟踪 ${snapshot.trackedSources} 个源`}
           {` · 阶段调用 ${totalCalls} 次`}
-          {slowest ? ` · 最慢 ${STAGE_LABEL[slowest.stage] ?? slowest.stage} 平均 ${slowest.avgLatencyMs}ms` : ''}
+          {slowest ? ` · 最慢 ${stageLabel(slowest.stage)} 平均 ${slowest.avgLatencyMs}ms` : ''}
         </span>
         <span className="logs-diagnostics-toggle">{open ? '收起' : '展开'}</span>
       </button>
@@ -76,7 +66,7 @@ export function DiagnosticsStrip() {
                 <tbody>
                   {stages.map(item => (
                     <tr key={item.stage}>
-                      <td>{STAGE_LABEL[item.stage] ?? item.stage}</td>
+                      <td>{stageLabel(item.stage)}</td>
                       <td>{item.calls}</td>
                       <td>{item.failures > 0 ? item.failures : '—'}</td>
                       <td>{item.avgLatencyMs}ms</td>
