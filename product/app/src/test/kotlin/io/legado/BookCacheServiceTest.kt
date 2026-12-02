@@ -550,6 +550,42 @@ class BookCacheServiceTest {
     }
 
 
+    @Test
+    fun `两章共用同一地址时只缓存一份，进度按可缓存章算，不虚高`() = runBlocking {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            val book = BookshelfWriteRequest("https://s1.test", "https://book/1", "测试书", tocUrl = "https://book/1/toc")
+            database.saveBookshelf(book, null)
+
+            val sourceJson = """{"bookSourceUrl":"https://s1.test","ruleToc":{"chapterList":"$.data","chapterName":"$.title","chapterUrl":"$.url"},"ruleContent":{"content":"$.content"}}"""
+            database.saveSource(SourceCodec.parse(sourceJson), null)
+
+            val responses = ConcurrentHashMap<String, String>()
+            responses["https://book/1/toc"] =
+                """{"data":[{"title":"第1章","url":"https://book/1/c1"},{"title":"第1章(下)","url":"https://book/1/c1"},{"title":"第3章","url":"https://book/1/c3"}]}"""
+            responses["https://book/1/c1"] = """{"content":"第1章正文"}"""
+            responses["https://book/1/c3"] = """{"content":"第3章正文"}"""
+
+            val runner = RuleRunner { url -> responses[url] ?: error("Unexpected URL: $url") }
+            val service = BookCacheService(database, runner, CoverCache(Files.createTempDirectory("cover-cache"))) {}
+
+            service.enqueue(CachedBookRequest("https://s1.test", "https://book/1", "https://book/1/toc"))
+            waitForCondition(5000) { database.listBookshelf().single().cacheState == "ready" }
+
+            val shelf = database.listBookshelf().single()
+            // 两章共用地址只有一份缓存位：总数与已缓存都按可缓存章算，不能显示成 2/3 或把第二次写当成成功。
+            assertEquals(2, shelf.totalChapters)
+            assertEquals(2, shelf.cachedChapters)
+            assertNull(shelf.cacheError)
+            assertEquals("第1章正文", database.cachedContent("https://s1.test", "https://book/1", "https://book/1/c1")?.content)
+            assertEquals("第3章正文", database.cachedContent("https://s1.test", "https://book/1", "https://book/1/c3")?.content)
+            service.stop()
+            runCatching { database.close() }
+            Unit
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
     private suspend fun waitForCondition(timeoutMs: Long, condition: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
