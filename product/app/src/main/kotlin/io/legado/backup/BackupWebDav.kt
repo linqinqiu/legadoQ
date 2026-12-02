@@ -90,8 +90,11 @@ internal class BackupWebDav(
     } catch (error: InterruptedException) {
         Thread.currentThread().interrupt()
         throw error
-    } catch (_: Exception) {
-        throw Failure("webdav_unreachable", "WebDAV 连接失败，请检查网络、TLS 证书和目录地址；上传失败时远端可能已留有文件，请刷新列表核对")
+    } catch (error: Exception) {
+        // 保留原始异常：Gradle/CI 的堆栈里只有这层 Failure 时无从定位（连接超时、连接被拒、TLS 握手失败的处理完全不同）。
+        throw Failure("webdav_unreachable", "WebDAV 连接失败，请检查网络、TLS 证书和目录地址；上传失败时远端可能已留有文件，请刷新列表核对").also {
+            it.initCause(error)
+        }
     }
 
     private fun expect(response: HttpResponse<InputStream>, allowed: Set<Int>) {
