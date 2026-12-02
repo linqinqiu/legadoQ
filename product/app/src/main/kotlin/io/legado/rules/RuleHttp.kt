@@ -1,7 +1,10 @@
 package io.legado.rules
 
+import io.legado.AppConfig
+import io.legado.port.LogLevel
 import io.legado.port.PortBundle
 import io.legado.port.logNetwork
+import io.legado.rules.RuleRunner.UrlOptions
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.time.Duration
 
 /**
@@ -274,3 +278,112 @@ internal fun RuleRunner.mergeCookieStrings(base: String?, override: String?): St
     }
     return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
 }
+
+internal fun RuleRunner.fetchDetailedImpl(
+    url: String,
+    options: UrlOptions?,
+    keyword: String?,
+    sourceId: String? = null,
+    database: PortBundle? = null,
+    deadlineMs: Long? = null,
+    concurrentRate: String? = null,
+): RuleRunner.Fetched {
+    RuleIoCancellation.ensureActive()
+    fetchedFetcher?.let { return it(url) }
+    responseFetcher?.let { return RuleRunner.Fetched(url, it(url), 200, emptyMap()) }
+    // 每源限速：源写了 concurrentRate 就按它排队（等待有预算，超出即点名报错，见 SourceConcurrentRate）。
+    // 放在注入点**之后**：离线判据的替身不该真的睡。
+    var rateWait = 0L
+    try {
+        rateWait = SourceConcurrentRate.acquire(
+            sourceId, concurrentRate, AppConfig.concurrentRateWaitMs, deadlineMs,
+        )
+    } catch (error: Throwable) {
+        recordRateWait(rateWait, ok = false)
+        throw error
+    }
+    recordRateWait(rateWait, ok = true)
+    val db = database ?: this.database
+    var request = buildRequest(parseUri(url), options, keyword, sourceId, db)
+    // 这一趟（跟随重定向的每一跳）收到的 Set-Cookie 原文，最后一起交给响应对象：
+    // 上游 Jsoup 的 Connection.Response 就是这个口径 —— 重定向那一跳给的 Cookie，落地时照样能读。
+    val cookieJarTrace = mutableListOf<String>()
+    // 首次连接偶发失败（连接复用/握手抖动）时重试一次：书源 JS 常在内部 try/catch 吞掉 ajax 异常，
+    // 不重试会表现为「规则执行成功但内容为空」这类极难排查的现象。
+    var transientAttempt = 0
+    repeat(4) {
+        RuleIoCancellation.ensureActive()
+        // 每一跳都重新算一次剩余预算：这样「4 跳各 20 秒」不会叠乘成 80 秒，
+        // 整个抓取被整体约束在调用方给的截止时刻之内。
+        val hopRequest = capToDeadline(request, deadlineMs, url, sourceId)
+        val response = try {
+            client.send(hopRequest, HttpResponse.BodyHandlers.ofInputStream())
+        } catch (error: java.io.IOException) {
+            RuleIoCancellation.ensureActive()
+            // 第一次失败是要重试的信号，不是事故；重试还失败才是。以前两次都记 ERROR，
+            // 于是一个偶发抖动在日志里和"这本书源彻底读不了"长得一模一样。
+            if (transientAttempt == 0) {
+                transientAttempt++
+                logNetwork("首次连接失败，重试一次", networkContext(url, sourceId) + mapOf("原因" to (error.message ?: error.javaClass.simpleName)), error, LogLevel.WARN)
+                client.send(hopRequest, HttpResponse.BodyHandlers.ofInputStream())
+            } else {
+                logNetwork("网络请求 IO 异常（已重试）", networkContext(url, sourceId) + mapOf("尝试" to (transientAttempt + 1).toString()), error, LogLevel.ERROR)
+                throw error
+            }
+        }
+        val setCookies = response.headers().allValues("set-cookie")
+        cookieJarTrace += setCookies
+        if (setCookies.isNotEmpty() && db != null && !sourceId.isNullOrBlank()) {
+            // 用「当前这一跳」的地址归档：重定向后落地的域名与入口域名可以完全不同，
+            // 按入口地址存会把 A 站的 Cookie 发给 B 站。
+            val cookieUrl = request.uri().toString()
+            setCookies.forEach { cookieStr ->
+                db.asCookieStore().setCookieFromSetCookie(cookieUrl, cookieStr)
+            }
+        }
+        if (response.statusCode() !in 300..399) {
+            if (response.statusCode() !in 200..299) {
+                runCatching { response.body().close() }
+                val status = response.statusCode()
+                logNetwork(
+                    "上游返回错误状态码",
+                    networkContext(url, sourceId) + mapOf("statusCode" to status.toString()),
+                    // 4xx 是"这个源/这个地址不给看"，5xx 才是"对面坏了"。
+                    // 两者以前都记 ERROR：5,574 个源里一堆 403/404 是常态，ERROR 因此失去意义。
+                    level = if (status in 400..499) LogLevel.WARN else LogLevel.ERROR,
+                )
+                throw RuleExecutionException("上游返回 HTTP $status")
+            }
+            // readLimited 自己就在超限时抛 RuleExecutionException，这里不用再判一次
+            // （原先的 `bytes.size > MAX_BODY_BYTES` 永远为假，是死分支）。
+            val bytes = RuleIoCancellation.useResponseBody(response.body()) { ResponseBody.readLimited(it) }
+            val charset = (options?.charset)
+            return RuleRunner.Fetched(
+                // 落地地址：重定向是这一层自己一跳一跳跟的（`client` 不跟随），
+                // 所以 `request.uri()` 就是最终那一跳的 URL —— 脚本正是靠它取真实接口地址。
+                url = request.uri().toString(),
+                body = ResponseBody.decodeBody(
+                    bytes,
+                    response.headers().firstValue("content-encoding").orElse(""),
+                    charset,
+                    response.headers().firstValue("content-type").orElse(null),
+                ),
+                status = response.statusCode(),
+                headers = response.headers().map().mapNotNull { (name, values) ->
+                    values.firstOrNull()?.let { name.lowercase() to it }
+                }.toMap(),
+                setCookies = cookieJarTrace.toList(),
+            )
+        }
+        runCatching { response.body().close() }
+        val location = response.headers().firstValue("location").orElseThrow { 
+            logNetwork("重定向缺少 Location", networkContext(url, sourceId))
+            RuleExecutionException("重定向缺少 Location") 
+        }
+        val redirect = request.uri().resolve(location); validateTarget(redirect)
+        request = buildRequest(redirect, options, keyword, sourceId, db)
+    }
+    logNetwork("重定向次数超限", networkContext(url, sourceId))
+    throw RuleExecutionException("重定向次数超过限制")
+}
+
