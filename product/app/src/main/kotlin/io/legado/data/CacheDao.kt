@@ -5,6 +5,7 @@ import io.legado.localbook.ParsedBook
 import io.legado.model.BookshelfItem
 import io.legado.model.CachedBookRequest
 import io.legado.model.CachedChapterOrphan
+import io.legado.model.CachedChapterText
 import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.model.ContentProcess
@@ -386,6 +387,49 @@ fun Database.orphanCachedChapters(sourceId: String, bookUrl: String, toc: List<C
             }
         }
     }
+}
+
+/**
+ * 目录之外的缓存章正文，按写入顺序列出，最多 [limit] 条。
+ *
+ * 给「清理缓存前先导出」用：只读，不删缓存、不改目录。目录缺失/为空时返回空 —— 与
+ * [orphanCachedChapters] 同一口径：不把「这次没拿到目录」当成死章。
+ */
+fun Database.orphanCachedChapterTexts(
+    sourceId: String,
+    bookUrl: String,
+    toc: List<Chapter>?,
+    limit: Int,
+): Pair<List<CachedChapterText>, Boolean> {
+    if (toc.isNullOrEmpty() || limit <= 0) return emptyList<CachedChapterText>() to false
+    val live = toc.mapTo(HashSet(toc.size)) { it.url }
+    var truncated = false
+    val texts = connect { db ->
+        db.prepareStatement(
+            "select chapter_url, title, chapter_index, content from book_content_cache " +
+                "where source_id = ? and book_url = ? order by rowid asc",
+        ).use { stmt ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, bookUrl)
+            stmt.executeQuery().use { rs ->
+                buildList {
+                    var fallbackIndex = 0
+                    while (rs.next()) {
+                        val url = rs.getString(1) ?: continue
+                        if (url in live) continue
+                        if (size >= limit) {
+                            truncated = true
+                            break
+                        }
+                        val title = rs.getString(2)?.ifBlank { null } ?: "第 ${fallbackIndex + 1} 章"
+                        add(CachedChapterText(url, title, rs.getInt(3), rs.getString(4).orEmpty()))
+                        fallbackIndex++
+                    }
+                }
+            }
+        }
+    }
+    return texts to truncated
 }
 
 fun Database.cachedContent(sourceId: String, bookUrl: String, chapterUrl: String): ChapterContent? = connect { db ->

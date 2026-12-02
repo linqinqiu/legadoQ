@@ -158,6 +158,14 @@ data class CachedChaptersInfo(
     val tocKnown: Boolean = false,
 )
 
+/** 目录之外缓存章的正文快照，供「清理缓存前先导出」使用；只读，不动缓存与目录。 */
+data class CachedChapterTexts(
+    val tocKnown: Boolean = false,
+    val chapters: List<CachedChapterText> = emptyList(),
+    /** 命中条数上限被截断：还有更多孤立章没导出。 */
+    val truncated: Boolean = false,
+)
+
 /** 一条「目录里已经没有，但正文还在缓存里」的章节。 */
 @Serializable
 data class CachedChapterOrphan(

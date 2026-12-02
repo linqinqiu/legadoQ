@@ -2093,6 +2093,11 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .manage-orphan-more {
   justify-content: center;
 }
+.manage-orphan-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 6px 0 2px;
+}
 .cancel-cache-link {
   font-size: 12px;
   color: var(--danger);

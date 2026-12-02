@@ -22,6 +22,7 @@ import io.legado.data.deleteSubscription
 import io.legado.data.finishBookCache
 import io.legado.data.getCachedChaptersFallback
 import io.legado.data.orphanCachedChapters
+import io.legado.data.orphanCachedChapterTexts
 import io.legado.data.saveTocCache
 import io.legado.data.tocChapters
 import io.legado.data.getProgress
@@ -47,6 +48,7 @@ import io.legado.data.updateBookshelfInfo
 import io.legado.model.BookshelfInfoUpdateRequest
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.CachedChapterOrphan
+import io.legado.model.CachedChapterText
 import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.model.ReadingProgress
@@ -523,6 +525,42 @@ class DatabaseTest {
                     "https://src.com/book/1",
                     listOf(Chapter(5, "新的第一章", "https://src.com/book/1/c1"), Chapter(6, "第三章", "https://src.com/book/1/c3")),
                 ).map { it.chapterUrl },
+            )
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `orphanCachedChapterTexts 只导出目录之外的正文，并服从条数上限`() {
+        val path = temporaryDatabase()
+        val database = Database(path); database.initialize()
+        try {
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/c1", ChapterContent("第一章", "甲"))
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/c2", ChapterContent("第二章", "乙乙"))
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/c3", ChapterContent("第三章", "丙丙丙"))
+            val toc = listOf(Chapter(0, "第一章", "https://src.com/book/1/c1"))
+
+            val (texts, truncated) = database.orphanCachedChapterTexts("src-1", "https://src.com/book/1", toc, limit = 10)
+            assertEquals(listOf("https://src.com/book/1/c2", "https://src.com/book/1/c3"), texts.map { it.chapterUrl })
+            assertEquals(listOf("乙乙", "丙丙丙"), texts.map { it.content })
+            assertEquals("第二章", texts.first().title)
+            assertFalse(truncated)
+
+            // 刚好取满上限不算截断；还有没取到的才叫截断。
+            val (first, truncatedOne) = database.orphanCachedChapterTexts("src-1", "https://src.com/book/1", toc, limit = 1)
+            assertEquals(listOf("https://src.com/book/1/c2"), first.map { it.chapterUrl })
+            assertTrue(truncatedOne)
+
+            // 目录缺失 = 不知道，不导出任何东西（与 orphanCachedChapters 同一口径）。
+            assertEquals(
+                emptyList<CachedChapterText>() to false,
+                database.orphanCachedChapterTexts("src-1", "https://src.com/book/1", null, limit = 10),
+            )
+            assertEquals(
+                emptyList<CachedChapterText>() to false,
+                database.orphanCachedChapterTexts("src-1", "https://src.com/book/1", emptyList(), limit = 10),
             )
         } finally {
             database.close()

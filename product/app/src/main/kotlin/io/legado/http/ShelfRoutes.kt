@@ -33,6 +33,7 @@ import io.legado.model.BookshelfInfoUpdateRequest
 import io.legado.model.BookshelfSourceSwitchRequest
 import io.legado.model.BookshelfStatusRequest
 import io.legado.model.BookshelfWriteRequest
+import io.legado.model.CachedChapterTextsResponse
 import io.legado.model.CachedChaptersResponse
 import io.legado.model.LocalBookImportItem
 import io.legado.model.LocalBookImportResponse
@@ -172,6 +173,27 @@ fun Route.shelfRoutes(
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "queued"))
         }
         
+        get("/bookshelf/cached-chapters/export") {
+            if (!call.requireSameOriginWrite()) return@get
+            val sourceId = call.request.queryParameters["sourceId"]
+            val bookUrl = call.request.queryParameters["bookUrl"]
+            if (sourceId.isNullOrBlank() || bookUrl.isNullOrBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
+                return@get
+            }
+            val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 50).coerceIn(1, 200)
+            val texts = repository.getOrphanChapterTexts(sourceId, bookUrl, limit)
+            call.respond(
+                CachedChapterTextsResponse(
+                    sourceId = sourceId,
+                    bookUrl = bookUrl,
+                    tocKnown = texts.tocKnown,
+                    chapters = texts.chapters,
+                    truncated = texts.truncated,
+                ),
+            )
+        }
+
         get("/bookshelf/cached-chapters") {
             if (!call.requireSameOriginWrite()) return@get
             val sourceId = call.request.queryParameters["sourceId"]

@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.4.1 · 端点数：153 · 生成时间：2026-12-02
+> 版本：0.4.1 · 端点数：154 · 生成时间：2026-12-02
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -29,12 +29,12 @@
 | 净化规则 | 10 |
 | 书架 | 14 |
 | 分章规则 | 7 |
-| 离线缓存 | 3 |
+| 离线缓存 | 4 |
 | 图片与媒体 | 6 |
 | 进度与笔记 | 9 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| **合计** | **153** |
+| **合计** | **154** |
 
 ## 目录（1）
 
@@ -230,12 +230,13 @@
 | POST | `/api/books/toc-rules/apply-backup` | 是 | 把手机备份包里的 TXT 分章规则搬进本机规则表 |
 | POST | `/api/books/reparse-local` | 是 | 本机的书换一条分章规则重切目录；请求体：sourceId=哪本书，bookUrl=哪本书，ruleKey=用哪条规则（auto 表示自动判定） |
 
-## 离线缓存（3）
+## 离线缓存（4）
 
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
 | POST | `/api/bookshelf/cache` | 是 | 排队把一段章节缓存到本机（任务在服务端后台跑，这条立刻回）；请求体：sourceId=哪本书，bookUrl=哪本书，startIndex=从第几章，endIndex=到第几章，count=或直接给章数 |
 | GET | `/api/bookshelf/cached-chapters` | 是 | 这本书已经缓存了哪些章（代码里这条也调了同源写门，但 GET 属安全方法，那道门自己就放行）；query：sourceId=哪本书，bookUrl=哪本书 |
+| GET | `/api/bookshelf/cached-chapters/export` | 是 | 把目录之外的旧缓存章正文取出来（清理缓存前先存档用；只读，不删缓存也不改目录）；query：sourceId=哪本书（必填），bookUrl=哪本书（必填），limit=最多导出几章，默认 50，范围 1–200 |
 | DELETE | `/api/bookshelf/cache` | 是 | 停掉这本书正在跑的离线缓存任务，可选连已经下载好的正文一起清掉；query：sourceId=哪本书，bookUrl=哪本书，clearData=给了才连已缓存的正文一起删 |
 
 ## 图片与媒体（6）

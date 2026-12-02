@@ -1279,7 +1279,20 @@
         "sourceId": "哪本书",
         "bookUrl": "哪本书"
       },
-      "response": "{sourceId,bookUrl,cachedChapterUrls[],cachedCount,totalChapters,cachedWordCounts[]（与 cachedChapterUrls 同序的每章字数）}"
+      "response": "{sourceId,bookUrl,cachedChapterUrls[],cachedCount,totalChapters,cachedWordCounts[]（与 cachedChapterUrls 同序的每章字数）,orphanChapters[]（目录之外的旧缓存章：chapterUrl/title/chapterIndex/wordCount）,tocKnown（没有目录缓存时 false，孤儿列表不可信）}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/bookshelf/cached-chapters/export",
+      "write": true,
+      "group": "离线缓存",
+      "purpose": "把目录之外的旧缓存章正文取出来（清理缓存前先存档用；只读，不删缓存也不改目录）",
+      "query": {
+        "sourceId": "哪本书（必填）",
+        "bookUrl": "哪本书（必填）",
+        "limit": "最多导出几章，默认 50，范围 1–200"
+      },
+      "response": "{sourceId,bookUrl,tocKnown,chapters[]（chapterUrl/title/chapterIndex/content）,truncated（命中 limit 被截断）}；目录缺失时 tocKnown=false 且 chapters 为空"
     },
     {
       "method": "DELETE",
@@ -1717,5 +1730,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 153
+  "count": 154
 }
