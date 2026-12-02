@@ -55,7 +55,9 @@ internal class WebDavFixture : AutoCloseable {
     }
     val url get() = "http://127.0.0.1:${server.address.port}/dav/"
     fun request(name: String? = null) = BackupWebDavRequest(url, "fixture", "secret", name)
-    fun service(limit: Long = 64L * 1024 * 1024, timeout: Duration = Duration.ofSeconds(3)) = BackupWebDav(
+    // 15s 而不是 3s：CI 共享 runner 在冷启动/并行 fork 下偶发超过 3s（2026-12-02 一次真实 PUT 失败），
+    // 夹具是本地 HttpServer，放宽读超时不会掩盖业务问题，只是去掉与性能无关的抖动。
+    fun service(limit: Long = 64L * 1024 * 1024, timeout: Duration = Duration.ofSeconds(15)) = BackupWebDav(
         NetworkSecurity.newHttpClient(allowLoopback = true), allowHttpForTest = true, maxBytes = limit, bodyTimeout = timeout)
     override fun close() { server.stop(0); executor.shutdownNow() }
     companion object {
