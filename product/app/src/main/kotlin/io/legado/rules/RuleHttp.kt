@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.io.InputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest
@@ -279,6 +280,13 @@ internal fun RuleRunner.mergeCookieStrings(base: String?, override: String?): St
     return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
 }
 
+/**
+ * 每次 HTTP 往返的唯一出口：生产走共享 client，判据可经 [RuleRunner.httpSendOverride] 注入替身，
+ * 从而在不联网的前提下钉住重定向跳数、逐跳 Cookie 与截止时间。
+ */
+private fun RuleRunner.sendHop(request: HttpRequest): HttpResponse<InputStream> =
+    httpSendOverride?.invoke(request) ?: client.send(request, HttpResponse.BodyHandlers.ofInputStream())
+
 internal fun RuleRunner.fetchDetailedImpl(
     url: String,
     options: UrlOptions?,
@@ -317,7 +325,7 @@ internal fun RuleRunner.fetchDetailedImpl(
         // 整个抓取被整体约束在调用方给的截止时刻之内。
         val hopRequest = capToDeadline(request, deadlineMs, url, sourceId)
         val response = try {
-            client.send(hopRequest, HttpResponse.BodyHandlers.ofInputStream())
+            sendHop(hopRequest)
         } catch (error: java.io.IOException) {
             RuleIoCancellation.ensureActive()
             // 第一次失败是要重试的信号，不是事故；重试还失败才是。以前两次都记 ERROR，
@@ -325,7 +333,7 @@ internal fun RuleRunner.fetchDetailedImpl(
             if (transientAttempt == 0) {
                 transientAttempt++
                 logNetwork("首次连接失败，重试一次", networkContext(url, sourceId) + mapOf("原因" to (error.message ?: error.javaClass.simpleName)), error, LogLevel.WARN)
-                client.send(hopRequest, HttpResponse.BodyHandlers.ofInputStream())
+                sendHop(hopRequest)
             } else {
                 logNetwork("网络请求 IO 异常（已重试）", networkContext(url, sourceId) + mapOf("尝试" to (transientAttempt + 1).toString()), error, LogLevel.ERROR)
                 throw error

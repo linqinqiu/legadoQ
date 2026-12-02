@@ -49,7 +49,7 @@
 ## 7. 大文件拆分路线图（每拆一刀，后续 AI 改造成本永久下降）
 按「先低风险、后高耦合」排，每步单独提交、先补判据：
 1. **`ReaderScreen`(2319)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅。剩下的是交互编排（段落点击 / 划词 / 图片放大 / 翻页落点），拆前要先补交互判据。
-2. **`RuleRunner`(1842)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）、请求构造/逐跳请求头/`fetchDetailedImpl` 主体已抽到 `RuleHttp`（2026-12-02）→ 下一步是 `client` 注入与重定向策略（需先补假 client 判据）；靠 `io.legado.compat.CompatGoldenTest` 逐字节比对。
+2. **`RuleRunner`(1842)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）、请求构造/逐跳请求头/`fetchDetailedImpl` 主体已抽到 `RuleHttp`（2026-12-02），逐跳重定向/逐跳 Cookie/截止时间边界已由 `RuleHttpRedirectTest` 7 条钉住（接缝 `RuleRunner.httpSendOverride`，只替换一次 `send`）→ 下一步候选：`client` 构造与代理策略端口化（动出站安全边界，需单独研究），或转前端 `ReaderScreen` 交互判据；靠 `io.legado.compat.CompatGoldenTest` 逐字节比对。
 3. **`JsSandbox`(2066) / `JavaPackages`(1361)**：Java 桥，动前先跑 `io.legado.compat.CompatGoldenTest` + 真库抽样。
 4. 前端 **`ShelfPage`(1240) / `SourcesPage`(933)**：按子功能拆 hook。
 纪律：删/拆文件时同步缩 `tools/verify/depth-check.mjs` 的 `KNOWN_DEEP` 基线（只许单调缩小）。
