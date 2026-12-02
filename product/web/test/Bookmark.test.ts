@@ -83,10 +83,11 @@ test('筛选 - 三档计数与列表一致，书签不混进划线里', () => {
 
 test('三处入口都接上了：顶栏 / 旧工具栏 / 笔记面板', () => {
   const screen = read('../src/features/reader/ReaderScreen.tsx')
-  assert.match(screen, /const toggleBookmark = async/, '阅读器要有加 / 取消书签的动作')
-  assert.match(screen, /api\.addNote\(payload\)/, '新建走同一条笔记接口，不另造端点')
-  assert.match(screen, /api\.deleteNote\(existing\.id\)/, '再点一次是取消')
-  assert.match(screen, /readLogicalPosition\(chapter\)/, '位置取当前视口第一段，与保存进度同一套算法')
+  const bookmark = read('../src/features/reader/useReaderBookmark.ts')
+  assert.match(bookmark, /const toggleBookmark = async/, '阅读器要有加 / 取消书签的动作')
+  assert.match(bookmark, /api\.addNote\(payload\)/, '新建走同一条笔记接口，不另造端点')
+  assert.match(bookmark, /api\.deleteNote\(existing\.id\)/, '再点一次是取消')
+  assert.match(bookmark, /readLogicalPosition\(chapter\)/, '位置取当前视口第一段，与保存进度同一套算法')
   assert.match(read('../src/features/reader/Md3Chrome.tsx'), /md3-topbar-bookmark/, '默认 MD3 顶栏有入口')
   assert.match(read('../src/features/reader/ReaderHeader.tsx'), /label="书签"/, '旧工具栏也有入口')
   const panel = read('../src/features/reader/notes/NotesPanel.tsx')
@@ -96,8 +97,11 @@ test('三处入口都接上了：顶栏 / 旧工具栏 / 笔记面板', () => {
   // 写入只经语义口：父端不得绕过 hook 直接 setNotes，零置 true 的死弹层不得复活。
   assert.doesNotMatch(screen, /notesApi\.setNotes\(/, '父端书签 / 划线不得绕过 hook 直接改 notes')
   assert.doesNotMatch(screen, /offlineStatsModal/, '零置 true 的死弹层状态不得复活')
-  assert.match(screen, /notesApi\.addNoteRecord\(created\)/, '新建走语义新增口')
-  assert.match(screen, /notesApi\.removeNoteRecord\(existing\.id\)/, '取消走语义删除口')
+  assert.match(bookmark, /notesApi\.addNoteRecord\(created\)/, '新建走语义新增口')
+  assert.match(bookmark, /notesApi\.removeNoteRecord\(existing\.id\)/, '取消走语义删除口')
+  // 动作本体搬走后，父组件仍要把它接给三处入口（顶栏 / 旧工具栏 / 笔记面板）。
+  assert.match(screen, /useReaderBookmark\(/, 'ReaderScreen 仍要接线到 useReaderBookmark')
+  assert.match(screen, /onToggleBookmark: \(\) => void toggleBookmark\(\)/, '顶栏入口仍绑定这个动作')
 })
 
 test('跳到书签要落到那一段，不是只切章；书签不画正文高亮', () => {

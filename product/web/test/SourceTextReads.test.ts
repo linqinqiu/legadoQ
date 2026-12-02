@@ -85,6 +85,10 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/ReaderHeader.tsx': 3,
   'src/features/reader/ReaderOverlays.tsx': 1,
   'src/features/reader/ReaderScreen.tsx': 15,
+  // 2026-12-02 追加（+1，总数 257→258）：书签动作抽到 `useReaderBookmark.ts` 后，
+  // 「新建/取消都走笔记接口、位置取视口第一段」这几条文本断言随代码迁移到新文件；
+  // 父组件仍保留 2 条负断言（不得绕过 notesApi 直接改 notes、死弹层不得复活），所以两处都读。
+  'src/features/reader/useReaderBookmark.ts': 1,
   'src/features/reader/settingsPanel/BehaviorTab.tsx': 1,
   'src/features/reader/settingsPanel/OtherSettingsPanel.tsx': 4,
   'src/features/reader/settingsPanel/readerSettings.ts': 3,

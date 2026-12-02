@@ -3,7 +3,7 @@
 ## 0. 先读这里（省 token 规则，务必遵守）
 - **禁读区**（历史/产物，整读纯浪费）：`docs/archive/**`、`legado-releases/**`、`product/data/**`、`**/build/**`、`node_modules/**`、`dist/**`、`*.jar`。需要历史时只按关键词 `grep`，不整读。
 - **事实优先看 `product/docs/restructure/facts.md`**（带时间戳/命令/口径的实测数字）。不要自己 `find` 全仓重数规模。
-- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2346 · `RuleRunner`1679 · `JsSandbox`2066 · `JavaPackages`1361 · `ShelfPage`1240 · `Agent`1035 · `SourcesPage`933 · `lib/api/types.ts`932 · `AgentRoutes`923 · `SourcesRoutes`830 · `WebViewProxy`817 · `BuiltinTools`804 · `RuleValue`802。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
+- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2319 · `RuleRunner`1679 · `JsSandbox`2066 · `JavaPackages`1361 · `ShelfPage`1240 · `Agent`1035 · `SourcesPage`933 · `lib/api/types.ts`932 · `AgentRoutes`923 · `SourcesRoutes`830 · `WebViewProxy`817 · `BuiltinTools`804 · `RuleValue`802。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
 - **行数是体量提示、会漂移**（一重构就旧）：定位一律 `grep -n '<符号>'`，别把 `(NNNN)` 当精确行号去跳。
 - **`/api/agent/*` 接入说明在 `product/docs/agent-api.md`**（原 `product/AGENTS.md`，2026-11-11 迁出以免被按路径自动加载；日常编码不必读，改 AI 接口再看）。
 - **token 预算**：一次会话只推进一个切点；前端全量测试用 `npm --prefix product/web test`；不逐文件试；能 `rg` 回答的别整读。
@@ -26,11 +26,11 @@
 - 门禁三条：`npm --prefix product run version:check` / `docs:api-check` / `changelog:check`
 
 ## 3. 阅读器子系统索引（前端最热区 `product/web/src/features/reader/`）
-- `ReaderScreen.tsx` **2,346 行** = 状态中枢（正文渲染/分页/TTS/漫画/导航）。**整读最烧 token**，按需 grep 段。
+- `ReaderScreen.tsx` **2,319 行** = 状态中枢（正文渲染/分页/TTS/漫画/导航）。**整读最烧 token**，按需 grep 段。
 - 展示组件：`ReaderBody`(227 正文本体) / `ReaderOverlays`(226 弹层) / `ReaderChrome`(218 外壳) / `ReaderCatalog`(目录) / `ReaderHeader` / `Md3Chrome`
 - 状态 hook：`useReaderChapterContent`(124) / `useReaderCacheStatus`(139) / `usePaginationMeasurement`(190) / `useReaderPageTurn`(77) / `useReadingLog`(46) / `useReaderNotes`(200，笔记状态+增删改) / `useReaderPositionJump`(120，导航原语：`jumpToNote`/`jumpToSearchHit`/`jumpToNotePosition`+跨章落点 effect)
 - 纯函数目录：`interaction/`（tapZones/readerFlow/pageTurn/shortcuts）· `content/`（readerFlow/logicalPosition/chunkedRender/mangaPages）· `notes/`（bookmark/reanchor）· `tts/` · `settingsPanel/`
-- 跳转原语定位：要找 `jumpToNote` / `jumpToSearchHit` / `jumpToNotePosition`，**直接看 `useReaderPositionJump.ts`**，不要回 `ReaderScreen.tsx`。`toggleBookmark` 仍在 `ReaderScreen.tsx`（本轮留原地降风险）。
+- 跳转原语定位：要找 `jumpToNote` / `jumpToSearchHit` / `jumpToNotePosition`，**直接看 `useReaderPositionJump.ts`**，不要回 `ReaderScreen.tsx`。书签动作在 `useReaderBookmark.ts`（位置算法仍由 `ReaderScreen` 传入）。
 
 ## 4. 后端要点
 - 后端主代码在 `product/app/src/main/kotlin/io/legado/`：`http/`（路由）· `data/`（Repository，**一律放 data/**，放 `source/` 会撞 `ArchitectureBoundaryTest`）· `rules/`（`RuleRunner` + `RuleProcessor` 扩展点）· `tts/`；`AppContainer.kt` 是组合根。纯 DTO 在 `:core:model`，网络与指标基础设施在 `:core:ops`，SQLite 引擎/建表/快照在 `:core:data`；业务 DAO 与版本迁移仍留 `app`。AI 那一整套 2026-11-17 已挪到 `product/experimental/ai/`（不参与编译与打包），见该目录 README。
@@ -48,7 +48,7 @@
 
 ## 7. 大文件拆分路线图（每拆一刀，后续 AI 改造成本永久下降）
 按「先低风险、后高耦合」排，每步单独提交、先补判据：
-1. **`ReaderScreen`(2346)**：已拆 6 hook + 3 展示组件；`useReaderPositionJump`(导航原语) 已抽出 ✅；`NoteHighlights`/`renderNoteHighlights` 此前已迁出 ✅；剩 `toggleBookmark` 留原地。
+1. **`ReaderScreen`(2319)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅。剩下的是交互编排（段落点击 / 划词 / 图片放大 / 翻页落点），拆前要先补交互判据。
 2. **`RuleRunner`(1679)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）→ 下一步 HTTP 段（`fetchDetailedImpl`/`buildRequest`/`effectiveHeaders` 一带，先抽窄接口避开 `JsSandbox(this)`）；靠 `GoldenRuleTest` 逐字节比对。
 3. **`JsSandbox`(2066) / `JavaPackages`(1361)**：Java 桥，动前先跑 `GoldenRuleTest` + 真库抽样。
 4. 前端 **`ShelfPage`(1240) / `SourcesPage`(933)**：按子功能拆 hook。
@@ -114,7 +114,7 @@
 ### 8.5 前端（`product/web/src/`）
 | 改什么 | 文件 |
 |--------|------|
-| 阅读器（状态中枢） | `features/reader/ReaderScreen.tsx`(2346) |
+| 阅读器（状态中枢） | `features/reader/ReaderScreen.tsx`(2319) |
 | 阅读器 hook/展示 | `features/reader/` 下 `useReader*`(`useReaderPositionJump`=跳转原语：`jumpToNote`/`jumpToSearchHit`/`jumpToNotePosition`) · `ReaderBody`/`ReaderOverlays`/`ReaderChrome`/`ReaderCatalog` |
 | 书架页 | `features/bookshelf/ShelfPage.tsx`(1240) · `LibraryPage.tsx` |
 | 书源编辑器 | `features/source-editor/SourcesPage.tsx`(933) · `SourceLoginModal/UiPanel` · `SourceEditorPanel` · `SourceHealthModal` |

@@ -15,7 +15,8 @@ import { reanchorNotes } from './notes/reanchor'
  * 高亮按它在这段文字里定位，简繁转换换了字形也找得到。
  *
  * **刻意不搬进本 hook 的两块**（它们依赖导航原语或正文渲染路径，见研究续篇 §3）：
- * - `toggleBookmark`：要用 `readLogicalPosition`，与 `persist` 共享同一套逻辑位置算法，留在 ReaderScreen；
+ * - `toggleBookmark`：曾因依赖 `readLogicalPosition` 留在这里；2026-12-02 起动作本体收进 `useReaderBookmark`，
+ *   位置算法仍由 `ReaderScreen` 传入；
  * - `renderNoteHighlights` / `jumpToNote` / `jumpToSearchHit`：前者在正文渲染深层调用，后两者与搜索命中
  *   共用 `jumpToNotePosition` / `pendingNoteJumpRef` 导航原语，也留在 ReaderScreen。
  * 本 hook 只把「状态 + 与渲染/导航无关的增删改」收进来；notes 写入只经 `addNoteRecord` /
