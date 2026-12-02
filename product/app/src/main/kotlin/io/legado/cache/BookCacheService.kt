@@ -106,11 +106,19 @@ class BookCacheService(private val database: Database, private val runner: RuleR
                 chapters
             }
 
+            // 同一目录里两章共用一串地址（有的源把"翻页"也记成一条目录项），正文缓存的主键是
+            // (source_id, book_url, chapter_url)：两章并行写会互相覆盖，后写的把前一章的正文挤掉，
+            // 进度却按两章加，最后显示"已缓存 2/2"而库里只有一行。这里按地址去重：
+            // 一章地址只缓存一次，其余的在完成日志里报出来，不混进"未缓存"失败数。
+            val cacheableChapters = targetChapters.distinctBy { it.url }
+            val sharedUrlChapters = targetChapters.size - cacheableChapters.size
+
             // Breakpoint resume: skip already-cached chapter URLs
             val alreadyCached = database.cachedChapterUrls(book.sourceId, book.bookUrl)
-            val remaining = targetChapters.filter { it.url !in alreadyCached }
+            val remaining = cacheableChapters.filter { it.url !in alreadyCached }
 
-            database.beginBookCache(book.sourceId, book.bookUrl, chapters.size)
+            // 总章数按"可缓存章"算：共用地址的章没有独立缓存位，算进去只会让进度永远差几章。
+            database.beginBookCache(book.sourceId, book.bookUrl, cacheableChapters.size)
 
             val failures = AtomicInteger(0)
             val cachedCount = AtomicInteger(alreadyCached.size)
@@ -172,7 +180,7 @@ class BookCacheService(private val database: Database, private val runner: RuleR
             val totalFailures = failures.get()
             val error = if (totalFailures == 0) null else "$totalFailures 章未缓存"
             database.finishBookCache(book.sourceId, book.bookUrl, error)
-            log("book cache completed: ${book.bookUrl}, chapters=${chapters.size}, skipped=${alreadyCached.size}, failures=$totalFailures")
+            log("book cache completed: ${book.bookUrl}, chapters=${chapters.size}, cacheable=${cacheableChapters.size}, sharedUrl=$sharedUrlChapters, skipped=${alreadyCached.size}, failures=$totalFailures")
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             database.finishBookCache(book.sourceId, book.bookUrl, error.message ?: "缓存失败")
