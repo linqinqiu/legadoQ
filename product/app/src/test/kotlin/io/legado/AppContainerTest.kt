@@ -1,7 +1,6 @@
 package io.legado
 
 import io.legado.feedback.FeedbackService
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -26,19 +25,23 @@ class AppContainerTest {
         homeDirectory = temp.newFolder().toPath(),
     )
 
-    private fun httpSelectorThreads(): Int = Thread.getAllStackTraces().keys.count {
-        it.isAlive && it.name.startsWith("HttpClient-") && it.name.endsWith("-SelectorManager")
-    }
+    /** 当前存活的 selector 线程 id。用「集合差」而不是计数：别的 fork 关容器只会让集合变小，不算违规。 */
+    private fun httpSelectorThreadIds(): Set<Long> = Thread.getAllStackTraces().keys
+        .filter { it.isAlive && it.name.startsWith("HttpClient-") && it.name.endsWith("-SelectorManager") }
+        .mapTo(HashSet()) { it.id }
 
     @Test
     fun `组合根构造不提前启动出站 HTTP 客户端`() {
-        val before = httpSelectorThreads()
+        val before = httpSelectorThreadIds()
         val container = AppContainer.create(
             config(temp.root.toPath().resolve("legado.sqlite"), temp.root.toPath().resolve("covers")),
             FeedbackService(null, null),
         )
         try {
-            assertEquals(before, httpSelectorThreads())
+            // 只看「新出现的线程 id」。`maxParallelForks = 4` 时别的 fork 可能同时关容器，
+            // 按计数断言会看到 9 → 4 这种下降（CI 实测），那是并发噪音，不是构造提前起了客户端。
+            val created = httpSelectorThreadIds() - before
+            assertTrue("组合根构造不应新建 selector 线程，实际新增 $created 个", created.isEmpty())
         } finally {
             container.close()
         }
