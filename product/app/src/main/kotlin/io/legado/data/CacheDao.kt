@@ -4,6 +4,7 @@ import io.legado.localbook.LocalBookParser
 import io.legado.localbook.ParsedBook
 import io.legado.model.BookshelfItem
 import io.legado.model.CachedBookRequest
+import io.legado.model.CachedChapterOrphan
 import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.model.ContentProcess
@@ -354,9 +355,44 @@ internal fun urlBelongsTo(chapterUrl: String, bookUrl: String): Boolean =
         chapterUrl.startsWith("$bookUrl?") ||
         chapterUrl.startsWith("$bookUrl#")
 
-fun Database.cachedContent(sourceId: String, bookUrl: String, chapterUrl: String): ChapterContent? = connect { db -> db.prepareStatement("select title,content from book_content_cache where source_id=? and book_url=? and chapter_url=?").use {
-    it.setString(1, sourceId); it.setString(2, bookUrl); it.setString(3, chapterUrl); it.executeQuery().use { rs -> if (rs.next()) ChapterContent(rs.getString(1), rs.getString(2)) else null }
-} }
+/**
+ * 已缓存、但不在当前目录里的章节（「书源改版后目录变短」留下的历史正文）。
+ *
+ * 判定只用本地数据（`book_content_cache` vs 目录缓存）：[toc] 为空/缺失时返回空列表 ——
+ * 没有目录就无从判断，宁可不报，也不能把「这次没取到目录」当成「正文成了孤儿」。
+ * 同址多章的源按 URL 判定：地址还在目录里就算在用，哪怕章序号不同。
+ */
+fun Database.orphanCachedChapters(sourceId: String, bookUrl: String, toc: List<Chapter>?): List<CachedChapterOrphan> {
+    if (toc.isNullOrEmpty()) return emptyList()
+    val live = toc.mapTo(HashSet(toc.size)) { it.url }
+    return connect { db ->
+        db.prepareStatement(
+            "select chapter_url, title, chapter_index, length(content) from book_content_cache " +
+                "where source_id = ? and book_url = ? order by rowid asc",
+        ).use { stmt ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, bookUrl)
+            stmt.executeQuery().use { rs ->
+                buildList {
+                    var fallbackIndex = 0
+                    while (rs.next()) {
+                        val url = rs.getString(1) ?: continue
+                        if (url in live) continue
+                        val title = rs.getString(2)?.ifBlank { null } ?: "第 ${fallbackIndex + 1} 章"
+                        add(CachedChapterOrphan(url, title, rs.getInt(3), rs.getInt(4)))
+                        fallbackIndex++
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun Database.cachedContent(sourceId: String, bookUrl: String, chapterUrl: String): ChapterContent? = connect { db ->
+    db.prepareStatement("select title,content from book_content_cache where source_id=? and book_url=? and chapter_url=?").use {
+        it.setString(1, sourceId); it.setString(2, bookUrl); it.setString(3, chapterUrl); it.executeQuery().use { rs -> if (rs.next()) ChapterContent(rs.getString(1), rs.getString(2)) else null }
+    }
+}
 
 /**
  * AI 闭环（阅读器 AI 闭环 feature）：读某一章某一种类的 AI 覆盖正文（净化/润色）。

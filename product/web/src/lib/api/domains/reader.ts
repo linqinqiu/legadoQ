@@ -88,6 +88,9 @@ export const bookshelf = {
       cachedCount: number
       totalChapters: number
       cachedWordCounts?: number[]
+      /** 已缓存但不在当前目录里的章节；只有 tocKnown 为真时才可信。 */
+      orphanChapters?: { chapterUrl: string; title?: string | null; chapterIndex?: number; wordCount?: number }[]
+      tocKnown?: boolean
     }>(
       `/api/bookshelf/cached-chapters?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`,
     ),
@@ -250,6 +253,9 @@ export const cache = {
       cachedCount: number
       totalChapters: number
       cachedWordCounts?: number[]
+      /** 已缓存但不在当前目录里的章节；只有 tocKnown 为真时才可信。 */
+      orphanChapters?: { chapterUrl: string; title?: string | null; chapterIndex?: number; wordCount?: number }[]
+      tocKnown?: boolean
     }>(
       `/api/bookshelf/cached-chapters?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`,
     ),

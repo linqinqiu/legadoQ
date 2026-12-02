@@ -21,6 +21,9 @@ import io.legado.data.coverContentType
 import io.legado.data.deleteSubscription
 import io.legado.data.finishBookCache
 import io.legado.data.getCachedChaptersFallback
+import io.legado.data.orphanCachedChapters
+import io.legado.data.saveTocCache
+import io.legado.data.tocChapters
 import io.legado.data.getProgress
 import io.legado.data.healthSearchOrder
 import io.legado.data.importSources
@@ -43,6 +46,8 @@ import io.legado.data.updateBookshelfCover
 import io.legado.data.updateBookshelfInfo
 import io.legado.model.BookshelfInfoUpdateRequest
 import io.legado.model.BookshelfWriteRequest
+import io.legado.model.CachedChapterOrphan
+import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.model.ReadingProgress
 import io.legado.model.SearchResult
@@ -474,6 +479,69 @@ class DatabaseTest {
             val fallback = database.getCachedChaptersFallback("src-1", "https://src.com/book/1")
             assertEquals(listOf("https://src.com/book/1/ch-1", "https://src.com/book/1/ch-2"), fallback.map { it.url })
             assertEquals(listOf(0, 1), fallback.map { it.index })
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    @Test
+    fun `orphanCachedChapters 只报目录之外的缓存章节，目录缺失时不报`() {
+        val path = temporaryDatabase()
+        val database = Database(path); database.initialize()
+        try {
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/c1", ChapterContent("第一章", "甲"))
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/c2", ChapterContent("第二章", "乙乙"))
+            database.cacheBookContent("src-1", "https://src.com/book/1", "https://src.com/book/1/c3", ChapterContent("第三章", "丙丙丙"))
+            val toc = listOf(
+                Chapter(0, "第一章", "https://src.com/book/1/c1"),
+                Chapter(1, "第三章", "https://src.com/book/1/c3"),
+            )
+
+            val orphans = database.orphanCachedChapters("src-1", "https://src.com/book/1", toc)
+            assertEquals(listOf("https://src.com/book/1/c2"), orphans.map { it.chapterUrl })
+            assertEquals("第二章", orphans.single().title)
+            assertEquals(2, orphans.single().wordCount)
+
+            // 没有目录就无从判断：宁可回空，也不把「这次没拿到目录」当作「正文成了孤儿」。
+            assertEquals(emptyList<CachedChapterOrphan>(), database.orphanCachedChapters("src-1", "https://src.com/book/1", null))
+            assertEquals(emptyList<CachedChapterOrphan>(), database.orphanCachedChapters("src-1", "https://src.com/book/1", emptyList()))
+
+            // 目录补齐之后不再有孤儿。
+            assertEquals(
+                emptyList<CachedChapterOrphan>(),
+                database.orphanCachedChapters(
+                    "src-1",
+                    "https://src.com/book/1",
+                    toc + Chapter(2, "第二章", "https://src.com/book/1/c2"),
+                ),
+            )
+
+            // 同址多章：地址还在目录里就算在用，哪怕序号已经变了；c2 依旧按 URL 判定为孤儿。
+            assertEquals(
+                listOf("https://src.com/book/1/c2"),
+                database.orphanCachedChapters(
+                    "src-1",
+                    "https://src.com/book/1",
+                    listOf(Chapter(5, "新的第一章", "https://src.com/book/1/c1"), Chapter(6, "第三章", "https://src.com/book/1/c3")),
+                ).map { it.chapterUrl },
+            )
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `tocChapters 在目录只记在 toc_url 名下时也能读到`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            val book = BookshelfWriteRequest("src-1", "https://src.com/book/1", "书名", "作者", "https://src.com/book/1/toc")
+            database.saveBookshelf(book, null)
+            database.saveTocCache("src-1", "https://src.com/book/1/toc", listOf(Chapter(0, "第一章", "https://src.com/book/1/c1")))
+
+            val chapters = database.tocChapters("src-1", "https://src.com/book/1")
+            assertEquals(listOf("https://src.com/book/1/c1"), chapters?.map { it.url })
+            assertNull(database.tocChapters("src-1", "https://src.com/book/2"))
             database.close()
         } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
     }

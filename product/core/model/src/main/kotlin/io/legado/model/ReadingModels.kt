@@ -255,6 +255,13 @@ data class CachedBookRequest(
      * 与 [cachedChapterUrls] 同序同长，调用方也可以按 url 建表查。
      */
     val cachedWordCounts: List<Int> = emptyList(),
+    /**
+     * 已缓存但不在当前目录里的章节（书源改版后目录变短的历史正文）。
+     * 只有 [tocKnown] 为真时才可信：没有目录缓存就无从判断，服务端不猜。
+     */
+    val orphanChapters: List<CachedChapterOrphan> = emptyList(),
+    /** 这本书在服务端有没有可用的目录缓存（决定 [orphanChapters] 是否是判定结果）。 */
+    val tocKnown: Boolean = false,
 )
 @Serializable data class BookshelfItem(
     val sourceId: String,

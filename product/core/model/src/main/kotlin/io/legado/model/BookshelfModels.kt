@@ -146,7 +146,27 @@ data class CachedChaptersInfo(
     val cachedChapterUrls: List<String>,
     val cachedCount: Int,
     val totalChapters: Int,
-    val cachedWordCounts: List<Int>
+    val cachedWordCounts: List<Int>,
+    /**
+     * 已缓存、但不在当前目录里的章节（书源改版后目录变短留下的历史正文）。
+     *
+     * 只有 [tocKnown] 为真才有意义：目录缓存为空/缺失时无从判断，这里保持空列表，
+     * 不能把「这次没取到目录」当成「正文成了孤儿」。
+     */
+    val orphanChapters: List<CachedChapterOrphan> = emptyList(),
+    /** 这本书有没有可用的本地目录缓存（决定 [orphanChapters] 是不是「判定过」的结果）。 */
+    val tocKnown: Boolean = false,
+)
+
+/** 一条「目录里已经没有，但正文还在缓存里」的章节。 */
+@Serializable
+data class CachedChapterOrphan(
+    val chapterUrl: String,
+    val title: String? = null,
+    /** 缓存行里记的章序号；历史行可能为 0（没有回填过）。 */
+    val chapterIndex: Int = 0,
+    /** 正文字符数（与 [CachedChaptersResponse.cachedWordCounts] 同一口径）。 */
+    val wordCount: Int = 0,
 )
 
 @Serializable
