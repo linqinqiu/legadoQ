@@ -12,7 +12,7 @@ import { bookTypeMeta } from '../../lib/bookType'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { BookInfoEditModal } from './BookInfoEditModal'
 import { ShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitle } from '../../lib/shelfSourceFallback'
-import { CacheOrphan, orphanPreview, orphanSummary } from '../../lib/cacheOrphans'
+import { CacheOrphan, orphanExportFileName, orphanExportText, orphanPreview, orphanSummary } from '../../lib/cacheOrphans'
 
 export function BookManageModal({
   item,
@@ -46,6 +46,8 @@ export function BookManageModal({
 }) {
   const [editingInfo, setEditingInfo] = useState(false)
   const [orphansOpen, setOrphansOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportNote, setExportNote] = useState<string | null>(null)
   const [cacheInfo, setCacheInfo] = useState<{ tocKnown?: boolean; orphanChapters?: CacheOrphan[] } | null>(null)
   useEscapeClose(onClose, editingInfo ? '.book-info-edit-modal' : undefined)
   const isCaching = item.cacheState === 'caching'
@@ -73,6 +75,38 @@ export function BookManageModal({
   const orphanText = orphanSummary(cacheInfo?.tocKnown, cacheInfo?.orphanChapters)
   const orphanCount = cacheInfo?.orphanChapters?.length ?? 0
   const orphanMore = Math.max(0, orphanCount - orphanPreview(cacheInfo?.orphanChapters).length)
+
+  /**
+   * 把目录之外的旧缓存正文导成 txt。
+   *
+   * 只读：服务端不删缓存也不改目录；导出文件里保留每章原地址 —— 那是把正文对回旧章节的
+   * 唯一凭据。目录未知/没有可导出正文时只提示，不生成空文件。
+   */
+  const handleExportOrphans = async () => {
+    if (exporting) return
+    setExporting(true)
+    setExportNote(null)
+    try {
+      const result = await api.cachedChapterExport(item.sourceId, item.bookUrl)
+      const chapters = result.chapters ?? []
+      if (!result.tocKnown || chapters.length === 0) {
+        setExportNote('服务端没有给出可导出的旧缓存正文')
+        return
+      }
+      const blob = new Blob([orphanExportText(item.name, chapters)], { type: 'text/plain;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const anchorEl = document.createElement('a')
+      anchorEl.href = url
+      anchorEl.download = orphanExportFileName(item.name)
+      anchorEl.click()
+      URL.revokeObjectURL(url)
+      if (result.truncated) setExportNote(`只导出了前 ${chapters.length} 章，还有更多旧缓存未包含`)
+    } catch {
+      setExportNote('导出失败，请稍后重试')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="overlay-backdrop" onClick={onClose}>
@@ -214,6 +248,12 @@ export function BookManageModal({
                   {orphanMore > 0 && <li className="manage-orphan-more">还有 {orphanMore} 章未列出</li>}
                 </ul>
               )}
+              <div className="manage-orphan-actions">
+                <button className="subtle-button" onClick={handleExportOrphans} disabled={exporting}>
+                  {exporting ? '正在导出…' : '导出正文'}
+                </button>
+              </div>
+              {exportNote && <small className="manage-orphan-note">{exportNote}</small>}
               <small className="manage-orphan-note">这些正文不在当前目录里，清理前请确认书源是否只是改了目录结构。</small>
             </div>
           )}

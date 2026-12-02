@@ -19,7 +19,7 @@ flowchart LR
 
     subgraph PROC["单个 JVM 进程 · Ktor Netty 3.4.3 · 默认 127.0.0.1:1234"]
         GUARD["同源写门<br/>http/Guard.kt<br/>只拦跨站写"]
-        ROUTE["路由层<br/>http/Routes.kt 装配点 + 15 个组文件<br/>153 个端点 / 19 组<br/>WS /api/search/stream"]
+        ROUTE["路由层<br/>http/Routes.kt 装配点 + 15 个组文件<br/>154 个端点 / 19 组<br/>WS /api/search/stream"]
         STATIC["静态资源<br/>StaticWeb.kt<br/>SPA 壳 + /next 挂载点"]
 
         subgraph DOMAIN["业务模块"]
@@ -255,7 +255,7 @@ flowchart TB
 
 ## 8. 接口分组
 
-`/api/catalog` 当前返回 153 条，按 19 组分布（2026-11-28 工作树）：
+`/api/catalog` 当前返回 154 条，按 19 组分布（2026-12-02 工作树）：
 
 | 分组 | 条数 | 分组 | 条数 |
 |---|---:|---|---:|
@@ -290,7 +290,7 @@ flowchart TB
 │  RequestBodyLimit（全局插件，声明长度超限 → 413）            │
 │  SameOriginWriteGate（全局插件，拦跨站写）                    │
 │  ─────────────────────────────────────────────────────────  │
-│  Routes.kt 装配点 + 15 个域路由文件（153 端点 / 19 组）        │
+│  Routes.kt 装配点 + 15 个域路由文件（154 端点 / 19 组）        │
 │  ─────────────────────────────────────────────────────────  │
 │  领域层：source · rules · content · localbook · cache ·       │
 │          tts · subscription · backup · ops · reading         │
@@ -410,7 +410,7 @@ Ktor Call
 
 ### 3.3 端点契约与门禁
 
-- 契约文件：`product/app/src/main/resources/agent-api.json`（153 条 / 19 组）。
+- 契约文件：`product/app/src/main/resources/agent-api.json`（154 条 / 19 组）。
 - `web/test/ApiCatalog.test.ts` 双向核对：源码里多一条 / 目录里少一条都红。
 - `npm run docs:api-check` 校验 `docs/API-REFERENCE.md` 与契约一致。
 - ⚠️ 目录是**扫源码文本**得出的，不是运行时路由表 —— 曾经因此漏过「路由写进别的 handler 里、启动后 404」的缺陷。现在有 `RouteCatalogTest` 真起服务打一发的判据兜底。

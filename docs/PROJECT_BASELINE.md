@@ -20,7 +20,7 @@
 | 后端测试源码 | 167 个 `.kt` | `find product/app/src/test/kotlin -name '*.kt' \| wc -l` |
 | 领域包（14 个） | backup · cache · content · data · feedback · http · localbook · ops · port · reading · rules · source · subscription · tts | `find product/app/src/main/kotlin/io/legado -maxdepth 1 -type d` |
 | 域路由文件 | 24 个（见 `http/`），装配点 `Routes.kt` + `RouteCatalog.kt` | `ls product/app/src/main/kotlin/io/legado/http/*.kt` |
-| 端点 | 153 条 / 19 组 | `npm --prefix product run docs:api-check` |
+| 端点 | 154 条 / 19 组 | `npm --prefix product run docs:api-check` |
 
 说明：规划中的 `catalog`/`shelf`/`manga`/`media`/`network`/`tasks` 等领域**当前无独立包**；相关职责散在 `http/`（如 `MediaRoutes.kt`、`ShelfRoutes.kt`）与各领域包内。这是目标态与现状的主要差距。
 
@@ -104,7 +104,7 @@ cat VERSION                                          # 0.3.0
 cat BUILD_NUMBER                                     # 56
 curl -s http://127.0.0.1:1234/healthz                # 运行态版本
 curl -s http://127.0.0.1:1234/api/catalog            # 端点契约
-npm --prefix product run docs:api-check              # 153 端点/19 组一致
+npm --prefix product run docs:api-check              # 154 端点/19 组一致
 find product/app/src/main/kotlin/io/legado -maxdepth 1 -type d
 ls product/web/src/features
 find product/web/test -name '*.test.ts' | wc -l      # 153

@@ -259,6 +259,17 @@ export const cache = {
     }>(
       `/api/bookshelf/cached-chapters?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`,
     ),
+  /** 目录之外的旧缓存章正文（清理缓存前先存档）。只读，服务端不删缓存也不改目录。 */
+  cachedChapterExport: (sourceId: string, bookUrl: string, limit = 50) =>
+    request<{
+      sourceId: string
+      bookUrl: string
+      tocKnown?: boolean
+      truncated?: boolean
+      chapters?: { chapterUrl: string; title: string; chapterIndex?: number; content?: string }[]
+    }>(
+      `/api/bookshelf/cached-chapters/export?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}&limit=${limit}`,
+    ),
   clearData: (sourceId: string, bookUrl: string) =>
     request<void>(
       `/api/bookshelf/cache?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}&clearData=true`,

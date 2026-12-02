@@ -263,6 +263,28 @@ data class CachedBookRequest(
     /** 这本书在服务端有没有可用的目录缓存（决定 [orphanChapters] 是否是判定结果）。 */
     val tocKnown: Boolean = false,
 )
+@Serializable data class CachedChapterText(
+    val chapterUrl: String,
+    val title: String,
+    /** 缓存行里记的章序号；历史行可能为 0。 */
+    val chapterIndex: Int = 0,
+    val content: String = "",
+)
+
+/**
+ * 目录之外缓存章的正文导出结果（清理缓存前先保存用）。
+ *
+ * 只读：既不删缓存，也不改目录。目录缓存缺失时 [tocKnown] 为 false、[chapters] 为空 ——
+ * 与 `CachedChaptersResponse.orphanChapters` 同一口径，不把「这次没拿到目录」当成死章。
+ */
+@Serializable data class CachedChapterTextsResponse(
+    val sourceId: String,
+    val bookUrl: String,
+    val tocKnown: Boolean = false,
+    val chapters: List<CachedChapterText> = emptyList(),
+    /** 命中 [chapters] 的条数上限被截断：还有更多孤立章没导出。 */
+    val truncated: Boolean = false,
+)
 @Serializable data class BookshelfItem(
     val sourceId: String,
     val bookUrl: String,

@@ -306,6 +306,19 @@ class BookshelfRepository(
             tocKnown = !toc.isNullOrEmpty(),
         )
     }
+
+    /**
+     * 目录之外缓存章的正文（清理缓存前先导出用）。只读。
+     *
+     * 与 [getCachedChapters] 同一口径：目录缺失时 [CachedChapterTexts.tocKnown] 为 false，
+     * 一条都不给 —— 「不知道」不能当成「这些章死了」。
+     */
+    fun getOrphanChapterTexts(sourceId: String, bookUrl: String, limit: Int): CachedChapterTexts {
+        val toc = database.tocChapters(sourceId, bookUrl)
+        if (toc.isNullOrEmpty()) return CachedChapterTexts(tocKnown = false)
+        val (chapters, truncated) = database.orphanCachedChapterTexts(sourceId, bookUrl, toc, limit)
+        return CachedChapterTexts(tocKnown = true, chapters = chapters, truncated = truncated)
+    }
     
     // ==================== 状态管理 ====================
     
