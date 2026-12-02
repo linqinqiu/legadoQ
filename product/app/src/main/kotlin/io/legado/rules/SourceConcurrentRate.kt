@@ -68,8 +68,8 @@ internal object SourceConcurrentRate {
      * @param waitBudgetMs 本次允许的累计等待上限；`<= 0` 等于关闭限速。
      * @param deadlineMs 外层墙钟截止时刻（JS `execute()` 那条路径才会给），与 [waitBudgetMs] 取小。
      * @param now / @param sleep 只为判据注入假时钟；生产默认即系统时钟与 [Thread.sleep]。
+     * @return 本轮真的等过的毫秒数（0 = 没等）。调用方拿它记诊断阶段，引擎本身不碰 infra。
      */
-    /** @return 本轮真的等过的毫秒数（0 = 没等）。调用方拿它记诊断阶段，引擎本身不碰 infra。 */
     fun acquire(
         key: String?,
         raw: String?,
