@@ -3,7 +3,7 @@
 ## 0. 先读这里（省 token 规则，务必遵守）
 - **禁读区**（历史/产物，整读纯浪费）：`docs/archive/**`、`legado-releases/**`、`product/data/**`、`**/build/**`、`node_modules/**`、`dist/**`、`*.jar`。需要历史时只按关键词 `grep`，不整读。
 - **事实优先看 `product/docs/restructure/facts.md`**（带时间戳/命令/口径的实测数字）。不要自己 `find` 全仓重数规模。
-- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2319 · `RuleRunner`1679 · `JsSandbox`2066 · `JavaPackages`1361 · `ShelfPage`1240 · `Agent`1035 · `SourcesPage`933 · `lib/api/types.ts`932 · `AgentRoutes`923 · `SourcesRoutes`830 · `WebViewProxy`817 · `BuiltinTools`804 · `RuleValue`802。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
+- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2319 · `RuleRunner`1949 · `JsSandbox`2066 · `JavaPackages`1361 · `ShelfPage`1240 · `Agent`1035 · `SourcesPage`933 · `lib/api/types.ts`932 · `AgentRoutes`923 · `SourcesRoutes`830 · `WebViewProxy`817 · `BuiltinTools`804 · `RuleValue`802。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
 - **行数是体量提示、会漂移**（一重构就旧）：定位一律 `grep -n '<符号>'`，别把 `(NNNN)` 当精确行号去跳。
 - **`/api/agent/*` 接入说明在 `product/docs/agent-api.md`**（原 `product/AGENTS.md`，2026-11-11 迁出以免被按路径自动加载；日常编码不必读，改 AI 接口再看）。
 - **token 预算**：一次会话只推进一个切点；前端全量测试用 `npm --prefix product/web test`；不逐文件试；能 `rg` 回答的别整读。
@@ -49,8 +49,8 @@
 ## 7. 大文件拆分路线图（每拆一刀，后续 AI 改造成本永久下降）
 按「先低风险、后高耦合」排，每步单独提交、先补判据：
 1. **`ReaderScreen`(2319)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅。剩下的是交互编排（段落点击 / 划词 / 图片放大 / 翻页落点），拆前要先补交互判据。
-2. **`RuleRunner`(1679)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）→ 下一步 HTTP 段（`fetchDetailedImpl`/`buildRequest`/`effectiveHeaders` 一带，先抽窄接口避开 `JsSandbox(this)`）；靠 `GoldenRuleTest` 逐字节比对。
-3. **`JsSandbox`(2066) / `JavaPackages`(1361)**：Java 桥，动前先跑 `GoldenRuleTest` + 真库抽样。
+2. **`RuleRunner`(1949)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）、请求构造与逐跳请求头已抽到 `RuleHttp`（2026-12-02，`buildRequest`/`effectiveHeaders`/`parseHeaderJson`/`mergeCookieStrings`）→ 下一步 `fetchDetailedImpl` 的主体（client/注入点一带，先抽窄接口避开 `JsSandbox(this)`）；靠 `io.legado.compat.CompatGoldenTest`（原名 `GoldenRuleTest`）逐字节比对。
+3. **`JsSandbox`(2066) / `JavaPackages`(1361)**：Java 桥，动前先跑 `io.legado.compat.CompatGoldenTest` + 真库抽样。
 4. 前端 **`ShelfPage`(1240) / `SourcesPage`(933)**：按子功能拆 hook。
 纪律：删/拆文件时同步缩 `tools/verify/depth-check.mjs` 的 `KNOWN_DEEP` 基线（只许单调缩小）。
 
@@ -85,7 +85,8 @@
 ### 8.3 后端 · 规则引擎 / 脚本（`rules/`）
 | 改什么 | 文件 |
 |--------|------|
-| 规则主流程 | `rules/RuleRunner.kt`(1679) |
+| 规则主流程 | `rules/RuleRunner.kt`(1949) |
+| 请求构造 / 逐跳请求头 | `rules/RuleHttp.kt`(275，`buildRequest`/`effectiveHeaders` 等 `RuleRunner.*` 扩展) |
 | 扩展点调度 | `rules/RuleProcessor.kt`（含 `RuleDispatcher`，认领即拥有） |
 | 列表取值 | `rules/RuleNodeSelection.kt` |
 | 值/拆分/搜索流 | `rules/RuleValue.kt` · `rules/RuleSplit.kt` · `rules/SearchFlow.kt` |
