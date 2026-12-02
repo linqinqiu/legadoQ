@@ -11,6 +11,7 @@ import io.legado.model.ExploreTab
 import io.legado.rules.JsSandbox
 import io.legado.rules.RuleExecutionException
 import io.legado.rules.RuleRunner
+import io.legado.rules.buildRequest
 
 class RuleRunnerTest {
 

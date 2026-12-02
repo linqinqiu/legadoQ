@@ -1,10 +1,12 @@
 package io.legado.rules
 
+import io.legado.port.PortBundle
 import io.legado.port.logNetwork
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpRequest
 import java.time.Duration
@@ -16,6 +18,9 @@ import java.time.Duration
  * 只搬**不涉及嵌套类型 `UrlOptions`/`Fetched`** 的纯函数，调用点仍是 `runner.xxx(...)`（同包）。
  * 判据：`RuleUrlScriptsTest`（地址 JS）、`LooseUrlOptionsTest`、`RuleHttpGuardTest`、`GoldenRuleTest`。
  */
+
+/** Java HttpClient 的受限请求头（设了会抛 `IllegalArgumentException`，见 [RuleRunner.buildRequest]）。 */
+private val RESTRICTED_HEADERS = setOf("connection", "content-length", "expect", "host", "upgrade")
 
 /** 单跳超时上限；`capToDeadline` 与 `fetchDetailedImpl` 共用。 */
 internal const val PER_HOP_TIMEOUT_MS = 20_000L
@@ -153,4 +158,119 @@ internal fun RuleRunner.renderUrl(
         }
     }
     return if (page == null) evaluated else selectPageSegments(evaluated, page)
+}
+
+/**
+ * 请求构造与逐跳请求头（2026-12-02 从 `RuleRunner` 迁来，逻辑逐行未改）。
+ *
+ * 为什么搬：这一段是「书源字段 → HttpRequest」的纯装配，和地址脚本同层；
+ * 留在 1,679 行的规则主流程里，改一个 header 规则要先穿过几十个解析函数。
+ * 判据不变：`RuleHttpGuardTest`、`LooseUrlOptionsTest`、`GoldenRuleTest` 与 HTTP 路由测试。
+ */
+internal fun RuleRunner.buildRequest(
+    initial: URI,
+    options: RuleRunner.UrlOptions?,
+    keyword: String?,
+    sourceId: String?,
+    db: PortBundle?,
+): HttpRequest {
+    validateTarget(initial)
+    val builder = HttpRequest.newBuilder(initial)
+        .timeout(Duration.ofSeconds(20))
+        .header("Accept-Encoding", "gzip, deflate")
+    val headers = effectiveHeaders(initial, options, sourceId, db)
+    // 书源给了 User-Agent 就**别再加我们自己的**：`HttpRequest.Builder.header()` 是**追加**不是覆盖，
+    // 两个 UA 会一起发出去，站点按第一个判 —— 懒人听书的详情接口因此返回空数据
+    // （45 字节 `{"data":{}}`，搜索却照常出结果，极易误判成"书源坏了"）。
+    if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+        builder.header("User-Agent", "legadoQ/0.1")
+    }
+    // Java HttpClient 禁止设置这几个头，书源里 `"Connection": "keep-alive"` 极常见 ——
+    // 原样传进去直接抛 `IllegalArgumentException：restricted header name`，整个搜索/正文全废
+    // （实测懒人听书源：搜索「失败」、什么都搜不到）。这些头由 HttpClient 自己管，过滤掉即可。
+    headers
+        .filterKeys { it.lowercase() !in RESTRICTED_HEADERS }
+        // JDK HttpClient 只收可打印 ASCII 的 header 值：书源 header 脚本拼出中文
+        // （外站脚本路径作 Referer 最常见）时会在发请求前抛「invalid header value」，
+        // 整条搜索/正文直接失败。未越界的值原样发出，只有非 ASCII 与控制字符按 UTF-8 百分号编码。
+        .forEach { (name, value) -> builder.header(name, headerSafe(value)) }
+    val method = options?.method?.uppercase() ?: "GET"
+    val body = options?.body
+    if (method != "GET" && body != null) {
+        val rendered = keyword?.let { renderUrl(body, it, initial.toString()) } ?: body
+        val charset = options?.charset ?: Charsets.UTF_8
+        // 书源只写了 body 没写 Content-Type 时，HttpClient 会发 `text/plain`（或干脆不带），
+        // 不少站点的 JSON 接口因此不认：番茄书架的 multidetail 返回
+        // `{"code":-1,"message":"Cannot read properties of undefined (reading 'map')"}`，
+        // 规则把这个错误当空结果，界面就显示「返回 0 本」。body 长得像 JSON 就补上标准头；
+        // 显式给了 Content-Type 的（包括 text/plain）保持原样，不擅自覆盖。
+        if (headers.keys.none { it.equals("Content-Type", ignoreCase = true) } &&
+            rendered.trimStart().firstOrNull() in listOf('{', '[')
+        ) {
+            builder.header("Content-Type", "application/json; charset=${charset.name()}")
+        }
+        builder.method(method, HttpRequest.BodyPublishers.ofString(rendered, charset))
+    } else {
+        builder.method(method, HttpRequest.BodyPublishers.noBody())
+    }
+    return builder.build()
+}
+
+/**
+ * 逐跳合成请求头。凭据必须按**这一跳真正要访问的地址**查，不是按书源的 `bookSourceUrl`：
+ * 阅读类站点的书页域名和接口域名经常不是一个（书页 `www.x.com`、接口 `api.x.com`），
+ * 按书源域名查会让「在内置浏览器里登录留下的 Cookie」永远发不出去，登录看起来成功却对阅读毫无影响。
+ * 优先级照上游 `AnalyzeUrl.setCookie()`：库内登录头 → 该域名的 Cookie 罐 → 本次 URL 自带的 options.headers。
+ * Cookie 按键位合并而不是整串覆盖，否则临时 cookie 会把登录留下的其它键抹掉。
+ */
+internal fun RuleRunner.effectiveHeaders(uri: URI, options: RuleRunner.UrlOptions?, sourceId: String?, db: PortBundle?): Map<String, String> {
+    val byKey = LinkedHashMap<String, Pair<String, String>>()
+    fun put(name: String, value: String) {
+        val key = name.lowercase()
+        val previous = byKey[key]
+        byKey[key] = when {
+            key == "cookie" && previous != null -> previous.first to mergeCookieStrings(previous.second, value)
+            else -> name to value
+        }
+    }
+    if (db != null && !sourceId.isNullOrBlank()) {
+        parseHeaderJson(db.asLoginStateStore().getSourceLoginState(sourceId)?.loginHeader).forEach { (name, value) -> put(name, value) }
+        db.asCookieStore().getCookieForUrl(uri.toString())?.let { put("Cookie", it) }
+    }
+    options?.headers?.forEach { (name, value) -> put(name, value) }
+    // 不能写成 apply { ... put(...) }：那个 put 会绑到上面那个局部 put 上，返回的表永远是空的
+    val out = LinkedHashMap<String, String>()
+    byKey.values.forEach { (name, value) -> out[name] = value }
+    return out
+}
+
+/** 库内登录头存的是 JSON 对象（`{"Authorization":"...","Cookie":"..."}`）；旧数据里的裸串当 Cookie。 */
+internal fun RuleRunner.parseHeaderJson(raw: String?): Map<String, String> {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return emptyMap()
+    val parsed = runCatching { Json.parseToJsonElement(text) }.getOrNull()
+    if (parsed is JsonObject) {
+        return parsed.entries
+            .filter { it.value is JsonPrimitive }
+            .mapNotNull { (key, value) -> (value as JsonPrimitive).contentOrNull?.let { key to it } }
+            .toMap()
+    }
+    return mapOf("Cookie" to text)
+}
+
+/**
+ * 合并两段 Cookie 串，后者按键覆盖前者。进来的都已经是 `k=v; k=v` 形态
+ * （落库时 `Database.parseCookieString` 已把 Cookie-Editor 的 JSON / Netscape 归一化过），
+ * 这里只按第一个 `=` 切，值里再带 `=` 的照原样保留。
+ */
+internal fun RuleRunner.mergeCookieStrings(base: String?, override: String?): String {
+    val merged = linkedMapOf<String, String>()
+    listOf(base, override).forEach { raw ->
+        raw?.split(';')?.forEach { piece ->
+            val entry = piece.trim()
+            val split = entry.indexOf('=')
+            if (split > 0) merged[entry.substring(0, split)] = entry.substring(split + 1)
+        }
+    }
+    return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
 }

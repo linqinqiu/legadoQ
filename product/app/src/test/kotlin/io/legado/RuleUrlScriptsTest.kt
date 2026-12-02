@@ -2,6 +2,7 @@ package io.legado
 
 import io.legado.data.getSourceVariable
 import io.legado.rules.RuleRunner
+import io.legado.rules.buildRequest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

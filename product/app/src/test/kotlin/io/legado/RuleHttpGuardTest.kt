@@ -2,6 +2,7 @@ package io.legado
 
 import io.legado.data.Database
 import io.legado.rules.RuleRunner
+import io.legado.rules.mergeCookieStrings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.nio.file.Files
