@@ -2,16 +2,17 @@
 // 从 ShelfPage.tsx 拆出（2026-11-12 第 2 批降成本）：组件体逐字未动，import 按导出面补全。
 // 调用点只有 ShelfPage（右键菜单「书籍管理」与卡片入口）。
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { zh } from '../../i18n/zh'
 import { BookCover } from '../../components/Cover'
-import { BookGroup, BookshelfItem, SearchResult } from '../../lib/api'
+import { BookGroup, BookshelfItem, SearchResult, api } from '../../lib/api'
 import { Icon } from '../../icons'
 import { Select } from '../../components/Select'
 import { bookTypeMeta } from '../../lib/bookType'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { BookInfoEditModal } from './BookInfoEditModal'
 import { ShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitle } from '../../lib/shelfSourceFallback'
+import { CacheOrphan, orphanPreview, orphanSummary } from '../../lib/cacheOrphans'
 
 export function BookManageModal({
   item,
@@ -44,11 +45,34 @@ export function BookManageModal({
   onSearchInOwnedSources: () => void
 }) {
   const [editingInfo, setEditingInfo] = useState(false)
+  const [orphansOpen, setOrphansOpen] = useState(false)
+  const [cacheInfo, setCacheInfo] = useState<{ tocKnown?: boolean; orphanChapters?: CacheOrphan[] } | null>(null)
   useEscapeClose(onClose, editingInfo ? '.book-info-edit-modal' : undefined)
   const isCaching = item.cacheState === 'caching'
   const isReady = item.cacheState === 'ready'
   const isFailed = item.cacheState === 'failed'
   const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
+
+  // 只有「已缓存完成」的书才问旧缓存：没缓存的书没有可清理的历史，别多打一次接口。
+  useEffect(() => {
+    if (!isReady) return
+    let alive = true
+    api
+      .getCachedChapters(item.sourceId, item.bookUrl)
+      .then(info => {
+        if (alive) setCacheInfo({ tocKnown: info.tocKnown, orphanChapters: info.orphanChapters })
+      })
+      .catch(() => {
+        // 旧缓存摘要只是附加信息，取不到就不显示，不影响管理动作。
+      })
+    return () => {
+      alive = false
+    }
+  }, [item.sourceId, item.bookUrl, isReady])
+
+  const orphanText = orphanSummary(cacheInfo?.tocKnown, cacheInfo?.orphanChapters)
+  const orphanCount = cacheInfo?.orphanChapters?.length ?? 0
+  const orphanMore = Math.max(0, orphanCount - orphanPreview(cacheInfo?.orphanChapters).length)
 
   return (
     <div className="overlay-backdrop" onClick={onClose}>
@@ -168,6 +192,30 @@ export function BookManageModal({
               </div>
               <Icon name="arrowRight" />
             </button>
+          )}
+
+          {orphanText && (
+            <div className="manage-orphan-box">
+              <button
+                className="subtle-button manage-orphan-toggle"
+                onClick={() => setOrphansOpen(value => !value)}
+                aria-expanded={orphansOpen}
+              >
+                {orphanText}{orphansOpen ? '（收起）' : '（查看）'}
+              </button>
+              {orphansOpen && (
+                <ul className="manage-orphan-list">
+                  {orphanPreview(cacheInfo?.orphanChapters).map(orphan => (
+                    <li key={orphan.chapterUrl}>
+                      <span className="manage-orphan-title">{orphan.title || orphan.chapterUrl}</span>
+                      {orphan.wordCount ? <small>{orphan.wordCount} 字</small> : null}
+                    </li>
+                  ))}
+                  {orphanMore > 0 && <li className="manage-orphan-more">还有 {orphanMore} 章未列出</li>}
+                </ul>
+              )}
+              <small className="manage-orphan-note">这些正文不在当前目录里，清理前请确认书源是否只是改了目录结构。</small>
+            </div>
           )}
 
           <button className="manage-action-row" onClick={() => { onClose(); onToggleCompleted() }}>
