@@ -36,7 +36,8 @@ test('界面：运行日志页顶上有一条诊断，默认收起、只取一�
   assert.match(strip, /const \[open, setOpen\] = useState\(false\)/, '默认收起：它是第二眼信息')
   assert.match(strip, /useEffect\([\s\S]{0,200}api\.diagnostics\(\)/, '只在挂载时取一次')
   assert.match(strip, /if \(!snapshot\) return null/, '取不到就整块不出现，不留空白')
-  assert.match(strip, /content: '正文'/, '阶段 id 要有中文名')
+  assert.match(strip, /import \{ stageLabel \} from '\.\.\/lib\/stageLabels'/, '阶段名走共享词表')
+  assert.match(strip, /\{stageLabel\(item\.stage\)\}/, '表格里的阶段 id 要翻成中文')
   assert.match(strip, /item\.failures > 0 \? item\.failures : '—'/, '0 失败显示破折号，别堆一列 0')
 })
 
@@ -45,5 +46,5 @@ test('契约：diagnostics 的 response 里写了 stages', () => {
   const endpoint = json.endpoints.find((e: { path: string }) => e.path === '/api/diagnostics')
   assert.ok(endpoint, '端点要在目录里')
   assert.match(endpoint.response, /stages:\[\{stage,calls,failures,avgLatencyMs,lastLatencyMs,maxLatencyMs\}\]/)
-  assert.match(endpoint.purpose, /search \/ explore \/ details \/ toc \/ content \/ js \/ http/, '阶段名要写在契约里')
+  assert.match(endpoint.purpose, /search \/ explore \/ details \/ toc \/ content \/ js \/ http \/ rate/, '阶段名要写在契约里（含 2026-12-01 的 rate）')
 })

@@ -647,7 +647,7 @@
       "path": "/api/diagnostics",
       "write": false,
       "group": "系统",
-      "purpose": "进程内运行指标快照。两层：①按书源聚合的调用/失败/超时/命中与平均耗时（前 50 源），回答\"哪个源慢\"；②按阶段聚合的 calls/failures/avg/max，回答\"慢在站点还是慢在脚本\"——阶段为 search / explore / details / toc / content / js / http。纯内存累计，重启清零",
+      "purpose": "进程内运行指标快照。两层：①按书源聚合的调用/失败/超时/命中与平均耗时（前 50 源），回答\"哪个源慢\"；②按阶段聚合的 calls/failures/avg/max，回答\"慢在站点还是慢在脚本\"——阶段为 search / explore / details / toc / content / js / http / rate（rate 是每源并发率的排队等待）。纯内存累计，重启清零",
       "response": "{searchRequests,truncatedSearchRequests,trackedSources,topSources:[{sourceId,calls,failures,timeouts,matched,avgLatencyMs,lastLatencyMs,updatedAt}],stages:[{stage,calls,failures,avgLatencyMs,lastLatencyMs,maxLatencyMs}]}"
     },
     {
