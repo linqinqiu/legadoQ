@@ -189,6 +189,8 @@ fun Route.shelfRoutes(
                     cachedCount = cachedInfo.cachedCount,
                     totalChapters = cachedInfo.totalChapters,
                     cachedWordCounts = cachedInfo.cachedWordCounts,
+                    orphanChapters = cachedInfo.orphanChapters,
+                    tocKnown = cachedInfo.tocKnown,
                 ),
             )
         }

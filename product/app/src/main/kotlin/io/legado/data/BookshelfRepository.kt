@@ -290,15 +290,20 @@ class BookshelfRepository(
     fun getCachedChapters(sourceId: String, bookUrl: String): CachedChaptersInfo {
         val cachedRows = database.cachedChapterWordCounts(sourceId, bookUrl)
         val cachedUrls = cachedRows.map { it.first }
-        val total = database.getTocCache(sourceId, bookUrl)?.size ?: 0
-        
+        // 目录缓存可能只落在 toc_url 名下（老库/局部缓存），tocChapters 会退回书架记的 toc_url。
+        val toc = database.tocChapters(sourceId, bookUrl)
+        // 目录为空时不判定孤儿：宁可说「不知道」，也不把「这次没拿到目录」当成死章。
+        val orphans = database.orphanCachedChapters(sourceId, bookUrl, toc)
+
         return CachedChaptersInfo(
             sourceId = sourceId,
             bookUrl = bookUrl,
             cachedChapterUrls = cachedUrls,
             cachedCount = cachedUrls.size,
-            totalChapters = total,
-            cachedWordCounts = cachedRows.map { it.second }
+            totalChapters = toc?.size ?: 0,
+            cachedWordCounts = cachedRows.map { it.second },
+            orphanChapters = orphans,
+            tocKnown = !toc.isNullOrEmpty(),
         )
     }
     
