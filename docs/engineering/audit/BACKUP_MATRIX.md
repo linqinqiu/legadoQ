@@ -63,6 +63,76 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 
 **结论**（2026-11-26 更新：`sourceSub.json` 已接入 `source_subscription` 表）：七个核心节能进库；其余 20+ 节里，只有 3 节能「手动套用」，8 节是「留档但不能用」，其余是刻意不收。对用户来说，「备份导进来了」与「我的书签/高亮/阅读记录回来了」是两件事。
 
+## 2.5 兼容性四问：缺省值 / 未知字段 / 枚举 / 回滚
+
+用户报告 §3.6、§A.8、§E 要求的不只是「能不能解析」，而是**字段缺省、未知字段、枚举值与失败回滚**四件事。这里按代码回答，没核到的标「未核验」——别把推断写成实测。
+
+### 2.5.1 缺省值（字段缺失时落什么）
+
+只在导入器**显式读取**的字段上有默认值；其余字段的缺省取决于入库 DTO/表定义，未逐列核验。
+
+| 输入 | 字段 | 缺失/空值时的落点 | 依据 |
+| --- | --- | --- | --- |
+| `bookshelf.json` | `name` | 回落为 `bookUrl` | `BackupImporter.kt:714` `shelfOf` |
+| 同上 | `author` | `null`（空串也当缺失） | 同上 |
+| 同上 | `tocUrl` | 回落为 `bookUrl` | 同上 |
+| 同上 | `coverUrl` / `customCoverUrl` | 先 `coverUrl`，再 `customCoverUrl`，都空则 `null` | 同上 |
+| 同上 | `durChapterIndex` | `0`；`hasProgress=false`（不把「没读过」当成「读到第 0 章」） | 同上 |
+| 同上 | `durChapterPos` | `0`，且负值夹到 `0` | 同上 |
+| 同上 | `group` / `groupId` | 都没有 → `0`（未分组）；两个都认，优先 `group` | 同上 |
+| 同上 | `durChapterTime` | `0L` | 同上 |
+| 同上 | `kind` | 含「完结」→ `completed=true`，否则 `false` | 同上 |
+| `sourceSub.json` | `type` | 缺失当 `0`（书源订阅） | `BackupImporter.kt:704` `subscriptionOf` |
+| 同上 | `autoUpdate` | 布尔或数字（`!=0`）都认；都缺失 → `enabled=false` | 同上 |
+| 同上 | `url` | 缺失/空白 → 整条跳过（不造无地址订阅） | 同上 |
+
+### 2.5.2 未知字段（上游新增字段会不会丢）
+
+| 载体 | 未知字段 | 依据 |
+| --- | --- | --- |
+| `bookSource.json` / `rssSources.json` | **保留**：源以原始 JSON 存 `payload` 列，字段原样带回；本机只额外抽出排序与启用标记 | `SourcesDao` / `RssDao` 的 `payload` 写入路径；`SourceCodec` 解析其余字段 |
+| `bookshelf.json` / `bookGroup.json` / `replaceRule.json` / `sourceSub.json` | **丢弃**：导入器逐字段读取（`text`/`number`/`flag`），未读的键不进库 | `BackupImporter.kt:714` 起的 `shelfOf`/`groupOf` 一类函数 |
+| 任何「留档但不能用」的节 | **整节原文留档**（`kept`），字段不丢，只是没有消费方 | `BackupStore.KEEP_NAMES` + §2 表中的「存为文件」 |
+| 加密节（`cookies.json`） | 解密成功才进库；失败只跳过本节并回报，不阻塞其余节 | `BackupImporter.kt:506` |
+
+结论：**书源与 RSS 是字段级前向兼容；书架/分组/规则是字段级白名单；其余靠原文留档兜底。** 这与上游「新增字段不会破坏旧端」的预期一致，但「新字段进不了库」需要按需补映射。
+
+### 2.5.3 枚举与写法差异（同一个语义的多种编码）
+
+| 语义 | 上游写法 | 本仓处理 | 依据 |
+| --- | --- | --- | --- |
+| 订阅类型 | `RuleSub.type` = 0 书源 / 1 RSS / 3 替换规则 | 只接 `0`；其余整条跳过但**原包留档** | `BackupImporter.kt:699-712` |
+| 布尔开关 | `true`/`false` 或 `1`/`0` | 两种都认（`booleanOrNull` 优先，退回数字非零） | `BackupImporter.kt:706-710` |
+| 分组号 | `group`（现行）或 `groupId`（旧包/兄弟包） | 两个都认，`group` 优先 | `BackupImporter.kt:733` |
+| 完本标记 | `kind` 文本含「完结」 | 文本包含判断，不依赖枚举常量 | `BackupImporter.kt:728` |
+| 备份密码派生 | `AES/ECB/PKCS5Padding`，密钥 = MD5(密码) 前 16 字节 | 逐字照上游 `BackupAES.kt` | `BackupImporter.kt:66-85` |
+
+**未核验**：`readConfig`/`themeConfig` 里的枚举（翻页模式、主题模式）本机只当文件留档，没有消费方，因此不存在枚举兼容问题；若将来接阅读配置，需要单列对照。
+
+### 2.5.4 回滚与半完成状态（失败会不会留下半个库）
+
+| 环节 | 行为 | 依据 |
+| --- | --- | --- |
+| 整包导入 | **单事务**：书源 → 替换规则 → 分组 → 书架 → RSS → 订阅 → Cookie 全部在 `database.transaction {}` 内，任一步抛异常整包回滚 | `BackupImporter.kt:412` 起 |
+| 预览与执行一致性 | 预览返回 `previewToken`；执行时若库已变化（计划不一致）抛 `BackupPreviewChangedException` → HTTP 409，**在任何写入之前** | `BackupImporter.kt:416`、`BackupRoutes.kt` 的 409 分支 |
+| 留档写入失败 | 归档异常在事务内抛出（`BackupArchiveException`），因此库回滚；可能残留的是不可变证据文件，**不会被当作导入成功** | `BackupImporter.kt:445-457` 注释与 `keepSourceArchive` |
+| 缓存 | 只在提交成功后失效（回滚时不清缓存，省一次白做） | 事务块之后的 `database.invalidateSourceCaches()` |
+| 事后回滚点 | 启动时按保留数/最小间隔自动做数据库快照（`DbSnapshot.run`），可列/排程恢复；真正落库在下次启动**开库之前**，且先校验 SHA-256、把当前库移作 `pre-restore` 安全副本再覆盖，失败不动原库 | `core/data/.../DatabaseEngine.kt:62-69`、`BackupRoutes.kt:55-66`、`Application.kt:167-171` |
+
+结论：**半完成状态被单事务挡住了**（这是用户报告 §A.8 第 8 条要的答案）；**回滚点存在但不是导入专用的**——导入前不会自动快照，用户要自己先建快照。
+
+### 2.5.5 与报告 §A.8 九步验证流程的差距
+
+| 报告步骤 | 本仓现状 |
+| --- | --- |
+| 1 从各分支导出真实备份 | **未做**：本机无真实上游备份包（`product/data` 为空库） |
+| 2 记录清单/大小/哈希/版本 | 部分：导入器会算包哈希（`fileHash`），未固化成样本清单 |
+| 3–4 导入并校验实体/字段/关系/资源 | 单元测试覆盖结构与关系；真实样本往返**未做** |
+| 5–6 再导出并比较往返 | 导出侧六域已支持，往返比对**未做** |
+| 7 未知/缺省/枚举 | 本节 §2.5.1–2.5.3 已按代码回答 |
+| 8 失败是否留半完成状态 | 已答：单事务，见 §2.5.4 |
+| 9 覆盖式恢复是否有回滚/恢复点 | 已答：有快照机制，但导入前不自动建 |
+
 ## 3. 字段级矩阵：bookshelf.json（最关键）
 
 上游 `Book` 实体（`Book.kt`）写出的字段 vs legadoQ `BackupShelfEntry`（`BackupModels.kt:47-61`）与表结构（`Schema.kt` `book_shelf` / `reading_progress`）：
