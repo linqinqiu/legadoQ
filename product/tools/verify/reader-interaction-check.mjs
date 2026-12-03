@@ -328,8 +328,9 @@ try {
     `chapterIndex=${saved?.chapterIndex} charOffset=${saved?.charOffset} checksum=${String(saved?.positionChecksum).slice(0, 8)}`)
   await reopen(first.name)
   const afterReopen = await snapshot()
-  // 分页模式是多章窗口：同一个锚点章在窗口里的前后章不同，恢复时按 charOffset 重算页号会差 ±1 页。
-  // 这里钉「回到同一位置附近」（不跳到开头、不跳到别的章），差 1 页属于已知窗口化缺口（见审计文档 §10）。
+  // 分页模式把整章摊成多页；进度只存「锚点章 + 段内偏移」，重开重算页码差 ±1 页
+  // （实测第 3 页 → 第 2 页；锚点章口径与可见页不完全一致，见审计文档 §10）。
+  // 要精确回页得扩展进度模型（可见页所属章 + 章内页序），门禁只钉「回到附近」。
   check('续读：重新打开回到离开位置附近（页码差 ≤1）',
     afterReopen.page !== null && beforeExit.page !== null && Math.abs(afterReopen.page - beforeExit.page) <= 1,
     `离开第 ${beforeExit.page} 页「${beforeExit.first.slice(0, 8)}」→ 回来第 ${afterReopen.page} 页「${afterReopen.first.slice(0, 8)}」`)
