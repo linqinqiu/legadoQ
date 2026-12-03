@@ -16,6 +16,11 @@ export type ChapterRef = {
   index: number
   url: string
   title: string
+  /**
+   * 卷分组头（只用来在目录里分段，没有正文地址）。
+   * 换章/跨章翻页都必须跳过它 —— 否则会「打开」一个只有标题的空章。
+   */
+  isVolume?: boolean
 }
 
 export type LayoutMode = 'scroll' | 'paginate'

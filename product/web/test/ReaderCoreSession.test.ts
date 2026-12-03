@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSession, reduceSession, currentChapter, canTurn, targetForOpen } from '../src/features/reader/core/session'
+import { createSession, reduceSession, currentChapter, canTurn, targetForOpen, readableIndexTowards, nextReadableIndex } from '../src/features/reader/core/session'
 import { clampIndex, normalizeTarget, sameTarget, overallProgress } from '../src/features/reader/core/position'
 import type { ChapterRef, ReadingTarget } from '../src/features/reader/core/types'
 
@@ -125,4 +125,49 @@ test('sameTarget 与 overallProgress', () => {
   assert.equal(overallProgress(chapters, target(0), 0), 0)
   assert.equal(overallProgress(chapters, target(2), 1), 1)
   assert.equal(overallProgress([], null, 0), 0)
+})
+
+// 卷分组头（`isVolume`）没有正文地址：换章、跨章翻页都必须跳过它。
+const withVolumes: ChapterRef[] = [
+  { index: 0, url: 'https://a/1', title: '第一章' },
+  { index: 1, url: '', title: '第一卷：上卷', isVolume: true },
+  { index: 2, url: 'https://a/2', title: '第二章' },
+]
+
+test('readableIndexTowards 向前跳过卷分组头', () => {
+  assert.equal(readableIndexTowards(withVolumes, 0, 1), 2)
+  assert.equal(readableIndexTowards(withVolumes, 0, 2), 2)
+})
+
+test('readableIndexTowards 向后跳过卷分组头', () => {
+  assert.equal(readableIndexTowards(withVolumes, 2, 1), 0)
+  assert.equal(readableIndexTowards(withVolumes, 2, 0), 0)
+})
+
+test('readableIndexTowards 不夹取越界值，交给外壳提示「已是最后一章」', () => {
+  assert.equal(readableIndexTowards(withVolumes, 0, 9), 9)
+  assert.equal(readableIndexTowards(withVolumes, 0, -1), -1)
+})
+
+test('nextReadableIndex 越界返回 null，并在 forward/backward 都跳过卷头', () => {
+  assert.equal(nextReadableIndex(withVolumes, 0, 1), 2)
+  assert.equal(nextReadableIndex(withVolumes, 2, -1), 0)
+  assert.equal(nextReadableIndex(withVolumes, 2, 1), null)
+  assert.equal(nextReadableIndex(withVolumes, 0, -1), null)
+})
+
+test('reduceSession 的 turn 跨过卷分组头，而不是停在空章上', () => {
+  const session = reduceSession(createSession('https://a/book', 's1'), { type: 'loaded' })
+  const opened = reduceSession({ ...session, chapters: withVolumes, status: 'ready' }, { type: 'turn', delta: 1 })
+  assert.equal(opened.currentIndex, 2)
+  assert.equal(currentChapter(opened)?.url, 'https://a/2')
+})
+
+test('turn 在只剩卷头可走时保持原状（不越界、不空章）', () => {
+  const chapters: ChapterRef[] = [
+    { index: 0, url: 'https://a/1', title: '第一章' },
+    { index: 1, url: '', title: '第一卷', isVolume: true },
+  ]
+  const session = { ...createSession('https://a/book', 's1'), chapters, status: 'ready' as const }
+  assert.equal(reduceSession(session, { type: 'turn', delta: 1 }).currentIndex, 0)
 })

@@ -28,6 +28,7 @@ import { stepFontSize } from './content/fontSizeControl'
 import { ReaderMenuAction } from './interaction/readerMenu'
 import { IDENTITY_CONVERTER, loadScriptConverter, type ScriptConverter } from './content/scriptConvert'
 import { autoTurnBlocked, autoTurnIntervalMs } from './content/autoTurn'
+import { readableIndexTowards } from './core/session'
 import { coverDirection, planNextPage, planPrevPage } from './interaction/pageTurn'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
@@ -1059,11 +1060,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       return
     }
     // 卷分组头（isVolume，无正文地址）不能当作章节打开：沿移动方向跳到最近的真实章节。
-    let nextIndex = rawIndex
-    const dir = rawIndex > chapterIndex ? 1 : -1
-    while (nextIndex >= 0 && nextIndex < currentBook.chapters.length && currentBook.chapters[nextIndex].isVolume) {
-      nextIndex += dir
-    }
+    // 跳过卷分组头的规则收在 core/session（`readableIndexTowards`），与 reducer 的 `turn` 共用一份，
+    // 免得外壳和模型各写一遍「哪一章不能打开」。
+    const nextIndex = readableIndexTowards(currentBook.chapters, chapterIndex, rawIndex)
     if (nextIndex < 0 || nextIndex >= currentBook.chapters.length || nextIndex === chapterIndex) {
       if (nextIndex < 0 || nextIndex >= currentBook.chapters.length) {
         showBoundaryNotice(nextIndex < 0 ? '已是第一章' : '已是最后一章')
