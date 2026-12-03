@@ -27,6 +27,7 @@ import { clampScrollPosition, effectiveReaderFontFamily, isBuiltinSkinHidden, re
 import { stepFontSize } from './content/fontSizeControl'
 import { ReaderMenuAction } from './interaction/readerMenu'
 import { IDENTITY_CONVERTER, loadScriptConverter, type ScriptConverter } from './content/scriptConvert'
+import { autoTurnBlocked, autoTurnIntervalMs } from './content/autoTurn'
 import { coverDirection, planNextPage, planPrevPage } from './interaction/pageTurn'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
@@ -1584,6 +1585,35 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       }
     })
   }, [chapterIndex, changeChapter, isMangaMode, mangaIndex, mangaSpread, pageIndex, pageAnim, prependPreviousChapter, showBoundaryNotice])
+
+  // 自动翻页：与手动翻页共用同一个入口；菜单/划词/朗读/后台时静默暂停（契约见 `content/autoTurn.ts`）。
+  useEffect(() => {
+    const intervalMs = autoTurnIntervalMs(settings.autoPageTurnSeconds)
+    if (intervalMs === null) return
+    const id = window.setInterval(() => {
+      const blocked = autoTurnBlocked({
+        hidden: document.visibilityState === 'hidden',
+        drawerOpen: activeDrawer !== null,
+        editing: tapZoneEditing,
+        loading,
+        ttsActive,
+        selecting: (window.getSelection()?.toString().length ?? 0) > 0,
+      })
+      if (blocked) return
+      if (settings.pageMode === 'paginate' || isMangaMode) {
+        goNextPage()
+        return
+      }
+      const doc = document.documentElement
+      const remaining = doc.scrollHeight - window.scrollY - window.innerHeight
+      if (remaining <= 8) {
+        changeChapter(chapterIndex + 1, 'first')
+        return
+      }
+      window.scrollBy({ top: Math.max(160, Math.round(window.innerHeight * 0.85)), behavior: 'smooth' })
+    }, intervalMs)
+    return () => window.clearInterval(id)
+  }, [activeDrawer, chapterIndex, changeChapter, goNextPage, isMangaMode, loading, settings.autoPageTurnSeconds, settings.pageMode, tapZoneEditing, ttsActive])
 
   // Sync scroll / page progress
   useEffect(() => {
