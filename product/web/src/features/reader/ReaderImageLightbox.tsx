@@ -16,6 +16,8 @@ export function ReaderImageLightbox({ src, onClose }: { src: string; onClose: ()
   const boxRef = useRef<HTMLDivElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const dragRef = useRef<{ x: number; y: number; pan: Pan; moved: boolean } | null>(null)
+  const scaleRef = useRef(1)
+  scaleRef.current = scale
 
   useEffect(() => {
     setScale(1)
@@ -57,13 +59,23 @@ export function ReaderImageLightbox({ src, onClose }: { src: string; onClose: ()
     })
   }, [baseSize])
 
-  const onWheel = (event: React.WheelEvent) => {
-    event.preventDefault()
+  // 滚轮必须用原生非 passive 监听：React 的 onWheel 在 Chrome 下是 passive 的，
+  // preventDefault 会被忽略，缩放的同时背景页面还会跟着滚。
+  useEffect(() => {
     const box = boxRef.current
     if (!box) return
-    const rect = box.getBoundingClientRect()
-    applyZoom(wheelScale(scale, event.deltaY), event.clientX - (rect.left + rect.width / 2), event.clientY - (rect.top + rect.height / 2))
-  }
+    const handle = (event: WheelEvent) => {
+      event.preventDefault()
+      const rect = box.getBoundingClientRect()
+      applyZoom(
+        wheelScale(scaleRef.current, event.deltaY),
+        event.clientX - (rect.left + rect.width / 2),
+        event.clientY - (rect.top + rect.height / 2),
+      )
+    }
+    box.addEventListener('wheel', handle, { passive: false })
+    return () => box.removeEventListener('wheel', handle)
+  }, [applyZoom])
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
@@ -122,7 +134,6 @@ export function ReaderImageLightbox({ src, onClose }: { src: string; onClose: ()
         ref={boxRef}
         className="reader-image-lightbox"
         style={{ touchAction: 'none', cursor: dragging ? 'grabbing' : scale > 1 ? 'grab' : 'zoom-in' }}
-        onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
