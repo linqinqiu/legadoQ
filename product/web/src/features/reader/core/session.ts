@@ -61,9 +61,9 @@ export function reduceSession(state: ReaderSession, action: SessionAction): Read
       return { ...state, currentIndex: target.chapterIndex, pending: target, status: 'loading', error: null }
     }
     case 'turn': {
-      if (state.chapters.length === 0) return state
-      const nextIndex = state.currentIndex + action.delta
-      if (nextIndex < 0 || nextIndex >= state.chapters.length) return state
+      // 跨章翻页也要跳过卷分组头：卷头没有正文地址，停在那里等于空章。
+      const nextIndex = nextReadableIndex(state.chapters, state.currentIndex, action.delta)
+      if (nextIndex === null) return state
       // 目标章的落点交给外壳：有该章上次位置就恢复，否则章首/章尾。
       return { ...state, currentIndex: nextIndex, pending: null, status: 'loading', error: null }
     }
@@ -72,6 +72,29 @@ export function reduceSession(state: ReaderSession, action: SessionAction): Read
     default:
       return state
   }
+}
+
+/**
+ * 从 `from` 朝 `to` 的方向找最近的**可读**章（跳过卷分组头）。
+ *
+ * 返回值可能越界（-1 或 chapters.length），由调用方决定是提示「已是第一章/最后一章」
+ * 还是夹回边界 —— 与 `ReaderScreen.changeChapter` 的历史行为一致，别在这里静默夹取，
+ * 否则「点最后一卷的末章」会变成「停在原地」而不是「已是最后一章」。
+ */
+export function readableIndexTowards(chapters: ChapterRef[], from: number, to: number): number {
+  if (chapters.length === 0) return 0
+  const direction = to >= from ? 1 : -1
+  let index = to
+  while (index >= 0 && index < chapters.length && chapters[index]?.isVolume) index += direction
+  return index
+}
+
+/** 从当前章按 `delta` 翻一章；越界或只剩卷头时返回 null。 */
+export function nextReadableIndex(chapters: ChapterRef[], from: number, delta: -1 | 1): number | null {
+  if (chapters.length === 0) return null
+  let index = from + delta
+  while (index >= 0 && index < chapters.length && chapters[index]?.isVolume) index += delta
+  return index >= 0 && index < chapters.length ? index : null
 }
 
 export function currentChapter(state: ReaderSession): ChapterRef | null {
