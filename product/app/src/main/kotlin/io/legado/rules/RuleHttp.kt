@@ -394,8 +394,22 @@ internal fun RuleRunner.fetchDetailedImpl(
         // 搜索/登录接口）依赖这个差异；原样重发 POST 会被部分站判 405 或当成重复提交。
         val followOptions = options?.let { opts ->
             val method = opts.method.uppercase()
-            if (response.statusCode() in 301..303 && method != "GET" && method != "HEAD") {
-                opts.copy(method = "GET", body = null)
+            val downgrade = response.statusCode() in 301..303 && method != "GET" && method != "HEAD"
+            // OkHttp 4.x 口径：跨主机重定向剥掉 `Authorization`。书源常把接口令牌写在
+            // `headers` 里（`{"Authorization":"Bearer …"}`），落地域名可能只是图片/中转 CDN，
+            // 照原样带过去等于把凭据交给第三方。同主机重定向保持原样（登录态接口会自行校验）。
+            val crossHost = redirect.host?.lowercase() != request.uri().host?.lowercase()
+            val headers = if (crossHost) {
+                opts.headers.filterKeys { !it.equals("Authorization", ignoreCase = true) }
+            } else {
+                opts.headers
+            }
+            if (downgrade || headers.size != opts.headers.size) {
+                opts.copy(
+                    method = if (downgrade) "GET" else opts.method,
+                    body = if (downgrade) null else opts.body,
+                    headers = headers,
+                )
             } else {
                 opts
             }

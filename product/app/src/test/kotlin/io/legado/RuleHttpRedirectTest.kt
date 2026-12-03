@@ -252,4 +252,30 @@ class RuleHttpRedirectTest {
         )
         assertEquals("POST", requests[1].method())
     }
+
+    @Test
+    fun `跨主机重定向剥掉 Authorization 但保留其它自定义头`() {
+        val (tracker, client) = script(
+            mapOf("/a" to (302 to "http://1.1.1.1/b"), "/b" to (200 to "ok")),
+        )
+        val options = RuleRunner.UrlOptions(
+            headers = mapOf("Authorization" to "Bearer secret", "X-Token" to "keep"),
+        )
+        runner(client).fetchDetailedImpl("http://8.8.8.8/a", options, null)
+        assertEquals(2, tracker.requests.size)
+        assertEquals(false, tracker.requests[1].headers().firstValue("Authorization").isPresent)
+        assertEquals("keep", tracker.requests[1].headers().firstValue("X-Token").orElse(null))
+    }
+
+    @Test
+    fun `同主机重定向保留 Authorization`() {
+        val (tracker, client) = script(
+            mapOf("/a" to (302 to "/b"), "/b" to (200 to "ok")),
+        )
+        val options = RuleRunner.UrlOptions(
+            headers = mapOf("Authorization" to "Bearer secret"),
+        )
+        runner(client).fetchDetailedImpl("http://8.8.8.8/a", options, null)
+        assertEquals("Bearer secret", tracker.requests[1].headers().firstValue("Authorization").orElse(null))
+    }
 }
