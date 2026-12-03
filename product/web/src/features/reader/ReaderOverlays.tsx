@@ -13,6 +13,7 @@ import { NoteToolbar, type NoteDraft } from './notes/NoteToolbar'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
 import { ReaderTtsManager } from './tts/ReaderTtsManager'
 import { ReaderImageLightbox } from './ReaderImageLightbox'
+import { ReaderStatsDialog } from './ReaderStatsDialog'
 import { TtsSettingsModal } from './tts/TtsSettingsModal'
 
 export interface ReaderOverlaysProps {
@@ -29,6 +30,8 @@ export interface ReaderOverlaysProps {
     noteEditor: boolean
     /** 段评浮层（只读详情层）。 */
     reviews: boolean
+    /** 阅读统计面板。 */
+    stats: boolean
   }
   book: {
     name: string
@@ -65,6 +68,7 @@ export interface ReaderOverlaysProps {
       onReviews: () => void
     onDismissMarking: () => void
     onCloseReviews: () => void
+    onCloseStats: () => void
     onChangeNoteText: (text: string) => void
     onSaveNote: () => void
     onRemoveNote: () => void
@@ -216,6 +220,7 @@ export function ReaderOverlays({ dialogs, book, reader, actions }: ReaderOverlay
           onDismiss={actions.onDismissNote}
         />
       )}
+      {dialogs.stats && <ReaderStatsDialog onClose={actions.onCloseStats} />}
       {dialogs.reviews && (
         <ChapterReviewsDialog
           bookName={bookName}

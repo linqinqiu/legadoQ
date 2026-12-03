@@ -21,6 +21,7 @@ export function OtherSettingsPanel({
   localBook,
   tocRuleOptions,
   onReparseLocal,
+  onOpenStats,
 }: {
   settings: ReaderSettings
   onChange: (next: ReaderSettings) => void
@@ -29,6 +30,7 @@ export function OtherSettingsPanel({
   localBook?: { name: string; tocRule?: string | null } | null
   tocRuleOptions?: TocRuleOption[]
   onReparseLocal?: (ruleKey: string) => Promise<string | null>
+  onOpenStats?: () => void
 }) {
   const update = (value: Partial<ReaderSettings>) => onChange({ ...settings, ...value })
   const [reparseBusy, setReparseBusy] = useState(false)
@@ -123,6 +125,14 @@ export function OtherSettingsPanel({
       <SettingGroup title="内容净化" hint="针对当前书籍/书源过滤广告与特定字符">
         <button type="button" className="rules-setting-btn is-wide" onClick={onOpenReplaceRules}>
           <span className="rules-setting-btn-label"><Icon name="edit" />替换净化规则管理</span>
+          <Icon name="arrowRight" />
+        </button>
+      </SettingGroup>
+    )}
+    {onOpenStats && (
+      <SettingGroup title="阅读统计" hint="最近 30 天读了多久、读过几天、哪本最多；数据来自服务端阅读记录，只读。">
+        <button type="button" className="rules-setting-btn is-wide" onClick={onOpenStats}>
+          <span className="rules-setting-btn-label"><Icon name="columns" />查看阅读统计</span>
           <Icon name="arrowRight" />
         </button>
       </SettingGroup>
