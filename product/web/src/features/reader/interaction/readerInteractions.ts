@@ -224,7 +224,11 @@ export function findFirstIntersectingParagraphIndex(
  * - `/api/…` —— 本地 EPUB 的内嵌插图，本来就在同源，**再套一层代理是错的**
  *   （代理只收 http(s)，且会把包内资源当成外部站点去抓）。
  */
-const CONTENT_IMAGE_LINE = /^!\[[^\]]*\]\((https?:\/\/[^)\s]+|\/api\/[^)\s]+)\)$/
+// 站内绝对路径（`/favicon-16.png`、`/api/...`）也认：本地 EPUB 的插图与打包资源都在站内，
+// 再过一道只收 http(s) 的图片代理反而把它弄丢。相对路径（`./x.png`）仍按普通文字处理。
+// 只认站点绝对路径（单个 `/` 开头）；`//host/x.png` 是协议相对地址，交给浏览器按当前协议拼，
+// 服务端拿不到它的来源，继续当普通文字。
+const CONTENT_IMAGE_LINE = /^!\[[^\]]*\]\((https?:\/\/[^)\s]+|\/(?!\/)[^)\s]+)\)$/
 
 export const contentImageUrl = (line: string): string | null => CONTENT_IMAGE_LINE.exec(line.trim())?.[1] ?? null
 
