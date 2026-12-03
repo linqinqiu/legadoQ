@@ -149,6 +149,40 @@ try {
   check('按 ← 与点左半屏等价（shortcuts 接线）',
     afterKeyLeft.page === start.page, `按键回到 ${afterKeyLeft.page}，起点 ${start.page}`)
 
+  // ④ 自动翻页（`autoTurn.ts` → ReaderScreen 定时器）—— 分页模式 1 秒一翻。
+  // 只能重新挂载阅读器才能读到新设置（settings 在 mount 时从 localStorage 读一次），
+  // 所以回书架、改 localStorage、再点开书。
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
+  await page.evaluate(key => {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : {}
+    localStorage.setItem(key, JSON.stringify({ ...parsed, autoPageTurnSeconds: 1 }))
+  }, 'legado-reader-settings-v2')
+  // 设置只在应用启动时读一次 localStorage；改完必须重载，否则阅读器仍用旧值。
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
+  await page.evaluate(name => {
+    const card = [...document.querySelectorAll('.shelf-card')].find(node => node.querySelector('.shelf-card-name')?.textContent?.trim() === name)
+    card?.querySelector('.shelf-card-cover')?.click()
+  }, first.name)
+  await page.waitForSelector('.reader-paginated-column-body', { timeout: 60000 })
+  await new Promise(resolve => setTimeout(resolve, 2000))
+  const autoStart = await snapshot()
+  await new Promise(resolve => setTimeout(resolve, 3500))
+  const autoAfter = await snapshot()
+  check('自动翻页：1 秒间隔下 3.5 秒内自己翻页（autoTurn 定时器接线）',
+    autoStart.page !== null && autoAfter.page !== null && autoAfter.page > autoStart.page,
+    `${autoStart.page} → ${autoAfter.page}`)
+  // 收尾：关掉自动翻页，避免污染同一 profile 下后续门禁
+  await page.evaluate(key => {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : {}
+    localStorage.setItem(key, JSON.stringify({ ...parsed, autoPageTurnSeconds: 0 }))
+  }, 'legado-reader-settings-v2')
+
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
