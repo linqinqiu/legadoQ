@@ -31,7 +31,7 @@ const syntheticBook = () => {
     const paragraphs = Array.from({ length: 14 }, (_, part) =>
       `探针正文 ${String.fromCharCode(0x4e00 + index * 20 + part)}。${'这一句写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`).join('\n\n')
     // 第一章带一张站内配图（dist 里已有的 favicon），给灯箱判据用。
-    const cover = index === 0 ? '![探针图](/favicon-16.png)\n\n' : ''
+    const cover = index === 0 ? '![探针图](/reader-probe.svg)\n\n' : ''
     return `探针卷${index + 1}\n\n${cover}${paragraphs}`
   }).join('\n\n')
   return `${BOOK_NAME}\n作者：门禁探针\n\n${chapters}\n`
@@ -152,7 +152,7 @@ try {
     afterKeyLeft.page === start.page, `按键回到 ${afterKeyLeft.page}，起点 ${start.page}`)
 
   // ③.5 灯箱：点正文配图 → 预览打开 → 滚轮放大 → 双击复位 → 关闭。
-  // 配图来自第一章的 `![探针图](/favicon-16.png)`（站内绝对路径，渲染成 <img> 而不是文字）。
+  // 配图来自第一章的 `![探针图](/reader-probe.svg)`（站内绝对路径，渲染成 <img> 而不是文字）。
   await page.evaluate(() => document.querySelector('.reader-paginated-column-body')?.scrollTo({ top: 0 }))
   await new Promise(resolve => setTimeout(resolve, 400))
   const imageBox = await page.$('.reader-paragraph-image img')
@@ -163,17 +163,30 @@ try {
   check('灯箱：点正文配图打开预览，初始 100%', (await zoomOf()) === '100%', await zoomOf())
   const box = await page.$('.reader-image-lightbox')
   const rect = await box.boundingBox()
-  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  const dblclick = () => page.evaluate(() => document.querySelector('.reader-image-lightbox')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  const translateOf = () => page.$eval('.reader-image-lightbox img', node => node.getAttribute('style') ?? '')
+  // 双击在 1×/2× 间切换；CDP 的 clickCount=2 不发 dblclick，合成事件钉的是 React 处理器接线。
+  await page.mouse.move(center.x, center.y)
+  await dblclick()
+  await new Promise(resolve => setTimeout(resolve, 400))
+  check('灯箱：双击放大到 200%', (await zoomOf()) === '200%', await zoomOf())
+  // 拖动平移：2 倍时图比视口大，允许平移；松手时 `endDrag` 判「拖动过」，不允许顺带关灯箱。
+  const beforeDrag = await translateOf()
+  await page.mouse.move(center.x, center.y)
+  await page.mouse.down()
+  await page.mouse.move(center.x + 80, center.y + 40, { steps: 6 })
+  await page.mouse.up()
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const moved = /translate\((-?\d+(?:\.\d+)?)px, (-?\d+(?:\.\d+)?)px\)/.exec(await translateOf())
+  check('灯箱：拖动平移改变 translate', Boolean(moved && (Number(moved[1]) !== 0 || Number(moved[2]) !== 0)), beforeDrag)
+  check('灯箱：拖动松手不会误关预览', await page.$('.reader-image-lightbox') !== null)
+  await dblclick()
+  await new Promise(resolve => setTimeout(resolve, 400))
+  check('灯箱：再次双击复位回 100% 且平移归零', (await zoomOf()) === '100%' && /translate\(0px, 0px\)/.test(await translateOf()), await zoomOf())
   await page.mouse.wheel({ deltaY: -300 })
   await new Promise(resolve => setTimeout(resolve, 500))
-  const zoomed = await zoomOf()
-  check('灯箱：滚轮放大（原生非 passive 监听）', zoomed !== '100%', `100% → ${zoomed}`)
-  // 双击用合成 dblclick 事件：CDP 的 clickCount=2 只发两对 down/up，Chrome 不会合成 dblclick，
-  // React 的 onDoubleClick 收不到。这里钉的是处理器接线，真实双击手势不影响结论。
-  await page.evaluate(() => document.querySelector('.reader-image-lightbox')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-  await new Promise(resolve => setTimeout(resolve, 400))
-  const reset = await zoomOf()
-  check('灯箱：双击复位回 100%', reset === '100%', zoomed + ' → ' + reset)
+  check('灯箱：滚轮放大（原生非 passive 监听）', (await zoomOf()) !== '100%', await zoomOf())
   await page.click('.reader-image-lightbox-close')
   await page.waitForFunction(() => !document.querySelector('.reader-image-lightbox'), { timeout: 10000 })
   check('灯箱：关闭预览', true)
