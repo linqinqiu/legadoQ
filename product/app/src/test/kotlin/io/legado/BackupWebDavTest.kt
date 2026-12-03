@@ -26,6 +26,11 @@ internal class WebDavFixture : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         this.executor = this@WebDavFixture.executor
         createContext("/") { exchange ->
+            // 每个响应都带 `Connection: close`：`com.sun.net.httpserver` 会在空闲后关掉 keep-alive
+            // 连接，而 JDK `HttpClient` 复用到点的旧连接时不会重试 PUT → 偶发
+            // `HTTP/1.1 header parser received no bytes`（2026-12-02 / 2026-12-04 两次 CI 红）。
+            // 夹具不需要连接复用，关掉它就不会再和客户端的复用时机赛跑。
+            exchange.responseHeaders.add("Connection", "close")
             exchange.use { call ->
                 methods += call.requestMethod
                 if (handlerOverride?.invoke(call) == true) return@use
@@ -34,6 +39,7 @@ internal class WebDavFixture : AutoCloseable {
                     reply(call, 401, "private-server-message".toByteArray()); return@use
                 }
                 val name = call.requestURI.path.removePrefix("/dav/")
+                try {
                 when (call.requestMethod) {
                     "PROPFIND" -> {
                         check(call.requestHeaders.getFirst("Depth") == "1")
@@ -49,6 +55,12 @@ internal class WebDavFixture : AutoCloseable {
                     "GET" -> files[name]?.let { reply(call, 200, it) } ?: call.sendResponseHeaders(404, -1)
                     else -> call.sendResponseHeaders(405, -1)
                 }
+                } catch (error: Throwable) {
+                    // 夹具自身出错时不要静默关连接（那会伪装成客户端的 `no bytes`），回 500 把原因带出去。
+                    if (responded(call)) throw error
+                    reply(call, 500, "server-error: $error".toByteArray())
+                    throw error
+                }
             }
         }
         start()
@@ -61,6 +73,7 @@ internal class WebDavFixture : AutoCloseable {
         NetworkSecurity.newHttpClient(allowLoopback = true), allowHttpForTest = true, maxBytes = limit, bodyTimeout = timeout)
     override fun close() { server.stop(0); executor.shutdownNow() }
     companion object {
+        fun responded(call: HttpExchange): Boolean = call.responseCode >= 0
         fun reply(call: HttpExchange, code: Int, bytes: ByteArray) {
             call.sendResponseHeaders(code, bytes.size.toLong())
             call.responseBody.use { it.write(bytes) }
