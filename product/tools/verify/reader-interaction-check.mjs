@@ -30,7 +30,9 @@ const syntheticBook = () => {
   const chapters = Array.from({ length: 4 }, (_, index) => {
     const paragraphs = Array.from({ length: 14 }, (_, part) =>
       `探针正文 ${String.fromCharCode(0x4e00 + index * 20 + part)}。${'这一句写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`).join('\n\n')
-    return `探针卷${index + 1}\n\n${paragraphs}`
+    // 第一章带一张站内配图（dist 里已有的 favicon），给灯箱判据用。
+    const cover = index === 0 ? '![探针图](/favicon-16.png)\n\n' : ''
+    return `探针卷${index + 1}\n\n${cover}${paragraphs}`
   }).join('\n\n')
   return `${BOOK_NAME}\n作者：门禁探针\n\n${chapters}\n`
 }
@@ -148,6 +150,33 @@ try {
   const afterKeyLeft = await snapshot()
   check('按 ← 与点左半屏等价（shortcuts 接线）',
     afterKeyLeft.page === start.page, `按键回到 ${afterKeyLeft.page}，起点 ${start.page}`)
+
+  // ③.5 灯箱：点正文配图 → 预览打开 → 滚轮放大 → 双击复位 → 关闭。
+  // 配图来自第一章的 `![探针图](/favicon-16.png)`（站内绝对路径，渲染成 <img> 而不是文字）。
+  await page.evaluate(() => document.querySelector('.reader-paginated-column-body')?.scrollTo({ top: 0 }))
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const imageBox = await page.$('.reader-paragraph-image img')
+  if (imageBox) await imageBox.click()
+  else await page.evaluate(() => document.querySelector('.reader-paragraph-image img')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  await page.waitForSelector('.reader-image-lightbox', { timeout: 10000 })
+  const zoomOf = () => page.$eval('.reader-image-lightbox-zoom', node => node.textContent?.trim() ?? '')
+  check('灯箱：点正文配图打开预览，初始 100%', (await zoomOf()) === '100%', await zoomOf())
+  const box = await page.$('.reader-image-lightbox')
+  const rect = await box.boundingBox()
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  await page.mouse.wheel({ deltaY: -300 })
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const zoomed = await zoomOf()
+  check('灯箱：滚轮放大（原生非 passive 监听）', zoomed !== '100%', `100% → ${zoomed}`)
+  // 双击用合成 dblclick 事件：CDP 的 clickCount=2 只发两对 down/up，Chrome 不会合成 dblclick，
+  // React 的 onDoubleClick 收不到。这里钉的是处理器接线，真实双击手势不影响结论。
+  await page.evaluate(() => document.querySelector('.reader-image-lightbox')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const reset = await zoomOf()
+  check('灯箱：双击复位回 100%', reset === '100%', zoomed + ' → ' + reset)
+  await page.click('.reader-image-lightbox-close')
+  await page.waitForFunction(() => !document.querySelector('.reader-image-lightbox'), { timeout: 10000 })
+  check('灯箱：关闭预览', true)
 
   // ④ 自动翻页（`autoTurn.ts` → ReaderScreen 定时器）—— 分页模式 1 秒一翻。
   // 只能重新挂载阅读器才能读到新设置（settings 在 mount 时从 localStorage 读一次），

@@ -114,6 +114,9 @@ test('正文配图占位行只认服务端产出的那一种形状', () => {
     '/api/books/local/asset?bookId=abc123&path=OEBPS%2Fimages%2Fp1.png',
   )
   assert.ok(isSameSiteAsset('/api/books/local/asset?bookId=abc'), '站内地址不能再过一遍图片代理（那层只收 http(s)）')
+  // 站内绝对路径（打包资源/本地 EPUB）也按图片渲染；相对路径仍当普通文字。
+  assert.equal(contentImageUrl('![图片](/favicon-16.png)'), '/favicon-16.png')
+  assert.equal(contentImageUrl('![图片](./relative.png)'), null)
   assert.ok(!isSameSiteAsset('https://cdn.example/a.jpg'), '远程图仍然要走代理（防盗链与混合内容）')
   assert.equal(contentImageUrl('![图片](images/p1.png)'), null, '相对路径没有基准可解析，服务端不该产出这种行')
   assert.equal(contentImageUrl('![图片](//evil.test/a.png)'), null, '协议省略写法不认（它会跟着当前协议跑）')
