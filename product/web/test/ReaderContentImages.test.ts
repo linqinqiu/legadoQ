@@ -1,0 +1,62 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { warmContentImages } from '../src/features/reader/content/contentImages'
+
+/**
+ * 正文图片预热（`contentImages.ts`，0.8.2 从 ReaderScreen 逐字拆出）。
+ *
+ * 它只做一件事：把 `![图](url)` 里的**外域**图提前发给服务端图片代理，
+ * 让用户往下翻时图已经落盘。判据钉三处：只预热外域图、用同一套地址算法、
+ * 失败静默（不抛异常、不阻塞）。
+ */
+test('warmContentImages：只给外域图建 Image，站内资产与非图片行跳过', () => {
+  const created: Array<{ src: string; decoding: string }> = []
+  const RealImage = globalThis.Image
+  // node 里没有 DOM；用最小替身记录被预热的地址。函数体只碰 `new Image()` 与两个字段。
+  ;(globalThis as unknown as { Image: unknown }).Image = class {
+    src = ''
+    decoding = ''
+    constructor() {
+      created.push(this)
+    }
+  }
+  try {
+    warmContentImages(
+      [
+        '青山村坐落在牛头山脚下。',
+        '![插图](https://cdn.example.com/a.jpg)',
+        '![站内](  /api/book/image?url=x  )',
+        '![坏地址](javascript:void(0))',
+      ].join('\n'),
+      'https://book.example.com/chapter/1',
+      'source-9',
+    )
+  } finally {
+    ;(globalThis as unknown as { Image: unknown }).Image = RealImage
+  }
+
+  assert.equal(created.length, 1, '只有一张外域图该被预热')
+  assert.equal(created[0].decoding, 'async')
+  assert.match(created[0].src, /^\/api\/book\/image\?/)
+  const params = new URLSearchParams(created[0].src.split('?')[1])
+  assert.equal(params.get('url'), 'https://cdn.example.com/a.jpg')
+  assert.equal(params.get('page'), 'https://book.example.com/chapter/1', '预热必须带当前章当 Referer，否则防盗链站取不到')
+  assert.equal(params.get('sourceId'), 'source-9')
+})
+
+test('warmContentImages：空正文与纯文字不发任何预热', () => {
+  const created: unknown[] = []
+  const RealImage = globalThis.Image
+  ;(globalThis as unknown as { Image: unknown }).Image = class {
+    constructor() {
+      created.push(this)
+    }
+  }
+  try {
+    warmContentImages('', undefined)
+    warmContentImages('只有一段普通文字，没有任何图片。', undefined)
+  } finally {
+    ;(globalThis as unknown as { Image: unknown }).Image = RealImage
+  }
+  assert.equal(created.length, 0)
+})
