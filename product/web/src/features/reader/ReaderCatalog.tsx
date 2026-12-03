@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
+import { filterToc, orderToc } from './content/tocFilter'
 import type { BookNote, Chapter } from '../../lib/api'
 import { Icon } from '../../icons'
 import { NotesPanel } from './notes/NotesPanel'
@@ -79,24 +80,11 @@ export function ReaderCatalog({
   const [chapterQuery, setChapterQuery] = useState('')
   const deferredQuery = useDeferredValue(chapterQuery)
 
-  const filteredChapters = useMemo(() => {
-    const query = deferredQuery.trim().toLowerCase()
-    if (!query) return chapters
-    // 纯数字当作章号：输入「100」要能命中第 100 章（index 99）与「第 100 章」这类标题
-    const numQuery = /^\d+$/.test(query) ? parseInt(query, 10) : null
-    return chapters.filter((item) => {
-      if (item.title.toLowerCase().includes(query)) return true
-      if (numQuery !== null && (item.index === numQuery - 1 || item.index === numQuery)) return true
-      return false
-    })
-  }, [deferredQuery, chapters])
+  const filteredChapters = useMemo(() => filterToc(chapters, deferredQuery), [deferredQuery, chapters])
 
   // 目录倒序（借鉴 Legado TocActivity 的 reverse_toc）：只影响显示顺序，跳转仍用章节原始 index。
   const [tocReverse, setTocReverse] = useState(false)
-  const tocList = useMemo(
-    () => (tocReverse ? filteredChapters.slice().reverse() : filteredChapters),
-    [filteredChapters, tocReverse],
-  )
+  const tocList = useMemo(() => orderToc(filteredChapters, tocReverse), [filteredChapters, tocReverse])
 
   return (
     <aside className={`reader-drawer reader-drawer-left ${open ? 'open' : ''}`} aria-label="目录抽屉">
