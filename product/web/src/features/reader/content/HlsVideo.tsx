@@ -1,6 +1,15 @@
 import { useEffect, useRef } from 'react'
 
 /**
+ * 原生 HLS 判定（2026-12-04 从 effect 里抽出的纯函数）：Safari 系 `canPlayType` 返回
+ * 'maybe'/'probably' 就走原生播放，Chrome/Firefox 返回 '' 才需要动态加载 hls.js。
+ * 抽出来是为了有判据 —— 两条分支一条会发 bundle 请求、一条不会，行为差别不小。
+ */
+export function canPlayNativeHls(video: Pick<HTMLVideoElement, 'canPlayType'>): boolean {
+  return video.canPlayType('application/vnd.apple.mpegurl') !== ''
+}
+
+/**
  * HLS（m3u8）播放器：Chrome/Firefox 原生不认 m3u8，用 hls.js 动态加载（不进首屏包）。
  *
  * 服务端 `/api/book/media` 已把播放列表里的分片、密钥、初始化段都改写成同源代理地址，
@@ -15,7 +24,7 @@ export function HlsVideo({ src }: { src: string }) {
     let hls: { destroy(): void } | null = null
     let cancelled = false
 
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    if (canPlayNativeHls(video)) {
       video.src = src
       return () => {
         video.removeAttribute('src')
