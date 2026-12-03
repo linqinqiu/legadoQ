@@ -389,7 +389,18 @@ internal fun RuleRunner.fetchDetailedImpl(
             RuleExecutionException("重定向缺少 Location") 
         }
         val redirect = request.uri().resolve(location); validateTarget(redirect)
-        request = buildRequest(redirect, options, keyword, sourceId, db)
+        // RFC 7231 + OkHttp 口径：301/302/303 把非 GET/HEAD 的请求降级成 GET 并丢掉正文，
+        // 307/308 才保留方法与正文。上游 Legado 用 OkHttp 默认跟随重定向，站点（尤其 POST
+        // 搜索/登录接口）依赖这个差异；原样重发 POST 会被部分站判 405 或当成重复提交。
+        val followOptions = options?.let { opts ->
+            val method = opts.method.uppercase()
+            if (response.statusCode() in 301..303 && method != "GET" && method != "HEAD") {
+                opts.copy(method = "GET", body = null)
+            } else {
+                opts
+            }
+        }
+        request = buildRequest(redirect, followOptions, keyword, sourceId, db)
     }
     logNetwork("重定向次数超限", networkContext(url, sourceId))
     throw RuleExecutionException("重定向次数超过限制")
