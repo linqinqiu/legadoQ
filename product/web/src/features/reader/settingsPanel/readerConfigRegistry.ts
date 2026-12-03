@@ -93,6 +93,7 @@ export const READER_SCALAR_SPECS = [
     appliesTo: BOTH,
   },
   { key: 'pageMode', kind: 'enum', default: 'scroll', values: ['scroll', 'paginate'], appliesTo: BOTH },
+  { key: 'autoPageTurnSeconds', kind: 'number', default: 0, min: 0, max: 600, integer: true, appliesTo: BOTH },
   { key: 'pageAnim', kind: 'enum', default: 'slide', values: ['slide', 'fade', 'cover', 'none'], appliesTo: ['paginate'] },
   { key: 'columnMode', kind: 'enum', default: 'auto', values: ['auto', 'single', 'double'], appliesTo: ['paginate'] },
   { key: 'textAlign', kind: 'enum', default: 'justify', values: ['justify', 'left'], appliesTo: BOTH },

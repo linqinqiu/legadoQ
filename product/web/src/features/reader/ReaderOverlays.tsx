@@ -12,6 +12,7 @@ import { ChapterReviewsDialog } from './reviews/ChapterReviewsDialog'
 import { NoteToolbar, type NoteDraft } from './notes/NoteToolbar'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
 import { ReaderTtsManager } from './tts/ReaderTtsManager'
+import { ReaderImageLightbox } from './ReaderImageLightbox'
 import { TtsSettingsModal } from './tts/TtsSettingsModal'
 
 export interface ReaderOverlaysProps {
@@ -184,12 +185,7 @@ export function ReaderOverlays({ dialogs, book, reader, actions }: ReaderOverlay
         </div>
       )}
 
-      {dialogs.lightboxSrc && (
-        <div className="overlay-backdrop is-viewer" onClick={actions.onCloseLightbox} role="dialog" aria-label="图片预览">
-          <button type="button" className="reader-image-lightbox-close" aria-label="关闭预览" onClick={actions.onCloseLightbox}><Icon name="close" /></button>
-          <img src={dialogs.lightboxSrc} alt="" onClick={event => event.stopPropagation()} />
-        </div>
-      )}
+      {dialogs.lightboxSrc && <ReaderImageLightbox src={dialogs.lightboxSrc} onClose={actions.onCloseLightbox} />}
 
       {dialogs.bookSearch && (
         <BookSearchDialog

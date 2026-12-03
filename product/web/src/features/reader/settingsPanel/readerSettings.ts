@@ -111,6 +111,8 @@ export type ReaderSettings = {
   textIndent: number
   contentPadding: number
   font: ReaderFont
+  /** 自动翻页间隔（秒）；0 = 关。见 `content/autoTurn.ts`。 */
+  autoPageTurnSeconds: number
   pageMode: ReaderPageMode
   pageAnim: ReaderPageAnim
   maxWidth: number

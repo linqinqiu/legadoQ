@@ -17,6 +17,15 @@ export function BehaviorTab({ settings, onChange }: { settings: ReaderSettings; 
         <button className={settings.pageMode === 'paginate' ? 'selected' : ''} onClick={() => update({ pageMode: 'paginate' })}>平移分页</button>
       </div>
     </SettingGroup>
+    <SettingGroup title="自动翻页" hint="按固定间隔自动往下翻：分页模式翻一页，滚动模式滚一屏。打开菜单、划词、朗读或切到别的标签页时自动暂停。">
+      <div className="page-modes">
+        {[0, 10, 20, 30, 60].map(seconds => (
+          <button key={seconds} className={settings.autoPageTurnSeconds === seconds ? 'selected' : ''} onClick={() => update({ autoPageTurnSeconds: seconds })}>
+            {seconds === 0 ? '关' : `${seconds} 秒`}
+          </button>
+        ))}
+      </div>
+    </SettingGroup>
     {settings.pageMode === 'paginate' && (
       <SettingGroup title="翻页动画" hint="翻页时怎么过渡。连续滚动模式没有页，用不上这一项。">
         <div className="page-modes">
