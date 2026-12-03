@@ -173,9 +173,12 @@ try {
   const autoStart = await snapshot()
   await new Promise(resolve => setTimeout(resolve, 3500))
   const autoAfter = await snapshot()
+  // 跨章时页码会从一页重新数（5 → 2 是翻到了下一章第 2 页），所以不能只比页码；
+  // 页码或首段文字任一变化都说明定时器真的在推进。
   check('自动翻页：1 秒间隔下 3.5 秒内自己翻页（autoTurn 定时器接线）',
-    autoStart.page !== null && autoAfter.page !== null && autoAfter.page > autoStart.page,
-    `${autoStart.page} → ${autoAfter.page}`)
+    autoStart.page !== null && autoAfter.page !== null
+      && (autoAfter.page !== autoStart.page || autoAfter.first !== autoStart.first),
+    `${autoStart.page} → ${autoAfter.page}（${autoStart.first} → ${autoAfter.first}）`)
   // 收尾：关掉自动翻页，避免污染同一 profile 下后续门禁
   await page.evaluate(key => {
     const raw = localStorage.getItem(key)
@@ -183,6 +186,21 @@ try {
     localStorage.setItem(key, JSON.stringify({ ...parsed, autoPageTurnSeconds: 0 }))
   }, 'legado-reader-settings-v2')
 
+  // ⑤ 目录抽屉：D 打开 → 条目可见 → 点第二章 → 抽屉关闭且正文换成另一章。
+  // 这条盯的是 `ReaderCatalog`/`VirtualChapterList` 的接线，以及 `changeChapter` 的卷头跳过规则。
+  const beforeToc = await snapshot()
+  await page.keyboard.press('d')
+  await page.waitForSelector('.reader-drawer-left.open', { timeout: 10000 })
+  const tocCount = await page.evaluate(() => document.querySelectorAll('.reader-chapter-item').length)
+  check('目录抽屉：按 D 打开后至少列出 2 章', tocCount >= 2, `${tocCount} 条`)
+  await page.evaluate(() => document.querySelectorAll('.reader-chapter-item')[1]?.click())
+  await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 15000 })
+  await page.waitForFunction(() => document.querySelectorAll('.reader-paragraph').length > 0, { timeout: 20000 })
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  const afterToc = await snapshot()
+  check('目录跳章：点第二章后抽屉关闭且正文换章',
+    afterToc.first !== '' && afterToc.first !== beforeToc.first,
+    `${beforeToc.first} → ${afterToc.first}`)
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
