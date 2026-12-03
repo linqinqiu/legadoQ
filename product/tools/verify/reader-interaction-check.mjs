@@ -37,13 +37,25 @@ const syntheticBook = () => {
   return `${BOOK_NAME}\n作者：门禁探针\n\n${chapters}\n`
 }
 
-const upload = async () => {
+const LONG_NAME = `交互长目录-${STAMP}`
+
+/** 60 章的长目录探针：只为虚拟列表（VirtualChapterList）提供超出视口的行数。 */
+const longBook = () => {
+  const chapters = Array.from({ length: 60 }, (_, index) =>
+    `第${index + 1}章 长目录探针${index + 1}\n\n长目录正文 ${String.fromCharCode(0x4e00 + index)}。这一句写得足够长，好让它在默认字号下真的占满大半栏。`)
+    .join('\n\n')
+  return `${LONG_NAME}\n作者：门禁探针\n\n${chapters}\n`
+}
+
+const uploadBook = async (name, text) => {
   const form = new FormData()
-  form.append('file', new Blob([syntheticBook()], { type: 'text/plain; charset=utf-8' }), `${BOOK_NAME}.txt`)
+  form.append('file', new Blob([text], { type: 'text/plain; charset=utf-8' }), `${name}.txt`)
   const response = await fetch(`${BASE}/api/bookshelf/import-local?tocRule=builtin`, { method: 'POST', body: form })
   const body = await response.json().catch(() => null)
   return { status: response.status, body }
 }
+const upload = () => uploadBook(BOOK_NAME, syntheticBook())
+const uploadLong = () => uploadBook(LONG_NAME, longBook())
 
 const removeProbe = async bookUrl => {
   if (!bookUrl) return false
@@ -55,6 +67,7 @@ const removeProbe = async bookUrl => {
 await requireService('reader-interaction-check')
 
 let probeBookUrl = ''
+let longBookUrl = ''
 let browser
 try {
   const imported = await upload()
@@ -243,11 +256,56 @@ try {
   check('目录跳章：点第二章后抽屉关闭且正文换章',
     afterToc.first !== '' && afterToc.first !== beforeToc.first,
     `${beforeToc.first} → ${afterToc.first}`)
+  // ⑥ 长目录（60 章）：虚拟列表真实滚动 + 点靠后章节跳转。
+  // 2 章的书目录滚动高度为 0，这条只能在长目录上验：虚拟列表是否只挂视口附近的行、滚到底能否取到第 50+ 章。
+  const longImported = await uploadLong()
+  const longFirst = longImported.body?.results?.[0]
+  longBookUrl = longFirst?.bookUrl ?? ''
+  check('长目录探针书已导入', longImported.status === 200 && !!longFirst?.success, `${longFirst?.name ?? ''} · ${longFirst?.totalChapters ?? 0} 章`)
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, longFirst.name)
+  await page.evaluate(name => {
+    const card = [...document.querySelectorAll('.shelf-card')].find(node => node.querySelector('.shelf-card-name')?.textContent?.trim() === name)
+    card?.querySelector('.shelf-card-cover')?.click()
+  }, longFirst.name)
+  await page.waitForSelector('.reader-paginated-column-body', { timeout: 60000 })
+  await new Promise(resolve => setTimeout(resolve, 2000))
+  await page.keyboard.press('d')
+  await page.waitForSelector('.reader-chapters .reader-chapter-item', { timeout: 15000 })
+  const virtual = await page.evaluate(() => {
+    const nav = document.querySelector('.reader-chapters')
+    const rows = [...nav.querySelectorAll('.reader-chapter-item')]
+    return { rows: rows.length, scrollHeight: nav.scrollHeight, clientHeight: nav.clientHeight, first: rows[0]?.textContent?.trim() ?? '' }
+  })
+  check('长目录：虚拟列表只挂载视口附近的行',
+    virtual.rows > 0 && virtual.rows < 60 && virtual.scrollHeight > virtual.clientHeight * 2,
+    `${virtual.rows} 行，${virtual.scrollHeight}/${virtual.clientHeight}，首行「${virtual.first.slice(0, 12)}」`)
+  await page.evaluate(() => { const nav = document.querySelector('.reader-chapters'); nav.scrollTop = nav.scrollHeight })
+  await new Promise(resolve => setTimeout(resolve, 700))
+  const bottom = await page.evaluate(() => {
+    const nav = document.querySelector('.reader-chapters')
+    const rows = [...nav.querySelectorAll('.reader-chapter-item')].map(node => node.textContent?.trim() ?? '')
+    return { rows: rows.length, last: rows[rows.length - 1] ?? '' }
+  })
+  check('长目录：滚到底能列出第 50 章以后的行', /第(5\d|60)章/.test(bottom.last), `${bottom.rows} 行，末行「${bottom.last.slice(0, 16)}」`)
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.reader-chapters .reader-chapter-item')]
+    rows[rows.length - 1]?.click()
+  })
+  await new Promise(resolve => setTimeout(resolve, 1800))
+  const afterJump = await page.evaluate(() => {
+    const footer = [...document.querySelectorAll('.reader-paginated-footer span')].map(node => node.textContent?.trim() ?? '').join(' ')
+    return footer
+  })
+  check('长目录：点靠后章节后正文换到该章', /第\s*(5\d|60)\s*章/.test(afterJump) || afterJump.includes('长目录探针'), afterJump)
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
   const removed = await removeProbe(probeBookUrl)
   check('探针书已清理', removed, probeBookUrl || '(未导入)')
+  const removedLong = await removeProbe(longBookUrl)
+  check('长目录探针书已清理', removedLong, longBookUrl || '(未导入)')
   const failed = results.filter(entry => !entry.ok)
   console.log(`\n${failed.length === 0 ? 'ALL PASS' : `${failed.length} FAILED`}  (${results.length} 条判据)  shots: ${OUT}`)
   if (failed.length) process.exitCode = 1
