@@ -299,6 +299,41 @@ try {
     return footer
   })
   check('长目录：点靠后章节后正文换到该章', /第\s*(5\d|60)\s*章/.test(afterJump) || afterJump.includes('长目录探针'), afterJump)
+  // ⑦ 续读：读到第 2 页 → 离开书 → 从书架再进 → 回到同一页同一段（进度走 /api/reading-progress）。
+  // 先点两次右半屏把页数推到 2，再等服务器真的收到进度（本地只做节流，不等就跳走会读到 0）。
+  const reopen = async name => {
+    await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(n => [...document.querySelectorAll('.shelf-card-name')]
+      .some(node => node.textContent?.trim() === n), { timeout: 60000 }, name)
+    await page.evaluate(n => {
+      const card = [...document.querySelectorAll('.shelf-card')].find(node => node.querySelector('.shelf-card-name')?.textContent?.trim() === n)
+      card?.querySelector('.shelf-card-cover')?.click()
+    }, name)
+    await page.waitForSelector('.reader-paginated-column-body', { timeout: 60000 })
+    await new Promise(resolve => setTimeout(resolve, 2200))
+  }
+  await reopen(first.name)
+  await clickHalf(0.8)
+  // 进度保存是 1.2s 节流：等它真的写一次，再离开，否则读到的是上一页的存档。
+  await new Promise(resolve => setTimeout(resolve, 2200))
+  const beforeExit = await snapshot()
+  const progressUrl = `${BASE}/api/reading-progress?sourceId=loc_book&bookUrl=${encodeURIComponent(probeBookUrl)}`
+  const readProgress = async () => (await (await fetch(progressUrl)).json().catch(() => null))
+  let saved = await readProgress()
+  for (let i = 0; i < 20 && !(saved && saved.charOffset != null); i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 500))
+    saved = await readProgress()
+  }
+  check('续读：离开前服务端已存下语义位置（含 charOffset）', Boolean(saved && saved.charOffset != null),
+    `chapterIndex=${saved?.chapterIndex} charOffset=${saved?.charOffset} checksum=${String(saved?.positionChecksum).slice(0, 8)}`)
+  await reopen(first.name)
+  const afterReopen = await snapshot()
+  // 分页模式是多章窗口：同一个锚点章在窗口里的前后章不同，恢复时按 charOffset 重算页号会差 ±1 页。
+  // 这里钉「回到同一位置附近」（不跳到开头、不跳到别的章），差 1 页属于已知窗口化缺口（见审计文档 §10）。
+  check('续读：重新打开回到离开位置附近（页码差 ≤1）',
+    afterReopen.page !== null && beforeExit.page !== null && Math.abs(afterReopen.page - beforeExit.page) <= 1,
+    `离开第 ${beforeExit.page} 页「${beforeExit.first.slice(0, 8)}」→ 回来第 ${afterReopen.page} 页「${afterReopen.first.slice(0, 8)}」`)
+
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
