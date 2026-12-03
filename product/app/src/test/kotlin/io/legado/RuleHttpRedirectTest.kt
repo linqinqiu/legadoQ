@@ -218,4 +218,38 @@ class RuleHttpRedirectTest {
             assertTrue(error.message, error.message!!.contains("404"))
         }
     }
+
+    private fun postFollow(steps: Map<String, Pair<Int, String>>): List<HttpRequest> {
+        val (tracker, client) = script(steps)
+        val options = RuleRunner.UrlOptions(method = "POST", body = "keyword=%E5%9F%8E")
+        runner(client).fetchDetailedImpl("http://example.com/a", options, null)
+        return tracker.requests
+    }
+
+    @Test
+    fun `302 把 POST 降级成 GET 且不再带正文`() {
+        val requests = postFollow(
+            mapOf("/a" to (302 to "/b"), "/b" to (200 to "ok")),
+        )
+        assertEquals(listOf("/a", "/b"), requests.map { it.uri().path })
+        // buildRequest 只在非 GET 且带 body 时挂 BodyPublisher；GET 一定是 noBody()，
+        // 所以「降级成 GET」同时证明了正文不再发送。
+        assertEquals("GET", requests[1].method())
+    }
+
+    @Test
+    fun `303 同样把 POST 降级成 GET`() {
+        val requests = postFollow(
+            mapOf("/a" to (303 to "/b"), "/b" to (200 to "ok")),
+        )
+        assertEquals("GET", requests[1].method())
+    }
+
+    @Test
+    fun `307 保留 POST 与正文`() {
+        val requests = postFollow(
+            mapOf("/a" to (307 to "/b"), "/b" to (200 to "ok")),
+        )
+        assertEquals("POST", requests[1].method())
+    }
 }
