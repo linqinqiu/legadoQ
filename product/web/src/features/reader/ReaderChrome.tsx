@@ -64,6 +64,7 @@ export interface ReaderChromeProps {
     onTapZonePreset: (paginate: TapMap, scroll: TapMap) => void
     onSettingsChange: (next: ReaderSettings) => void
     onReparseLocal?: (ruleKey: string) => Promise<string | null>
+    onOpenStats: () => void
   }
 }
 
@@ -196,6 +197,7 @@ export function ReaderChrome({
         localBook={localBook}
         tocRuleOptions={tocRuleOptions}
         onReparseLocal={actions.onReparseLocal}
+        onOpenStats={actions.onOpenStats}
       />
 
       {/* Backdrop for Drawers：目录抽屉两种界面都用；设置抽屉在 MD3 下改由弹层自带遮罩 */}

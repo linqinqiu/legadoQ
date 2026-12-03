@@ -6138,6 +6138,23 @@ body:has(.reader-drawer.open) .ai-fab:not(.ai-fab-open) {
 .dialog-shell.size-m { width: min(var(--dw-m), 94vw); }
 .dialog-shell.size-l { width: min(var(--dw-l), 94vw); }
 
+/* 阅读统计：只读面板，四格数字 + 最常读的书；数据来自 /api/reading-log。 */
+.reader-stats { width: min(420px, 94vw); }
+.reader-stats-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.reader-stats-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.reader-stats-range { margin-left: auto; color: var(--muted); font-size: var(--t-xs, 11px); }
+.reader-stats-empty { margin: 0; padding: 28px 18px; color: var(--muted); font-size: var(--t-sm, 13px); text-align: center; }
+.reader-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
+.reader-stats-cell { display: grid; gap: 4px; padding: 16px 18px; background: var(--surface); }
+.reader-stats-cell b { font-size: 20px; font-weight: 600; }
+.reader-stats-cell span { color: var(--muted); font-size: var(--t-xs, 11px); }
+.reader-stats-books { padding: 14px 18px 18px; }
+.reader-stats-books h4 { margin: 0 0 8px; color: var(--muted); font-size: var(--t-xs, 11px); font-weight: 600; }
+.reader-stats-books ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reader-stats-books li { display: flex; justify-content: space-between; gap: 12px; font-size: var(--t-sm, 13px); }
+.reader-stats-books li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-stats-books li em { flex: none; color: var(--muted); font-style: normal; }
+
 /* 弹窗页头一行：标题在左、动作在右，高度由内容定，只有底边线是一档。 */
 .dialog-head {
   flex: none; display: flex; align-items: center; justify-content: space-between;

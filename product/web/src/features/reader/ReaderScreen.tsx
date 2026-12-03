@@ -660,6 +660,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const [bookSearchOpen, setBookSearchOpen] = useState(false)
   /** 段评浮层（只读详情层，第三阶段第一刀）。地址取当前章节，选中文字只是入口。 */
   const [reviewsOpen, setReviewsOpen] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
   /** 刚跳过来的搜索命中：在正文里临时高亮几秒，过期自动清掉（见下面的 effect）。 */
   const [searchFlash, setSearchFlash] = useState<{ chapterIndex: number; offset: number; term: string } | null>(null)
 
@@ -2209,6 +2210,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       localBook={currentBook.details.sourceId === 'loc_book' ? { name: bookName, tocRule: shelfTocRule } : null}
       tocRuleOptions={tocRuleOptions}
       actions={{
+        onOpenStats: () => { setStatsOpen(true); setActiveDrawer(null) },
         onBack: () => { persist(); stopTts(); onClose() },
         onToggleToc: () => setActiveDrawer(d => d === 'toc' ? null : 'toc'),
         onToggleSettings: () => setActiveDrawer(d => d === 'settings' ? null : 'settings'),
@@ -2313,6 +2315,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         noteDraft: notesApi.noteDraft,
         noteEditor: notesApi.noteEditorOpen,
         reviews: reviewsOpen,
+        stats: statsOpen,
       }}
       book={{ name: bookName, details: currentBook.details, bookUrl: currentBook.bookUrl, chapter, chapterIndex, chapters: currentBook.chapters }}
       reader={{ settings, sleepTimer, remainingSeconds, cachedChapterUrls }}
@@ -2337,6 +2340,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           onReviews: () => { notesApi.dismissMarkingMenu(); setReviewsOpen(true) },
         onDismissMarking: notesApi.dismissMarkingMenu,
         onCloseReviews: () => setReviewsOpen(false),
+        onCloseStats: () => setStatsOpen(false),
         onChangeNoteText: text => notesApi.setNoteDraft(current => (current ? { ...current, text } : current)),
         onSaveNote: () => void notesApi.saveNote(),
         onRemoveNote: () => void notesApi.removeNote(),

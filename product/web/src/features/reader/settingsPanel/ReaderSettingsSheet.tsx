@@ -31,6 +31,8 @@ export interface ReaderSettingsSheetProps {
   tocRuleOptions: TocRuleOption[]
   /** 本地书重解析：返回新用到的目录规则键，失败传 null。 */
   onReparseLocal?: (ruleKey: string) => Promise<string | null>
+  /** 打开阅读统计面板（状态由 ReaderScreen 持有）。 */
+  onOpenStats?: () => void
 }
 
 export function ReaderSettingsSheet({
@@ -44,6 +46,7 @@ export function ReaderSettingsSheet({
   localBook,
   tocRuleOptions,
   onReparseLocal,
+  onOpenStats,
 }: ReaderSettingsSheetProps) {
   const [settingsTab, setSettingsTab] = useState<'reader' | 'other'>('reader')
 
@@ -58,6 +61,7 @@ export function ReaderSettingsSheet({
         localBook={localBook}
         tocRuleOptions={tocRuleOptions}
         onReparseLocal={onReparseLocal}
+        onOpenStats={onOpenStats}
       />
     </>
   )
