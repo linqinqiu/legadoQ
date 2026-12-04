@@ -474,6 +474,39 @@ try {
   check('书架每页条数：选 30 后刷新仍保持',
     sizeAfterPick.includes('30') && sizeAfterReload.includes('30'),
     `${sizeAfterPick} → ${sizeAfterReload}`)
+  // 加载更多：造 31 本小书 + 每页 30 → 首屏正好 30 张卡片，点一次「加载更多」后第 31 本出现。
+  const pagingProbeUrls = []
+  for (let index = 1; index <= 31; index += 1) {
+    const name = `分页探针-${String(index).padStart(2, '0')}-${STAMP}`
+    const imported = await uploadBook(name, `${name}\n作者：门禁探针\n\n第一章\n\n分页探针正文。`)
+    const bookUrl = imported.body?.results?.[0]?.bookUrl
+    if (bookUrl) pagingProbeUrls.push(bookUrl)
+  }
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.shelf-sort .ui-select-trigger', { timeout: 30000 })
+  await page.evaluate(() => {
+    const trigger = [...document.querySelectorAll('.shelf-sort .ui-select-trigger')]
+      .find(node => node.textContent?.includes('每页'))
+    trigger?.click()
+  })
+  await page.waitForSelector('.ui-select-option', { timeout: 10000 })
+  await page.evaluate(() => {
+    const option = [...document.querySelectorAll('.ui-select-option')].find(node => node.textContent?.includes('每页 30 本'))
+    option?.click()
+  })
+  await new Promise(resolve => setTimeout(resolve, 800))
+  const firstScreen = await page.evaluate(() => document.querySelectorAll('.shelf-card').length)
+  const hasMoreButton = await page.evaluate(() => [...document.querySelectorAll('button')]
+    .some(node => /加载更多/.test(node.textContent ?? '')))
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find(node => /加载更多/.test(node.textContent ?? ''))
+    button?.click()
+  })
+  await new Promise(resolve => setTimeout(resolve, 800))
+  const afterMore = await page.evaluate(() => document.querySelectorAll('.shelf-card').length)
+  check('书架加载更多：每页 30 时点一次会多出剩下的书',
+    pagingProbeUrls.length === 31 && firstScreen === 30 && hasMoreButton && afterMore > firstScreen,
+    `导入 ${pagingProbeUrls.length} 本 · 首屏 ${firstScreen} 张 · 加载更多后 ${afterMore} 张`)
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
@@ -481,6 +514,11 @@ try {
   check('探针书已清理', removed, probeBookUrl || '(未导入)')
   const removedLong = await removeProbe(longBookUrl)
   check('长目录探针书已清理', removedLong, longBookUrl || '(未导入)')
+  if (typeof pagingProbeUrls !== 'undefined') {
+    let removedPaging = 0
+    for (const url of pagingProbeUrls) if (await removeProbe(url)) removedPaging += 1
+    check('分页探针书已清理', removedPaging === pagingProbeUrls.length, `${removedPaging}/${pagingProbeUrls.length}`)
+  }
   const failed = results.filter(entry => !entry.ok)
   console.log(`\n${failed.length === 0 ? 'ALL PASS' : `${failed.length} FAILED`}  (${results.length} 条判据)  shots: ${OUT}`)
   if (failed.length) process.exitCode = 1
