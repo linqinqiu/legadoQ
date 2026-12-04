@@ -1,5 +1,11 @@
 import { useEffect } from 'react'
 import { api } from '../../lib/api'
+import {
+  READING_LOG_TICK_MS,
+  createReadingLogClock,
+  flushReadingLogClock,
+  tickReadingLogClock,
+} from './content/readingLog'
 
 export interface ReadingLogOptions {
   sourceId: string
@@ -20,27 +26,28 @@ export interface ReadingLogOptions {
 export function useReadingLog({ sourceId, bookUrl, bookName, chapterIndex }: ReadingLogOptions) {
   useEffect(() => {
     const index = chapterIndex
-    let pending = 0
-    let last = Date.now()
-    let visible = document.visibilityState !== 'hidden'
+    let clock = createReadingLogClock(Date.now(), document.visibilityState !== 'hidden')
     const report = (seconds: number) => {
       if (seconds <= 0) return
       void api.addReadingLog({ sourceId, bookUrl, bookName, chapterIndex: index, seconds }).catch(() => undefined)
     }
-    const tick = () => {
-      const now = Date.now()
-      if (visible) pending += (now - last) / 1000
-      last = now
-      if (pending >= 30) { report(Math.round(pending)); pending = 0 }
+    const advance = (visible = clock.visible) => {
+      const next = tickReadingLogClock(clock, Date.now(), visible)
+      clock = next.clock
+      if (next.report !== null) report(next.report)
     }
-    const timer = window.setInterval(tick, 2000)
-    const onVisibility = () => { tick(); visible = document.visibilityState !== 'hidden'; last = Date.now() }
+    const timer = window.setInterval(advance, READING_LOG_TICK_MS)
+    // 可见性切换：先按旧状态结算到此刻，再从新状态开始计时。
+    const onVisibility = () => {
+      advance()
+      clock = { ...clock, visible: document.visibilityState !== 'hidden', last: Date.now() }
+    }
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
-      tick()
-      report(Math.round(pending))
+      advance()
+      report(flushReadingLogClock(clock))
     }
   }, [bookName, bookUrl, chapterIndex, sourceId])
 }
