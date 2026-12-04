@@ -72,14 +72,19 @@ test('ShelfPaging - 接线：ShelfPage 走分页、全选收窄到可见项、�
     '全选要收窄到 shownItems，否则「加载更多」之前的批量删除会动到没显示的书',
   )
 
-  // 换页签 / 排序 / 分组要回第一页，否则筛选后页码越界会显示空白
+  // 换页签 / 排序 / 分组 / 每页条数要回第一页，否则筛选后页码越界会显示空白
   assert.match(
     source,
-    /useEffect\(\(\) => \{ setVisibleCount\(SHELF_PAGE_SIZE\) \}, \[view, sort, groupFilter\]\)/,
-    '筛选条件变化要复位分页',
+    /useEffect\(\(\) => \{ setVisibleCount\(pageSize\) \}, \[view, sort, groupFilter, pageSize\]\)/,
+    '筛选条件或每页条数变化时要复位分页',
   )
 
-  // 出口按钮必须真的接上 moreCountOf
-  assert.match(source, /onClick=\{\(\) => setVisibleCount\(count => moreCountOf\(count\)\)\}/)
+  // 每页条数选择：只认 30/60/120，且写入存储
+  assert.match(source, /readShelfPageSize\(\)/, '每页条数要能读回上次选择')
+  assert.match(source, /writeShelfPageSize\(next\)/, '每页条数选择要记住')
+  assert.match(source, /SHELF_PAGE_SIZE_PRESETS\.map\(size =>/, '选择器选项来自预设值')
+
+  // 出口按钮必须真的接上 moreCountOf，并且按用户选的每页条数增长
+  assert.match(source, /onClick=\{\(\) => setVisibleCount\(count => moreCountOf\(count, pageSize\)\)\}/)
   assert.match(source, /已显示 \{shownItems\.length\} \/ \{visibleItems\.length\}/, '按钮要摊开"显示了多少/共多少"')
 })

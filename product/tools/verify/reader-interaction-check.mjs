@@ -448,6 +448,32 @@ try {
   check('书架排序方向：刷新后仍保持倒序',
     persistedOrder[0] === descOrder[0],
     `${descOrder[0] ?? ''} → ${persistedOrder[0] ?? ''}`)
+
+  // 每页条数：选 30 → 刷新后选择仍在（存储生效），选项只来自预设值。
+  const pageSizeSelect = () => page.evaluate(() => {
+    const trigger = [...document.querySelectorAll('.shelf-sort .ui-select-trigger')]
+      .find(node => node.textContent?.includes('每页'))
+    return trigger?.textContent?.trim() ?? ''
+  })
+  await page.evaluate(() => {
+    const trigger = [...document.querySelectorAll('.shelf-sort .ui-select-trigger')]
+      .find(node => node.textContent?.includes('每页'))
+    trigger?.click()
+  })
+  await page.waitForSelector('.ui-select-option', { timeout: 10000 })
+  await page.evaluate(() => {
+    const option = [...document.querySelectorAll('.ui-select-option')].find(node => node.textContent?.includes('每页 30 本'))
+    option?.click()
+  })
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const sizeAfterPick = await pageSizeSelect()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.shelf-sort .ui-select-trigger', { timeout: 30000 })
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const sizeAfterReload = await pageSizeSelect()
+  check('书架每页条数：选 30 后刷新仍保持',
+    sizeAfterPick.includes('30') && sizeAfterReload.includes('30'),
+    `${sizeAfterPick} → ${sizeAfterReload}`)
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
