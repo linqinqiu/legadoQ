@@ -30,6 +30,7 @@ import { IDENTITY_CONVERTER, loadScriptConverter, type ScriptConverter } from '.
 import { autoTurnBlocked, autoTurnIntervalMs } from './content/autoTurn'
 import { readableIndexTowards } from './core/session'
 import { coverDirection, planNextPage, planPrevPage } from './interaction/pageTurn'
+import { buildWindow } from './core/flow'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
 import { caretOffsetWithin, checksumText, offsetToParagraph, paragraphAnchor, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
@@ -695,9 +696,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 窗口里现在挂着哪些章 —— 顺序必须和 DOM 里 `.reader-page-chapter` 的顺序一致，
    * 因为量出来的 `pageSpansRef` 是按 DOM 排的。前面接的章、锚点、后面续的章三段拼成一条。
    */
-  const windowChapters = useMemo(() => [
-    ...flowHead.map(item => item.chapter), chapter, ...flowTail.map(item => item.chapter),
-  ].filter((item): item is Chapter => !!item), [chapter, flowHead, flowTail])
+  const windowChapters = useMemo(() => buildWindow({
+    head: flowHead.map(item => item.chapter), current: chapter, tail: flowTail.map(item => item.chapter),
+  }), [chapter, flowHead, flowTail])
   const windowChaptersRef = useRef<Chapter[]>(windowChapters)
   windowChaptersRef.current = windowChapters
   /**
