@@ -688,7 +688,11 @@
       "write": true,
       "group": "备份",
       "purpose": "手动列出公网 HTTPS WebDAV 目录中本产品生成的迁移包；凭据仅当次使用，不持久化，不跟随重定向，暂不支持 NAS 私网。须同源",
-      "body": { "url": "HTTPS 目录地址，不含凭据、查询或片段", "username": "可选", "password": "可选" },
+      "body": {
+        "url": "HTTPS 目录地址，不含凭据、查询或片段",
+        "username": "可选",
+        "password": "可选"
+      },
       "response": "[{name,bytes,modified}]；无匹配文件为空。400 invalid_webdav/webdav_blocked；413 webdav_too_large；502 webdav_denied/webdav_redirect/webdav_listing_invalid/webdav_timeout 等稳定错误"
     },
     {
@@ -697,7 +701,11 @@
       "write": true,
       "group": "备份",
       "purpose": "导出含留档的迁移包到临时文件并 PUT 到公网 HTTPS WebDAV，以唯一文件名和 If-None-Match:* 请求不覆盖；随后 GET 回读核对大小与 SHA-256，才报告成功。最多64MiB；失败可能留有远端文件，不自动删除。须同源",
-      "body": { "url": "HTTPS 目录地址", "username": "可选", "password": "可选" },
+      "body": {
+        "url": "HTTPS 目录地址",
+        "username": "可选",
+        "password": "可选"
+      },
       "response": "{name,bytes,sha256,verified:true}；不完整回读或哈希不符 502 webdav_verify_failed；其他错误同 list。临时文件在成功、错误或取消后清理"
     },
     {
@@ -706,7 +714,12 @@
       "write": true,
       "group": "备份",
       "purpose": "从公网 HTTPS WebDAV 拉取本产品迁移包，按文件名 SHA-256 校验后返回 ZIP 字节。仅传输，不自动恢复；客户端仍须调用现有预览与按模块确认。哈希只检测损坏，不认证来源。须同源",
-      "body": { "url": "HTTPS 目录地址", "username": "可选", "password": "可选", "name": "list 返回的完整文件名" },
+      "body": {
+        "url": "HTTPS 目录地址",
+        "username": "可选",
+        "password": "可选",
+        "name": "list 返回的完整文件名"
+      },
       "response": "application/zip，Content-Disposition:attachment；400 invalid_webdav_name；413 webdav_too_large；502 webdav_verify_failed；其他错误同 list。临时文件在发送完毕、失败或取消后清理"
     },
     {
@@ -715,7 +728,11 @@
       "write": true,
       "group": "备份",
       "purpose": "显式读取完整哈希校验的书源冲突留档，以每页20组返回版本名称、原始ID和默认版本索引；支持按ID或名称筛选，不返回规则正文，不写数据库，须同源",
-      "body": { "archive": "source-variants-<sha256>.json", "offset": "可选，非负组偏移", "query": "可选，最长200字符" },
+      "body": {
+        "archive": "source-variants-<sha256>.json",
+        "offset": "可选，非负组偏移",
+        "query": "可选，最长200字符"
+      },
       "response": "{total,offset,groups:[{sourceId,variants:[{index,name,originalId,winner}]}]}；400 invalid_source_version"
     },
     {
@@ -724,7 +741,11 @@
       "write": true,
       "group": "备份",
       "purpose": "只读预览某冲突版本对同规范ID全部书籍的影响、保留的缓存数量及原始别名书籍的可选重新关联。仅认可留档中原始书源和精确书籍引用；不自动关联、合并或清缓存，须同源",
-      "body": { "archive": "完整留档名", "index": "list返回的原始版本索引", "relink": "可选，[{sourceId:原始别名,bookUrl}]，最多200项" },
+      "body": {
+        "archive": "完整留档名",
+        "index": "list返回的原始版本索引",
+        "relink": "可选，[{sourceId:原始别名,bookUrl}]，最多200项"
+      },
       "response": "{sourceId,name,sourceVersion,affectedBooks,affectedBookNames,cacheEntries,aliases:[{sourceId,bookUrl,name,conflict}],previewToken,warnings}；400 invalid_source_version；sourceVersion可空"
     },
     {
@@ -733,7 +754,12 @@
       "write": true,
       "group": "备份",
       "purpose": "确认同规范ID全局切换规则及显式勾选的别名书籍关联，保留启停、排序、进度、笔记、日志及缓存；清旧体检。事务前强制完整数据库快照，失败拒绝写入；变化或目标冲突409，后台缓存活跃409。快照恢复为重启后整库回滚。须同源",
-      "body": { "archive": "与预览相同", "index": "与预览相同", "relink": "与预览相同", "previewToken": "绑定留档、版本、关联选择和相关本机行的预览凭证" },
+      "body": {
+        "archive": "与预览相同",
+        "index": "与预览相同",
+        "relink": "与预览相同",
+        "previewToken": "绑定留档、版本、关联选择和相关本机行的预览凭证"
+      },
       "response": "{sourceId,relinked,snapshot}；400 invalid_source_version；409 source_version_changed/source_version_busy；500 source_version_snapshot_failed/source_version_failed。保留原始留档，不迁移别名整源登录/脚本状态，不自动联网"
     },
     {
@@ -1295,6 +1321,19 @@
       "response": "{sourceId,bookUrl,tocKnown,chapters[]（chapterUrl/title/chapterIndex/content）,truncated（命中 limit 被截断）}；目录缺失时 tocKnown=false 且 chapters 为空"
     },
     {
+      "method": "GET",
+      "path": "/api/bookshelf/export",
+      "write": true,
+      "group": "离线缓存",
+      "purpose": "把整本书按目录顺序导出成 EPUB 或 TXT（只用已缓存正文，没有缓存的章跳过，不联网抓）",
+      "query": {
+        "sourceId": "哪本书（必填）",
+        "bookUrl": "哪本书（必填）",
+        "format": "epub（默认）或 txt"
+      },
+      "response": "二进制文件，Content-Disposition 为 attachment（filename* 带原书名）；整本都没缓存时 409 no_cached_chapters，缺参数 400 invalid_bookshelf"
+    },
+    {
       "method": "DELETE",
       "path": "/api/bookshelf/cache",
       "write": true,
@@ -1730,5 +1769,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 154
+  "count": 155
 }

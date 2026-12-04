@@ -6,6 +6,10 @@ import io.legado.cache.CoverCache
 // 封面解析住在 `io.legado.cache`（与 CoverCache 同类关注点），路由、仓库、测试共用同一份实现。
 import io.legado.cache.tryCacheCover
 import io.legado.cache.tryFindCachedCover
+import io.legado.export.BookExport
+import io.legado.export.BookExportFile
+import io.legado.export.BookExportFormat
+import io.legado.export.ExportChapter
 import io.legado.localbook.LocalBookParser
 import io.legado.model.*
 import io.legado.model.CachedChaptersInfo
@@ -318,6 +322,29 @@ class BookshelfRepository(
         if (toc.isNullOrEmpty()) return CachedChapterTexts(tocKnown = false)
         val (chapters, truncated) = database.orphanCachedChapterTexts(sourceId, bookUrl, toc, limit)
         return CachedChapterTexts(tocKnown = true, chapters = chapters, truncated = truncated)
+    }
+
+    /**
+     * 把「目录里章序、缓存里有正文」的章节导成 EPUB 或 TXT。
+     *
+     * 章序以目录为准（不走 `book_content_cache` 的 rowid），这样导出的书和用户看到的目录同序；
+     * 没有缓存正文的章**直接跳过**而不是给空章 —— 半本缓存导出后仍然能读，缺的章不会被当成「空章」
+     * 写进目录。整本都没缓存时返回 null，路由据此给 409，提示先开离线缓存。
+     */
+    fun exportBook(sourceId: String, bookUrl: String, format: BookExportFormat): BookExportFile? {
+        val book = getBook(sourceId, bookUrl) ?: return null
+        val toc = database.tocChapters(sourceId, bookUrl) ?: return null
+        val chapters = toc.mapNotNull { chapter ->
+            val cached = database.cachedContent(sourceId, bookUrl, chapter.url) ?: return@mapNotNull null
+            if (cached.content.isBlank()) null else ExportChapter(chapter.title, cached.content)
+        }
+        if (chapters.isEmpty()) return null
+        val bytes = when (format) {
+            BookExportFormat.EPUB -> BookExport.epub(book.name, book.author, chapters)
+            BookExportFormat.TXT -> BookExport.txt(book.name, book.author, chapters)
+        }
+        val fileName = "${BookExport.safeFileName(book.name)}.${format.extension}"
+        return BookExportFile(fileName = fileName, contentType = format.contentType, bytes = bytes)
     }
     
     // ==================== 状态管理 ====================
