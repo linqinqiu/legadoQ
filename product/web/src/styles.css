@@ -5411,6 +5411,9 @@ input[type="checkbox"] {
 /* 书架排序：与布局选择器同一高度档，避免换成站内控件后行高跳一下 */
 .shelf-sort { display: inline-flex; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .shelf-sort .ui-select-trigger { min-height: 36px; padding: 6px 10px; background: var(--surface); font-size: var(--t-sm); }
+.shelf-sort-direction { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font-size: 15px; line-height: 1; cursor: pointer; }
+.shelf-sort-direction:hover { background: var(--surface-2); }
+.shelf-sort-direction:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* ≤640px 那条 `.ui-select { width: 100% }` 在书架工具条里会把行撑到 393px（窄屏实测 3px 横向溢出）：
    这里让排序下拉按内容收缩，整条工具条靠上面的 wrap 换行。 */
 @media (max-width: 640px) {
