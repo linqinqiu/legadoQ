@@ -417,6 +417,37 @@ try {
     backToPaginate.first === paginateBefore.first || backToPaginate.page === paginateBefore.page,
     `分页首段「${paginateBefore.first.slice(0, 10)}」页 ${paginateBefore.page} → 切回「${backToPaginate.first.slice(0, 10)}」页 ${backToPaginate.page}`)
 
+  // 书架排序方向：切到「按书名」，点方向按钮顺序应整体反转，刷新后仍保持。
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.shelf-sort .ui-select-trigger', { timeout: 30000 })
+  const shelfOrder = () => page.evaluate(() => [...document.querySelectorAll('.shelf-card-name')]
+    .map(node => node.textContent?.trim() ?? ''))
+  await page.click('.shelf-sort .ui-select-trigger')
+  await page.waitForSelector('.ui-select-option', { timeout: 10000 })
+  await page.evaluate(() => {
+    const option = [...document.querySelectorAll('.ui-select-option')].find(node => node.textContent?.includes('按书名'))
+    option?.click()
+  })
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const dirBefore = await page.evaluate(() => document.querySelector('.shelf-sort-direction')?.getAttribute('aria-label') ?? '')
+  if (dirBefore.includes('当前降序')) {
+    await page.click('.shelf-sort-direction')
+    await new Promise(resolve => setTimeout(resolve, 300))
+  }
+  const ascOrder = await shelfOrder()
+  await page.click('.shelf-sort-direction')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  const descOrder = await shelfOrder()
+  check('书架排序方向：点方向按钮后整体反过来',
+    ascOrder.length >= 2 && descOrder[0] === ascOrder[ascOrder.length - 1] && descOrder[descOrder.length - 1] === ascOrder[0],
+    `${ascOrder[0] ?? ''}… ↔ ${descOrder[0] ?? ''}…`)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.shelf-sort-direction', { timeout: 30000 })
+  await new Promise(resolve => setTimeout(resolve, 600))
+  const persistedOrder = await shelfOrder()
+  check('书架排序方向：刷新后仍保持倒序',
+    persistedOrder[0] === descOrder[0],
+    `${descOrder[0] ?? ''} → ${persistedOrder[0] ?? ''}`)
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
   if (browser) await browser.close().catch(() => {})
