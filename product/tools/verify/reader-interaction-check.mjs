@@ -392,6 +392,19 @@ try {
   const highlighted = await page.evaluate(() => document.querySelector('.reader-search-hit')?.textContent ?? '')
   check('书内搜索：点命中后回到正文并临时高亮', highlighted.includes('这一句'), `高亮「${highlighted}」`)
 
+  // 搜到并跳过去之后，进度必须落在命中那一章 —— 否则刷新就被送回搜索前的位置，
+  // 用户会以为「搜索结果点了没用」（进度保存有 1.2s 节流，这里等它真写一次）。
+  await new Promise(resolve => setTimeout(resolve, 2500))
+  let searchSaved = await readProgress()
+  for (let i = 0; i < 12 && !(searchSaved && searchSaved.charOffset != null); i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 500))
+    searchSaved = await readProgress()
+  }
+  const hitChapterIndex = Number((firstHitChapter.match(/第\s*(\d+)\s*章/) ?? [])[1]) - 1
+  check('书内搜索：跳回命中后进度记到命中那一章',
+    hitChapterIndex >= 0 && searchSaved?.chapterIndex === hitChapterIndex && searchSaved.charOffset != null,
+    `进度第 ${(searchSaved?.chapterIndex ?? -1) + 1} 章·偏移 ${searchSaved?.charOffset}；命中第 ${hitChapterIndex + 1} 章`)
+
   // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
   // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
   // 少了这一步用户每切一次模式就像被随机传送到书里另一处。
