@@ -29,6 +29,12 @@ import io.legado.model.BookshelfWriteRequest
 import io.legado.model.ContentRequest
 import io.legado.model.CachedChaptersResponse
 import io.legado.model.CachedChapterTextsResponse
+import io.legado.data.Database
+import io.legado.data.cacheBookContent
+import io.legado.data.saveBookshelf
+import io.legado.data.saveTocCache
+import io.legado.model.Chapter
+import io.legado.model.ChapterContent
 import io.legado.model.ReviewsRequest
 import io.legado.model.GlobalCookieListResponse
 import io.legado.model.ImportRequest
@@ -318,6 +324,71 @@ class ApiRoutesHttpTest {
             val deleteShelfResp = client.delete("/api/bookshelf?sourceId=https%3A%2F%2Fnewsrc.com&bookUrl=https%3A%2F%2Fnewsrc.com%2Fbook%2F1") {
             }
             assertEquals(HttpStatusCode.NoContent, deleteShelfResp.status)
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
+
+    @Test
+    fun `bookshelf export returns attachment, txt and validation errors`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-book-export", ".sqlite").toString()
+        val tempDir = Files.createTempDirectory("legado-routes-covers")
+        // 先把书、目录和两章正文写进库，再起服务 —— 导出走的是同一份 SQLite。
+        Database(dbPath).use { seed ->
+            seed.initialize()
+            val sourceId = "https://src.com"
+            val bookUrl = "https://src.com/book/1"
+            seed.saveTocCache(sourceId, "https://src.com/toc", listOf(
+                Chapter(1, "第一章", "https://src.com/1"),
+                Chapter(2, "第二章", "https://src.com/2"),
+            ))
+            seed.cacheBookContent(sourceId, bookUrl, "https://src.com/1", ChapterContent(content = "第一章正文"), 1)
+            seed.saveBookshelf(BookshelfWriteRequest(sourceId, bookUrl, "导出书", null, "https://src.com/toc"), null)
+        }
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
+                coverCacheDirectory = tempDir
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                    runCatching { tempDir.toFile().deleteRecursively() }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
+                install(HttpCookies)
+            }
+            // 1. 缺参数是 400，不是 500 或空文件。
+            val missing = client.get("/api/bookshelf/export")
+            assertEquals(HttpStatusCode.BadRequest, missing.status)
+            assertTrue(missing.bodyAsText().contains("invalid_bookshelf"))
+
+            // 2. 书在架上但一章正文都没有 → 409，并在响应里说清楚原因。
+            val source = "https%3A%2F%2Fsrc.com"
+            val book = "https%3A%2F%2Fsrc.com%2Fbook%2F1"
+            val empty = client.get("/api/bookshelf/export?format=epub&sourceId=$source&bookUrl=https%3A%2F%2Fsrc.com%2Fbook%2Fmissing")
+            assertEquals(HttpStatusCode.Conflict, empty.status)
+            assertTrue(empty.bodyAsText().contains("no_cached_chapters"))
+
+            // 3. 有缓存 → 200 + 附件头 + epub 字节。
+            val epub = client.get("/api/bookshelf/export?format=epub&sourceId=$source&bookUrl=$book")
+            assertEquals(HttpStatusCode.OK, epub.status)
+            assertEquals(ContentType.parse("application/epub+zip"), epub.contentType()?.withoutParameters())
+            assertTrue(epub.headers[HttpHeaders.ContentDisposition]!!.contains("attachment"))
+            assertTrue(epub.headers[HttpHeaders.ContentDisposition]!!.contains("filename*=UTF-8''"))
+            assertTrue(epub.bodyAsBytes().size > 200)
+
+            // 4. format=txt 走文本分支，正文按目录顺序只包含已缓存那一章。
+            val txt = client.get("/api/bookshelf/export?format=txt&sourceId=$source&bookUrl=$book")
+            assertEquals(HttpStatusCode.OK, txt.status)
+            assertEquals("text/plain; charset=utf-8", txt.headers[HttpHeaders.ContentType]!!.lowercase())
+            assertTrue(txt.bodyAsText().contains("第一章正文"))
+            assertFalse(txt.bodyAsText().contains("第二章正文"))
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }
