@@ -14,13 +14,13 @@ export type NoteExportMeta = {
 }
 
 /** 建议的文件名。用书名，去掉文件系统不接受的字符；服务端也返回同样的名字。 */
-export function notesExportFileName(bookName: string): string {
+export function notesExportFileName(bookName: string, format: 'md' | 'txt' = 'md'): string {
   const safe = (bookName || '未命名书籍')
     .replace(/[\\/:*?"<>|]/g, '_')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60)
-  return `${safe || '未命名书籍'}-笔记.md`
+  return `${safe || '未命名书籍'}-笔记.${format === 'txt' ? 'txt' : 'md'}`
 }
 
 /** 在浏览器里触发一次下载；副作用集中在这里，方便测试时绕开。 */
