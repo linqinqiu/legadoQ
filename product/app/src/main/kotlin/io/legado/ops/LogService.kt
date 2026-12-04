@@ -161,9 +161,21 @@ object LogService : LogSink {
      * 结果统一按时间倒序（最新在前）。
      */
     fun queryLogs(category: LogCategory? = null, level: LogLevel? = null, limit: Int = 200): List<LogEntry> {
-        val fromDb = database?.let { db -> runCatching { db.queryLogs(category?.name, level?.name, limit) }.getOrNull() }
-        if (fromDb != null) return fromDb
-        return getRecentLogs(category, limit).filter { level == null || it.level == level.name }
+        val fromMemory = getRecentLogs(category, limit).filter { level == null || it.level == level.name }
+        val fromDb = database?.let { db ->
+            runCatching { db.queryLogs(category?.name, level?.name, limit) }.getOrNull()
+        }.orEmpty()
+        if (fromDb.isEmpty()) return fromMemory
+        if (fromMemory.isEmpty()) return fromDb
+        /*
+          库和内存各有一段：库里有历史，内存里有刚写、还没落库（或落库失败）的。
+          以前只要库能读就整段丢掉内存 —— 一个库连接坏掉/换库后，界面上的日志会凭空少一条，
+          测试里表现为"刚写的日志查不到"。两段都要，按 rowid 去重后统一按时间倒序。
+        */
+        return (fromDb + fromMemory)
+            .distinctBy { it.id }
+            .sortedWith(compareByDescending<LogEntry> { it.timestamp }.thenByDescending { it.id })
+            .take(limit)
     }
 
     fun clearLogs() {
