@@ -65,14 +65,23 @@ test('TOCPerformanceScenario - Tier 4 Scenario 1: 5,000+ chapter TOC scrolling &
     // 比值里就不剩「小样本那半段刚好被抢占」这种系统性偏差（单次取样会把它记成复杂度回归）。
     // 每档把测量窗口拉到 ≥10ms 再折算单次成本：小规模单次只有一两毫秒，噪声占比过高。
     const sampleBoth = (query: string) => {
+      /*
+        比值判据量的是**复杂度**：用进程 CPU 时间而不是墙钟。CI 上被抢占的等待、GC 停顿
+        都会抬高墙钟（2026-12-03 实测 15.1× vs 12× 上限，纯标量过滤不可能真退化 15 倍），
+        但不会抬高 CPU 时间；单次墙钟仍用来决定循环次数，保证测量窗口 ≥10ms。
+      */
+      const cpuMsSince = (start: NodeJS.CpuUsage) => {
+        const delta = process.cpuUsage(start)
+        return (delta.user + delta.system) / 1000
+      }
       const one = (data: Chapter[]) => {
         const probe = performance.now()
         filterChapters(data, query)
         const once = Math.max(performance.now() - probe, 0.05)
         const reps = Math.min(200, Math.max(1, Math.ceil(10 / once)))
-        const started = performance.now()
+        const cpuStart = process.cpuUsage()
         for (let r = 0; r < reps; r++) filterChapters(data, query)
-        return (performance.now() - started) / reps
+        return cpuMsSince(cpuStart) / reps
       }
       let smallMs = Number.POSITIVE_INFINITY
       let bigMs = Number.POSITIVE_INFINITY
@@ -113,7 +122,7 @@ test('TOCPerformanceScenario - Tier 4 Scenario 1: 5,000+ chapter TOC scrolling &
 
   /** 跑 steps 次滚动推进，每步都当场校验虚拟化窗口；返回耗时（比值判据用）。 */
   const runScrollTicks = (steps: number) => {
-    const started = performance.now()
+    const started = process.cpuUsage()
     for (let step = 0; step < steps; step++) {
       const scrollTop = (step / (steps - 1)) * (totalScrollHeight - viewportHeight)
       const slice = computeVirtualSlice({
@@ -128,7 +137,8 @@ test('TOCPerformanceScenario - Tier 4 Scenario 1: 5,000+ chapter TOC scrolling &
       assert.ok(slice.startIndex >= 0 && slice.endIndex <= totalChapters)
       assert.equal(slice.offsetY, slice.startIndex * 36)
     }
-    return performance.now() - started
+    const delta = process.cpuUsage(started)
+    return (delta.user + delta.system) / 1000
   }
 
   runScrollTicks(20)
