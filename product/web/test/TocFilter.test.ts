@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { filterToc, orderToc } from '../src/features/reader/content/tocFilter'
+import { filterToc, orderToc, parseTocReverse, readStoredTocReverse, storeTocReverse, TOC_REVERSE_STORAGE_KEY } from '../src/features/reader/content/tocFilter'
 import type { Chapter } from '../src/lib/api'
 
 const chapter = (index: number, title: string): Chapter => ({ index, title, url: `u${index}` }) as Chapter
@@ -34,5 +34,27 @@ describe('目录搜索与倒序', () => {
     assert.deepEqual(reversed.map(c => c.index), [99, 2, 1, 0])
     assert.equal(reversed[0].url, 'u99')
     assert.equal(orderToc(toc, false), toc)
+  })
+
+  it('目录倒序：只有 1/true 算开，脏值按正序', () => {
+    assert.equal(parseTocReverse('1'), true)
+    assert.equal(parseTocReverse('true'), true)
+    assert.equal(parseTocReverse('0'), false)
+    assert.equal(parseTocReverse('yes'), false)
+    assert.equal(parseTocReverse(null), false)
+  })
+
+  it('目录倒序：没有 storage 或 storage 抛错都回落正序', () => {
+    assert.equal(readStoredTocReverse(null), false)
+    assert.equal(readStoredTocReverse({ getItem: () => '1' }), true)
+    assert.equal(readStoredTocReverse({ getItem: () => { throw new Error('denied') } }), false)
+  })
+
+  it('目录倒序：写入 1/0，storage 抛错也不影响这次显示', () => {
+    const writes: Array<[string, string]> = []
+    storeTocReverse(true, { setItem: (k, v) => writes.push([k, v]) })
+    storeTocReverse(false, { setItem: (k, v) => writes.push([k, v]) })
+    assert.deepEqual(writes, [[TOC_REVERSE_STORAGE_KEY, '1'], [TOC_REVERSE_STORAGE_KEY, '0']])
+    assert.doesNotThrow(() => storeTocReverse(true, { setItem: () => { throw new Error('quota') } }))
   })
 })
