@@ -124,19 +124,19 @@ export function useReaderChapterContent({
       onLoadedRef.current(nextContent, nextMediaUrl, chapter)
       setLoading(false)
     }
-    const preloaded = preloadedContentRef.current.get(chapter.url)
-    if (preloaded !== undefined) {
-      apply(preloaded, null)
-    } else {
-      void api.content(sourceId, chapter.url, bookUrl)
-        .then(result => apply(result.content, result.mediaUrl ?? null))
-        .catch(error => {
-          if (!cancelled) setMessage(error instanceof Error ? error.message : '无法读取正文')
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false)
-        })
-    }
+    // 主加载也必须走 fetchContent：直接 api.content 会绕过预取缓存与在飞表，
+    // 首屏就会跟续接窗口/预取各发一次同一章（2026-12-05 真浏览器门禁量到 3 次 1 条地址）。
+    void fetchContent(chapter.url)
+      .then(result => {
+        if (!result) {
+          if (!cancelled) setMessage('无法读取正文')
+          return
+        }
+        apply(result.content, result.mediaUrl ?? null)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
     return () => {
       cancelled = true
     }

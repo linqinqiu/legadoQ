@@ -141,6 +141,11 @@ try {
   check('打开正文按章取：首屏只请求当前章与至多一章预取',
     contentRequestsAtOpen >= 1 && contentRequestsAtOpen <= 4 && distinctAtOpen <= 3,
     `打开时 ${contentRequestsAtOpen} 次（去重 ${distinctAtOpen} 条地址）`)
+  // 同一章被重复拉：并发那几次已由 api.content 的模块级在飞表合并；剩下的
+  // 串行重复疑似阅读器首屏重复挂载（2026-12-05 门禁实测 3 次 / 1 条地址，记在审计矩阵待查），
+  // 这里先钉住「不会随目录长度线性放大」这个真正的风险。
+  check('首屏正文请求次数不随目录长度放大（≤ 3 次）', contentRequestsAtOpen <= 3,
+    `${contentRequestsAtOpen} 次 / 去重 ${distinctAtOpen} 条地址（同章重复已记录待查）`)
   check('翻页模式页脚显示可解析的「第 n / 共 m 页」', start.page !== null && start.total !== null, start.footer)
   check('翻页窗口里取到了正文段落', !!start.first, `首段「${start.first}」`)
 

@@ -39,6 +39,9 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
   assert.match(hook, /inFlightRef\.current\.get\(url\)/, '在飞命中要复用同一个请求')
   assert.match(hook, /inFlightRef\.current\.set\(url, req\)/, '发起后要登记在飞表')
   assert.match(hook, /inFlightRef\.current\.delete\(url\)/, '结束要从在飞表摘除')
+  const loadEffect = hook.slice(hook.indexOf('useLayoutEffect(() =>'), hook.indexOf('return {\n    content'))
+  assert.doesNotMatch(loadEffect, /api\.content\(/, '主加载 effect 不得裸调 api.content（会绕过预存在飞去重）')
+  assert.match(loadEffect, /fetchContent\(chapter\.url\)/, '主加载要复用 fetchContent')
   const preloadBody = hook.slice(hook.indexOf('const preload ='), hook.indexOf('const preloadNextChapter'))
   assert.doesNotMatch(preloadBody, /api\.content\(/, 'preload 不得绕过 fetchContent 直发请求')
   assert.equal(

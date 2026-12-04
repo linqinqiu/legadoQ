@@ -100,13 +100,20 @@ export const book = {
       body: JSON.stringify({ sourceId, bookUrl, force: true }),
       signal,
     }),
-  content: async (
+  content: (
     sourceId: string,
     chapterUrl: string,
     bookUrl?: string,
     signal?: AbortSignal,
     force = false,
   ) => {
+    // 同一章在飞时复用同一个 Promise（跨组件实例）：阅读器首屏会同时有
+    // 「主加载 / 续接窗口 / 相邻章预取」几路取同一章，各自发一次会让服务端
+    // 串行回源三次（2026-12-05 真浏览器门禁量到 3 次 1 条地址）。
+    const key = `${sourceId}\u0000${chapterUrl}\u0000${force ? 1 : 0}`
+    const flying = contentInFlight.get(key)
+    if (flying) return flying
+    const req = (async () => {
     try {
       const res = await request<{
         title?: string
@@ -132,6 +139,9 @@ export const book = {
       }
       throw err
     }
+    })().finally(() => { contentInFlight.delete(key) })
+    contentInFlight.set(key, req)
+    return req
   },
   refreshChapters: (
     sourceId: string,
@@ -156,6 +166,9 @@ export const book = {
 }
 
 /** 本书正文检索（已缓存章节正文）。 */
+/** 正文在飞去重：key = sourceId + chapterUrl + force。 */
+const contentInFlight = new Map<string, Promise<{ title?: string; content: string; mediaUrl?: string }>>()
+
 export const bookSearch = {
   run: (
     sourceId: string,
