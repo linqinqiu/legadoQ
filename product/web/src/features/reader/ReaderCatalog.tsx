@@ -111,7 +111,6 @@ export function ReaderCatalog({
           notes={notes}
           onJump={onJumpNote}
           meta={bookMeta}
-          chapterTitles={chapterTitles}
           onBookmarkHere={onBookmarkHere}
         />
       ) : (

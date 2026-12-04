@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { BookNote } from '../../../lib/api'
-import { downloadMarkdown, notesExportFileName, notesToMarkdown, type NoteExportMeta } from './noteExport'
+import { downloadBlob, notesExportFileName, type NoteExportMeta } from './noteExport'
+import { api } from '../../../lib/api'
 import { filterNotes, noteCounts, type NoteKind } from './noteFilter'
 
 /**
@@ -17,13 +18,11 @@ import { filterNotes, noteCounts, type NoteKind } from './noteFilter'
  * 丢进别的笔记软件）没有出路。现在可以导成一份 Markdown —— 那是「能记下来却带不走」
  * 的缺口。导出是纯前端动作，不新增端点（`/api/catalog` 仍是 155 条）。
  */
-export function NotesPanel({ notes, onJump, meta, chapterTitles, onBookmarkHere }: {
+export function NotesPanel({ notes, onJump, meta, onBookmarkHere }: {
   notes: BookNote[]
   onJump: (note: BookNote) => void
   /** 导出用的书籍信息；不传就不显示导出按钮（例如别处只想复用清单）。 */
   meta?: NoteExportMeta
-  /** 章号 → 章名；缺了导出会退回「第 N 章」，不编标题。 */
-  chapterTitles?: Record<number, string>
   /** 在当前位置加一条书签；不传就不显示那个按钮（别处复用清单时不带阅读器上下文）。 */
   onBookmarkHere?: () => void
 }) {
@@ -31,6 +30,22 @@ export function NotesPanel({ notes, onJump, meta, chapterTitles, onBookmarkHere 
   const counts = noteCounts(notes)
   const visible = filterNotes(notes, kind)
   const exportable = !!meta && notes.length > 0
+  const [exportError, setExportError] = useState('')
+  const exportNotes = async () => {
+    const sourceId = meta?.sourceId ?? notes[0]?.sourceId
+    const bookUrl = notes[0]?.bookUrl
+    if (!sourceId || !bookUrl) {
+      setExportError('缺少书源或书籍地址，无法导出')
+      return
+    }
+    try {
+      const blob = await api.notesExport(sourceId, bookUrl, 'md')
+      downloadBlob(notesExportFileName(meta!.bookName), blob)
+      setExportError('')
+    } catch {
+      setExportError('导出失败，请稍后再试')
+    }
+  }
   return (
     <>
       {(exportable || onBookmarkHere) && (
@@ -49,16 +64,14 @@ export function NotesPanel({ notes, onJump, meta, chapterTitles, onBookmarkHere 
             <button
               type="button"
               className="subtle-button"
-              onClick={() => downloadMarkdown(
-                notesExportFileName(meta!.bookName),
-                notesToMarkdown(notes, meta!, chapterTitles ?? {}),
-              )}
-              title="把这本书的全部划线导出成 Markdown 文件"
+              onClick={() => { void exportNotes() }}
+              title="把这本书的全部划线导出成 Markdown 文件（服务端按章序生成）"
             >
               导出 Markdown
             </button>
           )}
           <span className="reader-notes-count">共 {notes.length} 条</span>
+          {exportError && <span className="reader-notes-export-error">{exportError}</span>}
         </div>
       )}
       <div className="reader-notes-tabs" role="tablist" aria-label="笔记类型">
