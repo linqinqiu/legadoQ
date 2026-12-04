@@ -207,6 +207,7 @@ export const api = {
   cacheBookshelfRange: cache.range,
   getCachedChapters: cache.getCachedChapters,
   cachedChapterExport: cache.cachedChapterExport,
+  bookExport: cache.bookExport,
   clearBookCacheData: cache.clearData,
   cancelBookCache: cache.cancel,
   setBookshelfCompleted: bookshelf.setCompleted,

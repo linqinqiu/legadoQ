@@ -270,6 +270,11 @@ export const cache = {
     }>(
       `/api/bookshelf/cached-chapters/export?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}&limit=${limit}`,
     ),
+  /** 整本导出：按目录顺序取已缓存章节，服务端直接给 EPUB / TXT 二进制。 */
+  bookExport: (sourceId: string, bookUrl: string, format: 'epub' | 'txt' = 'epub') =>
+    requestBlob(
+      `/api/bookshelf/export?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}&format=${format}`,
+    ),
   clearData: (sourceId: string, bookUrl: string) =>
     request<void>(
       `/api/bookshelf/cache?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}&clearData=true`,

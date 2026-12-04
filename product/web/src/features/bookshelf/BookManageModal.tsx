@@ -48,6 +48,7 @@ export function BookManageModal({
   const [orphansOpen, setOrphansOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportNote, setExportNote] = useState<string | null>(null)
+  const [exportingBook, setExportingBook] = useState<'epub' | 'txt' | null>(null)
   const [cacheInfo, setCacheInfo] = useState<{ tocKnown?: boolean; orphanChapters?: CacheOrphan[] } | null>(null)
   useEscapeClose(onClose, editingInfo ? '.book-info-edit-modal' : undefined)
   const isCaching = item.cacheState === 'caching'
@@ -105,6 +106,31 @@ export function BookManageModal({
       setExportNote('导出失败，请稍后重试')
     } finally {
       setExporting(false)
+    }
+  }
+
+  /**
+   * 整本导出：服务端按目录顺序只挑已缓存正文，缺章跳过。
+   *
+   * 走 `api.bookExport` 而不是裸 `<a href>`：外网访问模式带了访问 token，链接下载不会带
+   * Authorization —— 那样要么 401，要么在没设 token 的机器上悄悄换出一条不同的请求。
+   */
+  const handleExportBook = async (format: 'epub' | 'txt') => {
+    if (exportingBook) return
+    setExportingBook(format)
+    setExportNote(null)
+    try {
+      const blob = await api.bookExport(item.sourceId, item.bookUrl, format)
+      const url = URL.createObjectURL(blob)
+      const anchorEl = document.createElement('a')
+      anchorEl.href = url
+      anchorEl.download = `${item.name}.${format}`
+      anchorEl.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      setExportNote(error instanceof Error && error.message ? error.message : '导出失败，请稍后重试')
+    } finally {
+      setExportingBook(null)
     }
   }
 
@@ -226,6 +252,18 @@ export function BookManageModal({
               </div>
               <Icon name="arrowRight" />
             </button>
+          )}
+
+          {item.cachedChapters > 0 && (
+            <div className="manage-export-row">
+              <span className="manage-export-label">导出整本（已缓存 {item.cachedChapters} 章）</span>
+              <button className="subtle-button" disabled={exportingBook !== null} onClick={() => void handleExportBook('epub')}>
+                {exportingBook === 'epub' ? '导出中…' : 'EPUB'}
+              </button>
+              <button className="subtle-button" disabled={exportingBook !== null} onClick={() => void handleExportBook('txt')}>
+                {exportingBook === 'txt' ? '导出中…' : 'TXT'}
+              </button>
+            </div>
           )}
 
           {orphanText && (
