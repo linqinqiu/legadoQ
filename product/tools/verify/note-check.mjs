@@ -98,7 +98,7 @@ try {
   const menuLabels = await page.evaluate(() => [...document.querySelectorAll('.reader-marking-btn')]
     .map(node => node.getAttribute('aria-label') ?? '').filter(Boolean).join(','))
   check('快捷条给齐了那四个动作（外加关闭）',
-    ['划线', '笔记', '复制', 'AI', '关闭'].every(name => menuLabels.includes(name)), menuLabels)
+    ['划线', '笔记', '复制', '段评', '关闭'].every(name => menuLabels.includes(name)), menuLabels)
 
   // 点「划线」= 只留高亮、不写备注
   await page.evaluate(() => [...document.querySelectorAll('.reader-marking-btn')]
@@ -154,6 +154,35 @@ try {
   await page.waitForFunction(() => !!document.querySelector('.reader-notes-list'), { timeout: 8000 }).catch(() => null)
   const listed = await page.evaluate(() => document.querySelectorAll('.reader-note-item').length)
   check('抽屉里有「笔记」面板，两条都列得出（一条纯划线、一条带备注）', panelOpened && listed === 2, `列出 ${listed} 条`)
+
+  // 两个导出入口：Markdown 与纯文本。正文排版在服务端，前端只负责文件名与下载，
+  // 所以这里钉的是「点哪个按钮就打哪个 format，下载名跟着变」。
+  const exportCalls = []
+  page.on('response', response => {
+    if (response.url().includes('/api/notes/export')) {
+      exportCalls.push({
+        url: response.url(),
+        status: response.status(),
+        disposition: response.headers()['content-disposition'] ?? ''
+      })
+    }
+  })
+  const exportButtons = await page.evaluate(() => [...document.querySelectorAll('.reader-notes-actions button')]
+    .map(button => (button.textContent ?? '').trim()))
+  check('笔记面板有两个导出入口（Markdown / 纯文本）',
+    exportButtons.includes('导出 Markdown') && exportButtons.includes('导出纯文本'), exportButtons.join(' / '))
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('.reader-notes-actions button')]
+      .find(node => (node.textContent ?? '').includes('导出纯文本'))
+    button?.click()
+  })
+  await page.waitForFunction(() => [...document.querySelectorAll('.reader-notes-export-error')].length === 0, { timeout: 8000 }).catch(() => null)
+  await new Promise(resolve => setTimeout(resolve, 800))
+  const txtCall = exportCalls.find(call => call.url.includes('format=txt'))
+  const disposition = decodeURIComponent(txtCall?.disposition ?? '')
+  check('点「导出纯文本」打的是 format=txt，附件名以 -笔记.txt 结尾',
+    !!txtCall && txtCall.status === 200 && disposition.includes('-笔记.txt'),
+    txtCall ? `${txtCall.status} · ${disposition}` : '没有发出请求')
 
   check('全程没有页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } catch (error) {
