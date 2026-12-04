@@ -191,6 +191,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const restoredRef = useRef(false)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const lastScrollYRef = useRef(0)
+  /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
+  const lastViewportPositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
+  const pendingModePositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
+  const prevPageModeRef = useRef(settings.pageMode)
   const pointerStartRef = useRef<(ReaderGestureStart & { x: number; y: number; target: EventTarget | null }) | null>(null)
   const boundaryTimerRef = useRef<number | null>(null)
   const targetInitialPageRef = useRef<'first' | 'last' | null>(null)
@@ -790,6 +794,49 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     notesApi,
   })
 
+  /**
+   * 读「当前视口第一段」的跨章位置。
+   *
+   * 分页一屏可能横跨窗口里的多章（head/current/tail），而 `readLogicalPosition` 只认锚点章自己的
+   * section，页首落在上一章时会被算成 current 的 p0。翻页模式切换要的是「用户此刻看到的第一段」，
+   * 所以这里按 DOM 顺序扫所有章节 section，取第一个与视口相交的段落。
+   */
+  const readViewportPosition = useCallback((): (LogicalPosition & { chapterIndex: number }) | null => {
+    const meta = logicalMetaRef.current
+    if (!meta.starts.length || !meta.checksum || isMangaMode) return null
+    const scope = settings.pageMode === 'paginate'
+      ? bodyRef.current
+      : document.querySelector<HTMLElement>('.reading-content')
+    if (!scope) return null
+    const viewport: { top: number; bottom: number; left: number; right: number } =
+      settings.pageMode === 'paginate'
+        ? (viewportRef.current?.getBoundingClientRect() ?? { top: 0, bottom: 0, left: 0, right: 0 })
+        : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
+    const sections = Array.from(scope.querySelectorAll<HTMLElement>('section[data-chapter-index]'))
+    for (const section of sections) {
+      const chapterIndex = Number(section.dataset.chapterIndex ?? 0)
+      const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
+      for (const el of els) {
+        const rect = el.getBoundingClientRect()
+        // 只认「在这一屏开始」的段：跨栏段落会有一部分接在上一页末尾，按相交算会把页首算早一段。
+        const startsHere = settings.pageMode === 'paginate'
+          ? rect.left >= viewport.left - 1
+          : rect.top >= viewport.top - 1
+        const visible = rect.bottom > viewport.top && rect.top < viewport.bottom
+          && rect.right > viewport.left && rect.left < viewport.right
+        if (!visible || !startsHere) continue
+        const paragraph = Number(el.dataset.paragraphIndex ?? 0)
+        return {
+          chapterIndex,
+          charOffset: meta.starts[paragraph] ?? 0,
+          paragraphAnchor: paragraphAnchor(paragraph),
+          positionChecksum: meta.checksum,
+        }
+      }
+    }
+    return null
+  }, [settings.pageMode, isMangaMode])
+
   /** 把逻辑位置滚回视口。返回 false 表示 DOM 里找不到这一章/这一段，交给 fraction 兜底。 */
   const scrollToLogicalPosition = useCallback((position: LogicalPosition & { chapterIndex: number }): boolean => {
     const meta = logicalMetaRef.current
@@ -836,6 +883,37 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     bookUrl: currentBook.bookUrl,
     readSnapshot: readProgressSnapshot,
   })
+
+  // 分页模式每翻一页都记下「屏首第一段」；切到滚动模式时用它当落点，
+  // 而不是复用进度存档那套锚点算法（那套会在页首跨章时把位置算到 current 的 p0）。
+  useEffect(() => {
+    if (settings.pageMode !== 'paginate') return
+    // 等 translateX 落到新页再量：effect 里马上量常常还是上一页的布局。
+    let cancelled = false
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) return
+      const position = readViewportPosition()
+      if (position) lastViewportPositionRef.current = position
+    })
+    return () => { cancelled = true; window.cancelAnimationFrame(frame) }
+  }, [readViewportPosition, pageIndex, loading])
+
+  useEffect(() => {
+    const previous = prevPageModeRef.current
+    prevPageModeRef.current = settings.pageMode
+    if (previous === settings.pageMode) return
+    if (previous === 'paginate' && lastViewportPositionRef.current) {
+      pendingModePositionRef.current = lastViewportPositionRef.current
+    }
+  }, [settings.pageMode])
+
+  // 切到滚动后，正文挂好再滚到刚才记下的那一段；滚到了才清 pending，避免下一帧再弹回去。
+  useEffect(() => {
+    if (settings.pageMode === 'paginate' || loading) return
+    const pending = pendingModePositionRef.current
+    if (!pending) return
+    if (scrollToLogicalPosition(pending)) pendingModePositionRef.current = null
+  }, [settings.pageMode, loading, content, scrollToLogicalPosition])
 
   // 切章的 ref：ReaderTtsManager 里的 playTtsChunk 要跨章续播，而 changeChapter 又要 stopTts —— 环用 ref 打破
   const changeChapterRef = useRef<(rawIndex: number) => void>(() => undefined)
