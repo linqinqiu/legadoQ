@@ -7,6 +7,7 @@ import { BookGroup, BookshelfItem, Chapter, SearchResult, SourceSummary, api } f
 import { Icon } from '../../icons'
 import { Select } from '../../components/Select'
 import { ShelfLayout, ShelfSort, readShelfLayout, readShelfSort, writeShelfLayout, writeShelfSort } from '../../lib/shelfLayout'
+import { ShelfSortDirection, naturalShelfSortDirection, readShelfSortDirection, shelvesReverseOrder, toggleShelfSortDirection, writeShelfSortDirection } from '../../lib/shelfSortDirection'
 import { SHELF_PAGE_SIZE, hasMoreOf, moreCountOf, visibleCountOf } from './shelfPaging'
 import { SourceSwitchModal } from '../../components/SourceSwitchModal'
 import { TocRulesModal } from '../../components/TocRulesModal'
@@ -47,7 +48,15 @@ export function ShelfPage({
   const [groupFilter, setGroupFilter] = useState<number | null>(null)
   const [layout, setLayout] = useState<ShelfLayout>(() => readShelfLayout())
   const [sort, setSort] = useState<ShelfSort>(() => readShelfSort())
-  const chooseSort = (next: ShelfSort) => { setSort(next); writeShelfSort(next) }
+  const chooseSort = (next: ShelfSort) => { setSort(next); writeShelfSort(next); setSortDirection(null) }
+  /** 显式选择的方向；null = 跟随排序方式的天然方向（见 lib/shelfSortDirection）。 */
+  const [sortDirection, setSortDirection] = useState<ShelfSortDirection | null>(() => readShelfSortDirection())
+  const effectiveSortDirection = sortDirection ?? naturalShelfSortDirection(sort)
+  const toggleSortDirection = () => {
+    const next = toggleShelfSortDirection(sort, effectiveSortDirection)
+    setSortDirection(next)
+    writeShelfSortDirection(next)
+  }
   const [batchMode, setBatchMode] = useState(false)
   const [selectedBooks, setSelectedBooks] = useState<Set<string>>(new Set())
   
@@ -361,8 +370,9 @@ export function ShelfPage({
       case 'progress': sorted.sort((a, b) => progressOf(b) - progressOf(a)); break
       default: sorted.sort((a, b) => b.lastReadAt - a.lastReadAt)
     }
+    if (shelvesReverseOrder(sort, effectiveSortDirection)) sorted.reverse()
     return sorted
-  }, [items, view, sort, groupFilter])
+  }, [items, view, sort, groupFilter, effectiveSortDirection])
   // 分页：默认只渲染前 120 本。换个页签/分组/排序后回到第一页 ——
   // 否则"按分组筛完还剩 3 本"却因为页码还停在 5 而显示空白，看着像筛选坏了。
   const [visibleCount, setVisibleCount] = useState(SHELF_PAGE_SIZE)
@@ -610,6 +620,15 @@ export function ShelfPage({
                 { value: 'progress', label: '按阅读进度' },
               ]}
             />
+            <button
+              type="button"
+              className="shelf-sort-direction"
+              aria-label={effectiveSortDirection === 'asc' ? '当前升序，点击切换为降序' : '当前降序，点击切换为升序'}
+              title={effectiveSortDirection === 'asc' ? '升序（点击切换为降序）' : '降序（点击切换为升序）'}
+              onClick={toggleSortDirection}
+            >
+              {effectiveSortDirection === 'asc' ? '↑' : '↓'}
+            </button>
           </div>
         </div>
       </header>
