@@ -871,13 +871,20 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const readProgressSnapshot = useCallback(() => {
     const current = currentRef.current
     if (!current) return null
+    /*
+      加载中不落存档：这一段时间 DOM 里还是上一章/骨架，`pageIndex` 也已被重置成 0，
+      量出来的位置是「中间态」。2026-12-04 的探针证据：离开第 3 页后重开，重开过程本身
+      在 loading 里连存了几次（page=0、charOffset 672/1349），把第 3 页的准确位置覆盖掉，
+      于是回来落在第 2 页。等加载完成、分页量完，effect 会再 schedule 一次稳定状态。
+    */
+    if (loading) return null
     return {
       chapterUrl: current.chapter.url,
       chapterIndex: current.chapter.index,
       scrollPosition: clampScrollPosition(current.position),
       position: readLogicalPosition(current.chapter) ?? undefined,
     }
-  }, [readLogicalPosition])
+  }, [loading, readLogicalPosition])
   const { persist, schedule: scheduleProgress, state: progressSave } = useReaderProgress({
     sourceId: currentBook.details.sourceId,
     bookUrl: currentBook.bookUrl,
