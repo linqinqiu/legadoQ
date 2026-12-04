@@ -368,6 +368,30 @@ try {
     afterReopen.page !== null && beforeExit.page !== null && Math.abs(afterReopen.page - beforeExit.page) <= 1,
     `离开第 ${beforeExit.page} 页「${beforeExit.first.slice(0, 8)}」→ 回来第 ${afterReopen.page} 页「${afterReopen.first.slice(0, 8)}」`)
 
+  // ⑨ 书内搜索：顶栏「搜索本书」→ 关键词 → 命中列表 → 点一条回到正文并临时高亮。
+  // 这条盯的是 BookSearchDialog 的接线：弹窗能开、防抖检索真打到后端、点命中能跳回正文且 term 真的被高亮。
+  const openBookSearch = async () => {
+    const ready = await page.evaluate(() => {
+      const button = document.querySelector('.md3-topbar-search')
+      if (!button) return false
+      button.click()
+      return true
+    })
+    if (!ready) throw new Error('顶栏没有「搜索本书」按钮')
+  }
+  await openBookSearch()
+  await page.waitForSelector('.reader-book-search', { timeout: 15000 })
+  await page.type('.reader-book-search-input input', '这一句', { delay: 20 })
+  await page.waitForFunction(() => document.querySelectorAll('.reader-book-search-item').length > 0, { timeout: 20000 })
+  const hitCount = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
+  const firstHitChapter = await page.evaluate(() => document.querySelector('.reader-book-search-chapter')?.textContent?.trim() ?? '')
+  check('书内搜索：输入关键词后列出命中', hitCount > 0, `${hitCount} 处 · 首条「${firstHitChapter.slice(0, 16)}」`)
+  await page.evaluate(() => document.querySelector('.reader-book-search-main')?.click())
+  await page.waitForFunction(() => !document.querySelector('.reader-book-search'), { timeout: 15000 })
+  await page.waitForFunction(() => !!document.querySelector('.reader-search-hit'), { timeout: 20000 })
+  const highlighted = await page.evaluate(() => document.querySelector('.reader-search-hit')?.textContent ?? '')
+  check('书内搜索：点命中后回到正文并临时高亮', highlighted.includes('这一句'), `高亮「${highlighted}」`)
+
   // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
   // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
   // 少了这一步用户每切一次模式就像被随机传送到书里另一处。
