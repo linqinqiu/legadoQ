@@ -9,6 +9,9 @@ import java.util.zip.ZipOutputStream
 /** 导出用的一章：标题与已经取到的正文。 */
 data class ExportChapter(val title: String, val content: String)
 
+/** 导出用的封面图（字节 + MIME）；没有封面时传 null，EPUB 里就不出现封面页。 */
+data class ExportCover(val bytes: ByteArray, val mediaType: String)
+
 /** 导出的文件内容、下载文件名与 MIME 类型。 */
 data class BookExportFile(val fileName: String, val contentType: String, val bytes: ByteArray)
 
@@ -38,7 +41,7 @@ object BookExport {
         return cleaned.ifBlank { "未命名" }
     }
 
-    fun epub(title: String, author: String?, chapters: List<ExportChapter>): ByteArray {
+    fun epub(title: String, author: String?, chapters: List<ExportChapter>, cover: ExportCover? = null): ByteArray {
         require(chapters.isNotEmpty()) { "没有可导出的章节" }
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
@@ -57,7 +60,13 @@ object BookExport {
                 """.trimIndent(),
             )
             val ids = chapters.indices.map { "ch${(it + 1).toString().padStart(4, '0')}" }
-            writeDeflated(zip, "OEBPS/content.opf", contentOpf(title, author, chapters, ids))
+            val coverHref = cover?.let { "cover${extensionOf(it.mediaType)}" }
+            if (cover != null && coverHref != null) {
+                // 封面用 deflate 存：EPUB 只要求 mimetype 第一条不压缩，封面没有限制。
+                writeDeflated(zip, "OEBPS/$coverHref", cover.bytes)
+                writeDeflated(zip, "OEBPS/cover.xhtml", coverXhtml(title, coverHref))
+            }
+            writeDeflated(zip, "OEBPS/content.opf", contentOpf(title, author, chapters, ids, cover?.mediaType?.let { it to coverHref!! }))
             writeDeflated(zip, "OEBPS/nav.xhtml", navXhtml(title, chapters, ids))
             writeDeflated(zip, "OEBPS/style.css", STYLE_CSS)
             chapters.forEachIndexed { index, chapter ->
@@ -79,13 +88,22 @@ object BookExport {
         return builder.toString().toByteArray(Charsets.UTF_8)
     }
 
-    private fun contentOpf(title: String, author: String?, chapters: List<ExportChapter>, ids: List<String>): String {
+    private fun contentOpf(
+        title: String,
+        author: String?,
+        chapters: List<ExportChapter>,
+        ids: List<String>,
+        cover: Pair<String, String>? = null,
+    ): String {
         val modified = Instant.now().toString().substringBefore('.').ifEmpty { "1970-01-01T00:00:00Z" } + "Z"
         val creator = if (author.isNullOrBlank()) "" else "<dc:creator>${escapeXml(author)}</dc:creator>\n    "
         val manifest = chapters.indices.joinToString("\n    ") { i ->
             """<item id="${ids[i]}" href="${ids[i]}.xhtml" media-type="application/xhtml+xml"/>"""
         }
-        val spine = ids.joinToString("\n    ") { """<itemref idref="$it"/>""" }
+        val coverMeta = if (cover == null) "" else """<meta name="cover" content="cover-image"/>\n    """
+        val coverManifest = if (cover == null) "" else """<item id="cover-image" href="${cover.second}" media-type="${cover.first}" properties="cover-image"/>\n    """
+        val coverSpine = if (cover == null) "" else """<itemref idref="cover" />\n    """
+        val spine = coverSpine + ids.joinToString("\n    ") { """<itemref idref="$it"/>""" }
         return """
             <?xml version="1.0" encoding="utf-8"?>
             <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0" xml:lang="zh">
@@ -93,18 +111,37 @@ object BookExport {
                 <dc:identifier id="bookid">legadoq-${title.hashCode().toUInt().toString(16)}</dc:identifier>
                 <dc:title>${escapeXml(title)}</dc:title>
                 <dc:language>zh</dc:language>
-                $creator<meta property="dcterms:modified">$modified</meta>
+                $creator$coverMeta<meta property="dcterms:modified">$modified</meta>
               </metadata>
               <manifest>
                 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
                 <item id="css" href="style.css" media-type="text/css"/>
-                $manifest
+                $coverManifest$manifest
               </manifest>
               <spine>
                 $spine
               </spine>
             </package>
         """.trimIndent()
+    }
+
+    /** 封面页：只放一张等比缩放、不越界的图，阅读器不认 SVG 包裹时也照样能显示。 */
+    private fun coverXhtml(title: String, href: String): String = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <!DOCTYPE html>
+        <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh">
+        <head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+        <body class="cover-page">
+          <img src="$href" alt="封面" style="max-width:100%;max-height:100%;display:block;margin:0 auto"/>
+        </body></html>
+    """.trimIndent()
+
+    private fun extensionOf(mediaType: String): String = when (mediaType.lowercase().substringBefore(';').trim()) {
+        "image/png" -> ".png"
+        "image/gif" -> ".gif"
+        "image/svg+xml" -> ".svg"
+        "image/webp" -> ".webp"
+        else -> ".jpg"
     }
 
     private fun navXhtml(title: String, chapters: List<ExportChapter>, ids: List<String>): String {

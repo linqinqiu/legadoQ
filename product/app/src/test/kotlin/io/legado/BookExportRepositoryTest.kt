@@ -1,6 +1,7 @@
 package io.legado
 
 import io.legado.cache.BookCacheService
+import io.legado.cache.CachedCover
 import io.legado.cache.CoverCache
 import io.legado.data.BookshelfRepository
 import io.legado.data.Database
@@ -32,7 +33,7 @@ class BookExportRepositoryTest {
 
     @Test
     fun `按目录顺序打包已缓存章，未缓存章跳过`() {
-        withRepository { repository, database ->
+        withRepository { repository, database, _ ->
             val sourceId = "source-export"
             val bookUrl = "https://example.com/book"
             val tocUrl = "https://example.com/toc"
@@ -61,7 +62,7 @@ class BookExportRepositoryTest {
 
     @Test
     fun `整本都没缓存时返回 null`() {
-        withRepository { repository, database ->
+        withRepository { repository, database, _ ->
             val sourceId = "source-empty"
             val bookUrl = "https://example.com/empty"
             val tocUrl = "https://example.com/empty-toc"
@@ -74,7 +75,7 @@ class BookExportRepositoryTest {
 
     @Test
     fun `导出的 EPUB 能被本地导入器重新读回`() {
-        withRepository { repository, database ->
+        withRepository { repository, database, _ ->
             val sourceId = "source-roundtrip"
             val bookUrl = "https://example.com/roundtrip"
             val tocUrl = "https://example.com/rt-toc"
@@ -97,7 +98,34 @@ class BookExportRepositoryTest {
         }
     }
 
-    private fun withRepository(block: (BookshelfRepository, Database) -> Unit) {
+
+    @Test
+    fun `封面随 EPUB 一起导出，导入器能读回封面`() {
+        withRepository { repository, database, covers ->
+            val sourceId = "source-cover"
+            val bookUrl = "https://example.com/cover-book"
+            val tocUrl = "https://example.com/cover-toc"
+            // 1x1 PNG（真实文件头）——导入器会凭 opf 的 cover-image 声明取回它。
+            val png = byteArrayOf(
+                0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            )
+            val coverKey = covers.saveCoverBytes(png, "image/png")
+            database.saveTocCache(sourceId, tocUrl, listOf(Chapter(1, "第一章", "https://example.com/c1")))
+            database.cacheBookContent(sourceId, bookUrl, "https://example.com/c1", ChapterContent(content = "封面章正文"), 1)
+            database.saveBookshelf(
+                BookshelfWriteRequest(sourceId, bookUrl, "封面测试书", "作者", tocUrl),
+                CachedCover(coverKey, "image/png"),
+            )
+
+            val file = repository.exportBook(sourceId, bookUrl, BookExportFormat.EPUB)!!
+            val parsed = LocalBookParser.parse("cover.epub", file.bytes)
+            assertEquals("image/png", parsed.coverContentType)
+            assertTrue("封面字节应原样带回", parsed.coverBytes?.contentEquals(png) == true)
+        }
+    }
+
+    private fun withRepository(block: (BookshelfRepository, Database, CoverCache) -> Unit) {
         val path = Files.createTempFile("legado-export-repo", ".sqlite").toString()
         val database = Database(path)
         database.initialize()
@@ -109,7 +137,7 @@ class BookExportRepositoryTest {
             Files.createTempDirectory("legado-export-books"),
         )
         try {
-            block(repository, database)
+            block(repository, database, covers)
         } finally {
             database.close()
             Files.deleteIfExists(Path.of(path))

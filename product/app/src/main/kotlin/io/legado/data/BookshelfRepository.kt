@@ -10,9 +10,11 @@ import io.legado.export.BookExport
 import io.legado.export.BookExportFile
 import io.legado.export.BookExportFormat
 import io.legado.export.ExportChapter
+import io.legado.export.ExportCover
 import io.legado.localbook.LocalBookParser
 import io.legado.model.*
 import io.legado.model.CachedChaptersInfo
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -339,14 +341,37 @@ class BookshelfRepository(
             if (cached.content.isBlank()) null else ExportChapter(chapter.title, cached.content)
         }
         if (chapters.isEmpty()) return null
+        // 封面只影响 EPUB；读不到就退化成无封面，不因为一张图把整本导出判失败。
+        val cover = if (format == BookExportFormat.EPUB) {
+            book.coverKey?.let { key ->
+                coverCache.file(key)?.let { path ->
+                    runCatching {
+                        val coverBytes = Files.readAllBytes(path)
+                        ExportCover(coverBytes, database.coverContentType(key) ?: coverMediaType(coverBytes))
+                    }.getOrNull()
+                }
+            }
+        } else null
         val bytes = when (format) {
-            BookExportFormat.EPUB -> BookExport.epub(book.name, book.author, chapters)
+            BookExportFormat.EPUB -> BookExport.epub(book.name, book.author, chapters, cover)
             BookExportFormat.TXT -> BookExport.txt(book.name, book.author, chapters)
         }
         val fileName = "${BookExport.safeFileName(book.name)}.${format.extension}"
         return BookExportFile(fileName = fileName, contentType = format.contentType, bytes = bytes)
     }
     
+    /** 封面库里没登记 MIME 时按文件头判定；判不出就当 JPEG（阅读器普遍认）。 */
+    private fun coverMediaType(bytes: ByteArray): String {
+        fun startsWith(vararg signature: Int): Boolean =
+            bytes.size >= signature.size && signature.indices.all { bytes[it] == signature[it].toByte() }
+        return when {
+            startsWith(0x89, 0x50, 0x4E, 0x47) -> "image/png"
+            startsWith(0x47, 0x49, 0x46) -> "image/gif"
+            startsWith(0x52, 0x49, 0x46, 0x46) -> "image/webp"
+            else -> "image/jpeg"
+        }
+    }
+
     // ==================== 状态管理 ====================
     
     /**
