@@ -202,6 +202,12 @@ try {
   const moved = /translate\((-?\d+(?:\.\d+)?)px, (-?\d+(?:\.\d+)?)px\)/.exec(await translateOf())
   check('灯箱：拖动平移改变 translate', Boolean(moved && (Number(moved[1]) !== 0 || Number(moved[2]) !== 0)), beforeDrag)
   check('灯箱：拖动松手不会误关预览', await page.$('.reader-image-lightbox') !== null)
+  // 方向键平移：放大后手可以离开鼠标，键盘也要能把画面挪到边角（每次 32px，夹在平移范围内）。
+  const beforeKeys = await translateOf()
+  for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) await page.keyboard.press(key)
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const afterKeys = await translateOf()
+  check('灯箱：方向键平移改变 translate', afterKeys !== beforeKeys, `${beforeKeys} → ${afterKeys}`)
   await dblclick()
   await new Promise(resolve => setTimeout(resolve, 400))
   check('灯箱：再次双击复位回 100% 且平移归零', (await zoomOf()) === '100%' && /translate\(0px, 0px\)/.test(await translateOf()), await zoomOf())

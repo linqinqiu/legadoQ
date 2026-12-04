@@ -24,13 +24,6 @@ export function ReaderImageLightbox({ src, onClose }: { src: string; onClose: ()
     setPan({ x: 0, y: 0 })
   }, [src])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   const baseSize = useCallback((): { width: number; height: number; viewWidth: number; viewHeight: number } | null => {
     const img = imgRef.current
@@ -58,6 +51,33 @@ export function ReaderImageLightbox({ src, onClose }: { src: string; onClose: ()
       return target
     })
   }, [baseSize])
+
+  /** 放大后方向键平移：看图时手可以离开鼠标，键盘也要能挪到边角（每次 32px，夹在平移范围内）。 */
+  const panBy = (dx: number, dy: number) => {
+    const size = baseSize()
+    setPan(current => {
+      const next = { x: current.x + dx, y: current.y + dy }
+      return size ? clampPan(next, scaleRef.current, size.width, size.height, size.viewWidth, size.viewHeight) : next
+    })
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (scaleRef.current <= 1) return
+      const step = 32
+      const dx = event.key === 'ArrowLeft' ? step : event.key === 'ArrowRight' ? -step : 0
+      const dy = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0
+      if (dx === 0 && dy === 0) return
+      event.preventDefault()
+      panBy(dx, dy)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, baseSize])
 
   // 滚轮必须用原生非 passive 监听：React 的 onWheel 在 Chrome 下是 passive 的，
   // preventDefault 会被忽略，缩放的同时背景页面还会跟着滚。
