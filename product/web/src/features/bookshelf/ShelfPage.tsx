@@ -8,7 +8,8 @@ import { Icon } from '../../icons'
 import { Select } from '../../components/Select'
 import { ShelfLayout, ShelfSort, readShelfLayout, readShelfSort, writeShelfLayout, writeShelfSort } from '../../lib/shelfLayout'
 import { ShelfSortDirection, naturalShelfSortDirection, readShelfSortDirection, shelvesReverseOrder, toggleShelfSortDirection, writeShelfSortDirection } from '../../lib/shelfSortDirection'
-import { SHELF_PAGE_SIZE, hasMoreOf, moreCountOf, visibleCountOf } from './shelfPaging'
+import { hasMoreOf, moreCountOf, visibleCountOf } from './shelfPaging'
+import { SHELF_PAGE_SIZE_PRESETS, readShelfPageSize, writeShelfPageSize } from '../../lib/shelfPageSize'
 import { SourceSwitchModal } from '../../components/SourceSwitchModal'
 import { TocRulesModal } from '../../components/TocRulesModal'
 import { bookTypeMeta } from '../../lib/bookType'
@@ -373,10 +374,17 @@ export function ShelfPage({
     if (shelvesReverseOrder(sort, effectiveSortDirection)) sorted.reverse()
     return sorted
   }, [items, view, sort, groupFilter, effectiveSortDirection])
-  // 分页：默认只渲染前 120 本。换个页签/分组/排序后回到第一页 ——
+  // 分页：一次渲染多少本可选 30/60/120（默认 120，记住选择）。换页签/分组/排序后回到第一页 ——
   // 否则"按分组筛完还剩 3 本"却因为页码还停在 5 而显示空白，看着像筛选坏了。
-  const [visibleCount, setVisibleCount] = useState(SHELF_PAGE_SIZE)
-  useEffect(() => { setVisibleCount(SHELF_PAGE_SIZE) }, [view, sort, groupFilter])
+  const [pageSize, setPageSize] = useState(() => readShelfPageSize())
+  const [visibleCount, setVisibleCount] = useState<number>(pageSize)
+  useEffect(() => { setVisibleCount(pageSize) }, [view, sort, groupFilter, pageSize])
+  const choosePageSize = (size: number) => {
+    const next = SHELF_PAGE_SIZE_PRESETS.includes(size as never) ? (size as typeof SHELF_PAGE_SIZE_PRESETS[number]) : 120
+    setPageSize(next)
+    writeShelfPageSize(next)
+    setVisibleCount(next)
+  }
   const shownItems = useMemo(
     () => visibleItems.slice(0, visibleCountOf(visibleItems.length, visibleCount)),
     [visibleItems, visibleCount],
@@ -629,6 +637,12 @@ export function ShelfPage({
             >
               {effectiveSortDirection === 'asc' ? '↑' : '↓'}
             </button>
+            <Select
+              ariaLabel="每页显示数量"
+              value={String(pageSize)}
+              onChange={value => choosePageSize(Number(value))}
+              options={SHELF_PAGE_SIZE_PRESETS.map(size => ({ value: String(size), label: `每页 ${size} 本` }))}
+            />
           </div>
         </div>
       </header>
@@ -890,7 +904,7 @@ export function ShelfPage({
             <button
               type="button"
               className="shelf-more"
-              onClick={() => setVisibleCount(count => moreCountOf(count))}
+              onClick={() => setVisibleCount(count => moreCountOf(count, pageSize))}
             >
               已显示 {shownItems.length} / {visibleItems.length}，点击加载更多
             </button>
