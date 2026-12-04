@@ -6244,6 +6244,11 @@ body:has(.reader-drawer.open) .ai-fab:not(.ai-fab-open) {
 .reader-notes-list { list-style: none; margin: 0; padding: 8px; overflow-y: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 /* 笔记面板顶部那条：导出按钮 + 条数。以前划线只能一条条看，拿不走。 */
 .reader-notes-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 8px 10px 0; flex: 0 0 auto; }
+.reader-notes-export-error {
+  color: var(--danger, #b3261e);
+  font-size: 12px;
+}
+
 .reader-notes-count { color: var(--muted); font-size: var(--t-sm); }
 /* 笔记面板的三档筛选（全部 / 划线 / 书签）。书签与划线同表不同事，混在一列里找不到。 */
 .reader-notes-tabs { display: flex; gap: 6px; padding: 8px 10px 0; flex: 0 0 auto; }
