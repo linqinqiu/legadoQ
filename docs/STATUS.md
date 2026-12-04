@@ -53,7 +53,7 @@
 
 桌面壳 `DesktopLauncher.kt` 负责窗口、启动画面、托盘与安装目录解析。插件装载机制已整体移除（代码里没有 `plugin/` 包），保留的是工具 / 协议 / 连接选择策略三类**运行时注册表**扩展点。
 
-### 2.2 端点分布（155 条 / 19 组）
+### 2.2 端点分布（156 条 / 19 组）
 
 | 组 | 条数 | 组 | 条数 |
 |---|---:|---|---:|
@@ -133,7 +133,7 @@
 | 类型检查 | `npm.cmd --prefix product/web run check` / `run check:test` | 两项均通过（2026-11-30）；应用 `tsc -b` 与测试类型分别执行 |
 | 交付契约与工具脚本 | `node tools/verify/delivery-check.mjs` / `npm.cmd --prefix product run test:scripts` | **SELF TEST 30/30、交付契约 PASS、脚本用例 33/33（2026-11-28，见 facts.md §30）**；CI 的 quality job 已纳入第六道脚本门禁，release 等待 quality → build → desktop 全链完成 |
 | 覆盖率 | `:app:jacocoTestReport` / `web: test:coverage` | 后端行 **76.16%**（11,506/15,108；2026-11-28 随全量 `:app:test` 产出的 `jacocoTestReport`）；前端行 **63.51%**（2026-11-09 快照，本轮未重跑 `npm run coverage`） |
-| 端点文档一致 | `cd product && npm run docs:api-check` | 通过：155 条端点、19 个分组与文档一致；备份组 12 条 |
+| 端点文档一致 | `cd product && npm run docs:api-check` | 通过：156 条端点、19 个分组与文档一致；备份组 12 条 |
 | 更新日志 | `cd product && npm run changelog:check` | 2026-11-30 已补记目录刷新保存新地址、失败不再回落旧正文缓存；历史全量门禁与检查边界见 facts.md §30，当前结果以 `changelog:check` 与 CI 为准 |
 | 版本单一来源 | `cd product && npm run version:check` | 通过：8 处版本均为 **0.3.0**，build **56** |
 | 真浏览器门禁 | `product/tools/verify/*-check.mjs` | **51** 个 `*-check.mjs`（该目录下共 78 个 `.mjs`，其中约 40 个要活服务 + 真浏览器）：阅读排版、笔记、备份、缓存、登录跨域抓取等多条 |
@@ -242,7 +242,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器。对外版本、端点数与测试规模**不写死在这里**（每次都要手改，改漏就变成第二事实源）：
 
 - 版本：`product/app/build.gradle` 的 `version`，运行中以 `/healthz` 为准；
-- 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-04 撰写时 0.5.0 / 155 条 / 19 组）；
+- 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-05 撰写时 0.5.0 / 156 条 / 19 组）；
 - 测试与覆盖率：`product/docs/restructure/facts.md`（最近一次全量实测 2026-12-02：后端 1,284 项 / 171 suite、前端 1,207 项，均 0 失败；之后只动过前端文档与书签 hook）。
 
 最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。

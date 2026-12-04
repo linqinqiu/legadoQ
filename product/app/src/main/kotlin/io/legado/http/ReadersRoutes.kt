@@ -60,6 +60,33 @@ fun Route.readerRoutes(
             if (sourceId.isNullOrBlank() || bookUrl.isNullOrBlank()) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_note", "缺少 sourceId 或 bookUrl")); return@get }
             call.respond(repo.listNotes(sourceId, bookUrl))
         }
+        // 笔记导出（Markdown / 纯文本）：把一本书的划线、想法、书签按章序拼成一份文件带出去。
+        get("/notes/export") {
+            if (!call.requireSameOriginWrite()) return@get
+            val sourceId = call.request.queryParameters["sourceId"]
+            val bookUrl = call.request.queryParameters["bookUrl"]
+            if (sourceId.isNullOrBlank() || bookUrl.isNullOrBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_note", "缺少 sourceId 或 bookUrl"))
+                return@get
+            }
+            val notes = repo.listNotes(sourceId, bookUrl)
+            if (notes.isEmpty()) {
+                call.respond(HttpStatusCode.Conflict, ApiError("no_notes", "这本书还没有任何笔记，先划线或写想法再导出"))
+                return@get
+            }
+            val markdown = when (call.request.queryParameters["format"]?.lowercase()) {
+                "txt", "text" -> false
+                else -> true
+            }
+            val bookName = notes.first().bookName
+            val fileName = io.legado.export.NotesExport.fileName(bookName, markdown)
+            val bytes = (if (markdown) io.legado.export.NotesExport.markdown(bookName, notes)
+            else io.legado.export.NotesExport.text(bookName, notes)).toByteArray(Charsets.UTF_8)
+            // 中文书名不能直接塞进 filename=，走 RFC 5987 的 filename*（与书籍导出一致）。
+            val encoded = java.net.URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename*=UTF-8''$encoded")
+            call.respondBytes(bytes, ContentType.parse(if (markdown) "text/markdown; charset=utf-8" else "text/plain; charset=utf-8"))
+        }
         // 本书正文检索（搜索本书 feature）：在已缓存章节正文里按关键词找命中，只覆盖离线缓存到的章节。
         get("/book-search") {
             val sourceId = call.request.queryParameters["sourceId"]
