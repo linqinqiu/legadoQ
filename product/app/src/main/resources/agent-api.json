@@ -1557,6 +1557,19 @@
       "response": "[{id,sourceId,bookUrl,bookName,chapterUrl,chapterIndex,startOffset,endOffset,excerpt,note,createdAt,updatedAt}]"
     },
     {
+      "method": "GET",
+      "path": "/api/notes/export",
+      "write": true,
+      "group": "进度与笔记",
+      "purpose": "把一本书的划线、想法与书签按章序导出成 Markdown 或纯文本（只读导出，不改数据）",
+      "query": {
+        "sourceId": "哪本书（必填）",
+        "bookUrl": "哪本书（必填）",
+        "format": "md（默认）或 txt"
+      },
+      "response": "二进制文件，Content-Disposition 为 attachment（filename* 带书名-笔记.md/.txt）；这本书没有任何笔记时 409 no_notes，缺参数 400 invalid_note"
+    },
+    {
       "method": "POST",
       "path": "/api/notes",
       "write": true,
@@ -1769,5 +1782,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 155
+  "count": 156
 }

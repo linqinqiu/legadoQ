@@ -389,6 +389,26 @@ class ApiRoutesHttpTest {
             assertEquals("text/plain; charset=utf-8", txt.headers[HttpHeaders.ContentType]!!.lowercase())
             assertTrue(txt.bodyAsText().contains("第一章正文"))
             assertFalse(txt.bodyAsText().contains("第二章正文"))
+
+            // 5. 笔记导出：缺参 400、无笔记 409，写一条划线后能导成 Markdown 附件。
+            val invalidNote = client.get("/api/notes/export")
+            assertEquals(HttpStatusCode.BadRequest, invalidNote.status)
+            assertTrue(invalidNote.bodyAsText().contains("invalid_note"))
+            val noNotes = client.get("/api/notes/export?sourceId=$source&bookUrl=$book")
+            assertEquals(HttpStatusCode.Conflict, noNotes.status)
+            assertTrue(noNotes.bodyAsText().contains("no_notes"))
+            val writeNote = client.post("/api/notes") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    """{"sourceId":"https://src.com","bookUrl":"https://src.com/book/1","bookName":"第一章","chapterUrl":"https://src.com/c1","chapterIndex":0,"startOffset":0,"endOffset":4,"excerpt":"第一章正文","note":"记一笔"}""",
+                )
+            }
+            assertEquals(HttpStatusCode.OK, writeNote.status)
+            val markdown = client.get("/api/notes/export?sourceId=$source&bookUrl=$book")
+            assertEquals(HttpStatusCode.OK, markdown.status)
+            assertTrue(markdown.headers[HttpHeaders.ContentDisposition]!!.contains("%E7%AC%94%E8%AE%B0.md"))
+            assertTrue(markdown.bodyAsText().contains("记一笔"))
+            assertTrue(markdown.bodyAsText().contains("第一章正文"))
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }
