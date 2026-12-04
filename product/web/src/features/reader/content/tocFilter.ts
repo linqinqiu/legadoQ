@@ -24,3 +24,33 @@ export function filterToc(chapters: Chapter[], query: string): Chapter[] {
 export function orderToc(chapters: Chapter[], reverse: boolean): Chapter[] {
   return reverse ? chapters.slice().reverse() : chapters
 }
+
+/**
+ * 目录倒序在会话之间记住（2026-12-05）：`ReaderCatalog` 之前只在组件里 useState，
+ * 关掉阅读器就回到正序。单列成可注入 storage 的纯函数，便于在 node:test 里断言
+ * 「没有 storage / storage 抛错 / 脏值」都不把阅读器弄崩。
+ */
+export const TOC_REVERSE_STORAGE_KEY = 'legado-reader-toc-reverse'
+
+export function parseTocReverse(raw: string | null): boolean {
+  return raw === '1' || raw === 'true'
+}
+
+type Reader = { getItem(key: string): string | null }
+type Writer = { setItem(key: string, value: string): void }
+
+export function readStoredTocReverse(storage?: Reader | null): boolean {
+  try {
+    return parseTocReverse(storage?.getItem(TOC_REVERSE_STORAGE_KEY) ?? null)
+  } catch {
+    return false
+  }
+}
+
+export function storeTocReverse(reverse: boolean, storage?: Writer | null): void {
+  try {
+    storage?.setItem(TOC_REVERSE_STORAGE_KEY, reverse ? '1' : '0')
+  } catch {
+    // 隐私模式 / 配额满：记不住不影响这一次的显示顺序。
+  }
+}

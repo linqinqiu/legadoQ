@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
-import { filterToc, orderToc } from './content/tocFilter'
+import { filterToc, orderToc, readStoredTocReverse, storeTocReverse } from './content/tocFilter'
 import type { BookNote, Chapter } from '../../lib/api'
 import { Icon } from '../../icons'
 import { NotesPanel } from './notes/NotesPanel'
@@ -83,7 +83,8 @@ export function ReaderCatalog({
   const filteredChapters = useMemo(() => filterToc(chapters, deferredQuery), [deferredQuery, chapters])
 
   // 目录倒序（借鉴 Legado TocActivity 的 reverse_toc）：只影响显示顺序，跳转仍用章节原始 index。
-  const [tocReverse, setTocReverse] = useState(false)
+  const [tocReverse, setTocReverse] = useState(() => readStoredTocReverse(globalThis.localStorage))
+  const toggleTocReverse = () => setTocReverse((value) => { const next = !value; storeTocReverse(next, globalThis.localStorage); return next })
   const tocList = useMemo(() => orderToc(filteredChapters, tocReverse), [filteredChapters, tocReverse])
 
   return (
@@ -92,7 +93,7 @@ export function ReaderCatalog({
         chapterTitle={chapterTitle}
         chapterCount={chapters.length}
         tocReverse={tocReverse}
-        onToggleReverse={() => setTocReverse((value) => !value)}
+        onToggleReverse={toggleTocReverse}
         notesPanel={notesPanel}
         onBackToToc={onBackToToc}
         onOpenSourceSwitch={onOpenSourceSwitch}
