@@ -23,6 +23,7 @@ const { notesExportFileName } = await import('../src/features/reader/notes/noteE
 test('文件名去掉文件系统不接受的字符', () => {
   assert.equal(notesExportFileName('a/b:c*d?e"f<g>h|i'), 'a_b_c_d_e_f_g_h_i-笔记.md')
   assert.equal(notesExportFileName('  '), '未命名书籍-笔记.md')
+  assert.equal(notesExportFileName('a/b', 'txt'), 'a_b-笔记.txt')
 })
 
 test('文件名按 60 字截断，够长但不至于撑爆路径', () => {

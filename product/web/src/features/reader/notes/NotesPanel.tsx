@@ -31,7 +31,7 @@ export function NotesPanel({ notes, onJump, meta, onBookmarkHere }: {
   const visible = filterNotes(notes, kind)
   const exportable = !!meta && notes.length > 0
   const [exportError, setExportError] = useState('')
-  const exportNotes = async () => {
+  const exportNotes = async (format: 'md' | 'txt') => {
     const sourceId = meta?.sourceId ?? notes[0]?.sourceId
     const bookUrl = notes[0]?.bookUrl
     if (!sourceId || !bookUrl) {
@@ -39,8 +39,8 @@ export function NotesPanel({ notes, onJump, meta, onBookmarkHere }: {
       return
     }
     try {
-      const blob = await api.notesExport(sourceId, bookUrl, 'md')
-      downloadBlob(notesExportFileName(meta!.bookName), blob)
+      const blob = await api.notesExport(sourceId, bookUrl, format)
+      downloadBlob(notesExportFileName(meta!.bookName, format), blob)
       setExportError('')
     } catch {
       setExportError('导出失败，请稍后再试')
@@ -61,14 +61,24 @@ export function NotesPanel({ notes, onJump, meta, onBookmarkHere }: {
             </button>
           )}
           {exportable && (
+            <>
             <button
               type="button"
               className="subtle-button"
-              onClick={() => { void exportNotes() }}
+              onClick={() => { void exportNotes('md') }}
               title="把这本书的全部划线导出成 Markdown 文件（服务端按章序生成）"
             >
               导出 Markdown
             </button>
+            <button
+              type="button"
+              className="subtle-button"
+              onClick={() => { void exportNotes('txt') }}
+              title="把这本书的全部划线导出成纯文本文件（服务端按章序生成）"
+            >
+              导出纯文本
+            </button>
+            </>
           )}
           <span className="reader-notes-count">共 {notes.length} 条</span>
           {exportError && <span className="reader-notes-export-error">{exportError}</span>}
