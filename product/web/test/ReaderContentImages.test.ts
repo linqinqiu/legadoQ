@@ -60,3 +60,40 @@ test('warmContentImages：空正文与纯文字不发任何预热', () => {
   }
   assert.equal(created.length, 0)
 })
+
+test('warmContentImages：离线时不预热，避免必然失败的请求占连接', () => {
+  const created: unknown[] = []
+  const RealImage = globalThis.Image
+  const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  ;(globalThis as unknown as { Image: unknown }).Image = class {
+    constructor() {
+      created.push(this)
+    }
+  }
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true })
+  try {
+    warmContentImages('![插图](https://cdn.example.com/a.jpg)', 'https://book.example.com/1', 's')
+  } finally {
+    ;(globalThis as unknown as { Image: unknown }).Image = RealImage
+    if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator)
+  }
+  assert.equal(created.length, 0)
+})
+
+test('warmContentImages：一章图太多时最多预热 24 张，其余留给渲染层按需取', async () => {
+  const { MAX_WARM_IMAGES } = await import('../src/features/reader/content/contentImages')
+  const created: unknown[] = []
+  const RealImage = globalThis.Image
+  ;(globalThis as unknown as { Image: unknown }).Image = class {
+    constructor() {
+      created.push(this)
+    }
+  }
+  try {
+    const lines = Array.from({ length: MAX_WARM_IMAGES + 6 }, (_, i) => `![图${i}](https://cdn.example.com/${i}.jpg)`)
+    warmContentImages(lines.join('\n'), 'https://book.example.com/1', 's')
+  } finally {
+    ;(globalThis as unknown as { Image: unknown }).Image = RealImage
+  }
+  assert.equal(created.length, MAX_WARM_IMAGES)
+})
