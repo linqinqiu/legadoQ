@@ -81,6 +81,9 @@ try {
   await page.setViewport({ width: 1280, height: 860 })
   const errors = []
   page.on('pageerror', event => errors.push(String(event.message)))
+  // 章节正文请求计数：钉住「翻页不重新拉正文」（打满 12 章只该按章取，翻了页不该再请求）。
+  const contentRequests = []
+  page.on('request', request => { if (request.url().includes('/api/books/content')) contentRequests.push(request.url()) })
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded' })
   await acceptAgreement(page)
@@ -132,6 +135,12 @@ try {
   })
 
   const start = await snapshot()
+  const contentRequestsAtOpen = contentRequests.length
+  const distinctAtOpen = new Set(contentRequests).size
+  // 首屏允许「当前章 + 最多一章预取」，但绝不该把整本 12 章都拉一遍（那是一次翻页 12 倍流量）。
+  check('打开正文按章取：首屏只请求当前章与至多一章预取',
+    contentRequestsAtOpen >= 1 && contentRequestsAtOpen <= 4 && distinctAtOpen <= 3,
+    `打开时 ${contentRequestsAtOpen} 次（去重 ${distinctAtOpen} 条地址）`)
   check('翻页模式页脚显示可解析的「第 n / 共 m 页」', start.page !== null && start.total !== null, start.footer)
   check('翻页窗口里取到了正文段落', !!start.first, `首段「${start.first}」`)
 
@@ -158,6 +167,7 @@ try {
     `${afterRightClick.page} → ${afterLeftClick.page}`)
   check('退回后落在刚才那一页的正文上（页码与文字一致）',
     afterLeftClick.first === start.first, `「${afterLeftClick.first}」vs 原「${start.first}」`)
+  check('同一章里来回翻页不重新拉正文（分页缓存生效）', contentRequests.length === contentRequestsAtOpen, `翻页前后 ${contentRequestsAtOpen} → ${contentRequests.length} 次`)
 
   // ③ 键盘 → 与点击等价
   await page.keyboard.press('ArrowRight')
