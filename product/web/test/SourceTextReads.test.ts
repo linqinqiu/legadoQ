@@ -103,6 +103,10 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/useReaderPageTurn.ts': 1,
   'src/features/reader/useReaderPositionJump.ts': 2,
   'src/features/reader/useReadingLog.ts': 1,
+  // 2026-12-05 追加（+1，总数 258→259）：停留计时的账本抽到 `content/readingLog.ts` 后，
+  // 「每 30 秒一段」的常量与「只算可见时间」的规则由 ReaderReadingLog.test.ts 直接测纯函数；
+  // 原接线断言仍在 useReadingLog.ts 上（断言 api.addReadingLog + visibilitychange 仍在 hook 里）。
+  'src/features/reader/content/readingLog.ts': 1,
   'src/features/rss/RssPanel.tsx': 1,
 
   'src/features/settings/SettingsPage.tsx': 2,
