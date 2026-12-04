@@ -8,10 +8,12 @@ import io.legado.data.cacheBookContent
 import io.legado.data.saveBookshelf
 import io.legado.data.saveTocCache
 import io.legado.export.BookExportFormat
+import io.legado.localbook.LocalBookParser
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.rules.RuleRunner
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,6 +68,32 @@ class BookExportRepositoryTest {
             database.saveTocCache(sourceId, tocUrl, listOf(Chapter(1, "第一章", "https://example.com/e1")))
             database.saveBookshelf(BookshelfWriteRequest(sourceId, bookUrl, "空缓存书", null, tocUrl), null)
             assertNull(repository.exportBook(sourceId, bookUrl, BookExportFormat.TXT))
+        }
+    }
+
+
+    @Test
+    fun `导出的 EPUB 能被本地导入器重新读回`() {
+        withRepository { repository, database ->
+            val sourceId = "source-roundtrip"
+            val bookUrl = "https://example.com/roundtrip"
+            val tocUrl = "https://example.com/rt-toc"
+            database.saveTocCache(sourceId, tocUrl, listOf(
+                Chapter(1, "第一章", "https://example.com/r1"),
+                Chapter(2, "第二章", "https://example.com/r2"),
+            ))
+            database.cacheBookContent(sourceId, bookUrl, "https://example.com/r1", ChapterContent(content = "第一段。\n第二段。"), 1)
+            database.cacheBookContent(sourceId, bookUrl, "https://example.com/r2", ChapterContent(content = "第三章正文"), 2)
+            database.saveBookshelf(BookshelfWriteRequest(sourceId, bookUrl, "回环测试书", "回环作者", tocUrl), null)
+
+            val file = repository.exportBook(sourceId, bookUrl, BookExportFormat.EPUB)!!
+            // 用本地导入器读回来：它只认真正的 EPUB 结构（container/opf/spine），不认"长得像 zip"。
+            val parsed = LocalBookParser.parse("roundtrip.epub", file.bytes)
+            assertEquals("回环测试书", parsed.title)
+            assertEquals("回环作者", parsed.author)
+            assertEquals(listOf("第一章", "第二章"), parsed.chapters.map { it.title })
+            assertTrue(parsed.chapters[0].content.contains("第一段"))
+            assertTrue(parsed.chapters[1].content.contains("第三章正文"))
         }
     }
 
