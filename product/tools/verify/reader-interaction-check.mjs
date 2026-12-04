@@ -83,7 +83,13 @@ try {
   page.on('pageerror', event => errors.push(String(event.message)))
   // 章节正文请求计数：钉住「翻页不重新拉正文」（打满 12 章只该按章取，翻了页不该再请求）。
   const contentRequests = []
-  page.on('request', request => { if (request.url().includes('/api/books/content')) contentRequests.push(request.url()) })
+  // 注意：content 是 POST，request.url() 永远同一个地址；真正区分的是 body 里的 chapterUrl。
+  page.on('request', request => {
+    if (!request.url().includes('/api/books/content')) return
+    let chapterUrl = ''
+    try { chapterUrl = String(JSON.parse(request.postData() ?? '{}').chapterUrl ?? '') } catch { /* 非 JSON 请求忽略 */ }
+    contentRequests.push({ url: request.url(), chapterUrl })
+  })
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded' })
   await acceptAgreement(page)
@@ -136,16 +142,14 @@ try {
 
   const start = await snapshot()
   const contentRequestsAtOpen = contentRequests.length
-  const distinctAtOpen = new Set(contentRequests).size
+  const distinctAtOpen = new Set(contentRequests.map(item => item.chapterUrl)).size
   // 首屏允许「当前章 + 最多一章预取」，但绝不该把整本 12 章都拉一遍（那是一次翻页 12 倍流量）。
   check('打开正文按章取：首屏只请求当前章与至多一章预取',
     contentRequestsAtOpen >= 1 && contentRequestsAtOpen <= 4 && distinctAtOpen <= 3,
-    `打开时 ${contentRequestsAtOpen} 次（去重 ${distinctAtOpen} 条地址）`)
-  // 同一章被重复拉：并发那几次已由 api.content 的模块级在飞表合并；剩下的
-  // 串行重复疑似阅读器首屏重复挂载（2026-12-05 门禁实测 3 次 / 1 条地址，记在审计矩阵待查），
-  // 这里先钉住「不会随目录长度线性放大」这个真正的风险。
-  check('首屏正文请求次数不随目录长度放大（≤ 3 次）', contentRequestsAtOpen <= 3,
-    `${contentRequestsAtOpen} 次 / 去重 ${distinctAtOpen} 条地址（同章重复已记录待查）`)
+    `打开时 ${contentRequestsAtOpen} 次（${distinctAtOpen} 个不同章）`)
+  // 首屏会同时取「当前章 + 相邻章预取」，所以请求数 > 1 是正常的；不安全的是同一章被拉两次。
+  check('首屏不同章各取一次（同章不重复回源）', distinctAtOpen === contentRequestsAtOpen,
+    `${contentRequestsAtOpen} 次 / ${distinctAtOpen} 个不同章`)
   check('翻页模式页脚显示可解析的「第 n / 共 m 页」', start.page !== null && start.total !== null, start.footer)
   check('翻页窗口里取到了正文段落', !!start.first, `首段「${start.first}」`)
 
