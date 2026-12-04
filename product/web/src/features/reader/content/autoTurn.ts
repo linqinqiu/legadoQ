@@ -32,3 +32,32 @@ export function autoTurnIntervalMs(seconds: number): number | null {
   if (!Number.isFinite(seconds) || seconds <= 0) return null
   return Math.min(Math.max(1, Math.round(seconds)), 3600) * 1000
 }
+
+/**
+ * 一次自动翻页该做什么。抽成纯函数是为了给「滚动模式下按剩余距离决定翻章还是滚一屏」
+ * 这类分支补判据；hook 只负责定时器与 DOM 读取。
+ */
+export type AutoTurnStep =
+  | { kind: 'idle' }
+  | { kind: 'nextPage' }
+  | { kind: 'nextChapter' }
+  | { kind: 'scrollBy'; delta: number }
+
+export type AutoTurnContext = AutoTurnState & {
+  /** `autoPageTurnSeconds`，0 表示关闭。 */
+  seconds: number
+  pageMode: 'paginate' | 'scroll'
+  isMangaMode: boolean
+  /** 文档底部还剩多少像素（scrollHeight - scrollY - innerHeight，已夹到 >= 0）。 */
+  remainingScroll: number
+  viewportHeight: number
+}
+
+export function autoTurnStep(context: AutoTurnContext): AutoTurnStep {
+  if (autoTurnIntervalMs(context.seconds) === null) return { kind: 'idle' }
+  if (autoTurnBlocked(context)) return { kind: 'idle' }
+  if (context.pageMode === 'paginate' || context.isMangaMode) return { kind: 'nextPage' }
+  // 到底了才换章：留 8px 容差，避免 smooth 滚动的末帧误差把「还差一屏」误判成「已到底」。
+  if (context.remainingScroll <= 8) return { kind: 'nextChapter' }
+  return { kind: 'scrollBy', delta: Math.max(160, Math.round(context.viewportHeight * 0.85)) }
+}
