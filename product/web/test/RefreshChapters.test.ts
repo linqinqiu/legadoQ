@@ -35,7 +35,7 @@ test('单章也走批量接口（一批一章），content 接口保留 force �
   const api = read('lib', 'api', 'domains', 'search.ts')
   assert.match(api, /refreshChapters: \([\s\S]{0,120}?sourceId: string,[\s\S]{0,80}?bookUrl: string,[\s\S]{0,80}?chapterUrls: string\[\]/, '批量刷新的 API 形状')
   assert.match(api, /'\/api\/books\/content-refresh'/, '批量刷新走 content-refresh')
-  assert.match(api, /content: async \([\s\S]{0,140}?sourceId: string,[\s\S]{0,100}?chapterUrl: string,[\s\S]{0,100}?force = false,/, '单章内容接口要能带 force')
+  assert.match(api, /content: (?:async )?\([\s\S]{0,140}?sourceId: string,[\s\S]{0,100}?chapterUrl: string,[\s\S]{0,100}?force = false,/, '单章内容接口要能带 force（实现改成同步返回在飞 Promise）')
   assert.match(api, /if \(!force && bookUrl\)/, 'force 失败不能拿本地旧正文冒充成功')
 
   const modal = read('features', 'reader', 'dialogs', 'RefreshChaptersModal.tsx')
