@@ -19,6 +19,8 @@ export interface PaginationMeasurementOptions {
   /** 语义位置恢复（比 fraction 稳）；校验不过才退回页码。 */
   initialLogicalPositionRef: RefObject<(LogicalPosition & { chapterIndex: number }) | null>
   logicalMetaRef: RefObject<{ starts: number[]; checksum: string }>
+  /** 每页首段的章内字符偏移（页号 → 位置）。切到滚动模式时直接用，不再事后采样视口。 */
+  pageStartsRef: RefObject<Map<number, { chapterIndex: number; charOffset: number }>>
 }
 
 /**
@@ -46,6 +48,7 @@ export function usePaginationMeasurement({
   initialPagePositionRef,
   initialLogicalPositionRef,
   logicalMetaRef,
+  pageStartsRef,
 }: PaginationMeasurementOptions) {
   const [pageCount, setPageCount] = useState(1)
   /** 每一章**前面**垫几栏空白（双栏时把章节边界对齐到页开头）；量出来的。 */
@@ -128,6 +131,23 @@ export function usePaginationMeasurement({
           ? Math.round(starts[index + 1] / columnsPerPage)
           : effectivePageCount,
       }))
+      // 每页「开始于这一页的第一段」的章内偏移：切到滚动模式（或按页号续读）时用这张表，
+      // 不再事后从视口矩形反推——翻页动画期间采样会读到上一页。
+      const pageStarts = new Map<number, { chapterIndex: number; charOffset: number }>()
+      for (const section of sections) {
+        const sectionChapter = Number(section.dataset.chapterIndex ?? -1)
+        for (const el of Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))) {
+          const rect = el.getBoundingClientRect()
+          if (rect.width <= 1) continue
+          const paragraph = Number(el.dataset.paragraphIndex ?? 0)
+          const column = Math.round((rect.left - bodyLeft) / measuredStride)
+          if (column < 0) continue
+          const page = Math.floor(column / columnsPerPage)
+          if (pageStarts.has(page)) continue
+          pageStarts.set(page, { chapterIndex: sectionChapter, charOffset: logicalMetaRef.current.starts[paragraph] ?? 0 })
+        }
+      }
+      pageStartsRef.current = pageStarts
       // 刚把窗口往前挪过：页码要落到"摘掉前面那几章之后"的那一页上。
       if (pendingPageRef.current !== null) {
         const next = Math.min(effectivePageCount - 1, Math.max(0, pendingPageRef.current))
@@ -150,7 +170,7 @@ export function usePaginationMeasurement({
           }
           const rect = textOffsetRect(target, within) ?? target.getBoundingClientRect()
           const column = Math.max(0, Math.round((rect.left - bodyLeft) / measuredStride))
-          const page = Math.min(effectivePageCount - 1, Math.max(0, Math.floor(column / columnsPerPage)))
+          const page = Math.min(layout.pageCount - 1, Math.max(0, Math.floor(column / columnsPerPage)))
           initialPagePositionRef.current = null
           setPageIndex(page)
           return

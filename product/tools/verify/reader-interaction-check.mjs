@@ -27,7 +27,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); c
 const syntheticBook = () => {
   // 不出现「第N章/第N节/第N段」这类行首 —— 内置分章规则会把它们切成很多章，
   // 翻页就变成"每章一页"，判据在演空戏（paginate-flow-check 踩过同一个坑）。
-  const chapters = Array.from({ length: 4 }, (_, index) => {
+  const chapters = Array.from({ length: 12 }, (_, index) => {
     const paragraphs = Array.from({ length: 14 }, (_, part) =>
       `探针正文 ${String.fromCharCode(0x4e00 + index * 20 + part)}。${'这一句写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`).join('\n\n')
     // 第一章带一张站内配图（dist 里已有的 favicon），给灯箱判据用。

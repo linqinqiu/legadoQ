@@ -106,6 +106,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 锚点章之后已经取到正文的章节，渲染在同一个滚动容器里 —— 读完一章是"顶上来"，不是"跳过去"。
    */
   const [flowTail, setFlowTail] = useState<{ chapter: Chapter; content: string }[]>([])
+  // 切模式落点时如果文档高度不够（scrollTo 被夹在底部），先把续接窗口多挂一章再落点。
+  const [tailTarget, setTailTarget] = useState(2)
   /** 跨过章边界摘掉顶部那几章时，新锚点该停在屏幕上哪（null = 这一帧不需要校正）。 */
   const pendingKeepRef = useRef<number | null>(null)
   /** 正在"续接推进"（不是用户主动跳章）：这一帧不许 scrollTo，也不许重放进场动画。 */
@@ -194,6 +196,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
   const lastViewportPositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
   const pendingModePositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
+  const pageStartsRef = useRef<Map<number, { chapterIndex: number; charOffset: number }>>(new Map())
   const prevPageModeRef = useRef(settings.pageMode)
   const pointerStartRef = useRef<(ReaderGestureStart & { x: number; y: number; target: EventTarget | null }) | null>(null)
   const boundaryTimerRef = useRef<number | null>(null)
@@ -636,6 +639,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     initialPagePositionRef,
     initialLogicalPositionRef,
     logicalMetaRef,
+    pageStartsRef,
   })
   /**
    * 漫画换章后的落点：往回翻跨章要落在**上一章末屏**（原来一律回到第一张，等于白翻）；
@@ -844,6 +848,19 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const scope = document.querySelector<HTMLElement>('.reading-content')
     const section = scope?.querySelector<HTMLElement>(`[data-chapter-index="${position.chapterIndex}"]`)
     if (!section) return false
+    // 段落标识优先：分页与滚动是两套 `starts`，同一个 charOffset 在两边指的不是同一段。
+    const anchored = /^p(\d+)$/.exec(position.paragraphAnchor ?? '')
+    if (anchored) {
+      const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)
+      const all = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]')).map(n => n.dataset.paragraphIndex)
+      console.log('[mode-probe] anchor', JSON.stringify({ chapter: position.chapterIndex, want: anchored[1], found: !!el, top: all.slice(0, 5), count: all.length }))
+      if (el) {
+        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 8)
+        lastScrollYRef.current = top
+        window.scrollTo({ top, behavior: 'auto' })
+        return true
+      }
+    }
     const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
     if (!els.length) return false
     const { index, within } = offsetToParagraph(meta.starts, position.charOffset)
@@ -909,18 +926,70 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const previous = prevPageModeRef.current
     prevPageModeRef.current = settings.pageMode
     if (previous === settings.pageMode) return
-    if (previous === 'paginate' && lastViewportPositionRef.current) {
-      pendingModePositionRef.current = lastViewportPositionRef.current
+    if (previous === 'paginate') {
+      // 优先查测量时记下的「本页首段」；后者是采样值，翻页动画期间可能是上一页。
+      const starts = pageStartsRef.current
+      const pageStart = starts.get(pageIndex)
+      const fallback = lastViewportPositionRef.current
+      pendingModePositionRef.current = pageStart
+        ? {
+          chapterIndex: pageStart.chapterIndex,
+          charOffset: pageStart.charOffset,
+          paragraphAnchor: paragraphAnchor(offsetToParagraph(logicalMetaRef.current.starts, pageStart.charOffset).index),
+          positionChecksum: logicalMetaRef.current.checksum,
+        }
+        : fallback
     }
-  }, [settings.pageMode])
+  }, [settings.pageMode, pageIndex])
 
   // 切到滚动后，正文挂好再滚到刚才记下的那一段；滚到了才清 pending，避免下一帧再弹回去。
   useEffect(() => {
     if (settings.pageMode === 'paginate' || loading) return
     const pending = pendingModePositionRef.current
     if (!pending) return
-    if (scrollToLogicalPosition(pending)) pendingModePositionRef.current = null
-  }, [settings.pageMode, loading, content, scrollToLogicalPosition])
+    // 滚动模式的正文刚挂上时高度还没稳定，第一帧 scrollTo 会被夹到底部，随后内容变高就把
+    // 视口留在了目标前面几段。连几帧重试，直到屏首段真的到达目标（或超过 10 帧放弃）。
+    // 按段落标识滚动是幂等的；正文高度还在长，连几帧重打一次直到稳定。
+    // 滚到段落标识是幂等的；但正文的续接章是异步挂上的，挂上来之前 scrollTo 会被夹在
+    // 「当前文档底部」。所以一直重试到目标段真的停在视口顶部（或 90 帧 ≈1.5s 放弃）。
+    const anchorMatch = /^p(\d+)$/.exec(pending.paragraphAnchor ?? '')
+    let tries = 0
+    let frame = 0
+    let settleFrames = 0
+    const attempt = () => {
+      tries += 1
+      scrollToLogicalPosition(pending)
+      const el = anchorMatch
+        ? document.querySelector<HTMLElement>(
+          `.reading-content [data-chapter-index="${pending.chapterIndex}"] [data-paragraph-index="${anchorMatch[1]}"]`,
+        )
+        : null
+      const top = el?.getBoundingClientRect().top ?? null
+      // 目标段在视口下方且已经滚到文档底：不是定位错，是文档还不够高。再挂一章。
+      if (top !== null && top > 48) {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+        if (window.scrollY >= maxScroll - 2) setTailTarget(target => Math.min(target + 1, 6))
+      }
+      if (top !== null && top <= 48 && top >= -16) {
+        // 到位后别立刻撒手：后面还会有一两次重排（续接章挂上、锚点内容的 suspense 落地），
+        // 它们可能把滚动位置又拉回去。按住十几帧，确保最终稳定在目标段。
+        settleFrames += 1
+        if (settleFrames >= 20) {
+          pendingModePositionRef.current = null
+          return
+        }
+      } else {
+        settleFrames = 0
+      }
+      if (tries >= 90) {
+        // 续接章可能还没挂上（异步取正文）；不清 pending，等 flowTail/content 变化后本 effect 会再试。
+        return
+      }
+      frame = window.requestAnimationFrame(attempt)
+    }
+    frame = window.requestAnimationFrame(attempt)
+    return () => window.cancelAnimationFrame(frame)
+  }, [settings.pageMode, loading, content, flowTail, scrollToLogicalPosition])
 
   // 切章的 ref：ReaderTtsManager 里的 playTtsChunk 要跨章续播，而 changeChapter 又要 stopTts —— 环用 ref 打破
   const changeChapterRef = useRef<(rawIndex: number) => void>(() => undefined)
@@ -1413,12 +1482,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     let cancelled = false
     void (async () => {
       const wanted: Chapter[] = []
-      for (let i = chapterIndex + 1; i < currentBook.chapters.length && wanted.length < 2; i += 1) {
+      for (let i = chapterIndex + 1; i < currentBook.chapters.length && wanted.length < tailTarget; i += 1) {
         const candidate = currentBook.chapters[i]
         if (!candidate || candidate.isVolume || !candidate.url) continue
         wanted.push(candidate)
       }
-      const filled: { chapter: Chapter; content: string }[] = []
+    const filled: { chapter: Chapter; content: string }[] = []
       for (const candidate of wanted) {
         // 统一走 fetchContent：缓存命中 / 在飞复用 / 写缓存都在那一处，
         // 不再和 preload 对同一 URL 各发一次（D1）。
@@ -1431,7 +1500,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (!cancelled) setFlowTail(filled)
     })()
     return () => { cancelled = true }
-  }, [settings.pageMode, chapterIndex, chapter?.url, content, loadedChapterUrl, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, fetchContent])
+  }, [settings.pageMode, chapterIndex, chapter?.url, content, loadedChapterUrl, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, fetchContent, tailTarget])
 
   // Scroll mode layout effect to restore position or jump to start/end
   useLayoutEffect(() => {
@@ -1471,7 +1540,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     initialPagePositionRef.current = null
     initialLogicalPositionRef.current = null
 
+    // 从分页切过来时，「切模式落点」优先于进度存档：存档被 1.2s 节流落在上一页，
+    // 用它会把滚动位置拉回页首的前一段。
+    const pendingMode = pendingModePositionRef.current
     const scrollToTarget = () => {
+      if (!targetMode && pendingMode && scrollToLogicalPosition(pendingMode)) {
+        pendingModePositionRef.current = null
+        return
+      }
       if (!targetMode && initialLogical && initialLogical.positionChecksum === positionChecksum
         && scrollToLogicalPosition(initialLogical)) return
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
@@ -1788,6 +1864,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (settings.pageMode !== 'paginate' || isMangaMode) return
     reportProgress({ chapterIndex, total: currentBook.chapters.length, fraction: pageCount > 1 ? pageIndex / (pageCount - 1) : 0 })
   }, [chapterIndex, pageIndex, pageCount, settings.pageMode, isMangaMode, currentBook.chapters.length])
+
+  useEffect(() => { setTailTarget(2) }, [chapterIndex, currentBook.bookUrl])
 
   /**
    * 漫画的进度：分母是"这一章有几张"，与文本页数无关。
