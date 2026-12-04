@@ -405,6 +405,35 @@ try {
     hitChapterIndex >= 0 && searchSaved?.chapterIndex === hitChapterIndex && searchSaved.charOffset != null,
     `进度第 ${(searchSaved?.chapterIndex ?? -1) + 1} 章·偏移 ${searchSaved?.charOffset}；命中第 ${hitChapterIndex + 1} 章`)
 
+  // ⑩ 段评浮层：选中正文 → 快捷条「段评」→ 浮层说明这个源没有段评 → Esc 能关。
+  // 本地书没有 ruleReview，服务端回空列表；里面写的是「没有这个能力」而不是报错。 \
+  const selectedProbe = await page.evaluate(() => {
+    const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(el => (el.textContent ?? '').trim().length > 24)
+    if (!paragraph) return ''
+    const node = [...paragraph.childNodes].find(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 12)
+    if (!node) return ''
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, Math.min(10, (node.textContent ?? '').length))
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    return (node.textContent ?? '').slice(0, 10)
+  })
+  await page.waitForSelector('.reader-marking-menu', { timeout: 10000 })
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('.reader-marking-menu button')]
+      .find(node => node.getAttribute('aria-label') === '段评')
+    button?.click()
+  })
+  await page.waitForSelector('.dialog-shell[aria-label^="段评"]', { timeout: 15000 })
+  const reviewsText = await page.evaluate(() => document.querySelector('.dialog-shell[aria-label^="段评"] .chapter-reviews')?.textContent?.trim() ?? '')
+  check('段评：选中文字后能打开本章段评浮层', reviewsText.length > 0, `选中「${selectedProbe}」 → ${reviewsText.slice(0, 30)}`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.dialog-shell[aria-label^="段评"]'), { timeout: 10000 })
+  check('段评：Esc 能关掉浮层', true)
+
   // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
   // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
   // 少了这一步用户每切一次模式就像被随机传送到书里另一处。
