@@ -1,0 +1,188 @@
+package io.legado.export
+
+import java.io.ByteArrayOutputStream
+import java.time.Instant
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** 导出用的一章：标题与已经取到的正文。 */
+data class ExportChapter(val title: String, val content: String)
+
+/** 导出的文件内容、下载文件名与 MIME 类型。 */
+data class BookExportFile(val fileName: String, val contentType: String, val bytes: ByteArray)
+
+/** 导出格式（文件名后缀与 Content-Type 一起放这里，路由不必再拼）。 */
+enum class BookExportFormat(val extension: String, val contentType: String) {
+    EPUB("epub", "application/epub+zip"),
+    TXT("txt", "text/plain; charset=utf-8"),
+}
+
+/**
+ * 把已缓存的章节打成 EPUB 3 或纯文本。
+ *
+ * 只做「字节怎么排」这一件事：取书、取目录、取缓存正文都在 [io.legado.data.BookshelfRepository.exportBook]，
+ * 这样打包逻辑能脱离数据库直接用判据钉住（见 `BookExportTest`）。
+ */
+object BookExport {
+
+    /** 书名会被当文件名，去掉各平台不接受的字符；全被削光时退回「未命名」。 */
+    fun safeFileName(title: String): String {
+        val cleaned = title.trim().map { ch ->
+            when {
+                ch.isISOControl() -> ' '
+                ch in "\\/:*?\"<>|" -> ' '
+                else -> ch
+            }
+        }.joinToString("").trim().replace(Regex("\\s+"), " ")
+        return cleaned.ifBlank { "未命名" }
+    }
+
+    fun epub(title: String, author: String?, chapters: List<ExportChapter>): ByteArray {
+        require(chapters.isNotEmpty()) { "没有可导出的章节" }
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            // EPUB OCF：mimetype 必须是第一个条目且不压缩，否则阅读器会当成普通 zip。
+            writeStored(zip, "mimetype", "application/epub+zip".toByteArray(Charsets.US_ASCII))
+            writeDeflated(
+                zip,
+                "META-INF/container.xml",
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>
+                """.trimIndent(),
+            )
+            val ids = chapters.indices.map { "ch${(it + 1).toString().padStart(4, '0')}" }
+            writeDeflated(zip, "OEBPS/content.opf", contentOpf(title, author, chapters, ids))
+            writeDeflated(zip, "OEBPS/nav.xhtml", navXhtml(title, chapters, ids))
+            writeDeflated(zip, "OEBPS/style.css", STYLE_CSS)
+            chapters.forEachIndexed { index, chapter ->
+                writeDeflated(zip, "OEBPS/${ids[index]}.xhtml", chapterXhtml(chapter.title, chapter.content))
+            }
+        }
+        return out.toByteArray()
+    }
+
+    fun txt(title: String, author: String?, chapters: List<ExportChapter>): ByteArray {
+        val builder = StringBuilder()
+        builder.append(title).append("\r\n")
+        if (!author.isNullOrBlank()) builder.append(author).append("\r\n")
+        builder.append("\r\n")
+        chapters.forEach { chapter ->
+            builder.append(chapter.title).append("\r\n")
+            builder.append(chapter.content.trim()).append("\r\n\r\n")
+        }
+        return builder.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun contentOpf(title: String, author: String?, chapters: List<ExportChapter>, ids: List<String>): String {
+        val modified = Instant.now().toString().substringBefore('.').ifEmpty { "1970-01-01T00:00:00Z" } + "Z"
+        val creator = if (author.isNullOrBlank()) "" else "<dc:creator>${escapeXml(author)}</dc:creator>\n    "
+        val manifest = chapters.indices.joinToString("\n    ") { i ->
+            """<item id="${ids[i]}" href="${ids[i]}.xhtml" media-type="application/xhtml+xml"/>"""
+        }
+        val spine = ids.joinToString("\n    ") { """<itemref idref="$it"/>""" }
+        return """
+            <?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0" xml:lang="zh">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="bookid">legadoq-${title.hashCode().toUInt().toString(16)}</dc:identifier>
+                <dc:title>${escapeXml(title)}</dc:title>
+                <dc:language>zh</dc:language>
+                $creator<meta property="dcterms:modified">$modified</meta>
+              </metadata>
+              <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="css" href="style.css" media-type="text/css"/>
+                $manifest
+              </manifest>
+              <spine>
+                $spine
+              </spine>
+            </package>
+        """.trimIndent()
+    }
+
+    private fun navXhtml(title: String, chapters: List<ExportChapter>, ids: List<String>): String {
+        val items = chapters.indices.joinToString("\n        ") { i ->
+            """<li><a href="${ids[i]}.xhtml">${escapeXml(chapters[i].title)}</a></li>"""
+        }
+        return """
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE html>
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh">
+            <head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+            <body>
+              <nav epub:type="toc" id="toc">
+                <h1>目录</h1>
+                <ol>
+                $items
+                </ol>
+              </nav>
+            </body></html>
+        """.trimIndent()
+    }
+
+    private fun chapterXhtml(title: String, content: String): String {
+        // 缓存下来的正文是纯文本：逐行包成 <p>，并且整段转义 —— 书源里的尖括号不能变成标签。
+        val paragraphs = content.split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n") { "<p>${escapeXml(it)}</p>" }
+        return """
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE html>
+            <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh">
+            <head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+            <body>
+              <h1>${escapeXml(title)}</h1>
+              $paragraphs
+            </body></html>
+        """.trimIndent()
+    }
+
+    private fun escapeXml(value: String): String = buildString(value.length + 16) {
+        value.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&apos;")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun writeStored(zip: ZipOutputStream, name: String, bytes: ByteArray) {
+        val crc = CRC32().apply { update(bytes) }
+        val entry = ZipEntry(name).apply {
+            method = ZipEntry.STORED
+            size = bytes.size.toLong()
+            compressedSize = bytes.size.toLong()
+            this.crc = crc.value
+        }
+        zip.putNextEntry(entry)
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+
+    private fun writeDeflated(zip: ZipOutputStream, name: String, text: String) =
+        writeDeflated(zip, name, text.toByteArray(Charsets.UTF_8))
+
+    private fun writeDeflated(zip: ZipOutputStream, name: String, bytes: ByteArray) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+
+    private const val STYLE_CSS = """
+        body { margin: 0 1.2em; line-height: 1.7; font-family: serif; }
+        h1 { font-size: 1.3em; margin: 1em 0 0.8em; }
+        p { margin: 0.6em 0; text-indent: 2em; }
+    """
+}

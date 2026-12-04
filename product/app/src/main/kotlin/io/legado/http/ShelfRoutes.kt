@@ -194,6 +194,32 @@ fun Route.shelfRoutes(
             )
         }
 
+        get("/bookshelf/export") {
+            if (!call.requireSameOriginWrite()) return@get
+            val sourceId = call.request.queryParameters["sourceId"]
+            val bookUrl = call.request.queryParameters["bookUrl"]
+            if (sourceId.isNullOrBlank() || bookUrl.isNullOrBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
+                return@get
+            }
+            val format = when (call.request.queryParameters["format"]?.lowercase()) {
+                "txt" -> io.legado.export.BookExportFormat.TXT
+                else -> io.legado.export.BookExportFormat.EPUB
+            }
+            val file = repository.exportBook(sourceId, bookUrl, format)
+            if (file == null) {
+                call.respond(
+                    HttpStatusCode.Conflict,
+                    ApiError("no_cached_chapters", "这本书还没有缓存的正文，先开启离线缓存读几章再导出"),
+                )
+                return@get
+            }
+            // 中文书名不能直接塞进 filename=，走 RFC 5987 的 filename*。
+            val encoded = java.net.URLEncoder.encode(file.fileName, "UTF-8").replace("+", "%20")
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename*=UTF-8''$encoded")
+            call.respondBytes(file.bytes, ContentType.parse(file.contentType))
+        }
+
         get("/bookshelf/cached-chapters") {
             if (!call.requireSameOriginWrite()) return@get
             val sourceId = call.request.queryParameters["sourceId"]
