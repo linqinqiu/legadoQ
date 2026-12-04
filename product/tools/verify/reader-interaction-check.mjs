@@ -99,8 +99,10 @@ try {
   const snapshot = () => page.evaluate(() => {
     const footer = [...document.querySelectorAll('.reader-paginated-footer span')].map(node => node.textContent?.trim() ?? '').join(' ')
     const counter = /(\d+)\s*\/\s*(\d+)/.exec(footer)
+    const paginated = Boolean(document.querySelector('.reader-paginated-viewport'))
     const viewport = document.querySelector('.reader-paginated-viewport')
-    const rect = viewport?.getBoundingClientRect()
+    // 滚动模式没有分页视口：此时可见区就是浏览器窗口（getBoundingClientRect 本来就是视口坐标）。
+    const rect = viewport?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
     // 采样正文而不是外壳：优先拿视口里第一个可见的 .reader-paragraph 的文字。
     // （第一版用了 elementFromPoint，抓到的是底栏按钮的「目录搜书笔记朗读设置」，判据在比外壳。）
     const visibleParagraphs = () => {
@@ -108,13 +110,19 @@ try {
       return [...document.querySelectorAll('.reader-paragraph')]
         .filter(node => {
           const box = node.getBoundingClientRect()
-          return box.right > rect.left && box.left < rect.right && box.bottom > rect.top && box.top < rect.bottom
+          // 只采「在这一屏开始」的段：跨栏段落在上一页的尾巴不算本页首页。
+          const startsHere = paginated ? box.left >= rect.left - 1 : box.top >= rect.top - 1
+          return startsHere && box.right > rect.left && box.left < rect.right && box.bottom > rect.top && box.top < rect.bottom
         })
         .map(node => (node.textContent ?? '').replace(/\s+/g, ' ').trim())
         .filter(Boolean)
     }
     const paragraphs = visibleParagraphs()
+    const allParagraphs = [...document.querySelectorAll('.reader-paragraph')]
+    const firstNode = allParagraphs.find(node => visibleParagraphs().includes(node.textContent?.replace(/\s+/g, ' ').trim() ?? ''))
     return {
+      texts: paragraphs,
+      firstIndex: firstNode ? allParagraphs.indexOf(firstNode) : -1,
       page: counter ? Number(counter[1]) : null,
       total: counter ? Number(counter[2]) : null,
       first: paragraphs[0]?.slice(0, 24) ?? '',
@@ -334,6 +342,55 @@ try {
   check('续读：重新打开回到离开位置附近（页码差 ≤1）',
     afterReopen.page !== null && beforeExit.page !== null && Math.abs(afterReopen.page - beforeExit.page) <= 1,
     `离开第 ${beforeExit.page} 页「${beforeExit.first.slice(0, 8)}」→ 回来第 ${afterReopen.page} 页「${afterReopen.first.slice(0, 8)}」`)
+
+  // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
+  // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
+  // 少了这一步用户每切一次模式就像被随机传送到书里另一处。
+  const pressSettings = async () => {
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(node => node.textContent?.trim() === '设置')
+      button?.click()
+    })
+    await page.waitForSelector('.settings-tabs', { timeout: 20000 })
+  }
+  const pressMode = async (label) => {
+    await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('.settings-tabs [role=tab]')]
+        .find(node => node.textContent?.includes('行为'))
+      tab?.click()
+    })
+    await page.waitForFunction(() => [...document.querySelectorAll('.page-modes button')]
+      .some(node => node.textContent?.includes('平移分页') || node.textContent?.includes('连续滚动')),
+    { timeout: 20000 })
+    await page.evaluate((text) => {
+      const button = [...document.querySelectorAll('.page-modes button')]
+        .find(node => node.textContent?.trim() === text)
+      button?.click()
+    }, label)
+  }
+  const paginateBefore = await snapshot()
+  await pressSettings()
+  await pressMode('连续滚动')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.reading-content .reader-flow-chapter', { timeout: 20000 })
+  await new Promise(resolve => setTimeout(resolve, 700))
+  const afterScroll = await snapshot()
+  // 严格相等做不到：分页是多栏裁切、滚动是重新排版，同一段的起点在两边差几个像素就会换到相邻段。
+  // 这里钉的是用户可感的语义 —— 切过去之后，第一个可见段仍然属于「切换前那一页的正文」。
+  // 严格相等做不到：分页是多栏裁切、滚动是重新排版，段首差几像素就可能落到相邻段。
+  // 钉住「切换后仍在同一个段落附近（±1 段）」，等同于用户看到的内容没跳页。
+  check('切到连续滚动：停留位置不变',
+    paginateBefore.firstIndex >= 0 && Math.abs(afterScroll.firstIndex - paginateBefore.firstIndex) <= 1,
+    `分页首段 #${paginateBefore.firstIndex}「${paginateBefore.first.slice(0, 8)}」→ 滚动首段 #${afterScroll.firstIndex}「${afterScroll.first.slice(0, 8)}」`)
+  await pressSettings()
+  await pressMode('平移分页')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.reader-paginated-column-body', { timeout: 20000 })
+  await new Promise(resolve => setTimeout(resolve, 700))
+  const backToPaginate = await snapshot()
+  check('切回平移分页：停留位置不变',
+    backToPaginate.first === paginateBefore.first || backToPaginate.page === paginateBefore.page,
+    `分页首段「${paginateBefore.first.slice(0, 10)}」页 ${paginateBefore.page} → 切回「${backToPaginate.first.slice(0, 10)}」页 ${backToPaginate.page}`)
 
   check('没有未捕获的页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } finally {
