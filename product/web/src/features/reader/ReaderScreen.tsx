@@ -18,6 +18,7 @@ import { readerImageSrc } from './content/readerImage'
 import { TapAction, zoneAt } from './interaction/tapZones'
 import { tapIntent } from './interaction/tapIntent'
 import { isMediaType } from '../../lib/bookType'
+import { canOpenMarkingMenu } from './notes/markingMenuGate'
 import { useReaderBookmark } from './useReaderBookmark'
 import { splitByTerm } from './searchTerm'
 import { performanceMonitor } from '../../lib/performance'
@@ -2378,7 +2379,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       refs={{ main: readerMainRef, viewport: viewportRef, body: bodyRef, anchor: anchorSectionRef, sentinel: chunkSentinelRef }}
       events={{
         // 抽屉盖着正文时不弹划词快捷条：菜单会浮在抽屉上面，用户还没看见正文就先看见菜单。
-        onMouseUp: () => { if (!activeDrawer) notesApi.onReaderMouseUp() },
+        onMouseUp: () => { if (canOpenMarkingMenu({ activeDrawer, loading })) notesApi.onReaderMouseUp() },
         onPointerDown, onPointerUp, onPointerCancel, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu,
       }}
       pagination={{
