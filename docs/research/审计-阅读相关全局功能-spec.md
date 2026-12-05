@@ -34,7 +34,7 @@
 - [~] 分页规则（`nextContentUrl`/`page`）：`RuleRunner.contentPage`；有单测，无「翻到下一页正文」的真浏览器判据。
 - [x] `preUpdateJs`：不执行（设计决定），`SourceCodec.scanIncompatibilities` 告警已由 `SourceCodecTest`「warns about rules the server does not execute」钉住。
 - [x] `cacheContent`：上游是批量回存控制；本仓始终按书架缓存策略回存，`ruleContent.cacheContent` 出现即告警，由同一判据钉住。
-- [~] `postUpdateJs`/`postUpdateJs` 类钩子在阅读时的触发点：`RuleRunner` 有实现位置，但审计未列全，标 `[待核]`。
+- [~] `ruleToc` 的 `preUpdateJs`/`postUpdateJs`：**都只有告警、没有执行点**（2026-12-05 全仓 grep，`product/app/src/main/kotlin` 里除 `source/SourceCodec.kt` 的告警文案外零命中；2026-12-05 起 `postUpdateJs` 也补上导入告警，与 `preUpdateJs` 同档，判据见 `SourceCodecTest` 的 `warns about rules the server does not execute`）。阅读链路（翻页/换章/回页）不触发任何目录重刷，只有显式「刷新目录」/「更新书籍」走 `http/TocRulesRoutes.kt`，那里同样不跑这两个脚本。
 
 ## D TTS（后端 9 端点 + 前端）
 - [x] 音色列表、会话创建/分块/控制/删除/音频/事件、`speak`：`http/TtsRoutes.kt` 的 `/api/tts/*`；`TtsRoutesHttp`/`TtsSession` 判据。
