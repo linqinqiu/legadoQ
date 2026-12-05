@@ -243,7 +243,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 
 - 版本：`product/app/build.gradle` 的 `version`，运行中以 `/healthz` 为准；
 - 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-05 撰写时 0.5.0 / 157 条 / 19 组）；
-- 测试与覆盖率：`product/docs/restructure/facts.md`（前端最近一次全量实测 2026-12-05：**1,457 项 / 0 失败**，见 facts.md §34；后端仍以 2026-12-02 的 1,284 项 / 171 suite 为最近参考，12-05 三次 `:app:test` 未取到通过数，原因见 facts.md §34.1）。
+- 测试与覆盖率：`product/docs/restructure/facts.md`（最近一次全量实测 2026-12-05：后端 **1,318 项 / 176 suite / 0 失败**、前端 **1,457 项 / 0 失败**，见 facts.md §34.1）。
 
 最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。
 
