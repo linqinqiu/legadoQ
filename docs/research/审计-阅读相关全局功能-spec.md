@@ -1,0 +1,60 @@
+# 阅读相关全局功能审计（spec 清单）
+
+> 2026-12-05。目的：把「阅读」这一条链上所有用户可见能力按功能分组列全，每项标状态与判据位置，作为后续实现的边界（不是按现有测试或 bug 报告为范围）。
+> 状态：`[x]` 有自动化判据 · `[~]` 部分覆盖/只有渲染骨架 · `[ ]` 无判据（待补） · `[!]` 已知缺陷。
+> 入口一律写 `文件:符号`，不抄行号（会漂移）。
+
+## A 阅读会话核心（打开 → 读 → 关）
+- [x] 打开书籍/章节：`features/reader/useReaderChapterContent.ts`（`fetchContent`）、`lib/api/domains/search.ts`（`content`）。
+- [x] 续读回原页：`usePaginationMeasurement.ts`（`pageStarts` + `layout.pageCount - 1` 夹取）、`ReaderScreen.tsx:readViewportPosition`；门禁 `reader-interaction-check.mjs`「续读」组。
+- [x] 翻页/换章落点：`interaction/tapIntent.ts` + `ReaderScreen.runTapAction`；判据 `web/test/TapIntent.test.ts` 5 条。
+- [x] 模式切换（分页↔滚动）：`core/viewportAnchor.ts`、`ReaderScreen.pendingModePositionRef`；门禁「切模式」组。
+- [x] 离线先读缓存：`lib/offlineStorage.ts`（`preferOfflineFirst`）、`domains/search.ts`；判据 `web/test/offline-pwa.test.ts` 4 条 + 门禁断网演练。
+- [x] 阅读进度上报/节流：`useReaderProgress.ts`、`useReadingLog.ts`；后端 `/api/reading-progress`。
+- [~] 自动翻页：`useReaderAutoTurn.ts`；门禁有「1 秒间隔 4.5 秒内翻页」，但「滚动模式/漫画模式下的自动翻页」无判据。
+- [~] 阅读统计：`ReaderStatsDialog.tsx`；后端 `GET /api/reading/statistics` 有 HTTP 判据，前端数字与后端口径的一致性无判据。
+- [ ] 会话恢复（刷新后回到原书原章）：依赖进度接口，无专门判据。
+
+## B 阅读器界面与交互
+- [x] 工具栏呼出/收起：点中间 `toggle-toolbars`；门禁 `reader-interaction-check.mjs` 47 条含该项。
+- [x] 目录：`ReaderCatalog.tsx` + `VirtualChapterList.tsx`；过滤/倒序/当前章定位有判据（`TocFilter.test.ts`、门禁）。
+- [x] 书内搜索：`ReaderHeader` 的「搜索本书」→ 结果列表 → 跳回高亮；门禁 2 条 + 进度落点 1 条。
+- [x] 笔记/划线/书签：`useReaderNotes.ts`、`useReaderBookmark.ts`、`NotesPanel`；`note-check.mjs` 22 条（含复制入参、导出、跳回）。
+- [x] 段评浮层：`ReaderMarkingMenu` → 段评面板；门禁 1 条（本地书无 ruleReview 时的空态）。
+- [x] 图片灯箱：`ReaderImageLightbox.tsx`；门禁有开/关/方向键平移。
+- [~] 快捷键：`interaction/shortcuts.ts` + `web/test/Shortcuts.test.ts`（表内一致），真浏览器只覆盖 PageUp/PageDown/空格。
+- [ ] 划词浮层的「复制为引用」：`ReaderScreen.tsx:items.push({label:'复制为引用'})`，无判据（「复制」已钉入参）。
+
+## C 书源规则在阅读链路
+- [x] 目录规则：`rules/RuleRunner.chapters`；`TocRefreshHttpTest`/`CacheDaoTocTest`。
+- [x] 正文规则：`rules/RuleRunner.content`；`ApiRoutesHttpTest` 的正文用例、`ContentRule*` 判据。
+- [~] 分页规则（`nextContentUrl`/`page`）：`RuleRunner.contentPage`；有单测，无「翻到下一页正文」的真浏览器判据。
+- [ ] `preUpdateJs`：不执行（设计决定），`SourceCodec.scanIncompatibilities` 已告警；无「告警出现」的判据。
+- [ ] `cacheContent`：上游是批量回存控制；本仓未实现，只告警。
+- [~] `postUpdateJs`/`postUpdateJs` 类钩子在阅读时的触发点：`RuleRunner` 有实现位置，但审计未列全，标 `[待核]`。
+
+## D TTS（后端 9 端点 + 前端）
+- [x] 音色列表、会话创建/分块/控制/删除/音频/事件、`speak`：`http/TtsRoutes.kt` 的 `/api/tts/*`；`TtsRoutesHttp`/`TtsSession` 判据。
+- [~] 前端播放器：`features/reader/tts/`；只有渲染骨架，无「播放中暂停/续播/切章」判据。
+- [ ] 音色/语速/音调设置的持久化：无判据。
+
+## E 替换规则（后端 8 端点）
+- [x] CRUD/批量删除/启停/导入导出/预览：`http/ReplaceRulesRoutes.kt` 的 `/api/replace-rules/*`；`ReplaceRules*` 判据。
+- [~] 正文应用点：`rules/RuleRunner` 的替换入口有单测，但「搜索/目录/正文三处都生效」无差分判据。
+- [ ] 与阅读器的交互（设置面板入口）：无判据。
+
+## F RSS / 订阅阅读入口
+- [~] RSS 阅读：`http/RssRoutes.kt` 的 `/api/rss/*` + `features/rss/RssPanel.tsx`；接口有判据，阅读器内打开 RSS 文章的链路无判据。
+- [ ] 订阅（`/api/subscriptions`）到阅读的衔接：无判据。
+
+## G 承重测试与门禁
+- [x] 后端：`ApiRoutesHttpTest`、`BackupImportTest`、`CompatGoldenTest`、`DatabaseTest`、`E2EScenariosTest` 等（174 文件 / 1,315 项）。
+- [x] 前端：`npm --prefix product/web test`（1,366 项）。
+- [x] 真浏览器：`reader-interaction-check.mjs` 47 条、`note-check.mjs` 22 条、`reading-log-check.mjs` 8 条。
+- [ ] 覆盖率盲区：`features/reader/tts/`、`ReaderStatsDialog`、`ReaderImageLightbox` 的交互分支；`extractKey` 之类配置迁移函数。
+
+## 下一批实现（按价值）
+1. 「复制为引用」入参判据（现有注入法可直接抄）。
+2. TTS 前端播放器判据（播放/暂停/续播）。
+3. 分页规则 `nextContentUrl` 真浏览器判据（用本地 JSON 源让第 1 章第 2 页返回另一段）。
+4. 替换规则三处生效的差分判据。
