@@ -12,6 +12,7 @@ import {
   HttpAudioTtsEngine,
   ITtsEngine,
   isPlayInterruptedError,
+  ttsEngineKind,
   TtsPlayState,
   TtsSpeakMode,
   WebSpeechEngine,
@@ -93,7 +94,7 @@ export function useReaderTts({
   const activeSentenceText = currentChunk?.text || ''
 
   const getTtsEngine = useCallback((type: TtsEngineType): ITtsEngine => {
-    if (type === 'webSpeech') {
+    if (ttsEngineKind(type) === 'web-speech') {
       if (!webSpeechEngineRef.current) {
         webSpeechEngineRef.current = new WebSpeechEngine()
       }
