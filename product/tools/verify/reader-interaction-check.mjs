@@ -273,6 +273,46 @@ try {
   const afterPrev = await speakTexts()
   check('朗读：上一句也会重新调引擎', afterPrev.length > afterNext.length,
     `speak ${afterNext.length} → ${afterPrev.length}`)
+  const speedOf = () => page.evaluate(() => {
+    const label = [...document.querySelectorAll('.tts-section-label')]
+      .find(node => (node.textContent ?? '').includes('语速'))
+    const input = label?.closest('.tts-setting-section')?.querySelector('input.tts-slider')
+    return input ? { value: input.value, max: Number(input.max) } : null
+  })
+  await page.evaluate(() => document.querySelector('button[title="朗读与调音设置"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const speedBefore = await speedOf()
+  const speedNext = String(Math.min(Number(speedBefore?.max ?? 3), Number(speedBefore?.value ?? 1) + 0.5))
+  await page.evaluate(value => {
+    const label = [...document.querySelectorAll('.tts-section-label')]
+      .find(node => (node.textContent ?? '').includes('语速'))
+    const input = label?.closest('.tts-setting-section')?.querySelector('input.tts-slider')
+    if (!input) return
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, speedNext)
+  await new Promise(resolve => setTimeout(resolve, 300))
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.evaluate(() => document.querySelector('button[title="朗读与调音设置"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const speedAfter = await speedOf()
+  check('朗读设置：语速改动后重开仍记得', speedAfter?.value === speedNext,
+    `${speedBefore?.value} → ${speedNext}，重开「${speedAfter?.value}」`)
+  await page.evaluate(value => {
+    const label = [...document.querySelectorAll('.tts-section-label')]
+      .find(node => (node.textContent ?? '').includes('语速'))
+    const input = label?.closest('.tts-setting-section')?.querySelector('input.tts-slider')
+    if (!input) return
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, speedBefore?.value ?? '1')
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 300))
   await page.evaluate(() => document.querySelector('button[title="退出听书"]')?.click())
   await new Promise(resolve => setTimeout(resolve, 400))
   const ttsStopped = await page.evaluate(() => (window.__ttsCalls ?? []).some(call => call.kind === 'stop'))
