@@ -51,9 +51,9 @@
 - [ ] 订阅（`/api/subscriptions`）到阅读的衔接：无判据。
 
 ## G 承重测试与门禁
-- [x] 后端：`ApiRoutesHttpTest`、`BackupImportTest`、`CompatGoldenTest`、`DatabaseTest`、`E2EScenariosTest` 等（174 文件 / 1,315 项）。
-- [x] 前端：`npm --prefix product/web test`（1,366 项）。
-- [x] 真浏览器：`reader-interaction-check.mjs` 47 条、`note-check.mjs` 22 条、`reading-log-check.mjs` 8 条。
+- [x] 后端：`ApiRoutesHttpTest`、`BackupImportTest`、`CompatGoldenTest`、`DatabaseTest`、`E2EScenariosTest` 等（176 文件 / 1,316 项，2026-12-05 实测）。
+- [x] 前端：`npm --prefix product/web test`（1,422 项，2026-12-05 实测）。
+- [x] 真浏览器：`reader-interaction-check.mjs`、`note-check.mjs`、`reading-log-check.mjs`——具体条数以脚本输出为准（2026-12-05 最近实跑 63 / 22 / 8）。
 - [~] 覆盖率盲区：`OtherSettingsPanel.tsx` 已由 `OtherSettingsPanel.test.ts`（SSR 4 条）从 11% 提到 **95%**（2026-12-05）；`dialogs/RefreshChaptersModal.tsx` 也已由 `RefreshChaptersModal.test.ts`（SSR 4 条）从 12% 提到 **66%**；`dialogs/BookSearchDialog.tsx` 也已由 `BookSearchDialog.test.ts`（SSR 3 条）从 14% 提到 **76%**；`notes/NotesPanel.tsx` 也已由 `NotesPanel.test.ts`（SSR 5 条）从 16% 提到 **88%**；`settingsPanel/BehaviorTab.tsx` 也已由 `BehaviorTab.test.ts`（SSR 4 条）从 17% 提到 **100%**；`ReaderHeader.tsx` 也已由 `ReaderHeader.test.ts`（SSR 5 条）从 18% 提到 **100%**；`NoteHighlights.tsx` 也已由 `NoteHighlights.test.ts`（6 条）从 23% 提到 **100%**；`notes/NoteToolbar.tsx` 也已由 `NoteToolbar.test.ts`（SSR 2 条）从 39% 提到 **94%**；`tts/sleepTimer.ts` 为 2026-12-05 新抽的纯函数（`sleepTimerSeconds`/`sleepTimerLabel`，5 条判据，**100%**），`TtsPlayerBar.tsx` 随之到 **100%**；仍低的是 `tts/ReaderTtsManager.tsx`(12%，编排层)、`usePaginationMeasurement.ts`(40%，DOM 测量路径需 jsdom) 与 `ReaderScreen.tsx`(45%)。
 
 ## 下一批实现（按价值）
