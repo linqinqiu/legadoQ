@@ -990,3 +990,21 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 
 未因本轮改动的口径缺口：STATUS §7 的真实供应商账号 / NAS 私网 / 手机 App 恢复 / 真实源搜索与上游代理收尾；`http` / `ai` 覆盖率仍最薄；产物未签名。
 
+
+## 35. 2026-12-06 供应链治理实测（钉 SHA / 许可证 / SBOM / 漏洞扫描）
+
+外部评估（对公开仓库的一次扫描）提出「固定 Actions 版本、补依赖与产物安全扫描、继续拆大文件」。
+按本仓实测重新对账后落地了前两条中说得住的部分，数字如下（口径：2026-12-06，Windows 本机 + GitHub Actions）。
+
+| 项 | 实测 | 命令 / 口径 |
+|---|---|---|
+| Actions 钉 SHA | **53 处 `uses:` 全部钉 40 位 commit**，行尾留 `# vX.Y.Z` 供 dependabot 刷新 | `node tools/verify/action-pins-check.mjs` 6/6 PASS；把一行改回 `@v4` 时该门禁 FAIL（已负向验证） |
+| dependabot | github-actions(`/`) + npm(`/product/web`) + gradle(`/product`)，weekly 周一 06:00 | `.github/dependabot.yml`；首推后 3 条 update 运行均 success |
+| 发行产物许可证 | jar 根含 `LICENSE`(35,137 B) 与 `NOTICE.md`(1,075 B)；桌面包 `legadoq/{LICENSE,NOTICE}.txt`；镜像 `COPY LICENSE NOTICE.md /app/` | `node tools/verify/distribution-license-check.mjs` 11/11 PASS；`legado-0.5.0-all.jar` 13,042 entries；`legadoq-desktop-0.5.0.zip` 60.2 MB / 182 条 |
+| SBOM | jar → SPDX-2.3 **28 包**（27 带 maven purl，8.9 s）；前端 → CycloneDX 1.5 **11 组件** | `syft 1.57.2`（版本+sha256 写死）；CI `build-jar` 在 `5b8ac79` 上实跑通过 |
+| 漏洞扫描 | 升级前 **35 条**（Critical 1 / High 15 / Medium 19）；升级后 **3 条**（Critical 0 / High 1 / Medium 2） | `grype 0.122.1` 对同一份 SBOM；唯一 Critical = netty-handler SNI 绕过（GHSA-c4c3-7fpv-j4q5） |
+| 依赖升级 | `io.netty:netty-bom 4.2.17.Final`（platform）+ `json-smart 2.5.2`；`jsoup` 按 #3811 的禁令**未动**（当前唯一 High 的来源） | `sh ./gradlew :app:dependencies --configuration runtimeClasspath` 解析后 netty 全线 4.2.17 |
+| 回归 | `:app:test` **BUILD SUCCESSFUL 4m43s**（升级后）；前端 `1458` 项 / 0 失败 | 全量，非抽样 |
+
+口径提醒：`ls -t` 在本机 MSYS 中不按 mtime 排序（输出与不带 `-t` 相同），选"最新 jar"要用
+`ls -1 … | sort -V | tail -1`。CI 里 build 目录干净，两种写法等价，但本地复跑会选到旧包。
