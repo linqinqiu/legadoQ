@@ -245,6 +245,20 @@ test('同 url 的两章都要渲染得出：key 带章节序号（服务端不�
   assert.doesNotMatch(src, /key=\{chapter\.url\}/)
 })
 
+test('目录行带 aria-current="page" 标出正在读的章（读屏能报「当前页」）', () => {
+  const chapters = [
+    { index: 0, title: '第1章 甲', url: '/c/a' },
+    { index: 1, title: '第2章 乙', url: '/c/b' },
+    { index: 2, title: '第3章 丙', url: '/c/c' },
+  ]
+  const html = renderToStaticMarkup(React.createElement(VirtualChapterList, {
+    chapters, activeChapterIndex: 1, onSelect: () => {}, itemHeight: TOC_ROW_HEIGHT, overscan: 8,
+  }))
+  assert.equal(html.match(/aria-current="page"/g)?.length ?? 0, 1, '只有当前章那一行')
+  const activeRow = html.split('<button').slice(1).find(row => row.includes('第2章 乙'))
+  assert.ok(activeRow?.includes('aria-current="page"'), '当前章那一行必须带 aria-current')
+})
+
 test('行高只有一个来源：TOC_ROW_HEIGHT 必须等于样式表里的 --row-h-list', () => {
   const css = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'styles.css'), 'utf8')
   const declared = Number(css.match(/--row-h-list:\s*(\d+(?:\.\d+)?)px/)?.[1])
