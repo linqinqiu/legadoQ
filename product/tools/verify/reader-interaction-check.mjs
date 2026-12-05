@@ -401,6 +401,17 @@ try {
   check('按 ← 与点左半屏等价（shortcuts 接线）',
     afterKeyLeft.page === start.page, `按键回到 ${afterKeyLeft.page}，起点 ${start.page}`)
 
+  // ③.1 会话恢复：刷新页面后仍在同一本书、同一章，正文还在
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.md3-topbar', { timeout: 15000 })
+  await page.waitForFunction(() => document.body.innerText.includes('探针正文'), { timeout: 15000 })
+  const restored = await page.evaluate(() => ({
+    title: document.querySelector('.md3-topbar-title')?.textContent?.trim() ?? '',
+    text: document.body.innerText.includes('探针正文'),
+  }))
+  check('会话恢复：刷新后仍在同一章且正文还在',
+    restored.title.includes('交互探针') && restored.text, `标题「${restored.title}」正文 ${restored.text}`)
+
   // ③.5 灯箱：点正文配图 → 预览打开 → 滚轮放大 → 双击复位 → 关闭。
   // 配图来自第一章的 `![探针图](/reader-probe.svg)`（站内绝对路径，渲染成 <img> 而不是文字）。
   await page.evaluate(() => document.querySelector('.reader-paginated-column-body')?.scrollTo({ top: 0 }))

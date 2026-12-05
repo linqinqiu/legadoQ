@@ -13,7 +13,7 @@
 - [x] 阅读进度上报/节流：`useReaderProgress.ts`、`useReadingLog.ts`；后端 `/api/reading-progress`。
 - [~] 自动翻页：`useReaderAutoTurn.ts`；门禁有「1 秒间隔 4.5 秒内翻页」，但「滚动模式/漫画模式下的自动翻页」无判据。
 - [~] 阅读统计：`ReaderStatsDialog.tsx`；后端 `GET /api/reading/statistics` 有 HTTP 判据，前端数字与后端口径的一致性无判据。
-- [ ] 会话恢复（刷新后回到原书原章）：依赖进度接口，无专门判据。
+- [x] 会话恢复（刷新后回到原书原章）：`reader-interaction-check.mjs`「会话恢复：刷新后仍在同一章且正文还在」（2026-12-05，标题回到「第 1 节交互探针」且正文仍在）。
 
 ## B 阅读器界面与交互
 - [x] 工具栏呼出/收起：点中间 `toggle-toolbars`；门禁 `reader-interaction-check.mjs` 47 条含该项。
@@ -24,7 +24,7 @@
 - [x] 图片灯箱：`ReaderImageLightbox.tsx`；门禁有开/关/方向键平移。
 - [x] 阅读设置抽屉：齿轮开合、字号步进实时生效、关掉再开仍记住（门禁 2026-12-05，3 条）；其余分页签（皮肤/行为/颜色）仍只有渲染判据。
 - [~] 快捷键：`interaction/shortcuts.ts` + `web/test/Shortcuts.test.ts`（表内一致），真浏览器只覆盖 PageUp/PageDown/空格。
-- [ ] 划词浮层的「复制为引用」：`ReaderScreen.tsx:items.push({label:'复制为引用'})`，无判据（「复制」已钉入参）。
+- [x] 划词浮层的「复制为引用」：`note-check.mjs`「复制为引用带上了正文与出处」（断言入参以选中正文开头且含 `—— 《`）。
 
 ## C 书源规则在阅读链路
 - [x] 目录规则：`rules/RuleRunner.chapters`；`TocRefreshHttpTest`/`CacheDaoTocTest`。
