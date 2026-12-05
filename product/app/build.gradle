@@ -326,6 +326,11 @@ dependencies {
     api project(':core:ops')
     implementation project(':core:data')
     implementation "io.ktor:ktor-server-netty:3.4.3"
+    // 供应链：ktor 3.4.3 把 netty 解析到 4.2.12.Final，netty-handler 在其中有一条 SNI 路由绕过
+    // （Critical，修复在 4.2.17）。用 BOM 抬整条 4.2 线，避免只抬单个模块造成混版。
+    implementation(platform(libs.netty.bom))
+    // json-smart 2.5.0 的不受控递归（High，修复在 2.5.2）；仅被 json-path/nimbus 间接用到。
+    implementation(libs.json.smart)
     // CIO 暂时留着：
     // - `stalled-client-check` 对照实验要用它证明「阻塞写」才是根因（2026-11-16 实测，见 docs/sessions）；
     // - 网关类功能（AI 外呼、书源抓取）不依赖它，删掉只需改这一行与 Application.kt。
