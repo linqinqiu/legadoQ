@@ -117,6 +117,13 @@ if (fs.existsSync(icon)) fs.copyFileSync(icon, path.join(imageRoot, 'app.ico'))
 const trayIcon = path.join(ROOT, 'web/public/brand-logo-96.png')
 if (fs.existsSync(trayIcon)) fs.copyFileSync(trayIcon, path.join(imageRoot, 'app.png'))
 
+// 5.2) 分发合规：GPL-3.0 要求随二进制给出许可证正文与源码出处，桌面包是发行三资产之一。
+//      txt 后缀让 Windows 双击就能用记事本打开 —— 用户不认识没后缀的 LICENSE。
+for (const [src, name] of [[path.join(ROOT, 'LICENSE'), 'LICENSE.txt'], [path.join(ROOT, 'NOTICE.md'), 'NOTICE.txt']]) {
+  if (!fs.existsSync(src)) fail(`缺 ${path.relative(ROOT, src)}：桌面包必须随附许可证与来源说明`)
+  fs.copyFileSync(src, path.join(imageRoot, name))
+}
+
 // 5.5) 便携包的自解释文件：解压后双击哪个、数据在哪、怎么卸。
 //      没有安装器时，这三句就是"便捷使用"的全部说明 —— 不能指望用户去看 README。
 fs.writeFileSync(

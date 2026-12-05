@@ -31,7 +31,7 @@ node scripts/run-all-gates.mjs --filter=ui  # 只跑名字含 ui 的
 | 类别 | 数量 | 特征 | 何时跑 |
 |---|---|---|---|
 | **冒烟三件套** | 3 | 快、覆盖面大、不依赖具体书源 | 每次 push / PR |
-| **离线治理** | 1 | `action-pins-check`：只读仓库文件，不碰服务/浏览器 | 每次 push / PR |
+| **离线治理** | 2 | `action-pins-check` / `distribution-license-check`：只读仓库文件，不碰服务/浏览器 | 每次 push / PR |
 | **真浏览器门禁** | 34 | 需 Chrome + 服务在跑，单个 10~275 秒 | main 推送 / 发版前 |
 | **普查类** | 若干 | 只产出数据（`*-census.mjs` / `snapshot*`），不是判据 | 需要数据时手动跑 |
 | **诊断类** | 若干 | 排查问题用，无断言 | 出问题时手动跑 |
@@ -58,9 +58,12 @@ node tools/verify/opensource-hygiene-check.mjs   # 11 项
 
 # 4) 供应链：Actions 全部钉 40 位 SHA + dependabot 在位（离线，不需要服务）
 node tools/verify/action-pins-check.mjs         # 6 项
+
+# 5) 分发合规：jar / 镜像 / 桌面包随附 GPL-3.0 正文与源码出处（离线；构建过才有产物层判据）
+node tools/verify/distribution-license-check.mjs   # 11 项
 ```
 
-前三条都绿 = 可以发版；第 4 条是**结构判据**（防 `uses:` 被改回可移动标签），
+前三条都绿 = 可以发版；第 4、5 条是**结构判据**（防 `uses:` 被改回可移动标签、防发行产物丢许可证），
 离线即跑，CI 在 `smoke` job 里排在开源卫生之后。
 
 ### 2.1 前端体积预算（`bundle-budget-check.mjs`）
@@ -85,7 +88,7 @@ CI 接线：`ci.yml` 的 `web-check`（build 之后）与 `build-jar.yml` 的 `b
 
 | Job | 触发 | 跑什么 |
 |---|---|---|
-| `smoke` | push to main / 手动 | 上面四条（含离线供应链门禁） |
+| `smoke` | push to main / 手动 | 上面五条（含两条离线门禁） |
 | `full` | 手动（`full=true`）/ release | 全部 `*-check.mjs`，串行，跑完汇总 |
 
 **为什么 `selfcheck` 设 `continue-on-error`**：它真的联网打书源站，

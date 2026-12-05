@@ -30,6 +30,7 @@
     "verify:action-pins": "node tools/verify/action-pins-check.mjs",
     "verify:backup-preview-ui": "node tools/verify/backup-preview-ui-check.mjs",
     "verify:backup-real-sample": "node tools/verify/backup-real-sample-check.mjs",
+    "verify:distribution-license": "node tools/verify/distribution-license-check.mjs",
     "doctor": "node scripts/doctor.mjs",
     "pr": "node scripts/tasks.mjs pr",
     "full": "node scripts/tasks.mjs full",

@@ -44,6 +44,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gosu && rm -rf 
     && groupadd --system legado && useradd --system --gid legado legado
 WORKDIR /app
 COPY --from=server-build /src/app/build/install/legado/ ./
+# 分发合规：GPL-3.0 要求镜像里带许可证正文与源码出处（NOTICE.md 写了对应源码地址）。
+COPY LICENSE NOTICE.md /app/
 COPY app/docker-entrypoint.sh /app/entrypoint.sh
 RUN chmod 755 /app/entrypoint.sh
 # 容器内需绑 0.0.0.0，才能被宿主发布的端口访问；对外的安全边界由部署方
