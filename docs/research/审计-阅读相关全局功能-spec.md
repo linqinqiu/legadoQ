@@ -12,7 +12,7 @@
 - [x] 离线先读缓存：`lib/offlineStorage.ts`（`preferOfflineFirst`）、`domains/search.ts`；判据 `web/test/offline-pwa.test.ts` 4 条 + 门禁断网演练。
 - [x] 阅读进度上报/节流：`useReaderProgress.ts`、`useReadingLog.ts`；后端 `/api/reading-progress`。
 - [~] 自动翻页：`useReaderAutoTurn.ts`；门禁有分页模式与**滚动模式**（章末切章）两条 1 秒间隔判据；漫画模式的自动翻页仍无判据。
-- [~] 阅读统计：`ReaderStatsDialog.tsx`；后端 `GET /api/reading/statistics` 有 HTTP 判据，前端数字与后端口径的一致性无判据。
+- [x] 阅读统计：聚合口径只有一份——后端 `GET /api/reading-log` 回「一天·一本书·秒数」，前端 `summarizeReading` 负责今天/累计/活跃天/连续天数/最常读的换算（`test/ReadingStats.test.ts` 7 条覆盖聚合、并列排序、跨月跨年与时长格式）；写入侧 `ReadingLogTest` 钉住「POST 累加、GET 读回」的路由契约、前端侧 `ReadingLog.test.ts`（按天聚合与时长格式）与 `ReaderReadingLog.test.ts`（上报节奏）另有 10 条。2026-12-05 核对后无独立「口径一致性」判据可补——后端不做二次聚合，不存在两套口径。
 - [x] 会话恢复（刷新后回到原书原章）：`reader-interaction-check.mjs`「会话恢复：刷新后仍在同一章且正文还在」（2026-12-05，标题回到「第 1 节交互探针」且正文仍在）。
 
 ## B 阅读器界面与交互
