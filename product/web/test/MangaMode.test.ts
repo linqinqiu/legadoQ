@@ -121,7 +121,7 @@ test('接线：双页顺序、按屏翻页、页进度都接上了', () => {
   assert.match(screen, /if \(isMangaMode\) \{\s*const page = mangaRef\.current\.pages\[mangaRef\.current\.start\]/, '页号换成字符偏移落库')
   assert.match(screen, /mangaIndexAtOffset\(paragraphStarts, mangaPageList, saved\.charOffset\)/, '重开回到上次那一屏')
   assert.match(screen, /reportProgress\(\{ chapterIndex, total: currentBook\.chapters\.length, fraction: position \}\)/, '漫画按屏上报进度')
-  assert.match(screen, /const paginate = settings\.pageMode === 'paginate' \|\| isMangaMode/, '滚动模式下漫画也按屏翻')
+  assert.match(screen, /paginate: settings\.pageMode === 'paginate' \|\| isMangaMode/, '滚动模式下漫画也按屏翻（交给 tapIntent 时同样按屏翻）')
   assert.match(screen, /manga-page-spread/, '双页要挂得上去')
 })
 

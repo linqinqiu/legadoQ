@@ -14,6 +14,7 @@ import { shouldFinishReaderGesture, shouldStartReaderGesture, type ReaderGesture
 import { contentRecoveryLabel, resolveContentRecovery } from '../../lib/shelfSourceFallback'
 import { readerImageSrc } from './content/readerImage'
 import { TapAction, zoneAt } from './interaction/tapZones'
+import { tapIntent } from './interaction/tapIntent'
 import { isMediaType } from '../../lib/bookType'
 import { useReaderBookmark } from './useReaderBookmark'
 import { splitByTerm } from './searchTerm'
@@ -2131,32 +2132,24 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 格子表在 `settings.tapZones`，出厂那张与改动前逐字一致；这里只负责"动作 → 行为"。
    */
   const runTapAction = useCallback((action: TapAction) => {
-    // 漫画即使开着"连续滚动"也是按屏翻 —— 一屏只有一张图，滚不动，点两侧该翻页而不是滚。
-    const paginate = settings.pageMode === 'paginate' || isMangaMode
-    if (action === 'previous') {
-      if (paginate) {
-        goPrevPage()
-        return
-      }
-      if (isAtTopBoundary(window.scrollY)) changeChapter(chapterIndex - 1, 'last')
-      else window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' })
-      return
+    const intent = tapIntent(action, {
+      // 漫画即使开着「连续滚动」也是按屏翻 —— 一屏只有一张图，滚不动，点两侧该翻页而不是滚。
+      paginate: settings.pageMode === 'paginate' || isMangaMode,
+      atTop: isAtTopBoundary(window.scrollY),
+      atBottom: isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight),
+    })
+    switch (intent) {
+      case 'page-prev': goPrevPage(); return
+      case 'page-next': goNextPage(); return
+      case 'chapter-prev': changeChapter(chapterIndex - 1, 'last'); return
+      case 'chapter-next': changeChapter(chapterIndex + 1, 'first'); return
+      case 'scroll-prev': window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' }); return
+      case 'scroll-next': window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' }); return
+      case 'drawer-toc': setActiveDrawer(drawer => (drawer === 'toc' ? null : 'toc')); return
+      case 'drawer-settings': setActiveDrawer(drawer => (drawer === 'settings' ? null : 'settings')); return
+      case 'toggle-toolbars': setToolbarsVisible(visible => !visible); return
+      case 'none': return
     }
-    if (action === 'next') {
-      if (paginate) {
-        goNextPage()
-        return
-      }
-      if (isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight)) changeChapter(chapterIndex + 1, 'first')
-      else window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
-      return
-    }
-    if (action === 'toc' || action === 'settings') {
-      setActiveDrawer(drawer => (drawer === action ? null : action))
-      return
-    }
-    if (action === 'none') return
-    setToolbarsVisible(visible => !visible)
   }, [chapterIndex, changeChapter, goNextPage, goPrevPage, settings.pageMode, isMangaMode])
 
   /**

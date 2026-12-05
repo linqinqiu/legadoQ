@@ -110,9 +110,13 @@ test('表里列出来的每一条都真的有人实现（按键表不许说谎�
 
 test('处理器引用的动作必须都在表里（改了键忘了改表，这里就红）', () => {
   const readerActions = new Set(READER_SHORTCUTS.map(item => item.action))
+  // 「点击/手势」的动作分发已抽到 interaction/tapIntent.ts，它的 case 是 TapIntent 而不是快捷键动作，
+  // 不能拿来跟这张表比；这里只扫 ReaderScreen 里真正的快捷键动作。
+  const INTENTS = new Set(['page-prev', 'page-next', 'chapter-prev', 'chapter-next', 'scroll-prev', 'scroll-next',
+    'toggle-toolbars', 'drawer-toc', 'drawer-settings', 'none'])
   for (const match of readerSource.matchAll(/case '([a-z-]+)':/g)) {
     const action = match[1]
-    if (['scroll', 'paginate'].includes(action)) continue
+    if (['scroll', 'paginate'].includes(action) || INTENTS.has(action)) continue
     assert.ok(readerActions.has(action), `ReaderScreen 里处理了「${action}」，可这张表里没有它`)
   }
   const globalActions = new Set(GLOBAL_SHORTCUTS.map(item => item.action))
