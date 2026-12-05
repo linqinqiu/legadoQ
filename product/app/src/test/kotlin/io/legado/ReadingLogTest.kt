@@ -10,6 +10,7 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import io.legado.data.Database
 import io.legado.data.addReadingLog
+import io.legado.data.clearReadingLog
 import io.legado.data.listReadingLog
 import io.legado.model.ReadingLogRequest
 import java.nio.file.Files
@@ -132,5 +133,22 @@ class ReadingLogTest {
         }
         runCatching { Files.deleteIfExists(Path.of("$path-wal")) }
         runCatching { Files.deleteIfExists(Path.of("$path-shm")) }
+    }
+
+    @Test
+    fun `清除统计删掉全部记录，再读为空`() {
+        val path = tempDb()
+        try {
+            val db = Database(path)
+            db.initialize()
+            db.addReadingLog(ReadingLogRequest("src", "book", "书甲", 3, 20))
+            db.addReadingLog(ReadingLogRequest("src", "book2", "书乙", 1, 15))
+            assertEquals("两行都该删掉", 2, db.clearReadingLog())
+            assertEquals("清完再读为空", 0, db.listReadingLog(30).size)
+            assertEquals("再清一次删 0 行", 0, db.clearReadingLog())
+            db.close()
+        } finally {
+            cleanup(path)
+        }
     }
 }

@@ -18,4 +18,7 @@ test('阅读统计弹层：打开即显示加载态与可关闭的壳', () => {
   const close = `aria-label="${zh.common.close}"`
   assert.ok(html.includes(close), `关闭按钮要带统一无障碍名，实际：${html.slice(0, 500)}`)
   assert.ok(html.includes('overlay-close'))
+  assert.ok(html.includes('reader-stats-clear'), '要有清除统计的入口')
+  assert.ok(html.includes('清除统计'))
+  assert.match(html, /class="reader-stats-clear" disabled/, '加载中不让点删除')
 })

@@ -6162,6 +6162,18 @@ body:has(.reader-drawer.open) .ai-fab:not(.ai-fab-open) {
 .reader-stats-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .reader-stats-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .reader-stats-range { margin-left: auto; color: var(--muted); font-size: var(--t-xs, 11px); }
+.reader-stats-clear {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--t-xs, 11px);
+  cursor: pointer;
+}
+.reader-stats-clear:hover { color: var(--text); border-color: var(--accent); }
+.reader-stats-clear:disabled { opacity: .5; cursor: default; }
 .reader-stats-empty { margin: 0; padding: 28px 18px; color: var(--muted); font-size: var(--t-sm, 13px); text-align: center; }
 .reader-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
 .reader-stats-cell { display: grid; gap: 4px; padding: 16px 18px; background: var(--surface); }

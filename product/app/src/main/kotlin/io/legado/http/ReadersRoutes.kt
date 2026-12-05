@@ -53,6 +53,11 @@ fun Route.readerRoutes(
             }
             call.respond(repo.addReadingLog(entry))
         }
+        // 清除统计：整表清空，返回删掉的行数。设置里「阅读统计」的清除按钮走这里。
+        delete("/reading-log") {
+            if (!call.requireSameOriginWrite()) return@delete
+            call.respond(mapOf("removed" to repo.clearReadingLog()))
+        }
         // 笔记 / 划线（PROPOSAL-019 E）：按书读、增、改备注、删。偏移是章节内字符偏移。
         get("/notes") {
             val sourceId = call.request.queryParameters["sourceId"]

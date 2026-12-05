@@ -53,7 +53,7 @@
 
 桌面壳 `DesktopLauncher.kt` 负责窗口、启动画面、托盘与安装目录解析。插件装载机制已整体移除（代码里没有 `plugin/` 包），保留的是工具 / 协议 / 连接选择策略三类**运行时注册表**扩展点。
 
-### 2.2 端点分布（156 条 / 19 组）
+### 2.2 端点分布（157 条 / 19 组）
 
 | 组 | 条数 | 组 | 条数 |
 |---|---:|---|---:|
@@ -133,7 +133,7 @@
 | 类型检查 | `npm.cmd --prefix product/web run check` / `run check:test` | 两项均通过（2026-11-30）；应用 `tsc -b` 与测试类型分别执行 |
 | 交付契约与工具脚本 | `node tools/verify/delivery-check.mjs` / `npm.cmd --prefix product run test:scripts` | **SELF TEST 30/30、交付契约 PASS、脚本用例 33/33（2026-11-28，见 facts.md §30）**；CI 的 quality job 已纳入第六道脚本门禁，release 等待 quality → build → desktop 全链完成 |
 | 覆盖率 | `:app:jacocoTestReport` / `web: test:coverage` | 后端行 **76.16%**（11,506/15,108；2026-11-28 随全量 `:app:test` 产出的 `jacocoTestReport`）；前端行 **63.51%**（2026-11-09 快照，本轮未重跑 `npm run coverage`） |
-| 端点文档一致 | `cd product && npm run docs:api-check` | 通过：156 条端点、19 个分组与文档一致；备份组 12 条 |
+| 端点文档一致 | `cd product && npm run docs:api-check` | 通过：157 条端点、19 个分组与文档一致；备份组 12 条 |
 | 更新日志 | `cd product && npm run changelog:check` | 2026-11-30 已补记目录刷新保存新地址、失败不再回落旧正文缓存；历史全量门禁与检查边界见 facts.md §30，当前结果以 `changelog:check` 与 CI 为准 |
 | 版本单一来源 | `cd product && npm run version:check` | 通过：8 处版本均为 **0.3.0**，build **56** |
 | 真浏览器门禁 | `product/tools/verify/*-check.mjs` | **51** 个 `*-check.mjs`（该目录下共 78 个 `.mjs`，其中约 40 个要活服务 + 真浏览器）：阅读排版、笔记、备份、缓存、登录跨域抓取等多条 |
@@ -226,7 +226,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 | 搜索取消的真实源与上游代理验证 | WS 已接整批截止、部分结果提示、固定 worker 及停止/断连取消；受控 HTTP 已验证头等待中断、响应体关闭和迟到响应关闭 | 忽略中断的第三方代码仍可能延迟收尾；尚未证明 PinnedProxy 上游连接与代理线程立即退出，需用真实多跳/登录源补验 |
 | 书源版本身份与手机完整迁移 | 历史版本列表/只读预览/显式启用与可选别名保全关联已通过最新后端 **91 项**定向及浏览器 **73 项**合成夹具验收；确认前强制 verified 快照，整库恢复另有关闭重开服务测试。2026-11-27 真实样本 **81 项**及 82 本书/进度、12 项留档哈希一致仍按此前日期使用，本轮未重跑真实样本 | 可执行身份仍以标准化 ID 为单位；样本中的 5,571 个 ID、1,126 个冲突组与 1,870 个被合并版本沿用此前样本口径。默认导入仍取最后一条，历史规则需单独预览启用，不提供同 ID 多版本同时执行；别名关联需明确选择且目标冲突时拒绝。默认六原生域导出不带历史留档，显式迁移包另带清单与留档；两者均不含封面、本地书、缓存或完整数据库，手机 App 恢复未验。完整包先解析再选域，普通留档仍在提交后保存，不承诺跨存储原子性或全域同一时刻快照 |
 | WebDAV 真实服务与私网能力 | 手动公网 HTTPS 列目录、上传回读校验及拉取预览已实现；受控 HTTP 和模拟远端的真实浏览器流程已验 | 尚未用公网供应商账号验收；NAS 私网直连当前被网络守卫阻止。未来须设计限定 host/port 的能力并同时约束 pinned proxy，不能全局关闭 SSRF。连续双向同步还需离线编辑、删除和多端冲突协议 |
-| ReaderScreen 未拆完 | 已拆出 TTS、目录（`ReaderCatalog`）、设置（`settingsPanel/`）、缓存状态与章节加载、笔记状态（`useReaderNotes`）、划线高亮（`NoteHighlights`）、正文画布（`ReaderBody`）、分页测量（`usePaginationMeasurement`）与跳转原语（`useReaderPositionJump`）；`ReaderScreen.tsx` 仍有 **2,504 行**（书签动作 `toggleBookmark` 已于 2026-12-02 抽到 `useReaderBookmark`），剩下的是跨模块状态编排与交互接线（段落点击 / 划词 / 翻页落点）；自动翻页与图片灯箱缩放已于 2026-12-03 补齐，阅读统计面板（`ReaderStatsDialog`，设置 › 其它）已于 2026-12-04 补齐（渲染路径仍由 `ReaderScreen` 编排） | 剩下这块是交互核心，拆它要先补交互判据，否则改坏了静态测试看不见 |
+| ReaderScreen 未拆完 | 已拆出 TTS、目录（`ReaderCatalog`）、设置（`settingsPanel/`）、缓存状态与章节加载、笔记状态（`useReaderNotes`）、划线高亮（`NoteHighlights`）、正文画布（`ReaderBody`）、分页测量（`usePaginationMeasurement`）与跳转原语（`useReaderPositionJump`）；`ReaderScreen.tsx` 仍有 **2,491 行**（书签动作 `toggleBookmark` 已于 2026-12-02 抽到 `useReaderBookmark`），剩下的是跨模块状态编排与交互接线（段落点击 / 划词 / 翻页落点）；自动翻页与图片灯箱缩放已于 2026-12-03 补齐，阅读统计面板（`ReaderStatsDialog`，设置 › 其它）已于 2026-12-04 补齐（渲染路径仍由 `ReaderScreen` 编排） | 剩下这块是交互核心，拆它要先补交互判据，否则改坏了静态测试看不见 |
 | 后端覆盖率偏低的大包 | 2026-11-23 覆盖率快照（随全量 `:app:test`）：整体行覆盖 **74.52%**，`tts` 已从 2026-11-09 的 **56.6%**（601 行）升到 **75.81%**（831 行）；`http` / `ai` 仍是最薄的两块（旧快照 49.3% / 65.8%，本轮未单独复核） | `tts` 的纯逻辑与路由层已补判据；剩下的缺口几乎都在真网络与 WS 协议路径上，要覆盖得先改设计（把端点做成可注入），不是补测试能解决的 |
 | 书源宿主 API 与字段缺口 | `java.t2s`/`s2t`、`globalThis.environment` 与 `ruleToc.formatJs` **已实现**；formatJs 于 2026-11-29 对照上游固定提交 `330e606`，在目录最终顺序后逐章执行并撤销旧告警（`RuleRunnerTest` 9 项 + `SourceValidateWarningsTest` 1 项；直接返回值与章节属性按上游语义转换，内部批次容器与收集器对源脚本隔离，整批超时保留已完成章节）。`preUpdateJs` 36 / `webJs` 8 条仍只告警不执行（2026-11-13 快照计数）；`concurrentRate` 42 条自 2026-12-01 起真的执行（`rules/SourceConcurrentRate.kt`：固定窗口每源限速、等待有 10 秒预算、超预算点名报错，`SourceConcurrentRateTest` 11 条），体检不再对它告警 | 受影响的是具体源，不是整条链路；证据与后续处置见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md` |
 | 书源体检只看搜索 | 2026-12-01 加 `deep: true` 选项（默认关）：搜索成功且非空后，依次探详情 → 目录 → 首章正文，停在第一个失败环节，结论记 `partial` 并在 `error` 里点名环节；前端体检栏有「深度体检」勾选（`SourceHealthDeepCheckTest` 5 条 + `SourceHealthTest` 10 条回归） | 默认关是因为每源从 1 次请求变 4 次，整库体检耗时约 4 倍；`partial` 只说明「这一条读不了」，是鉴权、临时抖动还是规则失效仍需人判断，所以归「待确认」不参与批量停用 |
@@ -242,8 +242,8 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器。对外版本、端点数与测试规模**不写死在这里**（每次都要手改，改漏就变成第二事实源）：
 
 - 版本：`product/app/build.gradle` 的 `version`，运行中以 `/healthz` 为准；
-- 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-05 撰写时 0.5.0 / 156 条 / 19 组）；
-- 测试与覆盖率：`product/docs/restructure/facts.md`（最近一次全量实测 2026-12-02：后端 1,284 项 / 171 suite、前端 1,207 项，均 0 失败；之后只动过前端文档与书签 hook）。
+- 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-05 撰写时 0.5.0 / 157 条 / 19 组）；
+- 测试与覆盖率：`product/docs/restructure/facts.md`（前端最近一次全量实测 2026-12-05：**1,457 项 / 0 失败**，见 facts.md §34；后端仍以 2026-12-02 的 1,284 项 / 171 suite 为最近参考，12-05 三次 `:app:test` 未取到通过数，原因见 facts.md §34.1）。
 
 最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。
 

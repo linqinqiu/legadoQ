@@ -195,7 +195,8 @@ test('目录里每一条都真存在，代码里的端点一条不漏', () => {
   // 2026-12-02：书架旧缓存导出 /api/bookshelf/cached-chapters/export（离线缓存组）→ 154。
   // 2026-12-04：整本导出 /api/bookshelf/export（离线缓存组，GET 但过同源写门，二进制下载）→ 155。
   // 2026-12-05：笔记导出 /api/notes/export（进度与笔记组，GET 但过同源写门，二进制下载）→ 156。
-  assert.equal(catalog.endpoints.length, 156, `端点总数必须为 156，现在是 ${catalog.endpoints.length}（重排时同步改此断言并说明）`)
+  // 2026-12-05：阅读统计清除 DELETE /api/reading-log（进度与笔记组，写门，只删阅读记录）→ 157。
+  assert.equal(catalog.endpoints.length, 157, `端点总数必须为 157，现在是 ${catalog.endpoints.length}（重排时同步改此断言并说明）`)
   // 2026-11-17：AI 那组随代码挪走后 19 → 18；2026-11-24 反馈组加入 → 19。
   assert.equal(new Set(catalog.endpoints.map((e: { group: string }) => e.group)).size, 19, '分组数应为 19')
   const systemGroup = catalog.endpoints.filter((e: { group: string }) => e.group === '系统')
