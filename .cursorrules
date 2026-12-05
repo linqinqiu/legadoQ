@@ -16,7 +16,7 @@
 
 ## 热点（最常改、最烧 token，按需 grep 段，别整读）
 - 前端阅读器：`product/web/src/features/reader/` —— `ReaderScreen.tsx`(2499) 是状态中枢，**整读最烧 token**；跳转原语已抽到 `useReaderPositionJump.ts`，笔记状态在 `useReaderNotes.ts`，书签动作在 `useReaderBookmark.ts`。
-- 后端规则引擎：`product/app/src/main/kotlin/io/legado/rules/RuleRunner.kt`(1842) 是最大文件，改规则逻辑时按需 grep 段，别整读。
+- 后端规则引擎：`product/app/src/main/kotlin/io/legado/rules/RuleRunner.kt`(1850) 是最大文件，改规则逻辑时按需 grep 段，别整读。
 - 书源清单单一数据源：`product/web/src/lib/sourceCatalog.ts`（订阅快照/加载/失效/替换），书源页与选源弹层都订阅它，别再各自请求 `api.sources()`。
 - 反馈与更新：`feedback/FeedbackLimiter.kt`（按 tokenHash 滑动窗口，超限 429）· `product/web/src/lib/updateHint.ts`（后台节流查新版本，圆点在 `AppHeader.tsx`）。
 - 行数会漂移：定位一律 `grep -n '<符号>'`，别把 `(NNNN)` 当精确行号；`/api/agent/*` 接入说明在 `product/docs/agent-api.md`（不自动加载）。
