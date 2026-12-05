@@ -605,6 +605,15 @@ try {
     for (const url of pagingProbeUrls) if (await removeProbe(url)) removedPaging += 1
     check('分页探针书已清理', removedPaging === pagingProbeUrls.length, `${removedPaging}/${pagingProbeUrls.length}`)
   }
+  // 清理不留尾巴：按名字扫掉全部探针书 —— 只删本次记录的 URL 不够，
+  // 上一次跑崩/超时留下的同名书会累积（曾经积到 124 本，把下一次的导入步骤拖到超时）。
+  const shelfAfterRun = await fetch(`${BASE}/api/bookshelf`).then(response => response.json()).catch(() => [])
+  const probeLeft = Array.isArray(shelfAfterRun) ? shelfAfterRun.filter(book => String(book.name ?? '').includes('探针')) : []
+  for (const book of probeLeft) await removeProbe(book.bookUrl)
+  const shelfFinal = await fetch(`${BASE}/api/bookshelf`).then(response => response.json()).catch(() => [])
+  const finalLeft = Array.isArray(shelfFinal) ? shelfFinal.filter(book => String(book.name ?? '').includes('探针')) : []
+  check('运行结束书架里没有残留的探针书', finalLeft.length === 0,
+    finalLeft.length ? `${finalLeft.length} 本未删掉` : '0 本')
   const failed = results.filter(entry => !entry.ok)
   console.log(`\n${failed.length === 0 ? 'ALL PASS' : `${failed.length} FAILED`}  (${results.length} 条判据)  shots: ${OUT}`)
   if (failed.length) process.exitCode = 1
