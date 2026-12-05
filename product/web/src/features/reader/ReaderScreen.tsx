@@ -33,6 +33,7 @@ import { buildWindow } from './core/flow'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
 import { caretOffsetWithin, checksumText, offsetToParagraph, paragraphAnchor, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
+import { findViewportAnchor, type ParagraphBox } from './core/viewportAnchor'
 import { cleanAuthor, cleanTitle } from '../../lib/searchFilters'
 import { toast } from '../../components/Toast'
 import { useReaderCacheStatus } from './useReaderCacheStatus'
@@ -817,28 +818,26 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         ? (viewportRef.current?.getBoundingClientRect() ?? { top: 0, bottom: 0, left: 0, right: 0 })
         : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
     const sections = Array.from(scope.querySelectorAll<HTMLElement>('section[data-chapter-index]'))
+    const boxes: ParagraphBox[] = []
     for (const section of sections) {
       const chapterIndex = Number(section.dataset.chapterIndex ?? 0)
-      const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
-      for (const el of els) {
+      for (const el of Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))) {
         const rect = el.getBoundingClientRect()
-        // 只认「在这一屏开始」的段：跨栏段落会有一部分接在上一页末尾，按相交算会把页首算早一段。
-        const startsHere = settings.pageMode === 'paginate'
-          ? rect.left >= viewport.left - 1
-          : rect.top >= viewport.top - 1
-        const visible = rect.bottom > viewport.top && rect.top < viewport.bottom
-          && rect.right > viewport.left && rect.left < viewport.right
-        if (!visible || !startsHere) continue
-        const paragraph = Number(el.dataset.paragraphIndex ?? 0)
-        return {
+        boxes.push({
           chapterIndex,
-          charOffset: meta.starts[paragraph] ?? 0,
-          paragraphAnchor: paragraphAnchor(paragraph),
-          positionChecksum: meta.checksum,
-        }
+          paragraphIndex: Number(el.dataset.paragraphIndex ?? 0),
+          rect: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+        })
       }
     }
-    return null
+    const anchorBox = findViewportAnchor(boxes, viewport, settings.pageMode)
+    if (!anchorBox) return null
+    return {
+      chapterIndex: anchorBox.chapterIndex,
+      charOffset: meta.starts[anchorBox.paragraphIndex] ?? 0,
+      paragraphAnchor: paragraphAnchor(anchorBox.paragraphIndex),
+      positionChecksum: meta.checksum,
+    }
   }, [settings.pageMode, isMangaMode])
 
   /** 把逻辑位置滚回视口。返回 false 表示 DOM 里找不到这一章/这一段，交给 fraction 兜底。 */
@@ -853,7 +852,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (anchored) {
       const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)
       const all = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]')).map(n => n.dataset.paragraphIndex)
-      console.log('[mode-probe] anchor', JSON.stringify({ chapter: position.chapterIndex, want: anchored[1], found: !!el, top: all.slice(0, 5), count: all.length }))
       if (el) {
         const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 8)
         lastScrollYRef.current = top
