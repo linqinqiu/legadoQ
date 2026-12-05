@@ -42,6 +42,15 @@ export interface ITtsEngine {
 /**
  * Web Speech API local engine
  */
+
+/**
+ * 引擎选择的唯一判定点（纯函数，便于单测）：设置里的 `ttsEngine` 是 'webSpeech' 就用浏览器语音，
+ * 其余（'http'/'auto'/旧值）一律走服务端音频。以前这段 if 直接埋在 hook 里，改默认值没有判据。
+ */
+export function ttsEngineKind(type: string): 'web-speech' | 'http-audio' {
+  return type === 'webSpeech' ? 'web-speech' : 'http-audio'
+}
+
 export class WebSpeechEngine implements ITtsEngine {
   private currentUtterance: SpeechSynthesisUtterance | null = null
   private watchdogTimer: number | null = null
