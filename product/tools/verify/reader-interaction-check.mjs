@@ -241,6 +241,25 @@ try {
   await page.keyboard.press('Escape')
   await new Promise(resolve => setTimeout(resolve, 500))
 
+  // ②c.3 设置 → 其它 → 「替换净化规则管理」能打开替换规则弹层
+  await clickSettings()
+  await waitSettings()
+  await page.evaluate(() => [...document.querySelectorAll('.settings-tab')]
+    .find(node => (node.textContent ?? '').includes('其它'))?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.evaluate(() => [...document.querySelectorAll('button')]
+    .find(node => (node.textContent ?? '').includes('替换净化规则管理'))?.click())
+  await page.waitForSelector('.dialog-shell[aria-label="替换规则"]', { timeout: 8000 }).catch(() => null)
+  const replaceDialog = await page.evaluate(() => {
+    const shell = document.querySelector('.dialog-shell[aria-label="替换规则"]')
+    return shell ? (shell.textContent ?? '').trim().slice(0, 40) : ''
+  })
+  check('阅读设置：能打开替换净化规则弹层', replaceDialog.length > 0, `弹层「${replaceDialog}」`)
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 400))
+
   // ②d 朗读按钮的状态机（假引擎，不出声）：朗读本章 → 暂停朗读 → 继续朗读 → 退出听书
   const ttsLabel = () => page.evaluate(() => {
     const labels = ['朗读本章', '暂停朗读', '继续朗读']
