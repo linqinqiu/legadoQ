@@ -212,6 +212,15 @@ try {
   await page.evaluate(() => document.querySelector('.reader-note-item-main')?.click())
   await new Promise(resolve => setTimeout(resolve, 1500))
   check('点笔记跳回之后，笔记高亮重新出现在视口里', await highlightVisible())
+  const landedRects = await rectsOf()
+  await page.keyboard.press('PageDown')
+  await new Promise(resolve => setTimeout(resolve, 1000))
+  const afterTurnRects = await rectsOf()
+  const keepsTurning = landedRects.length > 0 && afterTurnRects.length > 0
+    && Math.abs((afterTurnRects[0]?.[0] ?? 0) - (landedRects[0]?.[0] ?? 0)) > 100
+  check('跳回之后还能继续翻页（键盘焦点没丢）', keepsTurning,
+    `${JSON.stringify(landedRects[0])} → ${JSON.stringify(afterTurnRects[0])}`)
+
 
   check('全程没有页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } catch (error) {
