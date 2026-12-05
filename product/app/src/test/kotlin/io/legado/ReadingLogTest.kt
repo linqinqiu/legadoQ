@@ -1,5 +1,6 @@
 package io.legado
 
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -121,6 +122,13 @@ class ReadingLogTest {
             setBody("""{"sourceId":"src","bookUrl":"book","seconds":-5}""")
         }
         assertEquals(HttpStatusCode.BadRequest, bad.status)
+
+        // 清除统计：DELETE 回删掉的行数，再 GET 必须为空（只删阅读记录，不影响其它数据）
+        val cleared = client.delete("/api/reading-log")
+        assertEquals(HttpStatusCode.OK, cleared.status)
+        assertTrue("要回删掉的行数：${cleared.bodyAsText()}", cleared.bodyAsText().contains("\"removed\":1"))
+        val empty = client.get("/api/reading-log?days=7").bodyAsText()
+        assertEquals("清完再读应是空数组：$empty", "[]", empty)
     }
     /**
      * 关掉库之后立刻删文件，在 Windows 上偶尔会被杀软 / 索引器占着（「另一个程序正在使用此文件」）。
