@@ -301,6 +301,50 @@ try {
   const speedAfter = await speedOf()
   check('朗读设置：语速改动后重开仍记得', speedAfter?.value === speedNext,
     `${speedBefore?.value} → ${speedNext}，重开「${speedAfter?.value}」`)
+  const pitchOf = () => page.evaluate(() => {
+    const label = [...document.querySelectorAll('.tts-section-label')]
+      .find(node => (node.textContent ?? '').includes('语调'))
+    const input = label?.closest('.tts-setting-section')?.querySelector('input.tts-slider')
+    return input ? { value: input.value } : null
+  })
+  const setPitch = value => page.evaluate(next => {
+    const label = [...document.querySelectorAll('.tts-section-label')]
+      .find(node => (node.textContent ?? '').includes('语调'))
+    const input = label?.closest('.tts-setting-section')?.querySelector('input.tts-slider')
+    if (!input) return
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(input, next)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, value)
+  const pitchBefore = await pitchOf()
+  await setPitch('1.2')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.evaluate(() => document.querySelector('button[title="朗读与调音设置"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const pitchAfter = await pitchOf()
+  check('朗读设置：音调改动后重开仍记得', pitchAfter?.value === '1.2',
+    `${pitchBefore?.value} → 1.2，重开「${pitchAfter?.value}」`)
+  await setPitch(pitchBefore?.value ?? '1')
+  // 引擎切换也要记住：换到「自定义 HTTP 源」→ 关掉 → 重开仍是它
+  const engineActive = () => page.evaluate(() => [...document.querySelectorAll('.tts-engine-btn.active')]
+    .map(node => (node.textContent ?? '').trim())[0] ?? '')
+  await page.evaluate(() => [...document.querySelectorAll('.tts-engine-btn')]
+    .find(node => (node.textContent ?? '').includes('自定义 HTTP 源'))?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.evaluate(() => document.querySelector('button[title="朗读与调音设置"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const engineAfter = await engineActive()
+  check('朗读设置：引擎切到自定义后重开仍是自定义', engineAfter.includes('自定义 HTTP'), `active「${engineAfter}」`)
+  await page.evaluate(() => [...document.querySelectorAll('.tts-engine-btn')]
+    .find(node => (node.textContent ?? '').includes('微软 Edge-TTS'))?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 300))
   await page.evaluate(value => {
     const label = [...document.querySelectorAll('.tts-section-label')]
       .find(node => (node.textContent ?? '').includes('语速'))
