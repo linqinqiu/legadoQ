@@ -147,6 +147,7 @@ export function VirtualChapterList({
             key={`${chapter.index}-${chapter.url}`}
             style={{ height: itemHeight }}
             className={`reader-chapter-item ${chapter.index === activeChapterIndex ? 'current' : ''} ${chapter.index < activeChapterIndex ? 'read' : ''} ${isCached ? 'cached' : ''}`}
+            aria-current={chapter.index === activeChapterIndex ? 'page' : undefined}
             onClick={() => onSelect(chapter.index)}
             title={`${convertTitle(chapter.title)}${isCached ? '（已离线缓存）' : '（未缓存，需联网）'}${words !== null ? `，${words} 字` : ''}`}
           >
