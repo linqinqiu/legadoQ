@@ -259,6 +259,20 @@ try {
   await page.evaluate(() => document.querySelector('button[aria-label="继续朗读"]')?.click())
   await new Promise(resolve => setTimeout(resolve, 400))
   check('朗读：继续后回到「暂停朗读」', (await ttsLabel()) === '暂停朗读')
+  const speakTexts = () => page.evaluate(() => (window.__ttsCalls ?? [])
+    .filter(call => call.kind === 'speak').map(call => call.text))
+  const beforeNext = await speakTexts()
+  await page.evaluate(() => document.querySelector('button[title="下一句 / 下一段"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const afterNext = await speakTexts()
+  check('朗读：下一句会重新调引擎且文本变了',
+    afterNext.length > beforeNext.length && afterNext[afterNext.length - 1] !== beforeNext[beforeNext.length - 1],
+    `speak ${beforeNext.length} → ${afterNext.length}`)
+  await page.evaluate(() => document.querySelector('button[title="上一句 / 上一段"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const afterPrev = await speakTexts()
+  check('朗读：上一句也会重新调引擎', afterPrev.length > afterNext.length,
+    `speak ${afterNext.length} → ${afterPrev.length}`)
   await page.evaluate(() => document.querySelector('button[title="退出听书"]')?.click())
   await new Promise(resolve => setTimeout(resolve, 400))
   const ttsStopped = await page.evaluate(() => (window.__ttsCalls ?? []).some(call => call.kind === 'stop'))
