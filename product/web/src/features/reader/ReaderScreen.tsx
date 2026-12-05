@@ -19,6 +19,7 @@ import { TapAction, zoneAt } from './interaction/tapZones'
 import { tapIntent } from './interaction/tapIntent'
 import { isMediaType } from '../../lib/bookType'
 import { canOpenMarkingMenu } from './notes/markingMenuGate'
+import { chapterEdgePage } from './core/chapterEdgePage'
 import { useReaderBookmark } from './useReaderBookmark'
 import { splitByTerm } from './searchTerm'
 import { performanceMonitor } from '../../lib/performance'
@@ -1990,12 +1991,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         }
         // 分页模式正文装在横向视口里，window.scrollTo 动不了它：按页表找本章最后一页/第一页。
         if (settings.pageMode === 'paginate') {
-          let target = -1
-          for (const [page, meta] of pageStartsRef.current) {
-            if (meta.chapterIndex !== chapterIndex) continue
-            if (target < 0 || (end ? page > target : page < target)) target = page
-          }
-          if (target >= 0) setPageIndex(target)
+          const target = chapterEdgePage(pageStartsRef.current, chapterIndex, end ? 'end' : 'start')
+          if (target !== null) setPageIndex(target)
           return
         }
         const section = anchorSectionRef.current
