@@ -178,6 +178,20 @@ try {
     afterLeftClick.first === start.first, `「${afterLeftClick.first}」vs 原「${start.first}」`)
   check('同一章里来回翻页不重新拉正文（分页缓存生效）', contentRequests.length === contentRequestsAtOpen, `翻页前后 ${contentRequestsAtOpen} → ${contentRequests.length} 次`)
 
+  // ②b 点屏幕正中 → 呼出/收起工具栏（出厂那张分区的中列是 toggle，见 tapZones 注释）
+  const toolbarsOpen = () => page.evaluate(() => Boolean(document.querySelector('.reader-workspace')?.classList.contains('toolbars-open')))
+  const chromeBefore = await toolbarsOpen()
+  await page.mouse.click(viewportBox.x + viewportBox.w * 0.5, viewportBox.y + viewportBox.h * 0.5)
+  await new Promise(resolve => setTimeout(resolve, 600))
+  const chromeOpen = await toolbarsOpen()
+  await page.mouse.click(viewportBox.x + viewportBox.w * 0.5, viewportBox.y + viewportBox.h * 0.5)
+  await new Promise(resolve => setTimeout(resolve, 600))
+  const chromeClosed = await toolbarsOpen()
+  check('点屏幕正中呼出工具栏（tapZones 中列 toggle）', chromeBefore !== chromeOpen,
+    `呼出前 ${chromeBefore} → 呼出后 ${chromeOpen}`)
+  check('再点一次收起工具栏（toggle 是双向的）', chromeClosed !== chromeOpen,
+    `呼出后 ${chromeOpen} → 再点 ${chromeClosed}`)
+
   // ③ 键盘 → 与点击等价
   await page.keyboard.press('ArrowRight')
   await new Promise(resolve => setTimeout(resolve, 700))
