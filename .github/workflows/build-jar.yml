@@ -140,9 +140,39 @@ jobs:
         # processResources / jar 内）照样比对。
         run: node tools/verify/bundled-ui-check.mjs
 
+      # 供应链可追溯：给「真正发出去的字节」出一份 SBOM。
+      # jar 扫的是随包 fat jar 里实际嵌套进来的依赖，前端扫的是 npm 产出的运行时依赖树。
+      # syft 版本与 sha256 都写死：下载物先校验再执行，避免把新发布的坏版本直接引进来。
+      - name: 生成 SBOM（随包 jar + 前端运行时依赖）
+        working-directory: product
+        run: |
+          set -euo pipefail
+          SYFT_VERSION=1.57.2
+          SYFT_SHA256=ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+          curl -sSfL --retry 3 -o /tmp/syft.tar.gz \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  /tmp/syft.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/syft.tar.gz -C /tmp syft
+          JAR=$(ls -t app/build/libs/legado-*-all.jar | head -1)
+          /tmp/syft scan "file:${JAR}" -o spdx-json=sbom-app.spdx.json -q
+          npm --prefix web sbom --omit=dev --sbom-format=cyclonedx > sbom-web.cdx.json
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('sbom-app.spdx.json'));
+            const web = JSON.parse(fs.readFileSync('sbom-web.cdx.json'));
+            if (!/^SPDX-/.test(app.spdxVersion) || (app.packages || []).length < 10) {
+              throw new Error('jar SBOM 不合格: ' + (app.packages || []).length);
+            }
+            if (web.bomFormat !== 'CycloneDX' || (web.components || []).length < 5) {
+              throw new Error('前端 SBOM 不合格: ' + (web.components || []).length);
+            }
+            console.log('jar 依赖 ' + app.packages.length + ' 个；前端运行时依赖 ' + web.components.length + ' 个');
+          "
+
       - name: Prepare Artifacts
         run: |
           mkdir -p artifacts
+          cp sbom-app.spdx.json sbom-web.cdx.json artifacts/
           cp app/build/libs/legado-*-all.jar artifacts/legado.jar
           if ls app/build/distributions/*.zip > /dev/null 2>&1; then
             cp app/build/distributions/*.zip artifacts/legado-dist.zip
@@ -343,7 +373,7 @@ jobs:
 
       - name: Generate release checksums
         working-directory: product/artifacts
-        run: sha256sum legado.jar legado-dist.zip legadoq-desktop-*.zip > SHA256SUMS
+        run: sha256sum legado.jar legado-dist.zip legadoq-desktop-*.zip sbom-app.spdx.json sbom-web.cdx.json > SHA256SUMS
 
       - name: Auto Publish / Update GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -364,6 +394,8 @@ jobs:
             product/artifacts/legado.jar
             product/artifacts/legado-dist.zip
             product/artifacts/legadoq-desktop-*.zip
+            product/artifacts/sbom-app.spdx.json
+            product/artifacts/sbom-web.cdx.json
             product/artifacts/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
