@@ -37,7 +37,7 @@
 ## D TTS（后端 9 端点 + 前端）
 - [x] 音色列表、会话创建/分块/控制/删除/音频/事件、`speak`：`http/TtsRoutes.kt` 的 `/api/tts/*`；`TtsRoutesHttp`/`TtsSession` 判据。
 - [x] 前端引擎与文本处理：`tts/ttsEngine.ts`(640) / `ttsTextProcessor.ts`(145) 已被 `web/test/tts.test.ts`（4 条）、`tts-stream.test.ts`（7 条）、`TtsEngineSwitch.test.ts`、`TtsBarPosition.test.ts` 覆盖；真浏览器链路已由 `reader-interaction-check.mjs` 的假引擎判据补齐（朗读→暂停→继续→下一句→上一句→退出，6 条，2026-12-05）。
-- [ ] 切章续播（章末自动进下一章）只有 `ttsAdvance` 纯函数 7 条判据，缺门禁链路。
+- [x] 切章续播（章末自动进下一章）：`ttsAdvance` 纯函数 7 条 + `reader-interaction-check.mjs` 门禁链路（开「读完本章自动连播下一章」→ 连续喂 `onEnd` → 标题从「第 1 节交互探针」变「第 2 节交互探针」，speak 1→153，2026-12-05）。
 - [x] 朗读设置的持久化：`reader-interaction-check.mjs` 已钉住语速（1.5x）、音调（1.2）、引擎选择（自定义 HTTP 源）与音色（13 个静态音色里选第二个「云希」）关掉弹层重开仍记得，2026-12-05。
 
 ## E 替换规则（后端 8 端点）
