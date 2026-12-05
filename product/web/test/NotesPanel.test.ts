@@ -8,11 +8,11 @@ import { NotesPanel } from '../src/features/reader/notes/NotesPanel.js'
 import type { BookNote } from '../src/lib/api/types.js'
 
 const mark: BookNote = {
-  id: 1, sourceId: 'loc_book', bookUrl: 'local://probe', chapterIndex: 0,
-  chapterTitle: '第 1 节交互探针', startOffset: 10, endOffset: 24,
-  excerpt: '这一句写得足够长', note: '我的想法', createdAt: '2026-12-05T00:00:00Z',
+  id: 1, sourceId: 'loc_book', bookUrl: 'local://probe', bookName: '交互探针',
+  chapterUrl: 'local://probe#0', chapterIndex: 0, startOffset: 10, endOffset: 24,
+  excerpt: '这一句写得足够长', note: '我的想法', createdAt: Date.parse('2026-12-05T00:00:00Z'), updatedAt: Date.parse('2026-12-05T00:00:00Z'),
 }
-const bookmark: BookNote = { ...mark, id: 2, bookmark: true, excerpt: '第一章', note: undefined }
+const bookmark: BookNote = { ...mark, id: 2, bookmark: true, excerpt: '第一章', note: '' }
 const stale: BookNote = { ...mark, id: 3, stale: true }
 
 const render = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(NotesPanel, props as never))
