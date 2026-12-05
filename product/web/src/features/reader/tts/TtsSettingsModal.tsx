@@ -7,7 +7,8 @@ import { Select } from '../../../components/Select'
 import { useEscapeClose } from '../../../lib/useEscapeClose'
 
 
-export type SleepTimerOption = 'off' | '15' | '30' | '45' | '60' | 'chapter'
+export type { SleepTimerOption } from './sleepTimer'
+import type { SleepTimerOption } from './sleepTimer'
 
 export interface TtsSettingsModalProps {
   settings: ReaderSettings
