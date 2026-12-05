@@ -111,6 +111,10 @@ jobs:
         # 但失败信息比"构建红了"更直接 —— 谁把 uses: 改回标签，这里当场指出文件行号。
         run: node tools/verify/action-pins-check.mjs
 
+      - name: 门禁 6 —— 分发合规（jar / 镜像 / 桌面包随附 GPL-3.0 与源码出处）
+        # 上一条构建已经产出 resources/main，所以这里能同时验"接线在"与"真的落盘"。
+        run: node tools/verify/distribution-license-check.mjs
+
       - name: 上传截图（失败时排查用）
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

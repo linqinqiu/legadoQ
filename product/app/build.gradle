@@ -299,6 +299,10 @@ processResources {
             rename { "changelog.md" }
         }
     }
+    // 分发合规：jar 是发行三资产之一，常被单独拷到别的机器，不能指望使用者回仓库拿许可证。
+    // GPL-3.0 要求二进制随附许可证正文，并且要说清对应源码在哪（NOTICE.md 写了）。
+    from("${rootProject.projectDir}/LICENSE")
+    from("${rootProject.projectDir}/NOTICE.md")
     // **必须把这两个动态 `from` 显式登记成输入。**
     // `from(...)` 在配置阶段才求值，Gradle 的增量快照有时抓不到它们：
     // 表现是 `processResources` 被判定 UP-TO-DATE，而 `meta/changelog.md` 还是上一次构建的旧副本
@@ -306,6 +310,9 @@ processResources {
     // 用 `inputs.files(...).withPropertyName(...)` 把它们钉进任务输入，内容一变就重跑。
     inputs.files("${rootProject.projectDir}/CHANGELOG.md")
         .withPropertyName("bundledChangelog")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files("${rootProject.projectDir}/LICENSE", "${rootProject.projectDir}/NOTICE.md")
+        .withPropertyName("bundledLicenseFiles")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     if (file("${rootProject.projectDir}/web/dist").exists()) {
         inputs.dir("${rootProject.projectDir}/web/dist")
