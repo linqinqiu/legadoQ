@@ -780,8 +780,13 @@ try {
   await page.waitForSelector('.context-menu', { timeout: 10000 })
   const blankLabels = await page.evaluate(() => [...document.querySelectorAll('.context-menu button')].map(b => (b.textContent ?? '').trim()))
   check('右键菜单：没选区只剩章节目录', blankLabels.length === 1 && blankLabels[0] === '章节目录', `菜单项「${blankLabels.join('、')}」`)
+  // 菜单项点了要真生效：章节目录打开目录抽屉，Esc 收回去。
+  await page.evaluate(() => document.querySelector('.context-menu button')?.click())
+  await page.waitForSelector('.reader-drawer-left.open', { timeout: 10000 })
+  const drawerChapterCount = await page.evaluate(() => document.querySelectorAll('.reader-drawer-left.open .reader-chapter-item').length)
+  check('右键菜单：点「章节目录」真的打开目录抽屉', drawerChapterCount > 0, `抽屉里 ${drawerChapterCount} 条章节`)
   await page.keyboard.press('Escape')
-  await page.waitForFunction(() => !document.querySelector('.context-menu'), { timeout: 5000 }).catch(() => null)
+  await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 10000 }).catch(() => null)
 
   // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
   // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
