@@ -54,7 +54,7 @@
 - [x] 后端：`ApiRoutesHttpTest`、`BackupImportTest`、`CompatGoldenTest`、`DatabaseTest`、`E2EScenariosTest` 等（174 文件 / 1,315 项）。
 - [x] 前端：`npm --prefix product/web test`（1,366 项）。
 - [x] 真浏览器：`reader-interaction-check.mjs` 47 条、`note-check.mjs` 22 条、`reading-log-check.mjs` 8 条。
-- [~] 覆盖率盲区：`OtherSettingsPanel.tsx` 已由 `OtherSettingsPanel.test.ts`（SSR 4 条）从 11% 提到 **95%**（2026-12-05）；`dialogs/RefreshChaptersModal.tsx` 也已由 `RefreshChaptersModal.test.ts`（SSR 4 条）从 12% 提到 **66%**；`dialogs/BookSearchDialog.tsx` 也已由 `BookSearchDialog.test.ts`（SSR 3 条）从 14% 提到 **76%**；`notes/NotesPanel.tsx` 也已由 `NotesPanel.test.ts`（SSR 5 条）从 16% 提到 **88%**；`settingsPanel/BehaviorTab.tsx` 也已由 `BehaviorTab.test.ts`（SSR 4 条）从 17% 提到 **100%**；`ReaderHeader.tsx` 也已由 `ReaderHeader.test.ts`（SSR 5 条）从 18% 提到 **100%**；仍低的是 `tts/ReaderTtsManager.tsx`(11%) 与 `NoteHighlights.tsx`(23%)。
+- [~] 覆盖率盲区：`OtherSettingsPanel.tsx` 已由 `OtherSettingsPanel.test.ts`（SSR 4 条）从 11% 提到 **95%**（2026-12-05）；`dialogs/RefreshChaptersModal.tsx` 也已由 `RefreshChaptersModal.test.ts`（SSR 4 条）从 12% 提到 **66%**；`dialogs/BookSearchDialog.tsx` 也已由 `BookSearchDialog.test.ts`（SSR 3 条）从 14% 提到 **76%**；`notes/NotesPanel.tsx` 也已由 `NotesPanel.test.ts`（SSR 5 条）从 16% 提到 **88%**；`settingsPanel/BehaviorTab.tsx` 也已由 `BehaviorTab.test.ts`（SSR 4 条）从 17% 提到 **100%**；`ReaderHeader.tsx` 也已由 `ReaderHeader.test.ts`（SSR 5 条）从 18% 提到 **100%**；`NoteHighlights.tsx` 也已由 `NoteHighlights.test.ts`（6 条）从 23% 提到 **100%**；仍低的是 `tts/ReaderTtsManager.tsx`(11%) 与 `usePaginationMeasurement.ts`(40%)。
 
 ## 下一批实现（按价值）
 1. 「复制为引用」入参判据（现有注入法可直接抄）。
