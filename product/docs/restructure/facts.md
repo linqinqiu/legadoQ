@@ -1007,6 +1007,7 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 回归 | `:app:test` **BUILD SUCCESSFUL 4m43s**（升级后）；前端 `1458` 项 / 0 失败 | 全量，非抽样 |
 | CI 结论 | `c8268f2` 的两个 failure（build-jar 的验证 step 3m21s、gates 的构建 step 25s）**复跑即绿**：`29a4734` 上 build-jar（含 SBOM + grype）与 gates 全部 success → 判为依赖下载/网络瞬时问题，非升级回归 | `actions/runs?head_sha=` + `actions/runs/{id}/jobs` 按 sha 对账 |
 | 失败可读性 | 两个高风险 step 失败时把失败用例与日志尾巴打成 `::error::` 注解（匿名可读）；不在 Actions 里时是空操作 | `tools/verify/ci-failure-report.mjs`，接在 build-jar/gates 的 `if: failure()` 步 |
+| 发行可验证性 | 6 个资产挂 SLSA 来源证明，`gh attestation verify <文件> --repo linqinqiu/legadoQ` 一句话验（证书由 Actions OIDC 签发、来源工作流须为本仓 `build-jar.yml`） | `actions/attest-build-provenance@4d101475…`（v4.2.2），release job 权限 `contents/id-token/attestations: write`；checksums 先算、证明后签 |
 
 口径提醒：`ls -t` 在本机 MSYS 中不按 mtime 排序（输出与不带 `-t` 相同），选"最新 jar"要用
 `ls -1 … | sort -V | tail -1`。CI 里 build 目录干净，两种写法等价，但本地复跑会选到旧包。

@@ -296,6 +296,13 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # id-token / attestations 是「来源证明」那一步要的：OIDC 换证书、把证明写进仓库的
+    # attestation 存储。job 级 permissions 会整体覆盖 workflow 级，所以 contents: write
+    # 必须在这里再写一遍，否则发布资产会退化成只读。
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -391,6 +398,26 @@ jobs:
 
           便携版：退出后解压覆盖旧目录即可，`data` 目录不动就不会丢书、书源和阅读进度。
           jar 版：直接换掉 jar 再启动。升级前想留个退路：停服后把 `data/` 整个复制一份。
+
+          ## 校验下载到的就是这次构建
+
+          资产旁边的 `SHA256SUMS` 覆盖了每个文件，先比对它再动别的：
+
+          ```bash
+          sha256sum -c SHA256SUMS          # Windows PowerShell: Get-FileHash -Algorithm SHA256 <文件>
+          ```
+
+          想知道「这份文件真的是本仓库的构建流水线产出的、没被别人换过」，用 GitHub CLI
+          （2.49+）验来源证明（SLSA provenance，签名在 Sigstore 透明日志里，不需要你配密钥）：
+
+          ```bash
+          gh attestation verify legadoq-desktop-*.zip --repo linqinqiu/legadoQ
+          gh attestation verify legado.jar --repo linqinqiu/legadoQ
+          ```
+
+          里面的约束是：证书由 GitHub Actions 的 OIDC 身份签发、来源工作流必须是本仓库的
+          `build-jar.yml`；对不上就会拒绝。SBOM（`sbom-app.spdx.json` / `sbom-web.cdx.json`）
+          也一起被证明覆盖。
           MD
 
             printf '\n## 构建信息\n\n- Commit: [`%s`](https://github.com/%s/commit/%s)\n- Ref: `%s`\n- 构建时间: `%s` (UTC+8)\n' \
@@ -400,6 +427,22 @@ jobs:
       - name: Generate release checksums
         working-directory: product/artifacts
         run: sha256sum legado.jar legado-dist.zip legadoq-desktop-*.zip sbom-app.spdx.json sbom-web.cdx.json > SHA256SUMS
+
+      # 来源证明（SLSA provenance）：把「这些字节是本仓库哪次流水线产出的」写成签名证明，
+      # 存进仓库的 attestation 存储。用户用 `gh attestation verify <文件> --repo …` 一句话就能验，
+      # 不用拿公钥、不用懂 Rekor —— 这正是「发行资产可验证」缺的最后一块（签名只证明"有人签过"，
+      # provenance 才能证明"是哪条工作流、哪个 commit、哪个 runner 做的"）。
+      # 放在校验和之后：证明要覆盖最终发布的那几个文件，SHA256SUMS 也在其中。
+      - name: Attest release assets (SLSA provenance)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            product/artifacts/legado.jar
+            product/artifacts/legado-dist.zip
+            product/artifacts/legadoq-desktop-*.zip
+            product/artifacts/sbom-app.spdx.json
+            product/artifacts/sbom-web.cdx.json
+            product/artifacts/SHA256SUMS
 
       - name: Auto Publish / Update GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
