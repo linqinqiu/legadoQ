@@ -142,6 +142,14 @@ try {
   check('点划线后正文里出现了高亮', await page.evaluate(() => !!document.querySelector('.reader-note-highlight')))
   check('划完快捷条自己收掉了', await page.evaluate(() => !document.querySelector('.reader-marking-menu')))
 
+  // Esc 关快捷条：选中 → 浮层 → 键盘 Esc，浮层要走、选区要收，不能留一条"隐身"的菜单挡点击。
+  await selectParagraph(page)
+  await page.waitForSelector('.reader-marking-menu', { timeout: 8000 }).catch(() => null)
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 200))
+  check('Esc 关掉了标记快捷条', await page.evaluate(() => !document.querySelector('.reader-marking-menu')))
+  check('Esc 关浮层后选区也收了', await page.evaluate(() => (window.getSelection()?.toString() ?? '').length === 0))
+
   // 再走一遍「写笔记」那条：点笔记 → 编辑器展开 → 存文字
   await selectParagraph(page)
   await page.waitForSelector('.reader-note-toolbar', { timeout: 8000 }).catch(() => null)
