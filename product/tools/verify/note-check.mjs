@@ -171,18 +171,47 @@ try {
     .map(button => (button.textContent ?? '').trim()))
   check('笔记面板有两个导出入口（Markdown / 纯文本）',
     exportButtons.includes('导出 Markdown') && exportButtons.includes('导出纯文本'), exportButtons.join(' / '))
+  const exportResponse = page.waitForResponse(response => response.url().includes('/api/notes/export'), { timeout: 15000 }).catch(() => null)
   await page.evaluate(() => {
     const button = [...document.querySelectorAll('.reader-notes-actions button')]
       .find(node => (node.textContent ?? '').includes('导出纯文本'))
     button?.click()
   })
   await page.waitForFunction(() => [...document.querySelectorAll('.reader-notes-export-error')].length === 0, { timeout: 8000 }).catch(() => null)
-  await new Promise(resolve => setTimeout(resolve, 800))
+  await exportResponse
+  await new Promise(resolve => setTimeout(resolve, 300))
   const txtCall = exportCalls.find(call => call.url.includes('format=txt'))
   const disposition = decodeURIComponent(txtCall?.disposition ?? '')
   check('点「导出纯文本」打的是 format=txt，附件名以 -笔记.txt 结尾',
     !!txtCall && txtCall.status === 200 && disposition.includes('-笔记.txt'),
     txtCall ? `${txtCall.status} · ${disposition}` : '没有发出请求')
+
+  // ③ 点笔记要能跳回去。翻页之后笔记高亮必须挪出视口，点那条笔记后必须回到视口里。
+  //    分页模式是横向排栏的，所以左右边界也要卡；「挪开」用首个高亮的横向位置变化来判（容器滚动不算数）。
+  const rectsOf = () => page.evaluate(() => [...document.querySelectorAll('.reader-note-highlight')]
+    .map(el => { const rect = el.getBoundingClientRect(); return [Math.round(rect.left), Math.round(rect.top)] }))
+  const highlightVisible = async () => (await rectsOf())
+    .some(([left, top]) => left >= 0 && left < (page.viewport()?.width ?? 1280) && top >= 0 && top < (page.viewport()?.height ?? 800))
+  const beforeRects = await rectsOf()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('PageDown')
+  await new Promise(resolve => setTimeout(resolve, 600))
+  await page.keyboard.press('PageDown')
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  const afterRects = await rectsOf()
+  const moved = beforeRects.length > 0 && afterRects.length > 0
+    && Math.abs((afterRects[0]?.[0] ?? 0) - (beforeRects[0]?.[0] ?? 0)) > 100
+  check('先翻两页，笔记高亮的位置确实挪开了（否则下一步是空判）', moved,
+    `${JSON.stringify(beforeRects[0])} → ${JSON.stringify(afterRects[0])}`)
+  await page.evaluate(() => {
+    const button = document.querySelector('.md3-topbar-notes')
+      ?? document.querySelector('.md3-bottombar button[aria-label^="笔记"]')
+    button?.click()
+  })
+  await page.waitForFunction(() => !!document.querySelector('.reader-note-item-main'), { timeout: 8000 }).catch(() => null)
+  await page.evaluate(() => document.querySelector('.reader-note-item-main')?.click())
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  check('点笔记跳回之后，笔记高亮重新出现在视口里', await highlightVisible())
 
   check('全程没有页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))
 } catch (error) {
