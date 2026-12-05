@@ -30,8 +30,8 @@
 - [x] 目录规则：`rules/RuleRunner.chapters`；`TocRefreshHttpTest`/`CacheDaoTocTest`。
 - [x] 正文规则：`rules/RuleRunner.content`；`ApiRoutesHttpTest` 的正文用例、`ContentRule*` 判据。
 - [~] 分页规则（`nextContentUrl`/`page`）：`RuleRunner.contentPage`；有单测，无「翻到下一页正文」的真浏览器判据。
-- [ ] `preUpdateJs`：不执行（设计决定），`SourceCodec.scanIncompatibilities` 已告警；无「告警出现」的判据。
-- [ ] `cacheContent`：上游是批量回存控制；本仓未实现，只告警。
+- [x] `preUpdateJs`：不执行（设计决定），`SourceCodec.scanIncompatibilities` 告警已由 `SourceCodecTest`「warns about rules the server does not execute」钉住。
+- [x] `cacheContent`：上游是批量回存控制；本仓始终按书架缓存策略回存，`ruleContent.cacheContent` 出现即告警，由同一判据钉住。
 - [~] `postUpdateJs`/`postUpdateJs` 类钩子在阅读时的触发点：`RuleRunner` 有实现位置，但审计未列全，标 `[待核]`。
 
 ## D TTS（后端 9 端点 + 前端）

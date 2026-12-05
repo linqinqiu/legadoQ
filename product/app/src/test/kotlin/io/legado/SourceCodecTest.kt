@@ -125,4 +125,24 @@ class SourceCodecTest {
         assertEquals("https://ok.example.com", parsed.id)
         assertEquals("正常", parsed.name)
     }
+
+    @Test
+    fun `warns about rules the server does not execute`() {
+        val source = SourceCodec.parse(
+            """{"bookSourceUrl":"https://example.com","bookSourceName":"提示探针","searchUrl":"https://example.com/s?q=${'$'}{key}","ruleToc":{"preUpdateJs":"java.refreshTocUrl()","chapterList":"x"},"ruleContent":{"webJs":"document.body.innerText","cacheContent":false,"content":"y"}}"""
+        )
+
+        assertTrue(
+            "preUpdateJs 要有告警：${source.warnings}",
+            source.warnings.any { it.contains("ruleToc.preUpdateJs") },
+        )
+        assertTrue(
+            "webJs 要有告警：${source.warnings}",
+            source.warnings.any { it.contains("ruleContent.webJs") },
+        )
+        assertTrue(
+            "cacheContent 要有告警：${source.warnings}",
+            source.warnings.any { it.contains("ruleContent.cacheContent") && it.contains("不单独生效") },
+        )
+    }
 }
