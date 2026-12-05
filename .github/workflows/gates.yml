@@ -85,7 +85,14 @@ jobs:
         # :app:fatJar → bundled-ui-check（包内前端 == dist）。再单独跑一遍 fatJar 是重复。
         run: |
           chmod +x gradlew
-          npm run build
+          set -o pipefail
+          npm run build 2>&1 | tee /tmp/build.log
+
+      - name: 失败时把构建日志尾巴打成注解
+        # 和 build-jar 一样的理由：这一步红了只有一句 "exit code 1"，
+        # 把这 25 行尾巴塞进注解，未登录也能从 check-runs API 读到真正的报错。
+        if: failure()
+        run: node tools/verify/ci-failure-report.mjs --log=/tmp/build.log
 
       - name: 起服务
         # start.mjs 自己会等 /healthz 可答才返回；起不来它会以非零码退出并指出日志位置。

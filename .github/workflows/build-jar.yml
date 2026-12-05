@@ -117,13 +117,22 @@ jobs:
       - name: Run Web & Server Verification Tests
         env:
           LEGADO_TEST_TMP: ${{ runner.temp }}/legado-test
+        # 整段输出 tee 到文件：失败时交给下一步打成注解（jobs API 只给一句 exit code 1，
+        # 日志接口未登录 403，注解是 check-runs API 里匿名可读的那一层）。
         run: |
-          npm --prefix web run check
-          # 必须经 web 包跑（cwd=product/web）：从仓库根用 npx tsx 找不到 web/tsconfig.json，
-          # JSX 回落 classic 编译报 "React is not defined"，且 npx 会临时拉一个不匹配锁定版本的 tsx。
-          npm --prefix web test
-          chmod +x gradlew
-          ./gradlew :app:test --no-daemon --console=plain
+          set -o pipefail
+          {
+            npm --prefix web run check
+            # 必须经 web 包跑（cwd=product/web）：从仓库根用 npx tsx 找不到 web/tsconfig.json，
+            # JSX 回落 classic 编译报 "React is not defined"，且 npx 会临时拉一个不匹配锁定版本的 tsx。
+            npm --prefix web test
+            chmod +x gradlew
+            ./gradlew :app:test --no-daemon --console=plain
+          } 2>&1 | tee /tmp/verify.log
+
+      - name: 失败时把失败用例打成注解
+        if: failure()
+        run: node tools/verify/ci-failure-report.mjs --log=/tmp/verify.log
 
       - name: 确认随包产物那批用例是真跑的
         # 上一步之前已经构建了前端，所以 StaticAssetsHttpTest / BrandStoreTest 的前置条件成立、
