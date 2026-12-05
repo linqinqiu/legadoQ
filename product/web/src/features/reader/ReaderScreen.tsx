@@ -10,7 +10,8 @@ import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
 import { Icon } from '../../icons'
 import { contentImageUrl, findFirstFullyVisibleParagraphIndex, isAtBottomBoundary, isAtTopBoundary, isInteractiveReaderTarget, isSameSiteAsset, isTapGesture, paginateWheelStep, swipeDirection, ViewportBounds } from './interaction/readerInteractions'
-import { shouldFinishReaderGesture, shouldStartReaderGesture, type ReaderGestureStart } from './interaction/readerGestures'
+import { shouldStartReaderGesture, type ReaderGestureStart } from './interaction/readerGestures'
+import { planPointerUp } from './interaction/pointerUpPlan'
 import { contentRecoveryLabel, resolveContentRecovery } from '../../lib/shelfSourceFallback'
 import { readerImageSrc } from './content/readerImage'
 import { TapAction, zoneAt } from './interaction/tapZones'
@@ -2185,39 +2186,20 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
     const start = pointerStartRef.current
     pointerStartRef.current = null
-    // 新手势已在 pointerdown 拦过加载态；抬手时刷新不能撤销这次翻页。
-    if (!start || !shouldFinishReaderGesture(start, {
+    const plan = planPointerUp({
+      start,
+      end: { x: event.clientX, y: event.clientY, target: event.target },
       button: event.button,
-      interactive: isInteractiveReaderTarget(event.target),
-      startInteractive: isInteractiveReaderTarget(start?.target ?? null),
-    })) return
-
-    if (activeDrawer) {
-      setActiveDrawer(null)
-      return
-    }
-
-    // 漫画按屏翻：与分页同一套手势与分区（滚动模式下也走这一支，见 runTapAction）。
-    if (settings.pageMode === 'paginate' || isMangaMode) {
-      const swipe = swipeDirection(start.x, start.y, event.clientX, event.clientY)
-      if (swipe === 'left') {
-        goNextPage()
-        return
-      }
-      if (swipe === 'right') {
-        goPrevPage()
-        return
-      }
-      if (isTapGesture(start.x, start.y, event.clientX, event.clientY)) {
-        const rect = readingRect()
-        runTapAction(zoneAt(settings.tapZones.paginate, event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height))
-      }
-    } else {
-      if (isTapGesture(start.x, start.y, event.clientX, event.clientY)) {
-        const rect = readingRect()
-        runTapAction(zoneAt(settings.tapZones.scroll, event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height))
-      }
-    }
+      interactiveAtEnd: isInteractiveReaderTarget(event.target),
+      interactiveAtStart: isInteractiveReaderTarget(start?.target ?? null),
+      drawerOpen: !!activeDrawer,
+      paginate: settings.pageMode === 'paginate' || isMangaMode,
+      tapZones: settings.tapZones,
+      rect: readingRect(),
+    })
+    if (plan.type === 'close-drawer') { setActiveDrawer(null); return }
+    if (plan.type === 'turn') { if (plan.direction === 'next') goNextPage(); else goPrevPage(); return }
+    if (plan.type === 'tap') runTapAction(plan.action)
   }
 
   const onPointerCancel = () => {
