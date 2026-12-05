@@ -3,7 +3,7 @@
 ## 0. 先读这里（省 token 规则，务必遵守）
 - **禁读区**（历史/产物，整读纯浪费）：`docs/archive/**`、`legado-releases/**`、`product/data/**`、`**/build/**`、`node_modules/**`、`dist/**`、`*.jar`。需要历史时只按关键词 `grep`，不整读。
 - **事实优先看 `product/docs/restructure/facts.md`**（带时间戳/命令/口径的实测数字）。不要自己 `find` 全仓重数规模。
-- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2499 · `JsSandbox`2177 · `RuleRunner`1850 · `JavaPackages`1417 · `lib/api/types.ts`1021 · `Agent`1041 · `AgentRoutes`923 · `SourcesRoutes`816 · `WebViewProxy`814 · `BuiltinTools`804 · `RuleValue`786（`ShelfPage`975 / `SourcesPage`965 已降到 1000 以下，移出名单）。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
+- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2504 · `JsSandbox`2177 · `RuleRunner`1850 · `JavaPackages`1417 · `lib/api/types.ts`1021 · `Agent`1041 · `AgentRoutes`923 · `SourcesRoutes`816 · `WebViewProxy`814 · `BuiltinTools`804 · `RuleValue`786（`ShelfPage`975 / `SourcesPage`965 已降到 1000 以下，移出名单）。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
 - **行数是体量提示、会漂移**（一重构就旧）：定位一律 `grep -n '<符号>'`，别把 `(NNNN)` 当精确行号去跳。
 - **`/api/agent/*` 接入说明在 `product/docs/agent-api.md`**（原 `product/AGENTS.md`，2026-11-11 迁出以免被按路径自动加载；日常编码不必读，改 AI 接口再看）。
 - **token 预算**：一次会话只推进一个切点；前端全量测试用 `npm --prefix product/web test`；不逐文件试；能 `rg` 回答的别整读。
@@ -48,7 +48,7 @@
 
 ## 7. 大文件拆分路线图（每拆一刀，后续 AI 改造成本永久下降）
 按「先低风险、后高耦合」排，每步单独提交、先补判据：
-1. **`ReaderScreen`(2499)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅；「视口第一段」几何判定抽到 `core/viewportAnchor.ts`（`findViewportAnchor`，2026-12-05，`ViewportAnchor.test.ts` 4 条钉住跨栏/跨章语义）。「点击动作 → 行为」的分发已抽到 `interaction/tapIntent.ts`（`tapIntent` 纯函数，2026-12-05，`TapIntent.test.ts` 5 条）。剩下的是划词浮层与长按菜单的编排，拆前要先补交互判据。
+1. **`ReaderScreen`(2504)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅；「视口第一段」几何判定抽到 `core/viewportAnchor.ts`（`findViewportAnchor`，2026-12-05，`ViewportAnchor.test.ts` 4 条钉住跨栏/跨章语义）。「点击动作 → 行为」的分发已抽到 `interaction/tapIntent.ts`（`tapIntent` 纯函数，2026-12-05，`TapIntent.test.ts` 5 条）。剩下的是划词浮层与长按菜单的编排，拆前要先补交互判据。
 2. **`RuleRunner`(1850)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）、请求构造/逐跳请求头/`fetchDetailedImpl` 主体已抽到 `RuleHttp`（2026-12-02），逐跳重定向/逐跳 Cookie/截止时间边界已由 `RuleHttpRedirectTest` 7 条钉住（接缝 `RuleRunner.httpSendOverride`，只替换一次 `send`）→ 下一步候选：`client` 构造与代理策略端口化（动出站安全边界，需单独研究），或转前端 `ReaderScreen` 交互判据；靠 `io.legado.compat.CompatGoldenTest` 逐字节比对。
 3. **`JsSandbox`(2177) / `JavaPackages`(1417)**：Java 桥，动前先跑 `io.legado.compat.CompatGoldenTest` + 真库抽样。
 4. 前端 **`ShelfPage`(975) / `SourcesPage`(965)**：按子功能拆 hook。
@@ -115,7 +115,7 @@
 ### 8.5 前端（`product/web/src/`）
 | 改什么 | 文件 |
 |--------|------|
-| 阅读器（状态中枢） | `features/reader/ReaderScreen.tsx`(2499) |
+| 阅读器（状态中枢） | `features/reader/ReaderScreen.tsx`(2504) |
 | 阅读器 hook/展示 | `features/reader/` 下 `useReader*`(`useReaderPositionJump`=跳转原语：`jumpToNote`/`jumpToSearchHit`/`jumpToNotePosition`) · `ReaderBody`/`ReaderOverlays`/`ReaderChrome`/`ReaderCatalog` |
 | 书架页 | `features/bookshelf/ShelfPage.tsx`(975) · `LibraryPage.tsx` |
 | 书源编辑器 | `features/source-editor/SourcesPage.tsx`(965) · `SourceLoginModal/UiPanel` · `SourceEditorPanel` · `SourceHealthModal` |
