@@ -3,7 +3,7 @@
 ## 0. 先读这里（省 token 规则，务必遵守）
 - **禁读区**（历史/产物，整读纯浪费）：`docs/archive/**`、`legado-releases/**`、`product/data/**`、`**/build/**`、`node_modules/**`、`dist/**`、`*.jar`。需要历史时只按关键词 `grep`，不整读。
 - **事实优先看 `product/docs/restructure/facts.md`**（带时间戳/命令/口径的实测数字）。不要自己 `find` 全仓重数规模。
-- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2319 · `RuleRunner`1842 · `JsSandbox`2066 · `JavaPackages`1361 · `ShelfPage`1240 · `Agent`1035 · `SourcesPage`933 · `lib/api/types.ts`932 · `AgentRoutes`923 · `SourcesRoutes`830 · `WebViewProxy`817 · `BuiltinTools`804 · `RuleValue`802。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
+- **不整读大文件**（>1000 行，已实测）：`ReaderScreen`2499 · `JsSandbox`2177 · `RuleRunner`1850 · `JavaPackages`1417 · `lib/api/types.ts`1021 · `Agent`1041 · `AgentRoutes`923 · `SourcesRoutes`816 · `WebViewProxy`814 · `BuiltinTools`804 · `RuleValue`786（`ShelfPage`975 / `SourcesPage`965 已降到 1000 以下，移出名单）。`model/Models.kt` 已拆成七个文件，不再存在。用 `rg -n` 定位，再只读 40–120 行窗口。
 - **行数是体量提示、会漂移**（一重构就旧）：定位一律 `grep -n '<符号>'`，别把 `(NNNN)` 当精确行号去跳。
 - **`/api/agent/*` 接入说明在 `product/docs/agent-api.md`**（原 `product/AGENTS.md`，2026-11-11 迁出以免被按路径自动加载；日常编码不必读，改 AI 接口再看）。
 - **token 预算**：一次会话只推进一个切点；前端全量测试用 `npm --prefix product/web test`；不逐文件试；能 `rg` 回答的别整读。
@@ -26,7 +26,7 @@
 - 门禁三条：`npm --prefix product run version:check` / `docs:api-check` / `changelog:check`
 
 ## 3. 阅读器子系统索引（前端最热区 `product/web/src/features/reader/`）
-- `ReaderScreen.tsx` **2,319 行** = 状态中枢（正文渲染/分页/TTS/漫画/导航）。**整读最烧 token**，按需 grep 段。
+- `ReaderScreen.tsx` **2,499 行** = 状态中枢（正文渲染/分页/TTS/漫画/导航）。**整读最烧 token**，按需 grep 段。
 - 展示组件：`ReaderBody`(227 正文本体) / `ReaderOverlays`(226 弹层) / `ReaderChrome`(218 外壳) / `ReaderCatalog`(目录) / `ReaderHeader` / `Md3Chrome`
 - 状态 hook：`useReaderChapterContent`(124) / `useReaderCacheStatus`(139) / `usePaginationMeasurement`(190) / `useReaderPageTurn`(77) / `useReadingLog`(46) / `useReaderNotes`(200，笔记状态+增删改) / `useReaderPositionJump`(120，导航原语：`jumpToNote`/`jumpToSearchHit`/`jumpToNotePosition`+跨章落点 effect)
 - 纯函数目录：`interaction/`（tapZones/readerFlow/pageTurn/shortcuts）· `content/`（readerFlow/logicalPosition/chunkedRender/mangaPages）· `notes/`（bookmark/reanchor）· `tts/` · `settingsPanel/`
@@ -48,10 +48,10 @@
 
 ## 7. 大文件拆分路线图（每拆一刀，后续 AI 改造成本永久下降）
 按「先低风险、后高耦合」排，每步单独提交、先补判据：
-1. **`ReaderScreen`(2317)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅；「视口第一段」几何判定抽到 `core/viewportAnchor.ts`（`findViewportAnchor`，2026-12-05，`ViewportAnchor.test.ts` 4 条钉住跨栏/跨章语义）。剩下的是段落点击 / 划词 / 图片放大 这些交互编排，拆前要先补交互判据。
-2. **`RuleRunner`(1842)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）、请求构造/逐跳请求头/`fetchDetailedImpl` 主体已抽到 `RuleHttp`（2026-12-02），逐跳重定向/逐跳 Cookie/截止时间边界已由 `RuleHttpRedirectTest` 7 条钉住（接缝 `RuleRunner.httpSendOverride`，只替换一次 `send`）→ 下一步候选：`client` 构造与代理策略端口化（动出站安全边界，需单独研究），或转前端 `ReaderScreen` 交互判据；靠 `io.legado.compat.CompatGoldenTest` 逐字节比对。
-3. **`JsSandbox`(2066) / `JavaPackages`(1361)**：Java 桥，动前先跑 `io.legado.compat.CompatGoldenTest` + 真库抽样。
-4. 前端 **`ShelfPage`(1240) / `SourcesPage`(933)**：按子功能拆 hook。
+1. **`ReaderScreen`(2499)**：已拆 6 hook + 3 展示组件 + 书签动作（`useReaderBookmark`，2026-12-02）；`useReaderPositionJump`(导航原语) ✅；`NoteHighlights`/`renderNoteHighlights` ✅；「视口第一段」几何判定抽到 `core/viewportAnchor.ts`（`findViewportAnchor`，2026-12-05，`ViewportAnchor.test.ts` 4 条钉住跨栏/跨章语义）。剩下的是段落点击 / 划词 / 图片放大 这些交互编排，拆前要先补交互判据。
+2. **`RuleRunner`(1850)**：取值段已在 `RuleNodeSelection`、响应解码/字符集/限读已在 `ResponseBody`、纯 URL/JSON 工具已抽到 `RuleUrlSupport`（2026-11-11）、v1+v2 登录已抽到 `RuleLogin`（2026-11-11）、请求构造/逐跳请求头/`fetchDetailedImpl` 主体已抽到 `RuleHttp`（2026-12-02），逐跳重定向/逐跳 Cookie/截止时间边界已由 `RuleHttpRedirectTest` 7 条钉住（接缝 `RuleRunner.httpSendOverride`，只替换一次 `send`）→ 下一步候选：`client` 构造与代理策略端口化（动出站安全边界，需单独研究），或转前端 `ReaderScreen` 交互判据；靠 `io.legado.compat.CompatGoldenTest` 逐字节比对。
+3. **`JsSandbox`(2177) / `JavaPackages`(1417)**：Java 桥，动前先跑 `io.legado.compat.CompatGoldenTest` + 真库抽样。
+4. 前端 **`ShelfPage`(975) / `SourcesPage`(965)**：按子功能拆 hook。
 纪律：删/拆文件时同步缩 `tools/verify/depth-check.mjs` 的 `KNOWN_DEEP` 基线（只许单调缩小）。
 
 ## 8. 任务→精确位置 速查表（绝大多数「在哪」直接查这里，别探索）
@@ -61,7 +61,7 @@
 | 改什么 | 文件 |
 |--------|------|
 | 路由装配 / 端点清单 | `http/Routes.kt` · `http/RouteCatalog.kt` |
-| 书源 CRUD/批量/体检 | `http/SourcesRoutes.kt`(830) |
+| 书源 CRUD/批量/体检 | `http/SourcesRoutes.kt`(816) |
 | 书架/分组 | `http/ShelfRoutes.kt` |
 | 搜索 | `http/SearchRoutes.kt` · `http/SearchSession.kt` |
 | 目录规则 | `http/TocRulesRoutes.kt` |
@@ -85,13 +85,13 @@
 ### 8.3 后端 · 规则引擎 / 脚本（`rules/`）
 | 改什么 | 文件 |
 |--------|------|
-| 规则主流程 | `rules/RuleRunner.kt`(1842) |
+| 规则主流程 | `rules/RuleRunner.kt`(1850) |
 | 请求构造 / 逐跳请求 | `rules/RuleHttp.kt`(389，`buildRequest`/`effectiveHeaders`/`fetchDetailedImpl` 等 `RuleRunner.*` 扩展) |
 | 扩展点调度 | `rules/RuleProcessor.kt`（含 `RuleDispatcher`，认领即拥有） |
 | 列表取值 | `rules/RuleNodeSelection.kt` |
 | 值/拆分/搜索流 | `rules/RuleValue.kt` · `rules/RuleSplit.kt` · `rules/SearchFlow.kt` |
 | 响应解码/限读 | `rules/ResponseBody.kt` |
-| JS 沙箱（最重） | `rules/JsSandbox.kt`(2066) · `rules/JavaPackages.kt`(1361) |
+| JS 沙箱（最重） | `rules/JsSandbox.kt`(2177) · `rules/JavaPackages.kt`(1417) |
 | 脚本缓存/加密/HTML | `rules/ScriptCache.kt` · `rules/ScriptCrypto.kt` · `rules/ScriptHtml.kt` |
 | JS 守卫/映射 | `rules/JsGuard.kt` · `rules/JsMapObject.kt` · `rules/JsoupBridge.kt` |
 
@@ -104,7 +104,7 @@
 | 连接池（只一条写连接） | `data/Database.kt` · `data/db/` |
 | Cookie/登录/会话 | `data/CookieDao.kt`(714) · `data/LoginDao.kt` · `data/SessionCookies.kt` |
 | 阅读/缓存/RSS/替换/脚本缓存 DAO | `data/ReadingDao.kt` · `data/CacheDao.kt` · `data/RssDao.kt` · `data/ReplaceRuleDao.kt` · `data/ScriptCacheDao.kt` |
-| 书源 WebView 代理 | `source/WebViewProxy.kt`(817) |
+| 书源 WebView 代理 | `source/WebViewProxy.kt`(814) |
 | 共享请求 / 响应 DTO（`:core:model`） | `product/core/model/src/main/kotlin/io/legado/model/` 下 `SystemModels.kt` · `SourceModels.kt` · `DiscoveryModels.kt` · `ReadingModels.kt` · `BookshelfModels.kt` · `ReplaceRuleModels.kt` · `BackupModels.kt` · `FeedbackModels.kt` |
 | 出站网络与指标基础设施（`:core:ops`） | `product/core/ops/src/main/kotlin/io/legado/ops/` 下 `NetworkSecurity.kt` · `PinnedProxy.kt` · `GuardedHttpClient.kt` · `Metrics.kt` |
 | SQLite 引擎 / 建表 / 快照（`:core:data`） | `product/core/data/src/main/kotlin/io/legado/data/core/` 下 `DatabaseEngine.kt` · `ConnectionPool.kt` · `Schema.kt` · `DbSnapshot.kt`；业务迁移注入 `initialize {}`，DAO 暂留 `app` |
@@ -115,10 +115,10 @@
 ### 8.5 前端（`product/web/src/`）
 | 改什么 | 文件 |
 |--------|------|
-| 阅读器（状态中枢） | `features/reader/ReaderScreen.tsx`(2319) |
+| 阅读器（状态中枢） | `features/reader/ReaderScreen.tsx`(2499) |
 | 阅读器 hook/展示 | `features/reader/` 下 `useReader*`(`useReaderPositionJump`=跳转原语：`jumpToNote`/`jumpToSearchHit`/`jumpToNotePosition`) · `ReaderBody`/`ReaderOverlays`/`ReaderChrome`/`ReaderCatalog` |
-| 书架页 | `features/bookshelf/ShelfPage.tsx`(1240) · `LibraryPage.tsx` |
-| 书源编辑器 | `features/source-editor/SourcesPage.tsx`(933) · `SourceLoginModal/UiPanel` · `SourceEditorPanel` · `SourceHealthModal` |
+| 书架页 | `features/bookshelf/ShelfPage.tsx`(975) · `LibraryPage.tsx` |
+| 书源编辑器 | `features/source-editor/SourcesPage.tsx`(965) · `SourceLoginModal/UiPanel` · `SourceEditorPanel` · `SourceHealthModal` |
 | 书源清单（单一数据源） | `lib/sourceCatalog.ts`（`subscribe/getSnapshot/load/invalidate/replace`：请求合流、缓存、失效、乐观排序回滚）；`SourcesPage`·`SourceSwitchModal`·`main.tsx` 共同订阅，别再各自 `api.sources()` |
 | 后台更新提示 | `lib/updateHint.ts`（6h 节流、失败静默、只认 `available`）；`main.tsx` 拿到 `/healthz` 版本后触发，小圆点在 `app/AppHeader.tsx` 的 `.brand-version-dot` |
 | AI 连接/悬浮球（已挪走） | 前端 12 个组件 + `lib/aiChatStore.ts`·`aiToolGroups.ts`·`api/domains/agent.ts` 已在 `product/experimental/ai/web/`；界面无入口 |
