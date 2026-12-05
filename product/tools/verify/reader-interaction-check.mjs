@@ -78,6 +78,19 @@ try {
 
   browser = await puppeteer.launch(launchOptions())
   const page = await browser.newPage()
+  // 朗读门禁用假引擎：不出声、不依赖 speechSynthesis/音频，只记被调了什么。
+  await page.evaluateOnNewDocument(() => {
+    const calls = []
+    const engine = {
+      speak: text => calls.push({ kind: 'speak', text }),
+      pause: () => calls.push({ kind: 'pause' }),
+      resume: () => calls.push({ kind: 'resume' }),
+      stop: () => calls.push({ kind: 'stop' }),
+      prefetch: () => {},
+    }
+    window.__ttsCalls = calls
+    window.__ttsEngineFactoryForTest = () => engine
+  })
   await page.setViewport({ width: 1280, height: 860 })
   const errors = []
   page.on('pageerror', event => errors.push(String(event.message)))
@@ -227,6 +240,29 @@ try {
   await clickFontStep('减小字号')
   await page.keyboard.press('Escape')
   await new Promise(resolve => setTimeout(resolve, 500))
+
+  // ②d 朗读按钮的状态机（假引擎，不出声）：朗读本章 → 暂停朗读 → 继续朗读 → 退出听书
+  const ttsLabel = () => page.evaluate(() => {
+    const labels = ['朗读本章', '暂停朗读', '继续朗读']
+    return [...document.querySelectorAll('button')].map(node => node.getAttribute('aria-label'))
+      .find(label => labels.includes(label)) ?? ''
+  })
+  await page.evaluate(() => document.querySelector('button[aria-label="朗读本章"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 600))
+  const afterPlay = await ttsLabel()
+  const spokeCount = await page.evaluate(() => (window.__ttsCalls ?? []).filter(call => call.kind === 'speak').length)
+  check('朗读：点「朗读本章」后变「暂停朗读」且引擎收到 speak',
+    afterPlay === '暂停朗读' && spokeCount > 0, `按钮「${afterPlay}」· speak ${spokeCount} 次`)
+  await page.evaluate(() => document.querySelector('button[aria-label="暂停朗读"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  check('朗读：暂停后按钮变「继续朗读」', (await ttsLabel()) === '继续朗读')
+  await page.evaluate(() => document.querySelector('button[aria-label="继续朗读"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  check('朗读：继续后回到「暂停朗读」', (await ttsLabel()) === '暂停朗读')
+  await page.evaluate(() => document.querySelector('button[title="退出听书"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const ttsStopped = await page.evaluate(() => (window.__ttsCalls ?? []).some(call => call.kind === 'stop'))
+  check('朗读：退出听书后引擎收到 stop，朗读条收起', ttsStopped)
 
   // ③ 键盘 → 与点击等价
   await page.keyboard.press('ArrowRight')
