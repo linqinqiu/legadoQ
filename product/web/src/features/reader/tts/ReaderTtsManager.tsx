@@ -7,6 +7,7 @@ import { Icon } from '../../../icons'
 import { toast } from '../../../components/Toast'
 import { useEscapeClose } from '../../../lib/useEscapeClose'
 import { useTts } from './ReaderTtsContext'
+import { sleepTimerSeconds } from './sleepTimer'
 
 /**
  * 朗读浮层：只画界面，不持有朗读状态。
@@ -71,7 +72,11 @@ export function ReaderTtsManager({
       setRemainingSeconds(null)
       return
     }
-    const totalSecs = parseInt(sleepTimer, 10) * 60
+    const totalSecs = sleepTimerSeconds(sleepTimer)
+    if (totalSecs === null) {
+      setRemainingSeconds(null)
+      return
+    }
     setRemainingSeconds(totalSecs)
     const timer = window.setInterval(() => {
       setRemainingSeconds((prev) => {

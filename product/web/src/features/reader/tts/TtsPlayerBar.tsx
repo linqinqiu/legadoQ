@@ -1,7 +1,8 @@
 import React, { useRef } from 'react'
 import { Icon } from '../../../icons'
 import { TtsPlayState } from './ttsEngine'
-import { SleepTimerOption } from './TtsSettingsModal'
+import type { SleepTimerOption } from './sleepTimer'
+import { sleepTimerLabel } from './sleepTimer'
 import { useTtsBarPosition } from './ttsBarPosition'
 
 export interface TtsPlayerBarProps {
@@ -42,17 +43,7 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
   const isPlaying = playState === 'playing'
   const isBuffering = playState === 'buffering'
 
-  const formatTimerLabel = () => {
-    if (sleepTimer === 'off') return null
-    if (sleepTimer === 'chapter') return '本章止'
-    if (remainingSeconds !== null && remainingSeconds > 0) {
-      const mins = Math.ceil(remainingSeconds / 60)
-      return `${mins}m`
-    }
-    return `${sleepTimer}m`
-  }
-
-  const timerLabel = formatTimerLabel()
+  const timerLabel = sleepTimerLabel(sleepTimer, remainingSeconds)
 
   // 长按可拖、位置存本机、双击「朗读本章」复位 —— 见 ttsBarPosition.ts 那段
   const barRef = useRef<HTMLElement>(null)
