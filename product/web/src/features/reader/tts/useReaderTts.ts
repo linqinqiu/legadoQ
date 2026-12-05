@@ -18,6 +18,7 @@ import {
   WebSpeechEngine,
 } from './ttsEngine'
 import { processChapterForTts, TtsChapterData } from './ttsTextProcessor'
+import { ttsAdvance } from './ttsAdvance'
 import { findFirstFullyVisibleParagraphIndex, ViewportBounds } from '../interaction/readerInteractions'
 import { ttsSessionKey, TtsEngineType, type ReaderSettings } from '../settingsPanel/readerSettings'
 import type { SleepTimerOption } from './TtsSettingsModal'
@@ -137,22 +138,24 @@ export function useReaderTts({
   const playTtsChunk = useCallback((idx: number, mode: TtsSpeakMode = 'replace') => {
     if (!ttsData.chunks || ttsData.chunks.length === 0) return
     if (idx < 0) idx = 0
-    if (idx >= ttsData.chunks.length) {
-      // Reached end of current chapter
-      if (sleepTimer === 'chapter') {
-        toast.info('已读完本章，睡眠定时已触发')
-        stopTts()
-        return
-      }
-      if (settings.ttsAutoNextChapter && chapterIndex < chapterCount - 1) {
-        persist()
-        autoPlayNextChapterRef.current = true
-        changeChapterRef.current(chapterIndex + 1)
-        return
-      }
+    const advance = ttsAdvance(idx, ttsData.chunks.length, {
+      sleepTimer,
+      autoNextChapter: settings.ttsAutoNextChapter,
+      chapterIndex,
+      chapterCount,
+    })
+    if (advance.kind === 'stop') {
+      if (advance.reason === 'sleep-timer') toast.info('已读完本章，睡眠定时已触发')
       stopTts()
       return
     }
+    if (advance.kind === 'auto-next-chapter') {
+      persist()
+      autoPlayNextChapterRef.current = true
+      changeChapterRef.current(chapterIndex + 1)
+      return
+    }
+    idx = advance.index
 
     setCurrentChunkIndex(idx)
     setTtsPlayState('playing')
