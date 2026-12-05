@@ -567,6 +567,51 @@ try {
     localStorage.setItem(key, JSON.stringify({ ...parsed, autoPageTurnSeconds: 0 }))
   }, 'legado-reader-settings-v2')
 
+  // ④.5 自动翻页在滚动模式也要生效（分页/滚动两套渲染，定时器只该有一条）。
+  // 设置只在挂载时读一次 localStorage，所以和 ④ 一样：回书架 → 改 localStorage → 重载 → 再点开书。
+  const openProbeBook = async name => {
+    await page.evaluate(target => {
+      const card = [...document.querySelectorAll('.shelf-card')].find(node => node.querySelector('.shelf-card-name')?.textContent?.trim() === target)
+      card?.querySelector('.shelf-card-cover')?.click()
+    }, name)
+  }
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
+  await page.evaluate(key => {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : {}
+    localStorage.setItem(key, JSON.stringify({ ...parsed, pageMode: 'scroll', autoPageTurnSeconds: 1 }))
+  }, 'legado-reader-settings-v2')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
+  await openProbeBook(first.name)
+  await page.waitForFunction(() => document.querySelectorAll('.reader-paragraph').length > 0, { timeout: 60000 })
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  const scrollStart = await page.evaluate(() => ({ y: window.scrollY, title: document.querySelector('.md3-topbar-title')?.textContent?.trim() ?? '' }))
+  await new Promise(resolve => setTimeout(resolve, 3500))
+  const scrollAfter = await page.evaluate(() => ({ y: window.scrollY, title: document.querySelector('.md3-topbar-title')?.textContent?.trim() ?? '' }))
+  // 滚动到底后自动翻页会切下一章并把 scrollY 归零，所以「自己往前走」既可能是 y 变大，也可能是章节变了。
+  check('自动翻页：滚动模式 1 秒间隔下也会自己往下走（同一套 autoTurn 定时器）',
+    scrollAfter.y > scrollStart.y || (scrollAfter.title !== scrollStart.title && scrollAfter.title !== ''),
+    `scrollY ${scrollStart.y} → ${scrollAfter.y}，标题「${scrollStart.title}」→「${scrollAfter.title}」`)
+  // 收尾：恢复分页模式、关自动翻页，并回到阅读器，后面的判据都按分页模式写。
+  await page.evaluate(key => {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : {}
+    localStorage.setItem(key, JSON.stringify({ ...parsed, pageMode: 'paginate', autoPageTurnSeconds: 0 }))
+  }, 'legado-reader-settings-v2')
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
+    .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
+  await openProbeBook(first.name)
+  await page.waitForSelector('.reader-paginated-column-body', { timeout: 60000 })
+  await new Promise(resolve => setTimeout(resolve, 1200))
+
   // ⑤ 目录抽屉：D 打开 → 条目可见 → 点第二章 → 抽屉关闭且正文换成另一章。
   // 这条盯的是 `ReaderCatalog`/`VirtualChapterList` 的接线，以及 `changeChapter` 的卷头跳过规则。
   const beforeToc = await snapshot()
