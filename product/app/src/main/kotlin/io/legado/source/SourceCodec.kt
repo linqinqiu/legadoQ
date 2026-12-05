@@ -235,6 +235,10 @@ object SourceCodec {
         if (!contentRule?.string("webJs").isNullOrBlank()) {
             warnings += "配置了 ruleContent.webJs：那是 Android WebView 取正文的入口，本服务端没有 WebView，该字段不执行。"
         }
+        if (contentRule?.boolean("cacheContent") != null) {
+            warnings += "配置了 ruleContent.cacheContent：上游用它控制批量读取时是否回存正文；" +
+                "本服务端始终按自己的缓存策略回存（书架里的书按章缓存），该开关不单独生效。"
+        }
 
         return warnings
     }
