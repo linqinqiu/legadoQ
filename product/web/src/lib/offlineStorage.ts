@@ -145,6 +145,11 @@ export async function putOfflineChapter(
 /**
  * Retrieves a chapter from client-side IndexedDB offline pool
  */
+/** 离线优先：浏览器明确离线且不是手动刷新时，先读本地正文，省掉一次必然失败的请求与加载态闪烁。 */
+export function preferOfflineFirst(online: boolean | undefined, force: boolean): boolean {
+  return !force && online === false
+}
+
 export async function getOfflineChapter(
   sourceId: string,
   bookUrl: string,

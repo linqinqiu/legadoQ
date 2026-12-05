@@ -12,7 +12,8 @@ import {
   flushOfflineProgress,
   getOfflineStorageStats,
   accumulateBookStats,
-  evictLruOfflineBooks
+  evictLruOfflineBooks,
+  preferOfflineFirst
 } from '../src/lib/offlineStorage.js'
 
 // Mock IndexedDB implementation for test runner
@@ -298,6 +299,13 @@ const mockStorage = new Map<string, string>()
   removeItem: (key: string) => mockStorage.delete(key),
   clear: () => mockStorage.clear()
 }
+
+test('离线优先只在明确断网且非手动刷新时成立', () => {
+  assert.equal(preferOfflineFirst(false, false), true)
+  assert.equal(preferOfflineFirst(false, true), false, '手动刷新必须回源')
+  assert.equal(preferOfflineFirst(true, false), false, '在线时照常走网络')
+  assert.equal(preferOfflineFirst(undefined, false), false, 'onLine 未知时按在线处理')
+})
 
 test('OfflineStorage - Chapter saving, retrieving, and list cached URLs', async () => {
   setupMockIndexedDB()

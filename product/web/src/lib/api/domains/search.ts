@@ -1,7 +1,7 @@
 /** 搜索、发现、书籍详情、目录、正文相关 API。 */
 import { request } from '../client'
 import { withTokenQuery } from '../../accessToken'
-import { putOfflineChapter, getOfflineChapter } from '../../offlineStorage'
+import { putOfflineChapter, getOfflineChapter, preferOfflineFirst } from '../../offlineStorage'
 import type {
   BookDetails,
   BookSearchHit,
@@ -115,6 +115,11 @@ export const book = {
     if (flying) return flying
     const req = (async () => {
     try {
+      // 离线优先：已明确断网时先拿本地正文，别先发一次注定失败的请求再回落（那一下就是加载态闪烁）。
+      if (bookUrl && preferOfflineFirst(typeof navigator === 'undefined' ? undefined : navigator.onLine, force)) {
+        const offlineFirst = await getOfflineChapter(sourceId, bookUrl, chapterUrl)
+        if (offlineFirst?.content) return { title: offlineFirst.title ?? undefined, content: offlineFirst.content }
+      }
       const res = await request<{
         title?: string
         content: string
