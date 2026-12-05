@@ -50,3 +50,34 @@
 - 但它对现状的两处判断会误导决策：`write-all` 不存在（权限已最小化），`ShelfPage` 已不再是需拆分对象。
 - 所有引用数字均应按 `facts.md` 现行节重取；评估里的 1,347 / 1,314 / 2,319 / 1,240 都不能直接引用。
 - 真正值得先做的三件事：**① Actions 全部钉 SHA（50 处）；② 加 dependabot + 依赖校验/SBOM；③ 把 LICENSE/NOTICE 打进桌面包并给 Release 加签名**。分支保护需仓库管理员在 GitHub 网页侧确认，本地无法取证。
+
+## 五、交付清单（本轮实际落地的 9 个提交）与无法本地验证项
+
+基线 `101272d` → `aafa9ef`，全部 ff-only 推到 `origin/main`，工作树干净。
+
+| 提交 | 内容 | 判据 |
+|---|---|---|
+| `184bab2` | 本文档（事实核查） | 与 facts.md 现行节逐条对账 |
+| `15c79c3` | 53 处 `uses:` 钉 40 位 commit SHA（带 `# vX.Y.Z`）、`dependabot.yml`、离线门禁 `action-pins-check` | 门禁 6/6；把一行改回 `@v4` 时该门禁 FAIL（负向验证） |
+| `63bbedf` | jar / 桌面 zip / 镜像随附 GPL-3.0 与源码出处；门禁 `distribution-license-check` | 11/11；`legado-0.5.0-all.jar` 13,042 entries 内 `LICENSE`(35,137 B)+`NOTICE.md`(1,075 B)；`legadoq-desktop-0.5.0.zip` 60.2 MB 内 `legadoq/{LICENSE,NOTICE}.txt` |
+| `5b8ac79` | 发行链路出 SBOM（syft 1.57.2，版本+sha256 写死）：jar → SPDX-2.3 28 包 / 前端 → CycloneDX 1.5 11 组件，进 Release 与 `SHA256SUMS` | 本机等价演练 + CI `5b8ac79` success |
+| `a500e4c` | grype 0.122.1 扫 SBOM：`--fail-on critical --only-fixed` 拦发布 | 报表 3 条、gate 退出码 0 |
+| `c8268f2` | netty 4.2.12→4.2.17、json-smart 2.5.0→2.5.2 | 漏洞 35 → 3（Critical 1 → 0）；`:app:test` 4m43s 绿 |
+| `29a4734` | CI 失败时把失败用例与日志尾巴打成 `::error::` 注解 | `check-runs/{id}/annotations` 匿名可读；本地 `GITHUB_ACTIONS=true` 自测 176 个 xml |
+| `26e9478` | 记下 `c8268f2` 两个 failure 的排除链与复跑全绿结论 | `29a4734` 全 workflow success |
+| `aafa9ef` | 6 个发行资产挂 SLSA 来源证明（`actions/attest-build-provenance` v4.2.2） | `aafa9ef` 的 build-jar（含 release job）success |
+
+**无法在本机验证的三类项**（各有归因，不是遗漏）：
+
+1. **镜像内确实带着 LICENSE/NOTICE**：`docker.yml` 在 `c8268f2` 上 success，说明 `COPY LICENSE NOTICE.md /app/`
+   没报错，但**没有任何判据去断言镜像里那两个文件存在**（本机无 docker，也没有 `docker run … ls` 的 CI 步）。
+   要钉住得加一条「构建后 `docker run --rm <image> ls /app/NOTICE.md`」。
+2. **用户侧 `gh attestation verify` 真的能过**：CI 那步 success 只证明证明已写入仓库 attestation 存储；
+   本机无 `gh`，无法实跑验证命令（连 `sha256sum -c SHA256SUMS` 的整目录流程也得先下齐 6 个资产）。
+   另外未认证 API 配额（60/h）当时已用尽，`/attestations/sha256:<digest>` 也没查成。
+3. **分支保护现状**：`GET /repos/{owner}/{repo}/branches/main/protection` 返回 401（需认证/管理员），
+   本地只能从「近 300 提交 0 merge commit、标题无 `(#N)`」间接倾向直推 main，不能当结论。
+
+另外两项按证据**主动选择不做**：jsoup 1.18.3 → 1.23.2（`libs.versions.toml` 记着 issue #3811 的
+破坏性变更禁令，且它是当前唯一 High 的来源）；gradle `verification-metadata.xml`（每次依赖变化都要重生成，
+单人仓库维护成本大于收益）。
