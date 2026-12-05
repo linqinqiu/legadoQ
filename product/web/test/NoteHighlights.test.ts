@@ -8,9 +8,10 @@ import { renderNoteHighlights } from '../src/features/reader/NoteHighlights.js'
 import type { BookNote } from '../src/lib/api/types.js'
 
 const at = (patch: Partial<BookNote> = {}): BookNote => ({
-  id: 1, sourceId: 'loc_book', bookUrl: 'local://probe', chapterIndex: 1,
-  chapterTitle: '第 2 节', startOffset: 0, endOffset: 4, excerpt: '丙丁',
-  createdAt: '2026-12-05T00:00:00Z', ...patch,
+  id: 1, sourceId: 'loc_book', bookUrl: 'local://probe', bookName: '交互探针',
+  chapterUrl: 'local://probe#1', chapterIndex: 1,
+  startOffset: 0, endOffset: 4, excerpt: '丙丁', note: '',
+  createdAt: Date.parse('2026-12-05T00:00:00Z'), updatedAt: Date.parse('2026-12-05T00:00:00Z'), ...patch,
 })
 const draw = (text: string, notes: BookNote[], ownerIndex = 1) => {
   const nodes = renderNoteHighlights(text, ownerIndex, notes, () => {})
@@ -37,6 +38,7 @@ test('划线高亮：命中摘录就切成三段并标 id 与兜底 title', () =
 
 test('划线高亮：带想法的划线加 has-note，title 用想法正文', () => {
   const html = draw('甲乙丙丁', [at({ note: '这里在说丙丁' })])
+  assert.ok(html)
   assert.match(html, /class="reader-note-highlight has-note"/)
   assert.match(html, /title="这里在说丙丁"/)
 })
