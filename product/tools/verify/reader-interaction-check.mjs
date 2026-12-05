@@ -289,6 +289,26 @@ try {
   check('目录跳章：点第二章后抽屉关闭且正文换章',
     afterToc.first !== '' && afterToc.first !== beforeToc.first,
     `${beforeToc.first} → ${afterToc.first}`)
+  // ⑤b 离线演练：把浏览器标成断网，再跳回第 1 章（正文已在 IndexedDB 里）。
+  // 期望走 `preferOfflineFirst` 直接读本地 —— 正文照常出现，且不再向服务端要正文。
+  const requestsBeforeOffline = contentRequests.length
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+  })
+  await page.keyboard.press('d')
+  await page.waitForSelector('.reader-chapter-item', { timeout: 10000 })
+  await page.evaluate(() => document.querySelectorAll('.reader-chapter-item')[0]?.click())
+  await page.waitForFunction(() => document.querySelectorAll('.reader-paragraph').length > 0, { timeout: 20000 }).catch(() => null)
+  await new Promise(resolve => setTimeout(resolve, 2000))
+  const offlineFirst = await snapshot()
+  const requestsDuringOffline = contentRequests.length - requestsBeforeOffline
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+  })
+  check('断网标记下跳回已缓存章，正文照常出现', offlineFirst.first !== '', offlineFirst.first.slice(0, 24))
+  check('断网标记下不再向服务端要正文（离线优先命中本地）', requestsDuringOffline === 0,
+    `新增 ${requestsDuringOffline} 次 /api/books/content`)
+
   // ⑥ 长目录（60 章）：虚拟列表真实滚动 + 点靠后章节跳转。
   // 2 章的书目录滚动高度为 0，这条只能在长目录上验：虚拟列表是否只挂视口附近的行、滚到底能否取到第 50+ 章。
   const longImported = await uploadLong()
