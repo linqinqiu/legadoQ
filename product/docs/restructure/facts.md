@@ -1005,6 +1005,8 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 漏洞扫描 | 升级前 **35 条**（Critical 1 / High 15 / Medium 19）；升级后 **3 条**（Critical 0 / High 1 / Medium 2） | `grype 0.122.1` 对同一份 SBOM；唯一 Critical = netty-handler SNI 绕过（GHSA-c4c3-7fpv-j4q5） |
 | 依赖升级 | `io.netty:netty-bom 4.2.17.Final`（platform）+ `json-smart 2.5.2`；`jsoup` 按 #3811 的禁令**未动**（当前唯一 High 的来源） | `sh ./gradlew :app:dependencies --configuration runtimeClasspath` 解析后 netty 全线 4.2.17 |
 | 回归 | `:app:test` **BUILD SUCCESSFUL 4m43s**（升级后）；前端 `1458` 项 / 0 失败 | 全量，非抽样 |
+| CI 结论 | `c8268f2` 的两个 failure（build-jar 的验证 step 3m21s、gates 的构建 step 25s）**复跑即绿**：`29a4734` 上 build-jar（含 SBOM + grype）与 gates 全部 success → 判为依赖下载/网络瞬时问题，非升级回归 | `actions/runs?head_sha=` + `actions/runs/{id}/jobs` 按 sha 对账 |
+| 失败可读性 | 两个高风险 step 失败时把失败用例与日志尾巴打成 `::error::` 注解（匿名可读）；不在 Actions 里时是空操作 | `tools/verify/ci-failure-report.mjs`，接在 build-jar/gates 的 `if: failure()` 步 |
 
 口径提醒：`ls -t` 在本机 MSYS 中不按 mtime 排序（输出与不带 `-t` 相同），选"最新 jar"要用
 `ls -1 … | sort -V | tail -1`。CI 里 build 目录干净，两种写法等价，但本地复跑会选到旧包。

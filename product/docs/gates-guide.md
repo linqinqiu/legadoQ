@@ -91,6 +91,13 @@ CI 接线：`ci.yml` 的 `web-check`（build 之后）与 `build-jar.yml` 的 `b
 | `smoke` | push to main / 手动 | 上面五条（含两条离线门禁） |
 | `full` | 手动（`full=true`）/ release | 全部 `*-check.mjs`，串行，跑完汇总 |
 
+**CI 红了先看注解，别先猜**：`build-jar` 的「Run Web & Server Verification Tests」与 `smoke` 的
+「构建前端与 jar」两个高风险 step 后面各挂了一个 `if: failure()` 的 `tools/verify/ci-failure-report.mjs`。
+它把失败用例（扫 `app/build/test-results/**/*.xml` 的 `<failure>`/`<error>`）与 tee 下来的日志尾巴
+逐条打成 `::error::` 注解。注解在 `GET /repos/{owner}/{repo}/check-runs/{id}/annotations` 里**不用 token
+就能读**——这是「jobs API 只有一句 exit code 1、日志接口未登录 403」时唯一能看到失败原因的通道。
+脚本只在 `GITHUB_ACTIONS=true` 时工作，本地是 SKIP，且永远以 0 退出（它自己红会盖住真原因）。
+
 **为什么 `selfcheck` 设 `continue-on-error`**：它真的联网打书源站，
 CI 出口 IP 常被限流或墙掉。红了不代表产品坏 —— 但**必须看日志**，
 因为也可能是产品真坏了。这一条不阻塞合并，但也不该被忽略。
