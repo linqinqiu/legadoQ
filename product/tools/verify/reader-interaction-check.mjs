@@ -734,6 +734,42 @@ try {
   await page.waitForFunction(() => !document.querySelector('.dialog-shell[aria-label^="段评"]'), { timeout: 10000 })
   check('段评：Esc 能关掉浮层', true)
 
+  // ⑪ 右键菜单：选中正文时给正文动作，没选区时只给目录。页面用 contextmenu 事件冒泡到阅读区。
+  await page.evaluate(() => {
+    const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(el => (el.textContent ?? '').trim().length > 24)
+    const node = paragraph && [...paragraph.childNodes].find(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 12)
+    if (node) {
+      const range = document.createRange()
+      range.setStart(node, 0)
+      range.setEnd(node, Math.min(8, (node.textContent ?? '').length))
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+    paragraph?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 }))
+  })
+  await page.waitForSelector('.context-menu', { timeout: 10000 })
+  const menuLabels = await page.evaluate(() => [...document.querySelectorAll('.context-menu button')].map(b => (b.textContent ?? '').trim()))
+  check('右键菜单：选中正文时给复制/引用/划线/笔记/段评与目录',
+    menuLabels.includes('复制') && menuLabels.includes('复制为引用') && menuLabels.includes('划线')
+      && menuLabels.includes('笔记') && menuLabels.includes('段评') && menuLabels.includes('章节目录'),
+    `菜单项「${menuLabels.join('、')}」`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.context-menu'), { timeout: 5000 }).catch(() => null)
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  const workspaceBox = await page.evaluate(() => {
+    const box = document.querySelector('.reader-workspace')?.getBoundingClientRect()
+    return box ? { x: box.x, y: box.y, w: box.width, h: box.height } : null
+  })
+  if (workspaceBox) {
+    await page.mouse.click(workspaceBox.x + workspaceBox.w * 0.5, workspaceBox.y + workspaceBox.h * 0.5, { button: 'right' })
+  }
+  await page.waitForSelector('.context-menu', { timeout: 10000 })
+  const blankLabels = await page.evaluate(() => [...document.querySelectorAll('.context-menu button')].map(b => (b.textContent ?? '').trim()))
+  check('右键菜单：没选区只剩章节目录', blankLabels.length === 1 && blankLabels[0] === '章节目录', `菜单项「${blankLabels.join('、')}」`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.context-menu'), { timeout: 5000 }).catch(() => null)
+
   // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
   // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
   // 少了这一步用户每切一次模式就像被随机传送到书里另一处。
