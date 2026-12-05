@@ -130,17 +130,17 @@ test('可能还有下一页时给「再取一页」，且不承诺是最后一�
   assert.doesNotMatch(html, /最后一页/, '服务端没说到底，界面就不许替它下结论')
 })
 
-test('选中浮层里多了一个「段评」入口，其余四个动作照旧', () => {
+test('选中浮层里多了「复制为引用」「段评」两个入口，其余动作照旧', () => {
   const html = renderToStaticMarkup(React.createElement(MarkingMenu, {
     x: 10, y: 20,
-    onHighlight: () => {}, onNote: () => {}, onCopy: () => {}, onReviews: () => {}, onDismiss: () => {},
+    onHighlight: () => {}, onNote: () => {}, onCopy: () => {}, onCopyCite: () => {}, onReviews: () => {}, onDismiss: () => {},
   }))
   assert.match(html, /aria-label="段评"/)
-  for (const label of ['划线', '笔记', '复制', '段评']) {
+  for (const label of ['划线', '笔记', '复制', '复制为引用', '段评']) {
     assert.match(html, new RegExp(`aria-label="${label}"`), `原有动作 ${label} 不该被这一刀挤掉`)
   }
   const buttons = html.match(/<button[^>]*>/g) ?? []
-  assert.equal(buttons.length, 5, `选中断层应是 4 个动作 + 关闭（AI 那个按钮 2026-11-17 随代码搬走），实际 ${buttons.length}`)
+  assert.equal(buttons.length, 6, `选中断层应是 5 个动作 + 关闭（AI 那个按钮 2026-11-17 随代码搬走，「复制为引用」2026-12-05 加入），实际 ${buttons.length}`)
   for (const button of buttons) assert.match(button, /type="button"/)
 })
 

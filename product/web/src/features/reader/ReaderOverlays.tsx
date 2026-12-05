@@ -65,6 +65,7 @@ export interface ReaderOverlaysProps {
     onHighlight: () => void
     onNote: () => void
     onCopy: () => void
+    onCopyCite: () => void
       onReviews: () => void
     onDismissMarking: () => void
     onCloseReviews: () => void
@@ -207,6 +208,7 @@ export function ReaderOverlays({ dialogs, book, reader, actions }: ReaderOverlay
           onHighlight={actions.onHighlight}
           onNote={actions.onNote}
           onCopy={actions.onCopy}
+          onCopyCite={actions.onCopyCite}
               onReviews={actions.onReviews}
           onDismiss={actions.onDismissMarking}
         />

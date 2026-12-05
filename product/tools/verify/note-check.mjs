@@ -122,7 +122,17 @@ try {
   check('复制写进剪贴板的就是选中的那段', squash(copied) === squash(excerpt),
     `剪贴板「${squash(copied).slice(0, 30)}」`)
 
-  // 上一步把快捷条点掉了，重新选一次再走「划线」
+  // 上一步把快捷条点掉了：再选一次走「复制为引用」，然后重新选给「划线」
+  await selectParagraph(page)
+  await page.waitForSelector('.reader-marking-menu', { timeout: 8000 }).catch(() => null)
+  await page.evaluate(() => [...document.querySelectorAll('.reader-marking-btn')]
+    .find(node => node.getAttribute('aria-label') === '复制为引用')?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const cited = await page.evaluate(() => window.__copied ?? '')
+  check('复制为引用带上了正文与出处',
+    squash(cited).startsWith(squash(excerpt)) && squash(cited).includes('—— 《'),
+    `引用「${squash(cited).slice(0, 40)}」`)
+
   await selectParagraph(page)
   await page.waitForSelector('.reader-marking-menu', { timeout: 8000 }).catch(() => null)
   // 点「划线」= 只留高亮、不写备注

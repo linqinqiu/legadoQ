@@ -54,6 +54,7 @@ import { isTypingTarget, normalizeKey, READER_SHORTCUTS, shortcutFor } from './i
 import { warmContentImages } from './content/contentImages'
 import { splitParagraphs } from './content/paragraphs'
 import { CHUNK_SIZE, ensureLimit, growLimit, shouldChunk } from './content/chunkedRender'
+import { citationOf } from './notes/citation'
 import { mangaFraction, mangaIndexAtOffset, mangaNextStart, mangaPageLabel, mangaPages, mangaPrevStart, mangaSpreadPages, mangaSpreadSize, mangaSpreadStart } from './content/mangaPages'
 import type { OpenBook } from '../../lib/openBook'
 import {
@@ -2236,7 +2237,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const items: ContextMenuItem[] = []
     if (selectedText) {
       const built = notesApi.buildSelectionDraft()
-      const cite = `${selectedText}\n—— 《${bookName}》${chapter?.title ? ` · ${convert(chapter.title)}` : ''}`
+      const cite = citationOf(selectedText, bookName, chapter?.title ? convert(chapter.title) : null)
       items.push({
         label: '复制',
         icon: 'copy',
@@ -2476,6 +2477,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onHighlight: notesApi.highlightFromMenu,
         onNote: notesApi.openNoteEditor,
         onCopy: notesApi.copySelection,
+        onCopyCite: () => {
+          const text = notesApi.noteDraft?.excerpt
+          if (text) {
+            const cite = citationOf(text, bookName, chapter?.title ? convert(chapter.title) : null)
+            void navigator.clipboard?.writeText(cite).then(
+              () => toast.success('已复制为引用'),
+              () => toast.warning('浏览器没让复制'),
+            )
+          }
+          notesApi.dismissMarkingMenu()
+        },
           onReviews: () => { notesApi.dismissMarkingMenu(); setReviewsOpen(true) },
         onDismissMarking: notesApi.dismissMarkingMenu,
         onCloseReviews: () => setReviewsOpen(false),
