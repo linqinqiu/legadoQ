@@ -11,6 +11,7 @@ import { toast } from '../../../components/Toast'
 import {
   HttpAudioTtsEngine,
   ITtsEngine,
+  createTtsEngine,
   isPlayInterruptedError,
   ttsEngineKind,
   TtsPlayState,
@@ -77,8 +78,8 @@ export function useReaderTts({
   const [offlineTtsConfirmOpen, setOfflineTtsConfirmOpen] = useState(false)
 
   const autoPlayNextChapterRef = useRef(false)
-  const webSpeechEngineRef = useRef<WebSpeechEngine | null>(null)
-  const httpAudioEngineRef = useRef<HttpAudioTtsEngine | null>(null)
+  const webSpeechEngineRef = useRef<ITtsEngine | null>(null)
+  const httpAudioEngineRef = useRef<ITtsEngine | null>(null)
   // Ref to the latest playTtsChunk so that async onEnd callbacks always invoke the freshest version,
   // avoiding stale closure issues when cross-chapter auto-play triggers after chapter content reloads.
   const playTtsChunkRef = useRef<(idx: number, mode?: TtsSpeakMode) => void>(() => undefined)
@@ -97,12 +98,12 @@ export function useReaderTts({
   const getTtsEngine = useCallback((type: TtsEngineType): ITtsEngine => {
     if (ttsEngineKind(type) === 'web-speech') {
       if (!webSpeechEngineRef.current) {
-        webSpeechEngineRef.current = new WebSpeechEngine()
+        webSpeechEngineRef.current = createTtsEngine(type)
       }
       return webSpeechEngineRef.current
     }
     if (!httpAudioEngineRef.current) {
-      httpAudioEngineRef.current = new HttpAudioTtsEngine()
+      httpAudioEngineRef.current = createTtsEngine(type)
     }
     return httpAudioEngineRef.current
   }, [])
