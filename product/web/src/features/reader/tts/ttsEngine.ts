@@ -647,3 +647,11 @@ type TtsStreamEvent = {
   durationMs?: number
   message?: string
 }
+
+/**
+ * 引擎实例化的唯一入口。两个类都只声明字段、构造时不碰 window，
+ * 所以这个工厂可以直接在 node 里单测（hook 里不再 new）。
+ */
+export function createTtsEngine(type: string): ITtsEngine {
+  return ttsEngineKind(type) === 'web-speech' ? new WebSpeechEngine() : new HttpAudioTtsEngine()
+}
