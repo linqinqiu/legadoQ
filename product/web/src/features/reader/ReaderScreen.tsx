@@ -12,6 +12,7 @@ import { Icon } from '../../icons'
 import { contentImageUrl, findFirstFullyVisibleParagraphIndex, isAtBottomBoundary, isAtTopBoundary, isInteractiveReaderTarget, isSameSiteAsset, isTapGesture, paginateWheelStep, swipeDirection, ViewportBounds } from './interaction/readerInteractions'
 import { shouldStartReaderGesture, type ReaderGestureStart } from './interaction/readerGestures'
 import { planPointerUp } from './interaction/pointerUpPlan'
+import { planContextMenu, type ContextMenuAction } from './interaction/bodyContextMenu'
 import { contentRecoveryLabel, resolveContentRecovery } from '../../lib/shelfSourceFallback'
 import { readerImageSrc } from './content/readerImage'
 import { TapAction, zoneAt } from './interaction/tapZones'
@@ -2216,60 +2217,52 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const onBodyContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
     if (settings.pageMode === 'paginate' && activeDrawer) return
     const selectedText = (window.getSelection()?.toString() ?? '').trim()
-    const items: ContextMenuItem[] = []
-    if (selectedText) {
-      const built = notesApi.buildSelectionDraft()
-      const cite = citationOf(selectedText, bookName, chapter?.title ? convert(chapter.title) : null)
-      items.push({
-        label: '复制',
-        icon: 'copy',
+    const built = selectedText ? notesApi.buildSelectionDraft() : null
+    const draft = built?.draft ?? null
+    const cite = selectedText ? citationOf(selectedText, bookName, chapter?.title ? convert(chapter.title) : null) : ''
+    // 用查表而不是 switch：Shortcuts.test 会把 ReaderScreen 里每个分支标签都当成快捷键动作校验，
+    // 菜单项叫 copy/note 跟快捷键表撞名，没必要为它改那张表。
+    const itemFor: Record<ContextMenuAction, () => ContextMenuItem> = {
+      'copy': () => ({
+        label: '复制', icon: 'copy',
         onSelect: () => {
           void navigator.clipboard?.writeText(selectedText).then(
             () => toast.success('已复制'),
             () => toast.warning('浏览器没让复制，手动选一次再试'),
           )
         },
-      })
-      items.push({
-        label: '复制为引用',
-        icon: 'book',
+      }),
+      'copy-cite': () => ({
+        label: '复制为引用', icon: 'book',
         onSelect: () => {
           void navigator.clipboard?.writeText(cite).then(
             () => toast.success('已复制为引用'),
             () => toast.warning('浏览器没让复制，手动选一次再试'),
           )
         },
-      })
-      if (built) {
-        const draft = built.draft
-        items.push({
-          label: '划线',
-          icon: 'edit',
-          onSelect: () => {
-            void api.addNote({
-              sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl, bookName,
-              chapterUrl: draft.chapterUrl, chapterIndex: draft.chapterIndex,
-              startOffset: draft.startOffset, endOffset: draft.endOffset, excerpt: draft.excerpt, note: '',
-            }).then(
-              created => { if (created) { notesApi.addNoteRecord(created); toast.success('已划线') } },
-              () => toast.warning('划线失败'),
-            )
-          },
-        })
-        items.push({
-          label: '笔记',
-          icon: 'file',
-          onSelect: () => { notesApi.setNoteDraft(draft); notesApi.setNoteEditorOpen(true) },
-        })
-        items.push({
-          label: '段评',
-          icon: 'comment',
-          onSelect: () => setReviewsOpen(true),
-        })
-      }
+      }),
+      'highlight': () => ({
+        label: '划线', icon: 'edit',
+        onSelect: () => {
+          if (!draft) return
+          void api.addNote({
+            sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl, bookName,
+            chapterUrl: draft.chapterUrl, chapterIndex: draft.chapterIndex,
+            startOffset: draft.startOffset, endOffset: draft.endOffset, excerpt: draft.excerpt, note: '',
+          }).then(
+            created => { if (created) { notesApi.addNoteRecord(created); toast.success('已划线') } },
+            () => toast.warning('划线失败'),
+          )
+        },
+      }),
+      'note': () => ({
+        label: '笔记', icon: 'file',
+        onSelect: () => { if (draft) { notesApi.setNoteDraft(draft); notesApi.setNoteEditorOpen(true) } },
+      }),
+      'reviews': () => ({ label: '段评', icon: 'comment', onSelect: () => setReviewsOpen(true) }),
+      'toc': () => ({ label: '章节目录', icon: 'list', onSelect: () => setActiveDrawer('toc') }),
     }
-    items.push({ label: '章节目录', icon: 'list', onSelect: () => setActiveDrawer('toc') })
-    showContextMenu(event, items)
+    showContextMenu(event, planContextMenu({ selectedText, hasDraft: !!draft }).map(action => itemFor[action]()))
   }
 
   const onWheelPaginate = (event: React.WheelEvent) => {
