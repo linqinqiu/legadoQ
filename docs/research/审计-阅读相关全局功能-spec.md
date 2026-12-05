@@ -45,7 +45,7 @@
 ## E 替换规则（后端 8 端点）
 - [x] CRUD/批量删除/启停/导入导出/预览：`http/ReplaceRulesRoutes.kt` 的 `/api/replace-rules/*`；`ReplaceRules*` 判据。
 - [x] 应用范围（2026-12-05 实测）：**只套正文与章节标题**，不套搜索列表/目录标题——`rules/RuleRunner.kt:1124-1125`（`contentImpl`）、`:1261-1263`（另一正文分支）、`http/ReadingRoutes.kt:202-203`（缓存正文读出时）、`http/ReplaceRulesRoutes.kt:116`（预览）。与上游「替换只在正文/标题」一致，不是缺口。
-- [~] 端到端差分：`ReplaceRuleE2EIntegrationTest` 已覆盖替换生效；「同一本书三处（搜索/目录/正文）里只有正文变」没有单独判据。
+- [x] 替换的生效范围：只套**正文与章节标题**，且分别受 `scopeContent`/`scopeTitle` 控制（`ContentProcessor.processContent` / `processTitle` 各自过滤）；搜索与目录的取值链路上没有替换调用点（`processTitle`/`processContent` 的调用只有 `rules/RuleRunner.kt` 的 content 段与 `http/ReadingRoutes.kt`、`http/ReplaceRulesRoute.kt` 的预览）。判据：`ReplaceRuleTest` 新增「scopeTitle 与 scopeContent 各自决定要不要替换标题和正文」1 条（5 项断言），`ReplaceRuleE2EIntegrationTest` 覆盖规则 CRUD 与预览生效；2026-12-05 核对。
 - [x] 与阅读器的交互（设置面板入口）：`reader-interaction-check.mjs`「阅读设置：能打开替换净化规则弹层」（设置 → 其它 → 替换净化规则管理，2026-12-05）。
 
 ## F RSS / 订阅阅读入口
