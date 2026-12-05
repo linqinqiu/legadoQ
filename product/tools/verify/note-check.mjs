@@ -186,6 +186,32 @@ try {
     !!txtCall && txtCall.status === 200 && disposition.includes('-笔记.txt'),
     txtCall ? `${txtCall.status} · ${disposition}` : '没有发出请求')
 
+  // ③ 书签：当前位置加一条，三档筛选各归各位（书签档只有它、划线档没有它）。
+  const clickByText = (selector, text) => page.evaluate((selector, text) => {
+    const button = [...document.querySelectorAll(selector)]
+      .find(node => (node.textContent ?? '').replace(/\s/g, '').includes(text))
+    button?.click()
+    return !!button
+  }, selector, text)
+  const addedBookmark = await clickByText('.reader-notes-actions button', '在当前位置加书签')
+  await page.waitForFunction(() => document.querySelectorAll('.reader-notes-tabs .reader-notes-tab small')[0]?.textContent?.trim() === '3', { timeout: 8000 }).catch(() => null)
+  const totalAfterBookmark = await page.evaluate(() => document.querySelectorAll('.reader-notes-tabs .reader-notes-tab small')[0]?.textContent?.trim() ?? '')
+  check('「在当前位置加书签」能加出一条书签（总数变成 3）', addedBookmark && totalAfterBookmark === '3', `按钮 ${addedBookmark} · 总数 ${totalAfterBookmark}`)
+  await clickByText('.reader-notes-tab', '书签')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  const bookmarkRows = await page.evaluate(() => [...document.querySelectorAll('.reader-note-item')].map(row => ({
+    badge: !!row.querySelector('.reader-note-badge'),
+    text: (row.textContent ?? '').replace(/\s/g, ''),
+  })))
+  check('「书签」筛选只列出那一条且带书签徽标',
+    bookmarkRows.length === 1 && bookmarkRows[0]?.badge === true, `列出 ${bookmarkRows.length} 条，带徽标 ${bookmarkRows.filter(row => row.badge).length}`)
+  await clickByText('.reader-notes-tab', '划线')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  const markRows = await page.evaluate(() => [...document.querySelectorAll('.reader-note-item')].map(row => !!row.querySelector('.reader-note-badge')))
+  check('「划线」筛选不列书签（两条划线/备注且都不带徽标）',
+    markRows.length === 2 && markRows.every(badge => !badge), `列出 ${markRows.length} 条，带徽标 ${markRows.filter(Boolean).length}`)
+  await clickByText('.reader-notes-tab', '全部')
+
   // ③ 点笔记要能跳回去。翻页之后笔记高亮必须挪出视口，点那条笔记后必须回到视口里。
   //    分页模式是横向排栏的，所以左右边界也要卡；「挪开」用首个高亮的横向位置变化来判（容器滚动不算数）。
   const rectsOf = () => page.evaluate(() => [...document.querySelectorAll('.reader-note-highlight')]
