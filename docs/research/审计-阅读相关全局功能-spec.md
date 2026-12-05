@@ -36,7 +36,8 @@
 
 ## D TTS（后端 9 端点 + 前端）
 - [x] 音色列表、会话创建/分块/控制/删除/音频/事件、`speak`：`http/TtsRoutes.kt` 的 `/api/tts/*`；`TtsRoutesHttp`/`TtsSession` 判据。
-- [~] 前端引擎与文本处理：`tts/ttsEngine.ts`(640) / `ttsTextProcessor.ts`(145) 已被 `web/test/tts.test.ts`（4 条）、`tts-stream.test.ts`（7 条）、`TtsEngineSwitch.test.ts`、`TtsBarPosition.test.ts` 覆盖；缺的是「播放条打开 → 播放 → 暂停 → 续播 → 切章」的真浏览器链路判据。
+- [x] 前端引擎与文本处理：`tts/ttsEngine.ts`(640) / `ttsTextProcessor.ts`(145) 已被 `web/test/tts.test.ts`（4 条）、`tts-stream.test.ts`（7 条）、`TtsEngineSwitch.test.ts`、`TtsBarPosition.test.ts` 覆盖；真浏览器链路已由 `reader-interaction-check.mjs` 的假引擎判据补齐（朗读→暂停→继续→下一句→上一句→退出，6 条，2026-12-05）。
+- [ ] 切章续播（章末自动进下一章）只有 `ttsAdvance` 纯函数 7 条判据，缺门禁链路。
 - [ ] 音色/语速/音调设置的持久化：无判据。
 
 ## E 替换规则（后端 8 端点）
