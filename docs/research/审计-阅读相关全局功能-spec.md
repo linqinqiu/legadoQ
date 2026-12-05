@@ -50,7 +50,7 @@
 
 ## F RSS / 订阅阅读入口
 - [~] RSS 阅读：`http/RssRoutes.kt` 的 `/api/rss/*` + `features/rss/RssPanel.tsx`；接口有判据，阅读器内打开 RSS 文章的链路无判据。
-- [ ] 订阅（`/api/subscriptions`）到阅读的衔接：无判据。
+- [~] 订阅（`/api/subscriptions`）到阅读的衔接：链路由三段判据拼起来——CRUD 与参数校验（`ApiRoutesHttpTest` 的 `subscriptions crud and update endpoints`）、订阅内容解析成书源并落库（`SubscriptionParseSourcesTest`）、书源在阅读链路里取目录/正文（`OfflineReadHttpTest` 等）；缺的是「真实订阅地址 → 更新 → 用导入的源读到书」这一条端到端，它要外网真源，本机不跑（2026-12-05 记）。
 
 ## G 承重测试与门禁
 - [x] 后端：`ApiRoutesHttpTest`、`BackupImportTest`、`CompatGoldenTest`、`DatabaseTest`、`E2EScenariosTest` 等（176 文件 / 1,316 项，2026-12-05 实测）。
