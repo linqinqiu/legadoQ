@@ -96,6 +96,15 @@ export function useReaderTts({
   const activeSentenceText = currentChunk?.text || ''
 
   const getTtsEngine = useCallback((type: TtsEngineType): ITtsEngine => {
+    // 真浏览器门禁需要一个不出声的假引擎：页面加载前把工厂挂到 window 上即可替换。
+    // 生产环境没人挂它，走默认工厂。
+    const injected = (globalThis as { __ttsEngineFactoryForTest?: (kind: string) => ITtsEngine }).__ttsEngineFactoryForTest
+    if (typeof injected === 'function') {
+      const engine = injected(ttsEngineKind(type))
+      if (type === 'webSpeech') webSpeechEngineRef.current = engine
+      else httpAudioEngineRef.current = engine
+      return engine
+    }
     if (ttsEngineKind(type) === 'web-speech') {
       if (!webSpeechEngineRef.current) {
         webSpeechEngineRef.current = createTtsEngine(type)
