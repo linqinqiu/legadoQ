@@ -181,6 +181,8 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
   const dismissMarkingMenu = () => {
     setNoteDraft(null)
     setNoteEditorOpen(false)
+    // 关浮层时把浏览器选区一起收掉：留着看不见的选区，下一次点击会被当成"选着字点一下"。
+    window.getSelection()?.removeAllRanges()
   }
 
   /** 点已有高亮：打开编辑（改备注 / 删）。 */
