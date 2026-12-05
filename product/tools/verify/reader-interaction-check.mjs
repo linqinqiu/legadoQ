@@ -340,6 +340,32 @@ try {
   await new Promise(resolve => setTimeout(resolve, 500))
   const engineAfter = await engineActive()
   check('朗读设置：引擎切到自定义后重开仍是自定义', engineAfter.includes('自定义 HTTP'), `active「${engineAfter}」`)
+  // 音色下拉：先确认已回到 Edge 引擎，再选第二个音色并重开校验（音色表是静态默认值）
+  await page.evaluate(() => [...document.querySelectorAll('.tts-engine-btn')]
+    .find(node => (node.textContent ?? '').includes('微软 Edge-TTS'))?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  await page.evaluate(() => document.querySelector('button[aria-label="Edge 发音人"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const voiceOptions = await page.evaluate(() => [...document.querySelectorAll('.ui-select-option')]
+    .map(node => (node.textContent ?? '').trim()).filter(Boolean))
+  let voiceChosen = ''
+  if (voiceOptions.length >= 2) {
+    voiceChosen = voiceOptions[1]
+    await page.evaluate(() => document.querySelectorAll('.ui-select-option')[1]?.click())
+    await new Promise(resolve => setTimeout(resolve, 300))
+  }
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await page.evaluate(() => document.querySelector('button[title="朗读与调音设置"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const voiceLabel = await page.evaluate(() => (document.querySelector('button[aria-label="Edge 发音人"] .ui-select-value')?.textContent ?? '').trim())
+  check('朗读设置：音色选中后重开仍是那个音色',
+    voiceOptions.length >= 2 && voiceChosen !== '' && voiceLabel.includes(voiceChosen.split(' ')[0]),
+    `选项 ${voiceOptions.length} 个，重开「${voiceLabel}」`)
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 300))
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 300))
   await page.evaluate(() => [...document.querySelectorAll('.tts-engine-btn')]
     .find(node => (node.textContent ?? '').includes('微软 Edge-TTS'))?.click())
   await new Promise(resolve => setTimeout(resolve, 400))
