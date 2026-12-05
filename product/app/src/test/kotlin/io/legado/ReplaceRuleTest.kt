@@ -177,4 +177,20 @@ class ReplaceRuleTest {
             Files.deleteIfExists(java.nio.file.Path.of(path))
         }
     }
+
+    @Test
+    fun `scopeTitle 与 scopeContent 各自决定要不要替换标题和正文`() {
+        val bodyOnly = ReplaceRule(id = "b1", pattern = "大丑", replacement = "小丑", scopeTitle = false, scopeContent = true)
+        val titleOnly = ReplaceRule(id = "b2", pattern = "魔男", replacement = "魔女", scopeTitle = true, scopeContent = false)
+
+        assertEquals("大丑阁第一章", ContentProcessor.processTitle("大丑阁第一章", listOf(bodyOnly)))
+        assertEquals("小丑阁上，魔男们来了", ContentProcessor.processContent("大丑阁上，魔男们来了", listOf(bodyOnly)))
+
+        assertEquals("魔女阁第一章", ContentProcessor.processTitle("魔男阁第一章", listOf(titleOnly)))
+        assertEquals("大丑阁上，魔男们来了", ContentProcessor.processContent("大丑阁上，魔男们来了", listOf(titleOnly)))
+
+        val disabled = bodyOnly.copy(id = "b3", isEnabled = false)
+        assertEquals("大丑阁第一章", ContentProcessor.processTitle("大丑阁第一章", listOf(disabled)))
+        assertEquals("大丑阁上，魔男们来了", ContentProcessor.processContent("大丑阁上，魔男们来了", listOf(disabled)))
+    }
 }
