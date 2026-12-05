@@ -222,7 +222,7 @@ object SourceCodec {
 
         /*
          * 存得下、可编辑、导入不报错，但后端根本没有执行点的字段。
-         * 本机库实测（2026-11-13）：preUpdateJs 非空 36 条、webJs 8 条。
+         * 本机库实测（2026-11-13）：preUpdateJs 非空 36 条、webJs 8 条、postUpdateJs 未统计。
          * （concurrentRate 42 条自 2026-12-01 起已由 `rules/SourceConcurrentRate.kt` 执行，不再算缺口。）
          * 静默会让用户以为「源坏了」或「服务端解析不了」，所以逐项说明。
          */
@@ -230,6 +230,10 @@ object SourceCodec {
         if (!tocRule?.string("preUpdateJs").isNullOrBlank()) {
             warnings += "配置了 ruleToc.preUpdateJs：本服务端不执行「更新目录前」的脚本。" +
                 "依赖它刷新目录地址（java.refreshTocUrl / java.reGetBook）的源，目录可能取不到或停在旧地址。"
+        }
+        if (!tocRule?.string("postUpdateJs").isNullOrBlank()) {
+            warnings += "配置了 ruleToc.postUpdateJs：本服务端不执行「更新目录后」的脚本。" +
+                "依赖它清理目录（java.refreshTocUrl / 去重 / 排序）的源，刷新出的目录可能带广告标题或重复章。"
         }
         val contentRule = obj["ruleContent"] as? JsonObject
         if (!contentRule?.string("webJs").isNullOrBlank()) {
