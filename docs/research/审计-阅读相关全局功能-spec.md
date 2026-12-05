@@ -22,6 +22,7 @@
 - [x] 笔记/划线/书签：`useReaderNotes.ts`、`useReaderBookmark.ts`、`NotesPanel`；`note-check.mjs` 22 条（含复制入参、导出、跳回）。
 - [x] 段评浮层：`ReaderMarkingMenu` → 段评面板；门禁 1 条（本地书无 ruleReview 时的空态）。
 - [x] 图片灯箱：`ReaderImageLightbox.tsx`；门禁有开/关/方向键平移。
+- [x] 阅读设置抽屉：齿轮开合、字号步进实时生效、关掉再开仍记住（门禁 2026-12-05，3 条）；其余分页签（皮肤/行为/颜色）仍只有渲染判据。
 - [~] 快捷键：`interaction/shortcuts.ts` + `web/test/Shortcuts.test.ts`（表内一致），真浏览器只覆盖 PageUp/PageDown/空格。
 - [ ] 划词浮层的「复制为引用」：`ReaderScreen.tsx:items.push({label:'复制为引用'})`，无判据（「复制」已钉入参）。
 

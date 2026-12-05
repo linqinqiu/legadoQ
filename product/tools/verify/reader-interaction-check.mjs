@@ -192,6 +192,42 @@ try {
   check('再点一次收起工具栏（toggle 是双向的）', chromeClosed !== chromeOpen,
     `呼出后 ${chromeOpen} → 再点 ${chromeClosed}`)
 
+  // ②c 阅读设置：字号要立刻生效，关掉再开还记住（验完恢复原字号，免得影响后面判据）
+  const clickSettings = () => page.evaluate(() => document.querySelector('button[aria-label="阅读设置"]')?.click())
+  const waitSettings = () => page.waitForSelector('.reader-drawer[aria-label="阅读设置"].open', { timeout: 8000 }).catch(() => null)
+  const fontSizeOf = () => page.evaluate(() => {
+    const output = document.querySelector('.font-stepper output')
+    return output ? Number(output.textContent) : NaN
+  })
+  const clickFontStep = label => page.evaluate(stepLabel => {
+    const button = document.querySelector(`button[aria-label="${stepLabel}"]`)
+    button?.click()
+    button?.click()
+  }, label)
+  // 上一步把工具栏收起来了：先点正中把它叫回来，否则齿轮按钮不在可点层里
+  await page.mouse.click(viewportBox.x + viewportBox.w * 0.5, viewportBox.y + viewportBox.h * 0.5)
+  await new Promise(resolve => setTimeout(resolve, 600))
+  await clickSettings()
+  await page.waitForFunction(() => !!document.querySelector('.reader-drawer[aria-label="阅读设置"].open'), { timeout: 8000 })
+    .catch(() => null)
+  check('阅读设置：点齿轮能打开设置抽屉',
+    await page.evaluate(() => !!document.querySelector('.font-stepper')))
+  const sizeBefore = await fontSizeOf()
+  await clickFontStep('增大字号')
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const sizeAfter = await fontSizeOf()
+  check('阅读设置：点「增大字号」字号立刻变大',
+    Number.isFinite(sizeBefore) && sizeAfter > sizeBefore, `${sizeBefore} → ${sizeAfter}`)
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 500))
+  await clickSettings()
+  await waitSettings()
+  const sizeReopened = await fontSizeOf()
+  check('阅读设置：关掉再打开还记得刚才调的字号', sizeReopened === sizeAfter, `重开 ${sizeReopened}，刚才 ${sizeAfter}`)
+  await clickFontStep('减小字号')
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 500))
+
   // ③ 键盘 → 与点击等价
   await page.keyboard.press('ArrowRight')
   await new Promise(resolve => setTimeout(resolve, 700))
