@@ -1987,6 +1987,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           setMangaIndex(end ? Math.max(0, mangaImages.length - 1) : 0)
           return
         }
+        // 分页模式正文装在横向视口里，window.scrollTo 动不了它：按页表找本章最后一页/第一页。
+        if (settings.pageMode === 'paginate') {
+          let target = -1
+          for (const [page, meta] of pageStartsRef.current) {
+            if (meta.chapterIndex !== chapterIndex) continue
+            if (target < 0 || (end ? page > target : page < target)) target = page
+          }
+          if (target >= 0) setPageIndex(target)
+          return
+        }
         const section = anchorSectionRef.current
         if (!section) return
         const top = window.scrollY + section.getBoundingClientRect().top

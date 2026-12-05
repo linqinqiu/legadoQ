@@ -424,6 +424,19 @@ try {
   check('按 ← 与点左半屏等价（shortcuts 接线）',
     afterKeyLeft.page === start.page, `按键回到 ${afterKeyLeft.page}，起点 ${start.page}`)
 
+  // ③.05 Home/End：整章跳到第一页/最后一页。分页模式下用页脚计数当判据。
+  await page.keyboard.press('End')
+  await new Promise(resolve => setTimeout(resolve, 800))
+  const chapterEnd = await snapshot()
+  check('End 跳到本章最后一页', chapterEnd.page > afterKeyLeft.page && chapterEnd.page > 1,
+    `End 到第 ${chapterEnd.page} 页，之前第 ${afterKeyLeft.page} 页`)
+  await page.keyboard.press('Home')
+  await new Promise(resolve => setTimeout(resolve, 800))
+  const chapterStart = await snapshot()
+  check('Home 回到本章第一页', chapterStart.page === 1, `Home 回到第 ${chapterStart.page} 页`)
+  await page.keyboard.press('ArrowRight')
+  await new Promise(resolve => setTimeout(resolve, 700))
+
   // ③.1 会话恢复：刷新页面后仍在同一本书、同一章，正文还在
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.md3-topbar', { timeout: 15000 })
