@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { zh } from '../../../i18n/zh'
+import { placeMarkingMenu } from './markingMenuPlacement'
 /**
  * 标记快捷条（MD3 MarkingSelectionMenu 形态，PROPOSAL 阅读器增强）：
  * 选中正文后先摆这一条，而不是立刻弹笔记输入框。五个动作：
@@ -23,10 +25,23 @@ export type MarkingMenuProps = {
 }
 
 export function MarkingMenu({ x, y, onHighlight, onNote, onCopy, onCopyCite, onReviews, onDismiss }: MarkingMenuProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left: x, top: y })
+  // 量到实际尺寸后再夹取：CSS 未加载或字体未定时宽度会变，所以每次坐标变化都重算。
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const placed = placeMarkingMenu(
+      { x, y, width: el.offsetWidth, height: el.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    )
+    setPos(current => (current.left === placed.left && current.top === placed.top ? current : placed))
+  }, [x, y])
   return (
     <div
+      ref={ref}
       className="reader-marking-menu"
-      style={{ left: x, top: y }}
+      style={{ left: pos.left, top: pos.top }}
       role="toolbar"
       aria-label="选中文字操作"
     >
