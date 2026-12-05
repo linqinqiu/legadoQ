@@ -35,12 +35,13 @@
 
 ## D TTS（后端 9 端点 + 前端）
 - [x] 音色列表、会话创建/分块/控制/删除/音频/事件、`speak`：`http/TtsRoutes.kt` 的 `/api/tts/*`；`TtsRoutesHttp`/`TtsSession` 判据。
-- [~] 前端播放器：`features/reader/tts/`；只有渲染骨架，无「播放中暂停/续播/切章」判据。
+- [~] 前端引擎与文本处理：`tts/ttsEngine.ts`(640) / `ttsTextProcessor.ts`(145) 已被 `web/test/tts.test.ts`（4 条）、`tts-stream.test.ts`（7 条）、`TtsEngineSwitch.test.ts`、`TtsBarPosition.test.ts` 覆盖；缺的是「播放条打开 → 播放 → 暂停 → 续播 → 切章」的真浏览器链路判据。
 - [ ] 音色/语速/音调设置的持久化：无判据。
 
 ## E 替换规则（后端 8 端点）
 - [x] CRUD/批量删除/启停/导入导出/预览：`http/ReplaceRulesRoutes.kt` 的 `/api/replace-rules/*`；`ReplaceRules*` 判据。
-- [~] 正文应用点：`rules/RuleRunner` 的替换入口有单测，但「搜索/目录/正文三处都生效」无差分判据。
+- [x] 应用范围（2026-12-05 实测）：**只套正文与章节标题**，不套搜索列表/目录标题——`rules/RuleRunner.kt:1124-1125`（`contentImpl`）、`:1261-1263`（另一正文分支）、`http/ReadingRoutes.kt:202-203`（缓存正文读出时）、`http/ReplaceRulesRoutes.kt:116`（预览）。与上游「替换只在正文/标题」一致，不是缺口。
+- [~] 端到端差分：`ReplaceRuleE2EIntegrationTest` 已覆盖替换生效；「同一本书三处（搜索/目录/正文）里只有正文变」没有单独判据。
 - [ ] 与阅读器的交互（设置面板入口）：无判据。
 
 ## F RSS / 订阅阅读入口
