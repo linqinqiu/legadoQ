@@ -24,6 +24,7 @@
 - [x] 图片灯箱：`ReaderImageLightbox.tsx`；门禁有开/关/方向键平移。
 - [x] 阅读设置抽屉：齿轮开合、字号步进实时生效、关掉再开仍记住（门禁 2026-12-05，3 条）；其余分页签（皮肤/行为/颜色）仍只有渲染判据。
 - [x] 快捷键：`interaction/shortcuts.ts` + `web/test/Shortcuts.test.ts`（表内一致）；真浏览器覆盖 PageUp/PageDown/空格/←/→/Home/End（`reader-interaction-check.mjs`）。
+- [x] 划词快捷条与抽屉互斥：抽屉打开时选中正文不弹菜单、关掉后恢复（`reader-interaction-check.mjs` 两条判据）。
 - [x] 划词浮层的「复制为引用」：`note-check.mjs`「复制为引用带上了正文与出处」（断言入参以选中正文开头且含 `—— 《`）。
 
 ## C 书源规则在阅读链路

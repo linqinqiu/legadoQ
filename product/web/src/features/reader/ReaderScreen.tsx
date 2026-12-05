@@ -2376,7 +2376,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       uiV2={uiV2}
       flowKey={flowKey}
       refs={{ main: readerMainRef, viewport: viewportRef, body: bodyRef, anchor: anchorSectionRef, sentinel: chunkSentinelRef }}
-      events={{ onMouseUp: notesApi.onReaderMouseUp, onPointerDown, onPointerUp, onPointerCancel, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu }}
+      events={{
+        // 抽屉盖着正文时不弹划词快捷条：菜单会浮在抽屉上面，用户还没看见正文就先看见菜单。
+        onMouseUp: () => { if (!activeDrawer) notesApi.onReaderMouseUp() },
+        onPointerDown, onPointerUp, onPointerCancel, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu,
+      }}
       pagination={{
         pageIndex, pageCount, stride, columnWidth, columnGap, isDoubleColumn,
         pageAnim, fading, slideAnimOn, coverTurn, coverEntered, onCoverTransitionEnd,
