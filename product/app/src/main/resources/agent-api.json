@@ -1545,6 +1545,14 @@
       "response": "累计后的那一条 ReadingLogEntry；数据无效 400 invalid_reading_log"
     },
     {
+      "method": "DELETE",
+      "path": "/api/reading-log",
+      "write": true,
+      "group": "进度与笔记",
+      "purpose": "清空全部阅读记录（设置 › 其它 › 阅读统计里的「清除统计」）；只删统计，不碰进度与书架",
+      "response": "{removed: 删掉的行数}"
+    },
+    {
       "method": "GET",
       "path": "/api/notes",
       "write": false,
@@ -1782,5 +1790,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 156
+  "count": 157
 }

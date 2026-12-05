@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：156 · 生成时间：2026-12-04
+> 版本：0.5.0 · 端点数：157 · 生成时间：2026-12-05
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -31,10 +31,10 @@
 | 分章规则 | 7 |
 | 离线缓存 | 5 |
 | 图片与媒体 | 6 |
-| 进度与笔记 | 10 |
+| 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| **合计** | **156** |
+| **合计** | **157** |
 
 ## 目录（1）
 
@@ -251,7 +251,7 @@
 | POST | `/api/book/image/refresh` | 是 | 把一张已经失败的正文图重取一遍：先取到再原子覆盖缓存，取不到就留着原来那份，不会把图挖空；query：url=图片地址（必填），page=所在页，当 Referer |
 | GET | `/api/book/media` | 否 | 音视频流式代理（音频/视频/EPUB 直链）：浏览器原生 audio/video 带不上 Referer 与 Cookie，这条由服务端代取并原样转发 Range，所以能拖进度；query：url=媒体地址（必填），referer=可选 |
 
-## 进度与笔记（10）
+## 进度与笔记（11）
 
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
@@ -259,6 +259,7 @@
 | PUT | `/api/reading-progress` | 是 | 存阅读进度（scrollPosition 是章内 0–1 的比例）；请求体：sourceId=哪本书，bookUrl=哪本书，chapterUrl=哪一章，chapterIndex=第几章，不能为负，scrollPosition=0.0–1.0，必须是有限数 |
 | GET | `/api/reading-log` | 否 | 最近几天的阅读时长（界面「今日已读」那一栏就是它）；query：days=回几天 |
 | POST | `/api/reading-log` | 是 | 累加一段阅读时长到「今天」这一行（同一天同一本书只有一行，秒数相加）；请求体：sourceId=哪本书，bookUrl=哪本书，bookName=书名，chapterIndex=读到第几章，seconds=这一段读了多少秒，负数按 0 |
+| DELETE | `/api/reading-log` | 是 | 清空全部阅读记录（设置 › 其它 › 阅读统计里的「清除统计」）；只删统计，不碰进度与书架 |
 | GET | `/api/notes` | 否 | 一本书的笔记清单；query：sourceId=哪本书（必填），bookUrl=哪本书（必填） |
 | GET | `/api/notes/export` | 是 | 把一本书的划线、想法与书签按章序导出成 Markdown 或纯文本（只读导出，不改数据）；query：sourceId=哪本书（必填），bookUrl=哪本书（必填），format=md（默认）或 txt |
 | POST | `/api/notes` | 是 | 划一条笔记（选段本身在 excerpt 里，正文不动）；请求体：sourceId=哪本书，bookUrl=哪本书，bookName=书名，chapterUrl=哪一章，chapterIndex=第几章，startOffset=章内起点，endOffset=章内终点，excerpt=选中的那段原文 |

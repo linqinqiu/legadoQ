@@ -72,6 +72,11 @@ fun Database.addReadingLog(request: ReadingLogRequest): ReadingLogEntry = write 
     ReadingLogEntry(day, request.sourceId, request.bookUrl, request.bookName, request.chapterIndex, seconds.toLong(), now)
 }
 
+/** 清空阅读记录（设置 › 其它 › 阅读统计里的「清除统计」）；返回删掉的行数。只删统计，不碰进度与书架。 */
+fun Database.clearReadingLog(): Int = write { db ->
+    db.prepareStatement("delete from reading_log").use { it.executeUpdate() }
+}
+
 /** 最近 `days` 天的阅读记录（含今天）。按天倒序、天内按秒数倒序 —— 时间轴直接照这个顺序画。 */
 fun Database.listReadingLog(days: Int): List<ReadingLogEntry> = connect { db ->
     val since = java.time.LocalDate.now().minusDays((days - 1).coerceAtLeast(0).toLong()).toString()

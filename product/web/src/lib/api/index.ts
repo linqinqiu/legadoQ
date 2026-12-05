@@ -283,6 +283,7 @@ export const api = {
   saveProgress: progress.save,
   readingLog: readingLog.list,
   addReadingLog: readingLog.add,
+  clearReadingLog: readingLog.clear,
   notes: notes.list,
   addNote: notes.add,
   updateNote: notes.update,

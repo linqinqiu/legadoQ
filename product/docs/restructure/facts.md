@@ -4,7 +4,7 @@
 > 其他文档（`docs/STATUS.md`、`backend-layering.md`、`frontend-host.md`）里的规模数字写于各自 commit，
 > 属于历史事实；与本文冲突时以本文为准，并重新跑一遍命令。
 >
-> 最近采集：**2026-11-28，见 §30**（分批提交推送、后端/前端全量与运行交付验收；CONNECT 首包修复及上游证据见 §29，标准前端构建见 §28，启动真实资源检查见 §27，历史书源版本与 73 项隔离浏览器见 §26。未重测的规模、核心模块、数据库与前端覆盖率数字仍按各历史节日期使用）。
+> 最近采集：**2026-12-05，见 §34**（阅读器拆分日的前端全量、行数与运行实例口径；后端全量本轮未取到通过数，原因见 §34.1。上一次后端/前端全量与运行交付验收见 §30，CONNECT 首包修复及上游证据见 §29，标准前端构建见 §28，启动真实资源检查见 §27，历史书源版本与 73 项隔离浏览器见 §26。未重测的规模、核心模块、数据库与前端覆盖率数字仍按各历史节日期使用）。
 >
 > **分工**：本文=规模/测试/覆盖率等数字的**唯一真源**；现行全景架构→[`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md)；外部报告审计→[`architecture-audit.md`](../architecture-audit.md)。
 
@@ -17,6 +17,7 @@
 3. **计数用 `grep -o`，不用 `grep -c`**：后者是"包含该 token 的行数"，不是出现次数。
 4. **运行态 ≠ 源码**：服务跑的是某个 jar；源码改过但没重建时，两者不一致。
 5. **瞬时状态单列**（§5），不要当成"项目一直如此"。
+6. **行数口径 = 总行数（含空行）**：用 `(Get-Content $path).Count`，与历史各节一致。`Measure-Object -Line` 数的是非空行，会低约 4%（`ReaderScreen.tsx` 实测总 2,491 / 非空 2,385），两者别混写。
 
 ---
 
@@ -950,4 +951,29 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 - **运行确认**（本轮实测）：`cd product && ./gradlew :app:test --no-daemon --tests "io.legado.rules.RuleUrlSupportTest"` → BUILD SUCCESSFUL（12m14s，含首次全量重编 Kotlin）。判据真实跑通，非静态推断。
 
 结论：非 BMP URL 编码候选已修复且有运行判据支撑，不再是「未运行确认候选」。历史各节原文不回改，以本节为准。其余 §32.3 边界（真实供应商账号 / NAS 私网 / 手机 App 双向恢复 / 真实源搜索 / 桌面正式包）仍开着。
+
+---
+
+## 34. 2026-12-05 阅读器拆分日实测与文档口径修正
+
+采集环境：HEAD `a707c36`（2026-12-05 22:26），采集起点工作树干净；22:35 起并行 agent 在同一工作树写入「清除阅读统计」（`DELETE /api/reading-log`），该批改动**未提交、不属于本节口径**。
+
+| 项 | 实测值 | 命令与口径 |
+|---|---|---|
+| 前端全量测试 | **1,457 项 / 0 失败**，18.4s | `npm.cmd --prefix product/web test`（工作树干净时实跑）；较 11-30 的 1,196、12-02 的 1,207 增约 250 项，主要是阅读器 SSR 与纯函数判据 |
+| `ReaderScreen.tsx` | **2,491 行** | `git show a707c36:product/web/src/features/reader/ReaderScreen.tsx` 计数，总行数口径（见 §0.6）；`e6cc3ea` 起生效，此前文档写 2,486 / 2,504 均为旧值 |
+| 其他大文件 | `JsSandbox` 2,177 · `RuleRunner` 1,850 · `JavaPackages` 1,417 · `types.ts` 1,021 · `ShelfPage` 975 · `SourcesPage` 965 · `main.tsx` **846** | 同 HEAD `a707c36`；`main.tsx` 旧文档写 733 已过时 |
+| 端点目录 | **156 条 / 19 组** | `npm --prefix product run docs:api-check` 在干净工作树通过；并行改动把 `agent-api.json` 改成 157，属其未完成收尾 |
+| 版本一致性 | 8 份副本全 **0.5.0**，`BUILD_NUMBER` = 59 | `npm --prefix product run version:check` |
+| 运行实例 | `/healthz` = `0.5.0 / build 59 / sha=849f397` | 落后 HEAD **9 个提交**，当日 18 点后的 refactor/fix 未进运行产物 |
+
+### 34.1 后端全量本轮未取到通过数（断档说明）
+
+- `docs/STATUS.md` §8 引用的「最近一次全量实测 2026-12-02：后端 1,284 项 / 171 suite」在本文**没有对应节**——本节之前的最后一节是 §33（2026-11-29）。这是数字真源的断档，不是本文新增的数字。
+- 2026-12-05 三次 `gradlew :app:test --no-daemon` 均未取到通过数：前两次 `:app:compileKotlin` 失败于 `ReadingRepository.kt:52` 调用 `Database.clearReadingLog()` 时缺 `import io.legado.data.clearReadingLog`（并行 agent 半成品，22:56 自行补上）；第三次编译已过、`:app:test` 失败于 `app/build/test-results/test/binary/output.bin` 被占用（同机 3 个 Gradle 进程并发）。
+- 因此**后端当前测试数仍以 §30 与 12-02 的历史快照为最近参考**，本节不冒充新数；待工作树干净、无并发 Gradle 时单独重跑再补。
+
+### 34.2 仍开着的边界
+
+未因本轮改动的口径缺口：STATUS §7 的真实供应商账号 / NAS 私网 / 手机 App 恢复 / 真实源搜索与上游代理收尾；`http` / `ai` 覆盖率仍最薄；产物未签名。
 

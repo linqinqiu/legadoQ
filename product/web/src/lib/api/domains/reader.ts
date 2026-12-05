@@ -204,6 +204,8 @@ export const readingLog = {
       method: 'POST',
       body: JSON.stringify(entry),
     }),
+  /** 清空全部阅读记录（设置里的「清除统计」），只删统计，不碰进度与书架。 */
+  clear: () => request<{ removed: number }>('/api/reading-log', { method: 'DELETE' }),
 }
 
 /** 笔记 / 划线。 */

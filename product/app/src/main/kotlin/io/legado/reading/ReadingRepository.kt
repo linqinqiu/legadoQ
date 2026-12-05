@@ -4,6 +4,7 @@ import io.legado.data.Database
 import io.legado.data.addNote
 import io.legado.data.addReadingLog
 import io.legado.data.cachedChapterUrls
+import io.legado.data.clearReadingLog
 import io.legado.data.deleteNote
 import io.legado.data.getProgress
 import io.legado.data.listNotes
@@ -46,6 +47,10 @@ class ReadingRepository(private val database: Database) {
 
     fun listReadingLog(days: Int): List<ReadingLogEntry> =
         database.listReadingLog(days)
+
+    /** 清空阅读记录，返回删掉的行数。 */
+    fun clearReadingLog(): Int =
+        database.clearReadingLog()
 
     // —— 笔记 / 划线 / 书签（章节内字符偏移锚定）——
     fun listNotes(sourceId: String, bookUrl: String): List<BookNote> =
