@@ -68,6 +68,7 @@ try {
   if (!first?.success) throw new Error('导入失败')
 
   browser = await puppeteer.launch(launchOptions())
+  await browser.defaultBrowserContext().overridePermissions(BASE, ['clipboard-read', 'clipboard-write'])
   const page = await browser.newPage()
   await page.setViewport({ width: 1200, height: 900 })
   const errors = []
@@ -100,6 +101,30 @@ try {
   check('快捷条给齐了那四个动作（外加关闭）',
     ['划线', '笔记', '复制', '段评', '关闭'].every(name => menuLabels.includes(name)), menuLabels)
 
+  // 「复制」写进剪贴板的内容必须就是用户选中的那段（权限已在 launch 后 override）。
+  // 无头浏览器读不到真剪贴板（readText 恒空），改为监视应用调用 writeText 的入参。
+  await page.bringToFront()
+  await page.evaluate(() => {
+    const original = navigator.clipboard?.writeText?.bind(navigator.clipboard)
+    window.__copied = ''
+    if (navigator.clipboard && original) {
+      navigator.clipboard.writeText = async text => {
+        window.__copied = String(text)
+        try { return await original(text) } catch { return undefined }
+      }
+    }
+  })
+  await page.evaluate(() => [...document.querySelectorAll('.reader-marking-btn')]
+    .find(node => node.getAttribute('aria-label') === '复制')?.click())
+  await new Promise(resolve => setTimeout(resolve, 400))
+  const copied = await page.evaluate(() => window.__copied ?? '')
+  const squash = text => text.replace(/\s+/g, ' ').trim()
+  check('复制写进剪贴板的就是选中的那段', squash(copied) === squash(excerpt),
+    `剪贴板「${squash(copied).slice(0, 30)}」`)
+
+  // 上一步把快捷条点掉了，重新选一次再走「划线」
+  await selectParagraph(page)
+  await page.waitForSelector('.reader-marking-menu', { timeout: 8000 }).catch(() => null)
   // 点「划线」= 只留高亮、不写备注
   await page.evaluate(() => [...document.querySelectorAll('.reader-marking-btn')]
     .find(node => node.getAttribute('aria-label') === '划线')?.click())
