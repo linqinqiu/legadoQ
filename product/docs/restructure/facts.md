@@ -4,7 +4,7 @@
 > 其他文档（`docs/STATUS.md`、`backend-layering.md`、`frontend-host.md`）里的规模数字写于各自 commit，
 > 属于历史事实；与本文冲突时以本文为准，并重新跑一遍命令。
 >
-> 最近采集：**2026-12-05，见 §34**（阅读器拆分日的前端全量、行数与运行实例口径；后端全量本轮未取到通过数，原因见 §34.1。上一次后端/前端全量与运行交付验收见 §30，CONNECT 首包修复及上游证据见 §29，标准前端构建见 §28，启动真实资源检查见 §27，历史书源版本与 73 项隔离浏览器见 §26。未重测的规模、核心模块、数据库与前端覆盖率数字仍按各历史节日期使用）。
+> 最近采集：**2026-12-05，见 §34**（阅读器拆分日的前后端全量、行数与运行实例口径：后端 **1,318 项 / 176 suite / 0 失败**、前端 **1,457 项 / 0 失败**，见 §34.1；fatJar 重建并追平 1234 实例见 §34.2。上一次后端/前端全量与运行交付验收见 §30，CONNECT 首包修复及上游证据见 §29，标准前端构建见 §28，启动真实资源检查见 §27，历史书源版本与 73 项隔离浏览器见 §26。未重测的规模、核心模块、数据库与前端覆盖率数字仍按各历史节日期使用）。
 >
 > **分工**：本文=规模/测试/覆盖率等数字的**唯一真源**；现行全景架构→[`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md)；外部报告审计→[`architecture-audit.md`](../architecture-audit.md)。
 
@@ -963,17 +963,30 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 前端全量测试 | **1,457 项 / 0 失败**，18.4s | `npm.cmd --prefix product/web test`（工作树干净时实跑）；较 11-30 的 1,196、12-02 的 1,207 增约 250 项，主要是阅读器 SSR 与纯函数判据 |
 | `ReaderScreen.tsx` | **2,491 行** | `git show a707c36:product/web/src/features/reader/ReaderScreen.tsx` 计数，总行数口径（见 §0.6）；`e6cc3ea` 起生效，此前文档写 2,486 / 2,504 均为旧值 |
 | 其他大文件 | `JsSandbox` 2,177 · `RuleRunner` 1,850 · `JavaPackages` 1,417 · `types.ts` 1,021 · `ShelfPage` 975 · `SourcesPage` 965 · `main.tsx` **846** | 同 HEAD `a707c36`；`main.tsx` 旧文档写 733 已过时 |
-| 端点目录 | **156 条 / 19 组** | `npm --prefix product run docs:api-check` 在干净工作树通过；并行改动把 `agent-api.json` 改成 157，属其未完成收尾 |
+| 端点目录 | **157 条 / 19 组**（本表撰写时 HEAD `a707c36` 为 156，`29117c8` 加 `DELETE /api/reading-log` 后变 157） | `npm --prefix product run docs:api-check` 在 HEAD `a0a5d1f` 上通过：157 条 / 19 组，文档一致 |
 | 版本一致性 | 8 份副本全 **0.5.0**，`BUILD_NUMBER` = 59 | `npm --prefix product run version:check` |
-| 运行实例 | `/healthz` = `0.5.0 / build 59 / sha=849f397` | 落后 HEAD **9 个提交**，当日 18 点后的 refactor/fix 未进运行产物 |
+| 运行实例 | 重建前 `/healthz` = `0.5.0 / build 59 / sha=849f397`（落后 HEAD 9 个提交）→ 23:29 重建后 = `0.5.0 / build 59 / rev-679 / sha=29117c8`、`ui=index-BFoa2vnR.js` | 见 §34.2，`bundled-ui-check` 4/4（41 个静态文件四处一致）；`rev` 与 `sha` 取自 jar 内 `meta/build-info.properties` |
 
-### 34.1 后端全量本轮未取到通过数（断档说明）
+### 34.1 后端全量：断档已补齐（23:15 起跑，5m47s）
 
 - `docs/STATUS.md` §8 引用的「最近一次全量实测 2026-12-02：后端 1,284 项 / 171 suite」在本文**没有对应节**——本节之前的最后一节是 §33（2026-11-29）。这是数字真源的断档，不是本文新增的数字。
-- 2026-12-05 三次 `gradlew :app:test --no-daemon` 均未取到通过数：前两次 `:app:compileKotlin` 失败于 `ReadingRepository.kt:52` 调用 `Database.clearReadingLog()` 时缺 `import io.legado.data.clearReadingLog`（并行 agent 半成品，22:56 自行补上）；第三次编译已过、`:app:test` 失败于 `app/build/test-results/test/binary/output.bin` 被占用（同机 3 个 Gradle 进程并发）。
-- 因此**后端当前测试数仍以 §30 与 12-02 的历史快照为最近参考**，本节不冒充新数；待工作树干净、无并发 Gradle 时单独重跑再补。
+- 2026-12-05 前两次 `gradlew :app:test --no-daemon` 未取到数（`:app:compileKotlin` 失败于 `ReadingRepository.kt:52` 调用 `Database.clearReadingLog()` 时缺 `import io.legado.data.clearReadingLog`；第三次失败于 `app/build/test-results/test/binary/output.bin` 被占用，同机 3 个 Gradle 进程并发）。均为并行 agent 在制品造成，非本仓回归。
+- **第四次取到数**（23:15→23:21）：`cd product && .\gradlew.bat :app:test --no-daemon --max-workers=2` → **BUILD SUCCESSFUL in 5m 47s**；`test-results/test/TEST-*.xml` 求和 = **1,318 项 / 176 suite / 0 失败 / 0 errors / 0 跳过**。被验内容与随后提交的 `29117c8`（23:19:55，`feat(reading): 阅读统计可以清除`）逐文件一致（相关源文件最后写入时间为 23:12:30，提交未再改内容）。
+- 前端同批实跑 **1,457 项 / 0 失败**（23:14）；`docs:api-check` 与 `changelog:check` 在 `29117c8` 上均通过（端点 **157 条 / 19 组**，本节表格的 156 为并行改动落地前的口径）。
+- 本节表格里的行数与版本数字仍以 `a707c36` 为口径；`29117c8` 只新增后端 15 行、前端约 40 行，未动 `ReaderScreen.tsx`，故 2,491 仍成立。
 
-### 34.2 仍开着的边界
+### 34.2 2026-12-05 23:22–23:29 重建 fatJar 并追平运行实例
+
+关闭本节表格「运行实例落后 9 个提交」这一条：
+
+- `cd product && npm run build`（四步：`web build` → `dist-check` → `:app:fatJar` → `bundled-ui-check`）。前端与 fatJar 均 **BUILD SUCCESSFUL**（fatJar 1m42s）；`legado-0.5.0-all.jar` = **39,423,111 B**（23:26），主 bundle `index-BFoa2vnR.js`，静态文件 **41 个**（此前口径 40 个，`29117c8` 一并带入新增资源）。
+- 第一次跑到第 4/4 报 1 项 FAIL（运行实例 10 个 chunk 404）——那是旧 jar 还在服务，不是构建问题。
+- `node product/stop.mjs` 停掉旧 PID **15224**，`node product/start.mjs` 起新 PID **19432**，启动输出「界面资源已对上（41 个文件）」。**1234 实例中断约 40 秒**，用户状态在 `product/data` 未受影响。
+- 重跑 `node tools/verify/bundled-ui-check.mjs` → **4 项通过 / 0 项失败**：dist / processResources / fatJar / 运行实例四处 41 个静态文件逐个一致。
+- jar 内 `meta/build-info.properties` 实测 `version=0.5.0`、`build=59`、`rev=679`、`sha=29117c8`，与 `git rev-parse --short HEAD`（`29117c8`）和 `git rev-list --count HEAD`（679）对上——运行实例已含当日全部 refactor/fix。版本与 `BUILD_NUMBER` 未动，未发版、未打 tag。
+- 其后 HEAD 前进到 `a0a5d1f`（`test(reading): 清除统计的 DELETE 路由回包与清空效果`，只加 8 行测试），jar 不含测试源码，**产物无需重打**；因此 `/healthz` 的 `sha` 比 HEAD 落后 1 个提交是预期的，不是运行实例过期。
+
+### 34.3 仍开着的边界
 
 未因本轮改动的口径缺口：STATUS §7 的真实供应商账号 / NAS 私网 / 手机 App 恢复 / 真实源搜索与上游代理收尾；`http` / `ai` 覆盖率仍最薄；产物未签名。
 
