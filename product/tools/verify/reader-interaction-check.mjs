@@ -82,13 +82,17 @@ try {
   await page.evaluateOnNewDocument(() => {
     const calls = []
     const engine = {
-      speak: text => calls.push({ kind: 'speak', text }),
+      speak: (text, settings, onEnd) => {
+        calls.push({ kind: 'speak', text })
+        engine.onEnd = onEnd
+      },
       pause: () => calls.push({ kind: 'pause' }),
       resume: () => calls.push({ kind: 'resume' }),
       stop: () => calls.push({ kind: 'stop' }),
       prefetch: () => {},
     }
     window.__ttsCalls = calls
+    window.__ttsEnd = () => engine.onEnd?.()
     window.__ttsEngineFactoryForTest = () => engine
   })
   await page.setViewport({ width: 1280, height: 860 })
@@ -476,6 +480,42 @@ try {
   await page.click('.reader-image-lightbox-close')
   await page.waitForFunction(() => !document.querySelector('.reader-image-lightbox'), { timeout: 10000 })
   check('灯箱：关闭预览', true)
+
+  // ③.9 章末自动连播下一章：打开「读完本章自动连播下一章」，连续喂「本句读完」，章标题变了即算翻章
+  await page.evaluate(() => document.querySelector('button[aria-label="朗读本章"]')?.click())
+  await page.waitForFunction(() => !!document.querySelector('.tts-floating-bar'), { timeout: 10000 }).catch(() => null)
+  await page.evaluate(() => document.querySelector('button[title="朗读与调音设置"]')?.click())
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const autoNextOn = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('label.login-ui-toggle-label')]
+      .find(node => (node.textContent ?? '').includes('读完本章自动连播下一章'))
+    const input = label?.querySelector('input[type="checkbox"]')
+    if (!input) return false
+    if (!input.checked) input.click()
+    return input.checked
+  })
+  await page.keyboard.press('Escape')
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const chapterTitle = () => page.evaluate(() =>
+    (document.querySelector('.md3-topbar-title')?.textContent ?? '').trim())
+  const titleBefore = await chapterTitle()
+  const speaksBefore = await page.evaluate(() => (window.__ttsCalls ?? []).filter(call => call.kind === 'speak').length)
+  let chapterAdvanced = false
+  for (let round = 0; round < 400 && !chapterAdvanced; round += 1) {
+    await page.evaluate(() => window.__ttsEnd?.())
+    await new Promise(resolve => setTimeout(resolve, 120))
+    const title = await chapterTitle()
+    if (title && title !== titleBefore) chapterAdvanced = true
+  }
+  const titleAfter = await chapterTitle()
+  const speaksAfter = await page.evaluate(() => (window.__ttsCalls ?? []).filter(call => call.kind === 'speak').length)
+  check('朗读：读完一章会自动进下一章并继续', autoNextOn && chapterAdvanced,
+    `开关 ${autoNextOn}·speak ${speaksBefore}→${speaksAfter}·「${titleBefore}」→「${titleAfter}」`)
+  await page.evaluate(() => {
+    const stop = document.querySelector('button[title="退出听书"]')
+    stop?.click()
+  })
+  await new Promise(resolve => setTimeout(resolve, 400))
 
   // ④ 自动翻页（`autoTurn.ts` → ReaderScreen 定时器）—— 分页模式 1 秒一翻。
   // 只能重新挂载阅读器才能读到新设置（settings 在 mount 时从 localStorage 读一次），
