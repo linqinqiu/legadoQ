@@ -833,6 +833,37 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 10000 }).catch(() => null)
 
+  // ⑫ 抽屉盖着正文时，选中文字不弹划词快捷条；关掉抽屉再选就弹。
+  const selectProbeText = () => page.evaluate(() => {
+    const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(el => (el.textContent ?? '').trim().length > 24)
+    const node = paragraph && [...paragraph.childNodes].find(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 12)
+    if (!node) return ''
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, Math.min(10, (node.textContent ?? '').length))
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    return (node.textContent ?? '').slice(0, 10)
+  })
+  // 用目录抽屉（按 D）验互斥：它比设置抽屉稳定，且和「选正文」同属正文区。
+  await page.keyboard.press('d')
+  await page.waitForSelector('.reader-drawer-left.open', { timeout: 10000 })
+  const selectedBehindDrawer = await selectProbeText()
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const menuBehindDrawer = await page.evaluate(() => !!document.querySelector('.reader-marking-menu'))
+  check('抽屉盖着正文时选中文字不弹划词快捷条',
+    selectedBehindDrawer !== '' && !menuBehindDrawer, `选中「${selectedBehindDrawer}」，有菜单 ${menuBehindDrawer}`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 10000 })
+  await new Promise(resolve => setTimeout(resolve, 300))
+  const selectedFree = await selectProbeText()
+  await page.waitForSelector('.reader-marking-menu', { timeout: 10000 })
+  check('关掉抽屉后选中文字照常弹快捷条', selectedFree !== '', `选中「${selectedFree}」`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.reader-marking-menu'), { timeout: 5000 }).catch(() => null)
+
   // ⑧ 翻页模式切换：分页 → 连续滚动 → 分页，停留位置不能跑到别的章/页。
   // 位置模型是语义的（章 + 段内偏移），所以换渲染方式时必须先在旧布局里取位置、再在新布局里落回去；
   // 少了这一步用户每切一次模式就像被随机传送到书里另一处。
