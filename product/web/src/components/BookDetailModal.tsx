@@ -11,6 +11,7 @@ import { SourceHealthInspection, clearStoredInspections, getInitialOrStoredInspe
 import { SourceSummary, api } from '../lib/api'
 import { bookTypeMeta } from '../lib/bookType'
 import { cleanAuthor, cleanTitle, formatIntro } from '../lib/searchFilters'
+import { isSameBookOnShelf } from '../lib/shelfMatch'
 import { sanitizeImageUrl } from '../lib/sourceImport'
 import { scrollPosition } from '../lib/scrollProgress'
 import { toast } from './Toast'
@@ -167,9 +168,12 @@ export function BookDetailModal({
     void api.bookshelf().then(items => {
       if (!active) return
       const found = items.some(
-        item => (item.sourceId === book.details.sourceId && item.bookUrl === book.bookUrl) ||
-                (cleanTitle(item.name).toLowerCase() === cleanTitle(book.details.name).toLowerCase() &&
-                 (cleanAuthor(item.author) || '').toLowerCase() === (cleanAuthor(book.details.author) || '').toLowerCase())
+        item => isSameBookOnShelf(item, {
+          sourceId: book.details.sourceId,
+          bookUrl: book.bookUrl,
+          name: book.details.name,
+          author: book.details.author,
+        })
       )
       setInShelf(found)
     }).catch(() => {
