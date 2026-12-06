@@ -11,6 +11,11 @@ on:
     # 每周一 02:10 UTC = 北京 10:10。错开整点排队。
     - cron: '10 2 * * 1'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '指定要重扫的 Release tag（留空＝自动取最新的已发版本）'
+        required: false
+        default: ''
   push:
     # 只在这个文件自己被改时跑：新写的 workflow 没人在 CI 上按过一次，
     # 等于没验证过 —— 落地这个文件的这一推就顺手把它跑一遍。
@@ -42,6 +47,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # 手动重扫某个历史版本（比如某个 CVE 刚公布，想知道哪些已发版本受影响）。
+          FORCED='${{ inputs.tag }}'
+          mkdir -p sbom
+          if [ -n "$FORCED" ]; then
+            if ! gh release download "$FORCED" --repo "$GITHUB_REPOSITORY" \
+                --pattern 'sbom-app.spdx.json' --dir sbom --clobber 2>/dev/null; then
+              echo "::notice::$FORCED 取不到 sbom-app.spdx.json，本次跳过"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "tag=$FORCED" >> "$GITHUB_OUTPUT"
+            echo "扫 $FORCED（手动指定）"
+            gh release download "$FORCED" --repo "$GITHUB_REPOSITORY" \
+              --pattern 'sbom-web.cdx.json' --dir sbom --clobber 2>/dev/null || true
+            exit 0
+          fi
           # 候选顺序：正式版优先（有正式版就不再扫滚动构建）；只有连续构建时才按发布时间从新到旧。
           # 然后**逐个试**，第一个真能下到 sbom-app.spdx.json 的才算数 —— 不是每个
           # continuous-<sha> 都带 SBOM（早期构建没有），挑「列表第一条」会让周扫悄悄空转成 skip。
@@ -58,7 +79,6 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          mkdir -p sbom
           TAG=""
           for t in $TAGS; do
             if gh release download "$t" --repo "$GITHUB_REPOSITORY" \
