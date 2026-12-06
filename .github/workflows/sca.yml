@@ -11,6 +11,11 @@ on:
     # 每周一 02:10 UTC = 北京 10:10。错开整点排队。
     - cron: '10 2 * * 1'
   workflow_dispatch:
+  push:
+    # 只在这个文件自己被改时跑：新写的 workflow 没人在 CI 上按过一次，
+    # 等于没验证过 —— 落地这个文件的这一推就顺手把它跑一遍。
+    paths:
+      - '.github/workflows/sca.yml'
 
 permissions:
   contents: read
