@@ -33,7 +33,7 @@
 - 跳转原语定位：要找 `jumpToNote` / `jumpToSearchHit` / `jumpToNotePosition`，**直接看 `useReaderPositionJump.ts`**，不要回 `ReaderScreen.tsx`。书签动作在 `useReaderBookmark.ts`（位置算法仍由 `ReaderScreen` 传入）。
 
 ## 4. 后端要点
-- 后端主代码在 `product/app/src/main/kotlin/io/legado/`：`http/`（路由）· `data/`（Repository，**一律放 data/**，放 `source/` 会撞 `ArchitectureBoundaryTest`）· `rules/`（`RuleRunner` + `RuleProcessor` 扩展点）· `tts/`；`AppContainer.kt` 是组合根。纯 DTO 在 `:core:model`，网络与指标基础设施在 `:core:ops`，SQLite 引擎/建表/快照在 `:core:data`；业务 DAO 与版本迁移仍留 `app`。AI 那一整套 2026-11-17 已挪到 `product/experimental/ai/`（不参与编译与打包），见该目录 README。
+- 后端主代码在 `product/app/src/main/kotlin/io/legado/`：`http/`（路由）· `data/`（Repository，**一律放 data/**，放 `source/` 会撞 `ArchitectureBoundaryTest`）· `rules/`（`RuleRunner` 与 `RuleHttp`/`RuleValue` 等扩展文件；旧 `RuleProcessor` 扩展点 2026-11-21 已整删，见 `product/MAINTENANCE-SLICES.md` 切片 2）· `tts/`；`AppContainer.kt` 是组合根。纯 DTO 在 `:core:model`，网络与指标基础设施在 `:core:ops`，SQLite 引擎/建表/快照在 `:core:data`；业务 DAO 与版本迁移仍留 `app`。AI 那一整套 2026-11-17 已挪到 `product/experimental/ai/`（不参与编译与打包），见该目录 README。
 - 端点 **157 条 / 19 组**（以 `product/app/src/main/resources/agent-api.json` 的 `count` 为准，别抄）；改接口后必须重跑 `npm --prefix product run docs:api`（文档首行带版本号）。
 
 ## 5. 常见坑（详见 facts.md / 研究文档）
@@ -87,7 +87,7 @@
 |--------|------|
 | 规则主流程 | `rules/RuleRunner.kt`(1850) |
 | 请求构造 / 逐跳请求 | `rules/RuleHttp.kt`(389，`buildRequest`/`effectiveHeaders`/`fetchDetailedImpl` 等 `RuleRunner.*` 扩展) |
-| 扩展点调度 | `rules/RuleProcessor.kt`（含 `RuleDispatcher`，认领即拥有） |
+| 扩展点调度 | 已删除（`3650952`，2026-11-21）：`RuleProcessor`/`RuleContext`/`RuleDispatcher` 零使用者，别再找这个文件 |
 | 列表取值 | `rules/RuleNodeSelection.kt` |
 | 值/拆分/搜索流 | `rules/RuleValue.kt` · `rules/RuleSplit.kt` · `rules/SearchFlow.kt` |
 | 响应解码/限读 | `rules/ResponseBody.kt` |

@@ -39,7 +39,7 @@
 | `data/` | 表级 DAO，全部写成 `Database` 的扩展函数；`Database.kt` 是领域门面并委托 `:core:data`。业务版本迁移在 `data/SchemaVersion.kt`，历史补列在 `data/db/Migration.kt`，Cookie 工具在 `data/db/CookieUtil.kt` |
 | `reading/` | 阅读域收口 `ReadingRepository`：进度 / 阅读记录 / 笔记划线书签 / 本书检索 / 章节窗口 |
 | `experimental/ai/` | AI 网关（**不参与编译/打包**，`/api/agent` 不注册）：2026-11-17 从 `app/src/main/kotlin/io/legado/ai/` 移到 `product/experimental/ai/`，恢复方式见该目录 README |
-| `rules/` | 书源规则引擎（Rhino 沙箱、正文/目录/搜索规则、loginUi V1/V2 渲染与动作）；`RuleProcessor` / `RuleContext` / `RuleDispatcher` 是**已接入的扩展点**（0.2.34：求值前先问处理器、没人认领再走内联），`rules/processor/demo/` 是两个可直接注册的示例 |
+| `rules/` | 书源规则引擎（Rhino 沙箱、正文/目录/搜索规则、loginUi V1/V2 渲染与动作）；`RuleRunner` 的取值/HTTP/登录段已拆成 `RuleHttp`/`RuleValue`/`RuleLogin` 等同包扩展文件。**`RuleProcessor` 扩展点已于 2026-11-21 整删**（`3650952`：产品内零处理器、包外 import 0，机制空转），不要再照 0.2.34 的说法找它 |
 | `source/` | 书源模型与登录链路（真浏览器登录、跨域凭据抓取、Cookie 罐） |
 | `cache/` | 正文缓存、封面缓存、缓存任务调度 |
 | `localbook/` | 本地书解析（TXT 分章 / EPUB） |
