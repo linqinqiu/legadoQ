@@ -27,6 +27,8 @@
 | [STRUCTURE.md](STRUCTURE.md) | 目录职责、文件放置规则、仓库外资产 |
 | [BOOK-SOURCE-MEDIA.md](BOOK-SOURCE-MEDIA.md) | 文本 / 图片 / 音频 / 视频 / 文件的解析、代理、HLS 与限制 |
 | [PERFORMANCE-MONITORING.md](PERFORMANCE-MONITORING.md) | 前端性能采集与瓶颈报告口径 |
+| [DATA_ARCHITECTURE.md](DATA_ARCHITECTURE.md) | 统一内容身份（work/content_item/source_entry/local_asset）的建表、回填与归并设计，schema 真源指向 |
+| [PROJECT_BASELINE.md](PROJECT_BASELINE.md) | 2026-11-28 现状基线快照（提交 `948eaf3` 时的能力/缺口/数字，之后的变化看它末尾的追记） |
 
 ## 产品手册（`product/docs/`）
 
@@ -48,6 +50,7 @@
 - [rule-regression-guide.md](../product/docs/rule-regression-guide.md) — 规则引擎改动怎么验：真实抓取重放 + 新旧 A/B（含临时夹具与口径陷阱）
 - [coverage-guide.md](../product/docs/coverage-guide.md) — 覆盖率怎么看、先补哪里
 - [changelog-guide.md](../product/docs/changelog-guide.md) — 更新日志细则
+- [../docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md](development/CHANGE_AND_RELEASE_GOVERNANCE.md) — 变更识别与发行治理规范：何时发、发哪一档、为什么（怎么发看 RELEASING.md）
 - [import-conflict-policy.md](../product/docs/import-conflict-policy.md) — 备份导入冲突策略（与 ImportConflictPolicyTest 同步）
 - [restructure/facts.md](../product/docs/restructure/facts.md) — **实测事实源**（带命令与时间戳）
 - [restructure/backend-layering.md](../product/docs/restructure/backend-layering.md) — 后端分层

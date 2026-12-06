@@ -31,7 +31,7 @@ node scripts/run-all-gates.mjs --filter=ui  # 只跑名字含 ui 的
 | 类别 | 数量 | 特征 | 何时跑 |
 |---|---|---|---|
 | **冒烟三件套** | 3 | 快、覆盖面大、不依赖具体书源 | 每次 push / PR |
-| **离线治理** | 2 | `action-pins-check` / `distribution-license-check`：只读仓库文件，不碰服务/浏览器 | 每次 push / PR |
+| **离线治理** | 3 | `action-pins-check` / `distribution-license-check` / `doc-hygiene-check`：只读仓库文件，不碰服务/浏览器 | 每次 push / PR |
 | **真浏览器门禁** | 34 | 需 Chrome + 服务在跑，单个 10~275 秒 | main 推送 / 发版前 |
 | **普查类** | 若干 | 只产出数据（`*-census.mjs` / `snapshot*`），不是判据 | 需要数据时手动跑 |
 | **诊断类** | 若干 | 排查问题用，无断言 | 出问题时手动跑 |
@@ -61,10 +61,14 @@ node tools/verify/action-pins-check.mjs         # 6 项
 
 # 5) 分发合规：jar / 镜像 / 桌面包随附 GPL-3.0 正文与源码出处（离线；构建过才有产物层判据）
 node tools/verify/distribution-license-check.mjs   # 11 项
+
+# 6) 文档卫生：文档进索引 / 目录进 STRUCTURE / 根目录白名单 / 非快照区相对链接可达（离线）
+node tools/verify/doc-hygiene-check.mjs            # 4 项（根目录散 log 只报不计红）
 ```
 
-前三条都绿 = 可以发版；第 4、5 条是**结构判据**（防 `uses:` 被改回可移动标签、防发行产物丢许可证），
-离线即跑，CI 在 `smoke` job 里排在开源卫生之后。
+前三条都绿 = 可以发版；第 4、5、6 条是**结构判据**（防 `uses:` 被改回可移动标签、防发行产物丢许可证、
+防文档不再被索引），离线即跑，CI 在 `smoke` job 里排在开源卫生之后；`doc-hygiene-check` 另挂在
+`contract.yml` 的 structure-gate（与目录深度同一 job，PR 就拦）。
 
 ### 2.1 前端体积预算（`bundle-budget-check.mjs`）
 

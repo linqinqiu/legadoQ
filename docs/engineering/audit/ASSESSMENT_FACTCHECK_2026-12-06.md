@@ -81,3 +81,10 @@
 另外两项按证据**主动选择不做**：jsoup 1.18.3 → 1.23.2（`libs.versions.toml` 记着 issue #3811 的
 破坏性变更禁令，且它是当前唯一 High 的来源）；gradle `verification-metadata.xml`（每次依赖变化都要重生成，
 单人仓库维护成本大于收益）。
+
+## 勘误（追加节，正文未改）
+
+- **jsoup 那条「主动选择不做」已在同一天被反转**：提交 `0eba101` 把 jsoup 1.18.3 → 1.23.2、
+  commons-lang3 3.12.0 → 3.18.0 一并升级。理由：周扫点名的 High 只有这两条来源，且实跑 `:app:test` 全绿。
+  上文「破坏性变更禁令 vs 唯一 High 来源」的取舍框架仍然成立，只是结论换边（禁令记录在 `libs.versions.toml` 注释，本次人工复核后解除）。
+- `gradle verification-metadata.xml` 那项**仍是「不做」**，未受本次变更影响。
