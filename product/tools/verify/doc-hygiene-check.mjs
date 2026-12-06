@@ -180,6 +180,36 @@ const INDEX_BLOB = INDEX_FILES.map(read).join('\n')
   )
 }
 
+// ⑤ 本地临时目录没有异常膨胀：`product/tmp` 是 `java.io.tmpdir` 的落点，sqlite-jdbc 每次启动都会把
+//    原生库解压成一份新的 `sqlite-<ver>-<uuid>-sqlitejdbc.dll`（不回收），esbuild 也会留中间目录。
+//    实测 2026-12-06 累积 **103 份 / 98 MB**，加上浏览器 profile 与编译缓存共 152 MB。
+//    只报不计红：CI 上没有这个目录，本地也不该由门禁替人删（`scripts/clean-local` 才删）。
+{
+  const tmpDir = path.join(REPO_ROOT, 'product/tmp')
+  let bytes = 0
+  let natives = 0
+  let files = 0
+  const walk = dir => {
+    let entries = []
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const e of entries) {
+      const full = path.join(dir, e.name)
+      if (e.isDirectory()) walk(full)
+      else if (e.isFile()) {
+        files++
+        try { bytes += fs.statSync(full).size } catch {}
+        if (/^sqlite-.*-sqlitejdbc\.dll$/i.test(e.name)) natives++
+      }
+    }
+  }
+  walk(tmpDir)
+  const mb = bytes / 1024 / 1024
+  const detail = files === 0
+    ? '干净'
+    : `${mb.toFixed(1)} MB / ${files} 个文件，其中 sqlite 原生库 ${natives} 份 —— 超过 50 MB 建议跑 scripts/clean-local（Windows 用 .cmd，其余 bash .sh）`
+  check('⑤ 本地临时目录没有异常膨胀（只报不计红）', mb <= 50, detail, true)
+}
+
 // 汇总
 const bad = results.filter(r => r.ok === false)
 for (const r of results) {
