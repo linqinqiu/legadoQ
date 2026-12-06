@@ -42,24 +42,38 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 \
-            --json tagName,isPrerelease \
-            --jq '([.[] | select(.isPrerelease | not)][0].tagName) // (.[0].tagName) // empty')
-          if [ -z "$TAG" ]; then
+          # 候选顺序：正式版优先（有正式版就不再扫滚动构建）；只有连续构建时才按发布时间从新到旧。
+          # 然后**逐个试**，第一个真能下到 sbom-app.spdx.json 的才算数 —— 不是每个
+          # continuous-<sha> 都带 SBOM（早期构建没有），挑「列表第一条」会让周扫悄悄空转成 skip。
+          STABLE=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 \
+            --json tagName,isPrerelease --jq '.[] | select(.isPrerelease | not) | .tagName')
+          if [ -n "$STABLE" ]; then
+            TAGS=$STABLE
+          else
+            TAGS=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 5 \
+              --json tagName,publishedAt --jq 'sort_by(.publishedAt // "") | reverse | .[].tagName')
+          fi
+          if [ -z "$TAGS" ]; then
             echo "::notice::仓库里还没有任何 Release（也就没有 SBOM），本次跳过"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p sbom
+          TAG=""
+          for t in $TAGS; do
+            if gh release download "$t" --repo "$GITHUB_REPOSITORY" \
+                --pattern 'sbom-app.spdx.json' --dir sbom --clobber 2>/dev/null; then
+              TAG=$t
+              break
+            fi
+          done
+          if [ -z "$TAG" ]; then
+            echo "::notice::最近的 Release 都没有 sbom-app.spdx.json，本次跳过"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "扫 $TAG"
-          mkdir -p sbom
-          # 老版本（0.5.0 之前）的 Release 没有 SBOM 资产，那就没得扫。
-          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --pattern 'sbom-app.spdx.json' --dir sbom --clobber 2>/dev/null; then
-            echo "::notice::$TAG 没有 sbom-app.spdx.json，本次跳过"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           # 前端那份是后加的（0.6 之前没有），取不到就只扫后端。
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern 'sbom-web.cdx.json' --dir sbom --clobber 2>/dev/null || true
@@ -134,15 +148,26 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ steps.pick.outputs.tag }}"
-          OPEN=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "in:title 依赖漏洞周扫 $TAG" --json number --jq 'length')
+          TITLE="依赖漏洞周扫：$TAG 有 ${{ steps.scan.outputs.fixable }} 条有可用修复的 Critical/High"
+          # 必须按**标题完全相等**去重：`--search in:title 依赖漏洞周扫 <tag>` 在中文上没有词边界，
+          # 会把别的 tag 的旧 issue 也算成命中（2026-12-06 真踩到：扫 continuous-6685d25 时被
+          # aafa9ef 的 #17 拦住，明明有 1 条可修 High 却没开新 issue）。
+          export TITLE
+          OPEN=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+            --search "in:title 依赖漏洞周扫" --json number,title \
+            | node -e '
+          let d = ""
+          process.stdin.on("data", (c) => (d += c)).on("end", () => {
+            const want = process.env.TITLE
+            const n = JSON.parse(d || "[]").filter((i) => i.title === want).length
+            process.stdout.write(String(n))
+          })
+          ')
           if [ "$OPEN" != "0" ]; then
-            echo "::notice::$TAG 已有未关的周扫 issue（#$OPEN 条），跳过"
+            echo "::notice::$TITLE 已有未关的 issue，跳过"
             exit 0
           fi
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "依赖漏洞周扫：$TAG 有 ${{ steps.scan.outputs.fixable }} 条有可用修复的 Critical/High" \
-            --body-file report.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file report.md
 
       - name: 没得开 issue 时说清楚
         if: steps.pick.outputs.skip == 'true' || steps.scan.outputs.fixable == '0'
