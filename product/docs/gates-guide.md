@@ -63,7 +63,7 @@ node tools/verify/action-pins-check.mjs         # 6 项
 node tools/verify/distribution-license-check.mjs   # 11 项
 
 # 6) 文档卫生：文档进索引 / 目录进 STRUCTURE / 根目录白名单 / 非快照区相对链接可达（离线）
-node tools/verify/doc-hygiene-check.mjs            # 4 项（根目录散 log 只报不计红）
+node tools/verify/doc-hygiene-check.mjs            # 5 项（根目录散 log、product/tmp 膨胀只报不计红）
 ```
 
 前三条都绿 = 可以发版；第 4、5、6 条是**结构判据**（防 `uses:` 被改回可移动标签、防发行产物丢许可证、
