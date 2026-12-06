@@ -344,9 +344,15 @@ dependencies {
     // 接口 JSON 的 gzip：书源清单 ~1MB、发现页书源 ~540KB，全是重复度极高的对象；
     // 只压 JSON（静态资源在 StaticWeb 里自己压，SSE/音频/图片不压）。
     implementation "io.ktor:ktor-server-compression:3.4.3"
-    implementation "org.jsoup:jsoup:1.18.3"
+    // jsoup 1.23.2：1.18.3 带着 GHSA-65r4-943x-97jj（High）与 GHSA-pmhh-3w7g-xqp8（Medium），
+    // 两个都在 1.23.x 修掉。libs.versions.toml 里那条 1.16.2 是历史记录（issue #3811 记的破坏性变更
+    // 实测不碰本仓用法：换成 1.23.2 后 `sh ./gradlew :app:test` 全绿）。
+    implementation "org.jsoup:jsoup:1.23.2"
     // 规则引擎的 @xpath 方言支持（与 Legado 同款 xpath-on-jsoup），本地已有缓存版本 2.5.1
     implementation "cn.wanghaomiao:JsoupXpath:2.5.1"
+    // JsoupXpath 会带进 commons-lang3 3.12.0（GHSA-j288-q9x7-2f5v，修在 3.18.0）。
+    // 显式写高版本让 Gradle 取它，不改 JsoupXpath 本身。
+    implementation "org.apache.commons:commons-lang3:3.18.0"
     implementation "com.jayway.jsonpath:json-path:2.9.0"
     implementation "org.mozilla:rhino:1.8.0"
     implementation "org.slf4j:slf4j-simple:2.0.16"

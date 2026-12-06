@@ -1003,7 +1003,8 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 发行产物许可证 | jar 根含 `LICENSE`(35,137 B) 与 `NOTICE.md`(1,075 B)；桌面包 `legadoq/{LICENSE,NOTICE}.txt`；镜像 `COPY LICENSE NOTICE.md /app/` | `node tools/verify/distribution-license-check.mjs` 11/11 PASS；`legado-0.5.0-all.jar` 13,042 entries；`legadoq-desktop-0.5.0.zip` 60.2 MB / 182 条 |
 | SBOM | jar → SPDX-2.3 **28 包**（27 带 maven purl，8.9 s）；前端 → CycloneDX 1.5 **11 组件** | `syft 1.57.2`（版本+sha256 写死）；CI `build-jar` 在 `5b8ac79` 上实跑通过 |
 | 漏洞扫描 | 升级前 **35 条**（Critical 1 / High 15 / Medium 19）；升级后 **3 条**（Critical 0 / High 1 / Medium 2） | `grype 0.122.1` 对同一份 SBOM；唯一 Critical = netty-handler SNI 绕过（GHSA-c4c3-7fpv-j4q5） |
-| 依赖升级 | `io.netty:netty-bom 4.2.17.Final`（platform）+ `json-smart 2.5.2`；`jsoup` 按 #3811 的禁令**未动**（当前唯一 High 的来源） | `sh ./gradlew :app:dependencies --configuration runtimeClasspath` 解析后 netty 全线 4.2.17 |
+| 依赖升级 | `io.netty:netty-bom 4.2.17.Final`（platform）、`json-smart 2.5.2`、`jsoup 1.23.2`（原 1.18.3）、`commons-lang3 3.18.0`（JsoupXpath 带进来的传递依赖，显式提版本） | `sh ./gradlew :app:dependencies --configuration runtimeClasspath` 解析后逐个复核；`jsoup 1.23.2` 先在工作树 `try-jsoup` 上跑全量 `:app:test` 再落地（9m14s 全绿，`libs.versions.toml` 里 issue #3811 的警告不成立） |
+| 漏洞残留 | 用 grype 0.122.1 扫**重建后的 jar**：`No vulnerabilities found`（周扫对已发布 SBOM 曾报 3 条：jsoup High/Medium + commons-lang3 Medium，均已在 1.23.2 / 3.18.0 修掉） | `grype file:app/build/libs/legado-0.5.0-all.jar`（校验过 sha256 的 0.122.1 二进制） |
 | 回归 | `:app:test` **BUILD SUCCESSFUL 4m43s**（升级后）；前端 `1458` 项 / 0 失败 | 全量，非抽样 |
 | CI 结论 | `c8268f2` 的两个 failure（build-jar 的验证 step 3m21s、gates 的构建 step 25s）**复跑即绿**：`29a4734` 上 build-jar（含 SBOM + grype）与 gates 全部 success → 判为依赖下载/网络瞬时问题，非升级回归 | `actions/runs?head_sha=` + `actions/runs/{id}/jobs` 按 sha 对账 |
 | 失败可读性 | 两个高风险 step 失败时把失败用例与日志尾巴打成 `::error::` 注解（匿名可读）；不在 Actions 里时是空操作 | `tools/verify/ci-failure-report.mjs`，接在 build-jar/gates 的 `if: failure()` 步 |
