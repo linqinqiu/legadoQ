@@ -58,7 +58,11 @@ jobs:
               --pattern 'sbom-app.spdx.json' --dir sbom --clobber 2>/dev/null; then
             echo "::notice::$TAG 没有 sbom-app.spdx.json，本次跳过"
             echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # 前端那份是后加的（0.6 之前没有），取不到就只扫后端。
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'sbom-web.cdx.json' --dir sbom --clobber 2>/dev/null || true
 
       - name: 装 grype（版本与 sha256 写死）
         if: steps.pick.outputs.skip != 'true'
@@ -77,20 +81,30 @@ jobs:
         id: scan
         run: |
           set -euo pipefail
-          /tmp/grype "sbom:sbom/sbom-app.spdx.json" -o json=report.json -q || true
+          # 后端 jar 与前端依赖是两批字节，日报表分开扫再合成一张清单。
+          /tmp/grype "sbom:sbom/sbom-app.spdx.json" -o json=report-app.json -q || true
+          if [ -f sbom/sbom-web.cdx.json ]; then
+            /tmp/grype "sbom:sbom/sbom-web.cdx.json" -o json=report-web.json -q || true
+          fi
           node - <<'NODE'
           const fs = require('node:fs')
-          const raw = fs.existsSync('report.json') ? fs.readFileSync('report.json', 'utf8') : '{"matches":[]}'
-          const matches = (JSON.parse(raw).matches ?? [])
-          const rank = { Critical: 0, High: 1, Medium: 2, Low: 3, Negligible: 4, Unknown: 5 }
+          const read = (f) => (fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')).matches ?? []) : [])
           const NOFIX = '（无可用修复）'
-          const rows = matches.map((m) => ({
-            id: m.vulnerability?.id ?? '?',
-            sev: m.vulnerability?.severity ?? 'Unknown',
-            pkg: `${m.artifact?.name ?? '?'}@${m.artifact?.version ?? '?'}`,
-            fix: (m.vulnerability?.fix?.versions ?? []).join(', ') || NOFIX,
-            url: m.vulnerability?.dataSource ?? '',
-          }))
+          const sources = [['后端 jar', 'report-app.json'], ['前端依赖', 'report-web.json']]
+          const rank = { Critical: 0, High: 1, Medium: 2, Low: 3, Negligible: 4, Unknown: 5 }
+          const rows = []
+          for (const [batch, file] of sources) {
+            for (const m of read(file)) {
+              rows.push({
+                batch,
+                id: m.vulnerability?.id ?? '?',
+                sev: m.vulnerability?.severity ?? 'Unknown',
+                pkg: `${m.artifact?.name ?? '?'}@${m.artifact?.version ?? '?'}`,
+                fix: (m.vulnerability?.fix?.versions ?? []).join(', ') || NOFIX,
+                url: m.vulnerability?.dataSource ?? '',
+              })
+            }
+          }
           rows.sort((a, b) => (rank[a.sev] ?? 9) - (rank[b.sev] ?? 9) || a.pkg.localeCompare(b.pkg))
           const count = (s) => rows.filter((r) => r.sev === s).length
           const fixable = rows.filter((r) => r.fix !== NOFIX && (r.sev === 'Critical' || r.sev === 'High'))
@@ -101,11 +115,11 @@ jobs:
           out.push(`- 其中**有可用修复**的 Critical/High：${fixable.length} 条`)
           out.push('')
           if (rows.length > 0) {
-            out.push('| 严重度 | 组件 | 漏洞 | 修复版本 |')
-            out.push('|---|---|---|---|')
-            for (const r of rows) out.push(`| ${r.sev} | \`${r.pkg}\` | [${r.id}](${r.url}) | ${r.fix} |`)
+            out.push('| 严重度 | 批次 | 组件 | 漏洞 | 修复版本 |')
+            out.push('|---|---|---|---|---|')
+            for (const r of rows) out.push(`| ${r.sev} | ${r.batch} | \`${r.pkg}\` | [${r.id}](${r.url}) | ${r.fix} |`)
           } else {
-            out.push('没有发现已知漏洞。')
+            out.push('后端 jar 与前端依赖都没有发现已知漏洞。')
           }
           fs.writeFileSync('report.md', out.join('\n') + '\n')
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join('\n') + '\n')
