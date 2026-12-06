@@ -86,3 +86,19 @@
 - 语料偏向公开合集，失效源与私域源覆盖不足。
 - 未覆盖登录流程、WebView 形态、RSS 规则、TXT 分章规则的兼容性。
 - 上游原版仓库已下架，语义基准取 `LegadoTeam/legado`；若该仓与 2026-04 的原版有分歧，本审计无法分辨。
+
+---
+
+## 7. 勘误（2026-12-06 追加，不回改上文）
+
+本文是 2026-11-14 的快照，下面两条在写作后被推翻，按本仓「快照不回改、勘误追加」的纪律记在这里：
+
+1. **§1「备份样本：无」已过期。** 2026-11-27 23:28 已用一份 7,160,414 字节的真实备份跑完隔离验收，
+   **81 项通过**（三空库、六域往返、含留档迁移、12 项留档逐字节哈希、原包 SHA-256 不变）；脚本
+   `product/tools/verify/backup-real-sample-check.mjs`，结果 `product/tools/verify/out/backup-real-sample/result.json`，
+   记录见 `product/docs/restructure/facts.md` §24 与 `docs/STATUS.md:142`。§5 第 1 项因此已完成。
+2. **§1 基线表的 schema 口径不完整。** 本文只记 commit 不记 Room 版本。实测三档为：`CCSSNE/legado @ da17bb2`
+   = **v75 / 21 表**，`LegadoTeam/legado @ 330e606` = **v113 / 26 表**，`HapeLee/legado-with-MD3 @ 97893ac`
+   = **v135 / 65 表**。逐表逐列对照见 `UPSTREAM_SCHEMA_MAP.md`；据此，把 `da17bb2` 当兼容基线会把基线
+   回退 38 个版本、少 5 张核心表（`highlights`/`highlightRules`/`book_memos`/`auto_task_rules`/`book_source_check_states`）。
+3. **§5 第 1 项已完成，第 2 项仍未做**（981 条语料的真实执行跑通率），第 3、4 项状态不变。
