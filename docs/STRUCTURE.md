@@ -20,11 +20,18 @@
 |---|---|---|
 | `product/` | 后端源码、内置 UI、后端文档、测试、工具 | 旧前端、旧内嵌模式 |
 | `product/app/` | Kotlin/Ktor 源码与资源 | 前端代码 |
+| `product/core/` | 无业务依赖的基础模块：`model`（纯 DTO）、`ops`（出站网络与指标）、`data`（SQLite 引擎/建表/快照） | 业务 DAO 与版本迁移（留 `app`）、路由 |
+| `product/gradle/` | Gradle wrapper 与版本目录（`libs.versions.toml`） | 依赖升级的手工改动（走 dependabot） |
+| `product/.githooks/` | 仓库内提交的 git 钩子（`npm --prefix product run hooks:install` 装进 `.git/hooks`） | 任何 CI 才该做的强制校验（钩子可被绕过） |
 | `product/web/` | 内置 Web UI 源码与测试 | 独立前端实验 |
 | `product/experimental/` | 试验型代码（当前 `ai/`，2026-11-17 从 `app/src/main/kotlin/io/legado/ai/` 与测试目录整体挪入）**不参与编译与打包**；放置与恢复规则见其 README | 任何被构建引用的源码、需要出包的东西 |
+| `product/extensions/` | 浏览器扩展（当前 `chrome/`：Cookie 同步），随仓库分发但不参与构建 | 后端/前端源码 |
+| `product/examples/` | 已废弃的示例插件（`plugin-hello`，机制 2026-10-26 移除，仅为历史链接保留） | 任何被构建引用的源码 |
+| `product/plugins/` | 已废弃的插件投放目录说明（装载机制已整删，目录本身不再被读取） | 新扩展点设计（走 `docs/research/`） |
 | `product/data/` · `product/app/data/` | 运行数据库、封面、本地书、浏览器配置 | 任何需要提交的文件 |
 | `docs/` | 总览、API 参考、目录规划、研究快照、工程日志、唯一索引 | 产品操作手册（在 `product/docs/`）、构建产物 |
 | `docs/engineering/` | 工程审计快照（audit/）与整改执行记录（remediation/）；放置规则见其 README | 产品手册、研究快照 |
+| `docs/development/` | 工程治理规范（变更识别→影响评估→发行范围→版本号决策） | 发行操作流程（在 `RELEASING.md`）、发布记录（在 `RELEASES.md`） |
 | `docs/.scratch/` | 未定稿草稿 md 与分析脚本（gitignored，毕业迁 research/sessions） | 上游克隆与大语料（放仓库外 refs）、任何需提交的文件 |
 | `scripts/` | `start` / `stop` 包装，委托 `product` | 旧内嵌模式启动脚本 |
 | `product/logs/` | 1234 运行日志 | 需要提交的文件 |

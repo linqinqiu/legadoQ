@@ -1,6 +1,13 @@
 # RuleProcessor 接入 RuleRunner：分阶段方案
 
-> 状态：**扩展点已接入（0.2.34）；把内建实现搬进处理器的迁移仍未做（可选）**。
+> ⚠️ **状态更正（2026-11-21，提交 `3650952`）：本文描述的扩展点已整删。**
+> `RuleProcessor` / `RuleContext` / `RuleResult` / `RuleDispatcher` 与 `processor/` 下的占位实现
+> 全部删除（产品内零处理器、包外 import 0，机制空转），`RuleRunner` 走回内联求值。
+> 下面「0.2.34 已落地」的叙述是当时的历史记录，**不要照它找文件、也不要照它新写处理器**。
+> 规则引擎现在的形状：`RuleRunner` + 同包扩展文件 `RuleHttp`/`RuleValue`/`RuleLogin`/`RuleNodeSelection` 等
+> （拆分路线与判据见仓库根 `AGENTS.md` §7 第 2 项）。
+
+> 历史状态（原文，写作时有效）：**扩展点已接入（0.2.34）；把内建实现搬进处理器的迁移仍未做（可选）**。
 >
 > 0.2.15 只交付了契约（`RuleProcessor` / `RuleContext` / `RuleResult` / `RuleDispatcher`）与四个
 > 「尚未实现」的占位类，`RuleRunner` 收了个 `ruleDispatcher` 参数却从不读 —— 于是新写一种解析方式

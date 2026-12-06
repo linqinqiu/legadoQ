@@ -24,6 +24,7 @@
 - 覆盖率真源：`npm --prefix product run coverage`
 - 后端测试：`cd product && ./gradlew :app:test --no-daemon`（偶发 worker 崩溃：`./gradlew --stop` 后重跑；别与前端测试并发跑）；改 `:core:*` 时先跑对应模块测试，如 `./gradlew :core:data:test`
 - 门禁三条：`npm --prefix product run version:check` / `docs:api-check` / `changelog:check`
+- 文档卫生（离线只读，动过 `docs/**` 或新增 md/目录就跑）：`npm --prefix product run verify:doc-hygiene`（文档进索引 / 目录进 STRUCTURE / 根目录白名单 / 非快照区相对链接可达）
 
 ## 3. 阅读器子系统索引（前端最热区 `product/web/src/features/reader/`）
 - `ReaderScreen.tsx` **2,491 行** = 状态中枢（正文渲染/分页/TTS/漫画/导航）。**整读最烧 token**，按需 grep 段。

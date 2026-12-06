@@ -11,6 +11,9 @@
 #   版本第六锁 —— scripts/version-check.mjs（8 处版本抄本 + build 号；此前**没有任何 workflow
 #                跑过它**，所以 docs/STATUS.md 能整整落后两个版本还没人发现。它与第三锁同属
 #                "抄本一致性"，放在同一个 job 里：两者失败的原因和改法都是"以真源为准抄一遍"）
+#   文档第七锁 —— tools/verify/doc-hygiene-check.mjs（文档进索引 / 目录进 STRUCTURE /
+#                根目录白名单 / 非快照区相对链接可达；离线只读，2026-12-06 补上目录审计
+#                08 分册 §3 早就提过但一直没落地的那份门禁）
 #
 # 2026-10-26 重建：重组时这 7 个文件被压成一行（0 换行 + BOM），GitHub 解析不了，
 # CI 自重组起从未真的跑过。重写时把路径挪到 product/ 下、JDK 统一 17，
@@ -18,7 +21,7 @@
 # 文档抄一份就必然滞后（任何具体数字都是上一个抄本：权威值只看 ApiCatalog.test.ts 与 agent-api.json）。
 # 与本地一一对应：`npm --prefix product/web test`、`./gradlew :app:verifyFramework`、
 # `npm run docs:api-check`。
-name: 框架守门（契约六锁）
+name: 框架守门（契约七锁）
 
 on:
   push:
@@ -135,6 +138,8 @@ jobs:
         run: node ../scripts/protocol.mjs --check
 
   structure-gate:
+    # 本 job 现在跑两道门禁（目录深度 + 文档卫生）。**job 名故意不改**：GitHub 的
+    # required status check 按 job 名精确匹配，改名等于让已锁定的必过项永远等不到。
     name: 目录深度（后端域包平铺 / 前端限深）
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -150,3 +155,9 @@ jobs:
       # 2026-11 起改为「显式基线 + 只许单调缩小」：新过深文件红，基线该缩没缩也红。
       - name: 目录深度门禁
         run: node tools/verify/depth-check.mjs
+
+      # 文档卫生：新写的文档没进索引、新目录没进 STRUCTURE、根目录多出白名单外的跟踪文件、
+      # 非快照区相对链接指向已迁移的旧路径 —— 四类都在这一步拦下（未跟踪文件也扫，
+      # 所以本地 `git add` 之前就能跑，不必等 CI）。
+      - name: 文档卫生门禁
+        run: node tools/verify/doc-hygiene-check.mjs

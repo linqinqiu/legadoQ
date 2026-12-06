@@ -15,6 +15,13 @@
 - `audit/` 第一阶段全套 11 份（2026-11-14，HEAD 4291d30 基线）：REPOSITORY_AUDIT、ARCHITECTURE_MAP、SECURITY_THREAT_MODEL、DATA_MIGRATION_AUDIT、BACKUP_MATRIX、COMPATIBILITY_MATRIX、ECOSYSTEM_COMPATIBILITY_AUDIT、UPSTREAM_COMPARISON、TEST_COVERAGE_MAP、ROADMAP（整改阶段 2-6）、PHASE2_PREFLIGHT_REPORT（含 §10 执行记录）。
 - `audit/directory/` 目录与文件资产审计 9 份（2026-11-14，HEAD 4cb78b4）：01 根目录～08 建议结构 + FINAL-REPORT。整改计划在 08 分册（阶段 A-D）。
 
+  八份分册的全名：`01-ROOT-INVENTORY`（根目录清点）、`02-DIRECTORY-ANALYSIS`（目录分析）、
+  `03-DOCUMENTATION-AUDIT`（文档审计）、`04-AI-INSTRUCTIONS-AUDIT`（AI 指令审计）、
+  `05-SCRIPTS-AND-CONFIG-AUDIT`（脚本与配置审计）、`06-GIT-ASSETS-AUDIT`（git 资产审计）、
+  `07-DUPLICATES-AND-ORPHANS`（重复与孤儿）、`08-RECOMMENDED-STRUCTURE`（建议结构，含阶段 A-D 整改计划）。
+- `audit/ASSESSMENT_FACTCHECK_2026-12-06.md`：对外部公开评估（P0/P1/P2 建议清单）的逐条事实核查（基准 `HEAD 101272d`）：方向大体成立，但 2 处明确错误、4 处部分失实、引用数字普遍过期。
+- `audit/COMPAT_DIRECTION_FACTCHECK_2026-12-06.md`：对外部「兼容基线/社区生态」方向建议的核查（基准 `HEAD 6c0151f`）：方向与现状一致，但 P0 四项里三项已完成、兼容矩阵已有 4 份；真正缺口是「真实上游备份样本」，钉源码快照解决不了。
+
 ## 与其它过程记录的关系
 
 - `docs/research/`：核查结论与方案取舍（快照）；`docs/sessions/`：按轮工程日志。审计轮可免 session，但审计报告必须进本目录并被 docs/README 索引。
