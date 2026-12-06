@@ -998,7 +998,7 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 
 | 项 | 实测 | 命令 / 口径 |
 |---|---|---|
-| Actions 钉 SHA | **53 处 `uses:` 全部钉 40 位 commit**，行尾留 `# vX.Y.Z` 供 dependabot 刷新 | `node tools/verify/action-pins-check.mjs` 6/6 PASS；把一行改回 `@v4` 时该门禁 FAIL（已负向验证） |
+| Actions 钉 SHA | **全部 `uses:` 钉 40 位 commit**（本轮 54 处；新增 workflow 会增长），行尾留 `# vX.Y.Z` 供 dependabot 刷新 | `node tools/verify/action-pins-check.mjs` PASS；把一行改回 `@v4` 时该门禁 FAIL（已负向验证） |
 | dependabot | github-actions(`/`) + npm(`/product/web`) + gradle(`/product`)，weekly 周一 06:00 | `.github/dependabot.yml`；首推后 3 条 update 运行均 success |
 | 发行产物许可证 | jar 根含 `LICENSE`(35,137 B) 与 `NOTICE.md`(1,075 B)；桌面包 `legadoq/{LICENSE,NOTICE}.txt`；镜像 `COPY LICENSE NOTICE.md /app/` | `node tools/verify/distribution-license-check.mjs` 11/11 PASS；`legado-0.5.0-all.jar` 13,042 entries；`legadoq-desktop-0.5.0.zip` 60.2 MB / 182 条 |
 | SBOM | jar → SPDX-2.3 **28 包**（27 带 maven purl，8.9 s）；前端 → CycloneDX 1.5 **11 组件** | `syft 1.57.2`（版本+sha256 写死）；CI `build-jar` 在 `5b8ac79` 上实跑通过 |
@@ -1008,6 +1008,7 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | CI 结论 | `c8268f2` 的两个 failure（build-jar 的验证 step 3m21s、gates 的构建 step 25s）**复跑即绿**：`29a4734` 上 build-jar（含 SBOM + grype）与 gates 全部 success → 判为依赖下载/网络瞬时问题，非升级回归 | `actions/runs?head_sha=` + `actions/runs/{id}/jobs` 按 sha 对账 |
 | 失败可读性 | 两个高风险 step 失败时把失败用例与日志尾巴打成 `::error::` 注解（匿名可读）；不在 Actions 里时是空操作 | `tools/verify/ci-failure-report.mjs`，接在 build-jar/gates 的 `if: failure()` 步 |
 | 发行可验证性 | 6 个资产挂 SLSA 来源证明，`gh attestation verify <文件> --repo linqinqiu/legadoQ` 一句话验（证书由 Actions OIDC 签发、来源工作流须为本仓 `build-jar.yml`） | `actions/attest-build-provenance@4d101475…`（v4.2.2），release job 权限 `contents/id-token/attestations: write`；checksums 先算、证明后签 |
+| 漏洞周扫 | `.github/workflows/sca.yml`：每周一 10:10（北京）取最新 Release 的 `sbom-app.spdx.json` 重扫，**只对「有可用修复的 Critical/High」开 issue**（同 tag 去重），不让定时任务变红 | report 生成与 `fixable=` 用合成 grype JSON 验证；`yaml` 解析确认 6 个 step 的 `if` 走 `steps.*.outputs` 而非 `GITHUB_ENV` |
 
 口径提醒：`ls -t` 在本机 MSYS 中不按 mtime 排序（输出与不带 `-t` 相同），选"最新 jar"要用
 `ls -1 … | sort -V | tail -1`。CI 里 build 目录干净，两种写法等价，但本地复跑会选到旧包。
