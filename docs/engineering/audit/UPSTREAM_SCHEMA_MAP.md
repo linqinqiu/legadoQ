@@ -59,7 +59,7 @@ v135（`HapeLee @ 97893ac`）。`da17bb2` 是 v75——它比本仓现役语义�
 | 16 | `rssArticles` | 14 | — | — | 全部 | **无表**（正文不落库） |
 | 17 | `rssReadRecords` | 10 | — | — | 全部 | **无表** |
 | 18 | `rssStars` | 13 | — | — | 全部 | **无表**（`rssStar.json` 只留档） |
-| 19 | `txtTocRules` | 7 | — | 文件留档 + `TocRulesRoutes.kt:134` 可套用 | `replacement` `chapterRule` `volumeRule` | **留档（可套用）** |
+| 19 | `txtTocRules` | 7 | — | 文件留档 + `TocRulesRoutes.kt:140`（`apply-backup`）可套用 | `replacement` `chapterRule` `volumeRule` | **留档（可套用）** |
 | 20 | `httpTTS` | 13 | — | 文件留档 + 可套用 | `pauseDuration` `speed` `synthesisThreadCount` | **留档（可套用）** |
 | 21 | `dictRules` | 5 | — | 文件留档 | 全部 | **留档** |
 | 22 | `keyboardAssists` | 4 | — | 文件留档 | 全部 | **留档** |
