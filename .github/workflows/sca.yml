@@ -1,0 +1,130 @@
+name: 依赖漏洞周扫
+
+# 为什么要有这条：发行链路里已经有 grype（`build-jar.yml`，`--fail-on critical --only-fixed`），
+# 但它只在**发布那一刻**看一次。上游的漏洞库天天更新 —— 一版发出去三周后，里面的 netty
+# 才被公布成 Critical 是常事，那时 CI 全绿、没人会再去扫已经发出去的字节。
+#
+# 这条每周把「已经发出去的那份 SBOM」重新扫一遍，把结果写成 issue，而不是让流水线变红：
+# 红了没人接手只会变噪音；issue 有标题、有清单、能关、能@人。
+on:
+  schedule:
+    # 每周一 02:10 UTC = 北京 10:10。错开整点排队。
+    - cron: '10 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sca-weekly
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: 重扫已发布 SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: 找一份「已发出去」的 SBOM
+        # 优先正式版；仓库里同时有 continuous-<sha> 的滚动构建，扫它等于扫一个还没被
+        # 用户下载的东西 —— 只有没有正式版时才退回它。
+        id: pick
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 \
+            --json tagName,isPrerelease \
+            --jq '([.[] | select(.isPrerelease | not)][0].tagName) // (.[0].tagName) // empty')
+          if [ -z "$TAG" ]; then
+            echo "::notice::仓库里还没有任何 Release（也就没有 SBOM），本次跳过"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "扫 $TAG"
+          mkdir -p sbom
+          # 老版本（0.5.0 之前）的 Release 没有 SBOM 资产，那就没得扫。
+          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern 'sbom-app.spdx.json' --dir sbom --clobber 2>/dev/null; then
+            echo "::notice::$TAG 没有 sbom-app.spdx.json，本次跳过"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 装 grype（版本与 sha256 写死）
+        if: steps.pick.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          GRYPE_VERSION=0.122.1
+          GRYPE_SHA256=f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
+          curl -sSfL --retry 3 -o /tmp/grype.tar.gz \
+            "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          echo "${GRYPE_SHA256}  /tmp/grype.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/grype.tar.gz -C /tmp grype
+          /tmp/grype version
+
+      - name: 扫 + 出清单
+        if: steps.pick.outputs.skip != 'true'
+        id: scan
+        run: |
+          set -euo pipefail
+          /tmp/grype "sbom:sbom/sbom-app.spdx.json" -o json=report.json -q || true
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const raw = fs.existsSync('report.json') ? fs.readFileSync('report.json', 'utf8') : '{"matches":[]}'
+          const matches = (JSON.parse(raw).matches ?? [])
+          const rank = { Critical: 0, High: 1, Medium: 2, Low: 3, Negligible: 4, Unknown: 5 }
+          const NOFIX = '（无可用修复）'
+          const rows = matches.map((m) => ({
+            id: m.vulnerability?.id ?? '?',
+            sev: m.vulnerability?.severity ?? 'Unknown',
+            pkg: `${m.artifact?.name ?? '?'}@${m.artifact?.version ?? '?'}`,
+            fix: (m.vulnerability?.fix?.versions ?? []).join(', ') || NOFIX,
+            url: m.vulnerability?.dataSource ?? '',
+          }))
+          rows.sort((a, b) => (rank[a.sev] ?? 9) - (rank[b.sev] ?? 9) || a.pkg.localeCompare(b.pkg))
+          const count = (s) => rows.filter((r) => r.sev === s).length
+          const fixable = rows.filter((r) => r.fix !== NOFIX && (r.sev === 'Critical' || r.sev === 'High'))
+          const out = []
+          out.push(`# 依赖漏洞周扫：${rows.length} 条`)
+          out.push('')
+          out.push(`- Critical ${count('Critical')} / High ${count('High')} / Medium ${count('Medium')} / Low ${count('Low')}`)
+          out.push(`- 其中**有可用修复**的 Critical/High：${fixable.length} 条`)
+          out.push('')
+          if (rows.length > 0) {
+            out.push('| 严重度 | 组件 | 漏洞 | 修复版本 |')
+            out.push('|---|---|---|---|')
+            for (const r of rows) out.push(`| ${r.sev} | \`${r.pkg}\` | [${r.id}](${r.url}) | ${r.fix} |`)
+          } else {
+            out.push('没有发现已知漏洞。')
+          }
+          fs.writeFileSync('report.md', out.join('\n') + '\n')
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join('\n') + '\n')
+          fs.writeFileSync(process.env.GITHUB_OUTPUT, `fixable=${fixable.length}\n`, { flag: 'a' })
+          console.log(`fixable=${fixable.length}`)
+          NODE
+
+      - name: 有新洞就开 issue（同一个 tag 只留一条）
+        if: steps.pick.outputs.skip != 'true' && steps.scan.outputs.fixable != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.pick.outputs.tag }}"
+          OPEN=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "in:title 依赖漏洞周扫 $TAG" --json number --jq 'length')
+          if [ "$OPEN" != "0" ]; then
+            echo "::notice::$TAG 已有未关的周扫 issue（#$OPEN 条），跳过"
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "依赖漏洞周扫：$TAG 有 ${{ steps.scan.outputs.fixable }} 条有可用修复的 Critical/High" \
+            --body-file report.md
+
+      - name: 没得开 issue 时说清楚
+        if: steps.pick.outputs.skip == 'true' || steps.scan.outputs.fixable == '0'
+        run: echo "::notice::本次没有需要开 issue 的条目（skip=${{ steps.pick.outputs.skip }} fixable=${{ steps.scan.outputs.fixable }}）"
