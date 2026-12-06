@@ -102,3 +102,8 @@
    = **v135 / 65 表**。逐表逐列对照见 `UPSTREAM_SCHEMA_MAP.md`；据此，把 `da17bb2` 当兼容基线会把基线
    回退 38 个版本、少 5 张核心表（`highlights`/`highlightRules`/`book_memos`/`auto_task_rules`/`book_source_check_states`）。
 3. **§5 第 1 项已完成，第 2 项仍未做**（981 条语料的真实执行跑通率），第 3、4 项状态不变。
+4. **8 个社区仓里有 4 个在本仓任何文档中零提及**（2026-12-06 全仓 grep 实测）：`CCSSNE/legado`、
+   `huajideshutiao/legado`、`hadc188/reader`、`Aminark/legado-ios`；`lukelzlz/legado-server` 只在
+   `docs/archive/CHANGELOG-0.8.6及以前.md:741` 出现过，且那里记的是「本仓代码最初 clone 自 `lukelzlz/legado`」——
+   即它是**祖先仓**而非第三方竞品，其后续演进应作为「同源代码对照」，不是竞品情报。
+   8 仓在 2026-12-06 全部 HTTP 200，最后提交时间从 2026-08-01（`Luoyacheng/legado-E`）到 2026-12-06（`hadc188/reader`）不等。
