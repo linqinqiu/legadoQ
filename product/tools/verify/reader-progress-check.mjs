@@ -338,6 +338,25 @@ class FixtureBrowser {
       return Number(rows[0].dataset.paragraphIndex)
     })
   }
+  /**
+   * A3-1 镜像读数：外壳把「模型里的当前章」渲染成 main[data-session-index]，
+   * 与屏幕上第一个段落所在 section 的 data-chapter-index 比。
+   * 返回 null 表示没读到（判据据此报错，而不是把"没渲染"当成"一致"）。
+   */
+  async sessionMirror() {
+    return this.page.evaluate(() => {
+      const main = document.querySelector('main.reader-workspace')
+      const sessionIndex = main?.getAttribute('data-session-index')
+      const paragraph = document.querySelector('.reader-paragraph[data-paragraph-index]')
+      const section = paragraph?.closest('section[data-chapter-index]')
+        || Array.from(document.querySelectorAll('section[data-chapter-index]'))
+          .find(el => { const r = el.getBoundingClientRect(); return r.top <= 4 && r.bottom > 4 })
+      const shellIndex = section?.getAttribute('data-chapter-index')
+      const num = value => (value === null || value === undefined || value === '' ? null : Number(value))
+      return { hasMain: Boolean(main), sessionIndex: num(sessionIndex), shellIndex: num(shellIndex) }
+    })
+  }
+
   async pageNumber() {
     return this.page.$eval('.reader-paginated-pagecount', el => Number(el.textContent.match(/\d+/)?.[0]))
   }
@@ -668,6 +687,26 @@ try {
     // A4 字号锚定改完后必须收紧到 1，届时本行注释与常量一起改。
     assert.ok(drift <= MODE_DRIFT_MAX, `切模式后首段漂了 ${drift} 段（基线钉 ${MODE_DRIFT_MAX}，A4 目标 <= 1）`)
   })
+  await scenario('11 镜像：模型里的当前章始终等于屏幕上看到的章', async h => {
+    const check = async label => {
+      const { hasMain, sessionIndex, shellIndex } = await h.sessionMirror()
+      assert.ok(hasMain, `${label}：main[data-session-index] 没渲染（A3-1 镜像没接上）`)
+      assert.notEqual(shellIndex, null, `${label}：读不到当前 section 的 data-chapter-index`)
+      assert.notEqual(sessionIndex, null, `${label}：读不到 data-session-index`)
+      assert.equal(sessionIndex, shellIndex, `${label}：镜像第 ${sessionIndex} 章，屏幕上是第 ${shellIndex} 章`)
+    }
+    await check('初始')
+    await h.scroll(0.55)
+    await h.quiet()
+    await check('滚动后')
+    await h.setMode('paginate')
+    await pause(300)
+    await check('切分页后')
+    for (let i = 0; i < 3; i += 1) await h.turnPage()
+    await pause(200)
+    await check('分页连翻三页后')
+  })
+
 } catch (error) {
   failures += 1
   console.error(`FAIL setup: ${error.message}`)

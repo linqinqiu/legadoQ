@@ -53,6 +53,7 @@ import { useReaderAutoTurn } from './useReaderAutoTurn'
 import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
 import { useBoundaryNotice } from './hooks/useBoundaryNotice'
 import { useReaderModeRestore } from './hooks/useReaderModeRestore'
+import { useSessionMirror } from './hooks/useSessionMirror'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
@@ -151,6 +152,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 同一个手法：判断"只能往前顶"要读当前的那一个，不能闭包里那个早就过期的数字。 */
   const chapterIndexRef = useRef(chapterIndex)
   chapterIndexRef.current = chapterIndex
+  /**
+   * A3-1：把外壳的当前章/布局镜像进 `core/session`（只读，不回写）。
+   * 渲染到 `data-session-index` 上，真浏览器判据据此比对「模型里的章 == 看到的章」。
+   */
+  const sessionMirror = useSessionMirror({
+    bookUrl: currentBook.bookUrl,
+    sourceId: currentBook.details.sourceId,
+    chapters: currentBook.chapters,
+    chapterIndex,
+    layout: settings.pageMode,
+  })
   const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | 'other' | null>(null)
   /** 「在正文上编辑点击区域」那层开着没有（见 TapZoneEditor）。 */
   const [tapZoneEditing, setTapZoneEditing] = useState(false)
@@ -2112,7 +2124,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   return (
     <TtsContext.Provider value={ttsCtx}>
-  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''}`} style={readerStyle}>
+  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''}`} data-session-index={sessionMirror.currentIndex} style={readerStyle}>
     <ReaderChrome
       uiV2={uiV2}
       activeDrawer={activeDrawer}
