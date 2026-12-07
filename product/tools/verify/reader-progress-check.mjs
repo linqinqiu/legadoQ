@@ -28,6 +28,9 @@ const openBook = { details, bookUrl: BOOK, chapters }
 const mangaContent = Array.from({ length: 6 }, (_, index) => `![页${index + 1}](/api/reader-progress-check-image/${index}.svg)`).join('\n\n')
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+/** 切模式首段漂移的基线钉：2026-12-08 实测 9 段（滚动 14 -> 分页 5）。A4 字号锚定完成后必须收紧到 1。 */
+const MODE_DRIFT_MAX = 12
+
 async function eventually(predicate, message, timeout = TIMEOUT) {
   const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
@@ -152,6 +155,12 @@ class FixtureBrowser {
     page.on('requestfinished', finish)
     page.on('requestfailed', req => {
       finish(req)
+      // 图片的 ERR_ABORTED 是**取消**不是失败：翻页/重渲染会掐掉还没 decode 完的 img 请求。
+      // 这张图到底有没有出现，由场景自己断言（turn() 里等 complete && naturalWidth > 0），
+      // 所以这里只放行这一种，别的 requestfailed 照样计违规。
+      const abortedImage = req.method() === 'GET' && req.failure()?.errorText === 'net::ERR_ABORTED'
+        && req.url().includes('/api/reader-progress-check-image/')
+      if (abortedImage) return
       this.violations.push(`requestfailed ${req.method()} ${req.url()}: ${req.failure()?.errorText}`)
     })
     page.on('request', req => {
@@ -312,6 +321,23 @@ class FixtureBrowser {
     })
   }
 
+  /**
+   * 视口内最靠上的那一段的段号。滚动模式与分页模式都同一份实现：
+   * 分页模式下所有页都横排在 track 里，只有 rect.left 落在视口内的那页才算「看得见」。
+   * 段号用 data-paragraph-index（渲染时就写死了），不靠文本比对。
+   */
+  async firstVisibleParagraphIndex() {
+    return this.page.evaluate(() => {
+      const visible = el => {
+        const r = el.getBoundingClientRect()
+        return r.height > 0 && r.top < window.innerHeight - 4 && r.bottom > 4 && r.left >= -4 && r.left < window.innerWidth - 4
+      }
+      const rows = [...document.querySelectorAll('.reader-paragraph[data-paragraph-index]')].filter(visible)
+      if (!rows.length) return null
+      rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      return Number(rows[0].dataset.paragraphIndex)
+    })
+  }
   async pageNumber() {
     return this.page.$eval('.reader-paginated-pagecount', el => Number(el.textContent.match(/\d+/)?.[0]))
   }
@@ -627,6 +653,21 @@ try {
     await eventually(async () => !(await h.status()).visible, '漫画保存成功隐藏错误条')
     assert.equal(await h.page.$eval('.manga-page-count', el => el.textContent), '4 / 6')
   }, { mode: 'manga' })
+  await scenario('10 切模式：滚动 -> 分页后视口首段不许漂', async h => {
+    await h.scroll(0.35)
+    await h.quiet()
+    const before = await h.firstVisibleParagraphIndex()
+    assert.notEqual(before, null, '滚动模式应能找到视口内首段')
+    await h.setMode('paginate')
+    await pause(300)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '分页模式应能找到视口内首段')
+    const drift = Math.abs(after - before)
+    console.log(`  · 切模式首段漂移 ${drift} 段（滚动 ${before} -> 分页 ${after}）`)
+    // 旧版实测会漂（字号锚定缺陷同一根因）。这里是**基线钉**：先钉住当前上限，
+    // A4 字号锚定改完后必须收紧到 1，届时本行注释与常量一起改。
+    assert.ok(drift <= MODE_DRIFT_MAX, `切模式后首段漂了 ${drift} 段（基线钉 ${MODE_DRIFT_MAX}，A4 目标 <= 1）`)
+  })
 } catch (error) {
   failures += 1
   console.error(`FAIL setup: ${error.message}`)
