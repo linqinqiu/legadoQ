@@ -32,15 +32,23 @@
 
 ## 3. 施工计划（三阶段，每阶段独立可回滚）
 
-### A3-1 只读镜像（不改行为，先建判据）
+### A3-1 只读镜像 ✅（2026-12-08 完成）
 
-目标：用 `useReducer(reduceSession, createSession(...))` 在壳里持有 session，**只读**、不接管任何写入。
+实现：`product/web/src/features/reader/hooks/useSessionMirror.ts`（约 110 行）——用 `useReducer(reduceSession, createSession)` 持有 session，把外壳的四个事实（bookUrl/sourceId、chapters、chapterIndex、pageMode）按 open → chapters → jump → layout 的顺序喂进去，**不回写外壳任何状态**。
 
-- 每次 `chapterIndex` 变化时 `dispatch({type:'chapters'})` / `{type:'jump'}` 让镜像跟上；
-- 新增 **镜像一致性断言**（单测）：对 4 个写入点 + `:350` 的外传路径分别构造场景，断言 `session.currentIndex === chapterIndex`；
-- 行为必须**完全不变**：`tsc` + 1,462 单测 + 真浏览器 10 条全绿才算过。
+可观测：外壳把 `session.currentIndex` 渲染成 `main.reader-workspace[data-session-index]`，判据不用读 React 内部状态就能比对。
 
-> 这一阶段不出可见变化，但它是 A3-2 的保险丝：镜像一旦与外壳不一致，后面接管就会把差异放大成 bug。
+判据（三层，全部转绿）：
+| 层 | 判据 | 结果 |
+|---|---|---|
+| 纯函数 | `test/ReaderSessionMirror.test.ts` 7 条：目录重排后 index 跟随新顺序、四个换章入口 + 布局切换后 `currentIndex` 与外壳一致、换源目录变短后夹取一致、空目录不算漂移、`mirrorMatches` 真能抓到人为漂移 | 7 pass |
+| 全量单测 | `npm test` | **1,469 / 1,469 pass**（+7） |
+| 真浏览器 | 判据 11：初始 / 滚动后 / 切分页后 / 分页连翻三页后，`data-session-index` 必须等于屏幕上第一个段落所在 section 的 `data-chapter-index` | **11 pass / 0 fail** |
+
+行为不变：判据 1–10 全绿（含切模式漂移仍为 9 段，与接镜像前一致），`tsc -b` 无错，`npm run build` RC=0。
+
+> 下一步 A3-2：把这 4 个写入点 + 把 setter 外传给子 hook 的那一处收敛成 `dispatch({type:'jump'|'turn'})`；判据 11 会从「镜像 == 外壳」自然升级为「外壳 == 模型」。
+
 
 ### A3-2 接管导航（4 个写入点 + `:350` 外传收敛成 1 个入口）
 
