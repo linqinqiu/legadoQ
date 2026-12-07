@@ -24,15 +24,16 @@ test('pr runs protocol, docs, changelog, version, frontend and backend checks on
   const { getTaskSteps } = await import(tasksUrl);
   const steps = getTaskSteps('pr', {});
   assert.deepEqual(steps.map((step) => step.label), [
-    '1/9 工具协议一致',
-    '2/9 API 文档与路由一致',
-    '3/9 更新日志没漏记',
-    '4/9 版本号一致',
-    '5/9 交付契约',
-    '6/9 工具脚本用例',
-    '7/9 前端类型',
-    '8/9 前端用例',
-    '9/9 服务端用例',
+    '1/10 工具协议一致',
+    '2/10 API 文档与路由一致',
+    '3/10 更新日志没漏记',
+    '4/10 版本号一致',
+    '5/10 交付契约',
+    '6/10 工具脚本用例',
+    '7/10 模块边界',
+    '8/10 前端类型',
+    '9/10 前端用例',
+    '10/10 服务端用例',
   ]);
   assert.match(steps[0].command, /scripts\/protocol\.mjs --check/);
   assert.match(steps[1].command, /scripts\/gen-api-reference\.mjs --check/);
@@ -40,16 +41,17 @@ test('pr runs protocol, docs, changelog, version, frontend and backend checks on
   assert.match(steps[3].command, /scripts\/version-check\.mjs/);
   assert.equal(steps[4].command, `"${process.execPath}" tools/verify/delivery-check.mjs`);
   assert.match(steps[5].command, /--test scripts\/\*\.test\.mjs$/);
-  assert.match(steps[6].command, /^npm --prefix web run check$/);
-  assert.match(steps[7].command, /^npm --prefix web test$/);
-  assert.match(steps[8].command, /:app:test/);
+  assert.match(steps[6].command, /tools\/verify\/feature-boundary-check\.mjs/);
+  assert.match(steps[7].command, /^npm --prefix web run check$/);
+  assert.match(steps[8].command, /^npm --prefix web test$/);
+  assert.match(steps[9].command, /:app:test/);
   assert.equal(steps.filter((step) => step.command.endsWith(':app:test')).length, 1);
 });
 
 test('full builds before testing and verifies the packaged UI after tests', async () => {
   const { getTaskSteps } = await import(tasksUrl);
   const steps = getTaskSteps('full', {});
-  assert.equal(steps.length, 15);
+  assert.equal(steps.length, 16);
   assert.deepEqual(getTaskSteps('release:check', {}), steps);
   assert.equal(steps.filter((step) => step.command === 'npm --prefix web test').length, 1);
   assert.equal(steps.filter((step) => step.command === 'npm --prefix web run check').length, 1);
@@ -60,8 +62,8 @@ test('full builds before testing and verifies the packaged UI after tests', asyn
   const frontendTestIndex = steps.findIndex((step) => step.command === 'npm --prefix web test');
   const backendTestIndex = steps.findIndex((step) => step.command.endsWith(':app:test'));
   assert.ok(buildIndex < frontendTestIndex && buildIndex < backendTestIndex, '必须先构建再跑随包测试');
-  assert.match(steps[7].command, /tools\/verify\/dist-check\.mjs/);
-  assert.match(steps[9].command, /tools\/verify\/bundled-ui-check\.mjs/);
+  assert.match(steps[8].command, /tools\/verify\/dist-check\.mjs/);
+  assert.match(steps[10].command, /tools\/verify\/bundled-ui-check\.mjs/);
   assert.match(steps.at(-2).command, /tools\/verify\/ui-tests-ran-check\.mjs/);
   assert.match(steps.at(-1).command, /tools\/verify\/bundle-budget-check\.mjs/);
   assert.equal(steps.filter((step) => step.command.endsWith('delivery-check.mjs')).length, 1);
