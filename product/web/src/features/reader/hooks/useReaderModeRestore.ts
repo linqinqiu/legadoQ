@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { offsetToParagraph, paragraphAnchor, type LogicalPosition } from '../content/logicalPosition'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
@@ -13,6 +13,8 @@ type Options = {
   flowTail: unknown
   pageStartsRef: { current: Map<number, PageStart> }
   pendingModePositionRef: { current: FramePosition | null }
+  /** 分页测量的首屏恢复位（`usePaginationMeasurement` 读它会落到对应页）。 */
+  initialLogicalPositionRef: { current: FramePosition | null }
   logicalMetaRef: { current: { starts: number[]; checksum: string } }
   readViewportPosition: () => FramePosition | null
   scrollToLogicalPosition: (position: FramePosition) => boolean
@@ -27,8 +29,13 @@ type Options = {
  * 2. 离开分页时把这一页的落点存进 `pendingModePositionRef`；
  * 3. 切到滚动后连帧重试到目标段真的停在视口顶部，并按需续接章节。
  *
- * 这部分逻辑是从 ReaderScreen 原样搬出来的（含 90 帧放弃、20 帧按住、底部续挂），
- * 只把闭包依赖改成显式参数。判据：reader-progress-check 第 10 条（切模式首段漂移）。
+ * 反方向（滚动 → 分页，2026-12-08 补）此前没人接：`usePaginationMeasurement` 读
+ * `initialLogicalPositionRef` 决定首屏落在哪一页，而滚动模式从不给它赋值，于是切过去只能
+ * 「原地不动」（沿用上一次分页的页码，实测差 9 段）。现在滚动模式滚停 150ms 后把屏首段落进
+ * `scrollSettledRef`，切到分页时用 `useLayoutEffect` 抢在测量之前塞进
+ * `initialLogicalPositionRef` —— 顺序很关键：它是 layout effect，被动 effect 里的测量后跑。
+ *
+ * 判据：reader-progress-check 第 10 条（切模式首段漂移）。
  */
 export function useReaderModeRestore({
   pageMode,
@@ -38,6 +45,7 @@ export function useReaderModeRestore({
   flowTail,
   pageStartsRef,
   pendingModePositionRef,
+  initialLogicalPositionRef,
   logicalMetaRef,
   readViewportPosition,
   scrollToLogicalPosition,
@@ -46,6 +54,8 @@ export function useReaderModeRestore({
   // 采样值：翻页动画期间量到的可能是上一页，所以只当兜底。
   const lastViewportPositionRef = useRef<FramePosition | null>(null)
   const prevPageModeRef = useRef(pageMode)
+  /** 滚动模式下「停稳之后」的屏首段落：切到分页时的唯一依据。 */
+  const scrollSettledRef = useRef<FramePosition | null>(null)
 
   // 分页模式每翻一页都记下「屏首第一段」；切到滚动模式时用它当落点，
   // 而不是复用进度存档那套锚点算法（那套会在页首跨章时把位置算到 current 的 p0）。
@@ -61,10 +71,45 @@ export function useReaderModeRestore({
     return () => { cancelled = true; window.cancelAnimationFrame(frame) }
   }, [readViewportPosition, pageIndex, loading, pageMode])
 
+  // 滚动模式：滚停 150ms 后量一次屏首段落。每帧都量太贵（要扫全部段落的矩形），
+  // 而切模式发生在用户停止滚动之后，所以「停稳值」就够准了。
   useEffect(() => {
+    if (pageMode !== 'scroll') return
+    let timer: number | null = null
+    let frame: number | null = null
+    const sample = () => {
+      if (frame !== null) return
+      frame = window.requestAnimationFrame(() => {
+        frame = null
+        if (timer !== null) window.clearTimeout(timer)
+        timer = window.setTimeout(() => {
+          timer = null
+          const position = readViewportPosition()
+          if (position) scrollSettledRef.current = position
+        }, 150)
+      })
+    }
+    sample()
+    window.addEventListener('scroll', sample, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', sample)
+      if (frame !== null) window.cancelAnimationFrame(frame)
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [pageMode, readViewportPosition])
+
+  // 滚动 → 分页：必须用 layout effect，抢在 `usePaginationMeasurement` 的测量之前。
+  useLayoutEffect(() => {
     const previous = prevPageModeRef.current
     prevPageModeRef.current = pageMode
     if (previous === pageMode) return
+    if (previous === 'scroll' && pageMode === 'paginate') {
+      const settled = scrollSettledRef.current
+      if (!settled) return
+      initialLogicalPositionRef.current = settled
+      pendingModePositionRef.current = settled
+      return
+    }
     if (previous === 'paginate') {
       // 优先查测量时记下的「本页首段」；后者是采样值，翻页动画期间可能是上一页。
       const starts = pageStartsRef.current
@@ -79,7 +124,7 @@ export function useReaderModeRestore({
         }
         : fallback
     }
-  }, [pageMode, pageIndex, pageStartsRef, pendingModePositionRef, logicalMetaRef])
+  }, [pageMode, pageIndex, pageStartsRef, pendingModePositionRef, initialLogicalPositionRef, logicalMetaRef])
 
   // 切到滚动后，正文挂好再滚到刚才记下的那一段；滚到了才清 pending，避免下一帧再弹回去。
   useEffect(() => {
