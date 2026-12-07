@@ -471,10 +471,27 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             subscriptions = appliedSubscriptions,
             rssSources = rssResult.imported,
             rssSourcesUpdated = rssResult.updated,
-            skippedSections = (KNOWN_BUT_UNSUPPORTED - keptNames).filter { it in present }.sorted(),
+            skippedSections = skippedSections(present, keptNames),
             keptSections = kept.sortedBy { it.name.lowercase() },
             errors = sourceResult.errors + rssResult.errors,
         )
+    }
+
+    /**
+     * 备份包里「没承接」的条目。
+     *
+     * 以前这里只遍历 `KNOWN_BUT_UNSUPPORTED` 白名单：凡是白名单没登记的文件（`shareReadConfig.json`、
+     * `coverRule.json` 这类）既不进库也不进留档，结果汇总里还看不见 —— 用户会以为备份完整恢复了。
+     * 现在反过来算：包里有、但既没被原生逻辑吃下、也没留档的 `.json/.xml` 一律报出来。
+     */
+    private fun skippedSections(present: Set<String>, keptNames: Set<String>): List<String> {
+        val handled = (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
+            .map(String::lowercase).toSet()
+        val unknown = present.filter { it.endsWith(".json") || it.endsWith(".xml") }
+            .filterNot { it in handled || it in keptNames }
+        // 白名单里那些「认得但目前不承载」的条目仍然要报。
+        val known = KNOWN_BUT_UNSUPPORTED.filter { it in present && it !in keptNames }
+        return (unknown + known).distinct().sorted()
     }
 
     private fun keptEntry(name: String, text: String): KeptBackupEntry = KeptBackupEntry(
