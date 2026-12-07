@@ -151,10 +151,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   flowHeadRef.current = flowHead
   /** 刚把某一章接到窗口前面：先记着是哪一章，量完 DOM 才知道它占几页、页码要后移多少。 */
   const pendingPrependRef = useRef<string | null>(null)
-  const [chapterIndex, setChapterIndex] = useState(startIndex)
   /** 同一个手法：判断"只能往前顶"要读当前的那一个，不能闭包里那个早就过期的数字。 */
-  const chapterIndexRef = useRef(chapterIndex)
-  chapterIndexRef.current = chapterIndex
   /**
    * A3-1：把外壳的当前章/布局镜像进 `core/session`（只读，不回写）。
    * 渲染到 `data-session-index` 上，真浏览器判据据此比对「模型里的章 == 看到的章」。
@@ -163,9 +160,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     bookUrl: currentBook.bookUrl,
     sourceId: currentBook.details.sourceId,
     chapters: currentBook.chapters,
-    chapterIndex,
     layout: settings.pageMode,
+    initialChapterIndex: startIndex,
   })
+  /**
+   * A3-3：**当前章的唯一真源是模型**。
+   *
+   * 外壳不再持有 `chapterIndex` state：它每次渲染都从 `sessionMirror.currentIndex` 派生。
+   * 于是「模型先行」不再是纪律而是结构 —— 没有第二份可写的副本，就不存在两份不同步。
+   */
+  const chapterIndex = sessionMirror.currentIndex
+  const chapterIndexRef = useRef(chapterIndex)
+  chapterIndexRef.current = chapterIndex
   /**
    * A3-2：**换章的唯一入口**。
    *
@@ -181,7 +187,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       console.debug('[reader] 换章', reason, chapterIndexRef.current, '->', next)
     }
     jumpSession(next)
-    setChapterIndex(next)
   }, [jumpSession])
   /** 目录维护 hook 只用这一种换章（自愈：把越界的下标夹回来），单独给一个窄接口。 */
   const repairChapterIndex = useCallback((index: number) => goToChapter(index, 'toc-repair'), [goToChapter])
