@@ -10,7 +10,8 @@
 | `core/session` 是 113 行的纯 reducer，导出 8 个函数 | `session.ts:5,29,84,93,100,104,110` |
 | **全仓只有 1 处 import** | `ReaderScreen.tsx:35` 只用了 `readableIndexTowards` |
 | `reduceSession` / `createSession` / `canTurn` / `targetForOpen` / `nextReadableIndex` / `currentChapter` **零调用** | `grep -rn "from './core/session'" src/` 只命中 :35 |
-| **零测试** | `grep -rln "reduceSession\|createSession" --include=*.test.ts src/` 无命中 |
+| 有单测，且在**独立目录** `test/`（不在 `src/`） | `test/ReaderCoreSession.test.ts`（173 行、19 条）已覆盖 open/chapters/loaded/failed/jump/turn/layout、URL 认章、`normalizeTarget` 边界、`readableIndexTowards` 越界语义 |
+| ~~零覆盖~~（首版结论已更正） | 首版用 `grep --include=*.test.ts src/` 判定「零测试」是**错的** —— 前端判据不放在 `src/`，由 `test/run-all.ts` 扫 `test/**` 目录执行（`npm test`，node:test + tsx，不是 vitest） |
 | 外壳自己维护当前章 | `const [chapterIndex, setChapterIndex] = useState(startIndex)`（`ReaderScreen.tsx:150`） |
 | 章节跳转有 4 个写入点 + 1 处外传 | 写：`:1060`（翻页/切章）、`:1212`（目录跳转）、`:1407`（首屏恢复）、`:1614`（章末提示条）；外传：`:350` 把 `setChapterIndex` 交给子 hook |
 | 布局模式在 settings 里，不在 session | `settings.pageMode`（'scroll' \| 'paginate'），`session.layout` 同名但无人读写 |
@@ -41,7 +42,7 @@
 
 > 这一阶段不出可见变化，但它是 A3-2 的保险丝：镜像一旦与外壳不一致，后面接管就会把差异放大成 bug。
 
-### A3-2 接管导航（5 个写入点收敛成 1 个入口）
+### A3-2 接管导航（4 个写入点 + `:350` 外传收敛成 1 个入口）
 
 把 `setChapterIndex` 的 4 个写入点与 `:350` 的外传改成 `dispatch({type:'jump'\|'turn'})`，由 reducer 算出 `currentIndex`，外壳订阅。
 
@@ -66,4 +67,4 @@
 
 1. `pending: ReadingTarget` 能否替代 `initialLogicalPositionRef` + `pendingNoteJumpRef` 两个 ref？需要先确认「笔记跳转」与「首屏恢复」在时序上是否真的同构（外壳把它们分开是有原因的，注释未写）。
 2. `status` 三态能否合并 `bookLoading` / `chapterLoading`？章节级加载与书级加载的错误处理不同（`:1407` 一带），合并要先把错误路径列全。
-3. 是否需要给 `reduceSession` 补一套 reducer 单测（当前零覆盖）——**建议补，且放在 A3-1 之前**，否则接管导航时没有单元级安全带。
+3. ~~是否需要补 reducer 单测~~ —— **不需要再补**：`test/ReaderCoreSession.test.ts` 已有 19 条，覆盖了 reducer 全部分支与两处边界语义。A3-1 的单元安全带**已经存在**，可直接开工；唯一要补的是「外壳状态 ↔ session 镜像一致」的**新**断言（那是 A3-1 自己产出的判据，现有测试里没有）。
