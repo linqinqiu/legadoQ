@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
 import { createSession, reduceSession } from '../core/session'
 import { emptyPosition } from '../core/types'
 import type { ChapterRef, LayoutMode, ReaderSession } from '../core/types'
@@ -54,7 +54,21 @@ export function mirrorMatches(session: ReaderSession, input: SessionMirrorInput)
   return session.currentIndex === input.chapterIndex && session.layout === input.layout
 }
 
-export function useSessionMirror(input: SessionMirrorInput): ReaderSession {
+export type SessionMirrorHandle = {
+  /** 当前模型状态（只读；渲染到 `data-session-index` 供门禁比对）。 */
+  session: ReaderSession
+  /**
+   * A3-2：**换章的唯一入口**里「模型先动」的那一半。
+   *
+   * 外壳的所有换章入口（翻页/切章、目录跳转、换源、续接推进、目录自愈）统一走
+   * `ReaderScreen.goToChapter`，它先调这里再改外壳状态 —— 于是模型不再只是"事后跟随的
+   * 镜像"，而是写入的先行者。任何绕过入口直接 setState 的写法都会让「模型先行、外壳落后」
+   * 在屏幕上现形，被判据 11 抓到。
+   */
+  jump: (chapterIndex: number) => void
+}
+
+export function useSessionMirror(input: SessionMirrorInput): SessionMirrorHandle {
   const [session, dispatch] = useReducer(reduceSession, undefined, () =>
     createSession(input.bookUrl, input.sourceId, input.layout),
   )
@@ -76,5 +90,9 @@ export function useSessionMirror(input: SessionMirrorInput): ReaderSession {
     dispatch({ type: 'layout', layout: input.layout })
   }, [input.layout])
 
-  return session
+  const jump = useCallback((chapterIndex: number) => {
+    dispatch({ type: 'jump', target: { chapterIndex, position: emptyPosition() } })
+  }, [])
+
+  return { session, jump }
 }

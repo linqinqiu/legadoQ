@@ -84,6 +84,9 @@ type ReaderScreenProps = {
   sources?: SourceSummary[]
 }
 
+/** A3-2：换章的来源。只用于诊断与文档，不参与逻辑分支。 */
+export type ChapterNavReason = 'change' | 'source-switch' | 'flow-advance' | 'toc-repair'
+
 export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange, onClose, sources = [] }: ReaderScreenProps) {
   const [currentBook, setCurrentBook] = useState<OpenBook>(openBook)
   /**
@@ -156,13 +159,32 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * A3-1：把外壳的当前章/布局镜像进 `core/session`（只读，不回写）。
    * 渲染到 `data-session-index` 上，真浏览器判据据此比对「模型里的章 == 看到的章」。
    */
-  const sessionMirror = useSessionMirror({
+  const { session: sessionMirror, jump: jumpSession } = useSessionMirror({
     bookUrl: currentBook.bookUrl,
     sourceId: currentBook.details.sourceId,
     chapters: currentBook.chapters,
     chapterIndex,
     layout: settings.pageMode,
   })
+  /**
+   * A3-2：**换章的唯一入口**。
+   *
+   * 外壳里所有「当前章变了」都必须走这里：先让 `core/session` 的模型动（`jumpSession`），
+   * 再改外壳状态。写入口从 5 处收敛成 1 处，且顺序固定为「模型先行、外壳跟随」——
+   * 绕过它的写法会让模型与外壳错开，被判据 11（`data-session-index` vs 屏幕首段所在章）直接抓到。
+   *
+   * `reason` 只进诊断：它决定这属于哪一类换章（用户翻页/换源/续接推进/目录自愈），
+   * 出问题时能从同一个入口看出是谁动的。
+   */
+  const goToChapter = useCallback((next: number, reason: ChapterNavReason) => {
+    if (import.meta.env.DEV) {
+      console.debug('[reader] 换章', reason, chapterIndexRef.current, '->', next)
+    }
+    jumpSession(next)
+    setChapterIndex(next)
+  }, [jumpSession])
+  /** 目录维护 hook 只用这一种换章（自愈：把越界的下标夹回来），单独给一个窄接口。 */
+  const repairChapterIndex = useCallback((index: number) => goToChapter(index, 'toc-repair'), [goToChapter])
   const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | 'other' | null>(null)
   /** 「在正文上编辑点击区域」那层开着没有（见 TapZoneEditor）。 */
   const [tapZoneEditing, setTapZoneEditing] = useState(false)
@@ -359,7 +381,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     currentBook,
     setCurrentBook,
     chapterIndex,
-    setChapterIndex,
+    goToChapter: repairChapterIndex,
     setFlowKey,
     setFlowTail,
     setFlowHead,
@@ -1070,7 +1092,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 那个目的现在由 ttsParagraphs 承担（过渡期间给朗读管线空数组），视觉侧不必跟着挖空。
     // 清 content 的代价就是用户 2026-09-30 说的"章节之间过渡没有做好"：整页先白一闪。
     setLoading(true)
-    setChapterIndex(nextIndex)
+    goToChapter(nextIndex, 'change')
     setActiveDrawer(null)
     // 主动跳章与"顶上来"是两回事：这里要换容器 key（重挂 + 重放一次进场动画），
     // 并把续接推进的状态清干净，否则上一次跨章的补偿会被用错地方。
@@ -1222,7 +1244,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
 
     setCurrentBook(newOpenBook)
-    setChapterIndex(chosen.targetChapterIndex)
+    goToChapter(chosen.targetChapterIndex, 'source-switch')
     preloadedContentRef.current.clear()
     // 换源等于"这本书的正文全部重来"：旧书的续接章节挂在新 currentBook 下面会画出别的源的章节，
     // 而朗读管线此刻不会再出声（chunks 跟着新书清空），悬浮条却停在播放态。
@@ -1417,7 +1439,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const targetIndex = currentBook.chapters.findIndex(item => item.url === target.url)
     if (targetIndex <= chapterIndexRef.current) return
     pendingPageRef.current = shift.pageIndex
-    setChapterIndex(targetIndex)
+    goToChapter(targetIndex, 'flow-advance')
     // 新锚点之前的章不再属于这个窗口：往回翻接在窗口前面的 flowHead 必须一起摘掉。
     // 留着它们，`shift.pageIndex` 是按"新锚点从第 0 页开始"算的，页码会指到这些旧章上 ——
     // 画面跳回已经读过的章，垫栏空白也会被当成一页翻出来。尾章由续接 effect 按新锚点重算。
@@ -1624,7 +1646,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
                 pendingKeepRef.current = advance.keepTop
                 flowAdvanceRef.current = true
                 persist()
-                setChapterIndex(targetIndex)
+                goToChapter(targetIndex, 'flow-advance')
               }
             }
           } else {
