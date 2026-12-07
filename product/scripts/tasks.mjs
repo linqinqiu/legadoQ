@@ -49,6 +49,9 @@ const qualitySteps = (env) => {
     ['4/6 版本号一致', `${node} scripts/version-check.mjs`],
     ['5/6 交付契约', `${node} tools/verify/delivery-check.mjs`],
     ['6/6 工具脚本用例', `${node} --test scripts/*.test.mjs`],
+    // ③ 工程化：模块边界。插件/底层不得反向 import features，跨 feature 不得互相引用。
+    // 存量 3 处 plugins->features 记在 tools/verify/feature-boundary-baseline.json（只缩不放）。
+    ['模块边界', `${node} tools/verify/feature-boundary-check.mjs`],
   ];
 };
 
@@ -62,10 +65,12 @@ const typedTestSteps = (env) => {
 };
 
 const prSteps = (env) => {
+  const quality = qualitySteps(env);
   const tests = typedTestSteps(env);
+  const total = quality.length + tests.length;
   return [
-    ...qualitySteps(env).map(([label, command], index) => [`${index + 1}/9 ${label.replace(/^\d+\/\d+\s+/, '')}`, command]),
-    ...tests.map(([label, command], index) => [`${index + 7}/9 ${label}`, command]),
+    ...quality.map(([label, command], index) => [`${index + 1}/${total} ${label.replace(/^\d+\/\d+\s+/, '')}`, command]),
+    ...tests.map(([label, command], index) => [`${quality.length + index + 1}/${total} ${label}`, command]),
   ];
 };
 

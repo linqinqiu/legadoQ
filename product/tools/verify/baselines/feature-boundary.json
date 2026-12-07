@@ -1,0 +1,30 @@
+{
+  "comment": "③ 工程化的模块边界存量负债。门禁只拦新增；修好一处就从这里删一行（基线只缩不放）。",
+  "updatedAt": "2026-12-08",
+  "entries": [
+    {
+      "key": "plugins/backup/BackupPage.tsx -> features/reader/settingsPanel/readerSettings.ts",
+      "file": "plugins/backup/BackupPage.tsx",
+      "target": "features/reader/settingsPanel/readerSettings.ts",
+      "rule": "R1 plugins→features",
+      "why": "备份页要读写阅读设置：先读旧值、恢复时再写回。正确做法是把「阅读设置读写」提升为 lib 层契约，但 readerSettings 反向依赖 5 个 reader 内部模块（tapZones/readerMenu/scriptConvert/mangaPages/pageTurn），直接上移会把 features 拖进 lib；需要在 A3 接管 settings 之后再做",
+      "since": "2026-12-08"
+    },
+    {
+      "key": "plugins/backup/BackupPage.tsx -> features/reader/settingsPanel/backupPreferences.ts",
+      "file": "plugins/backup/BackupPage.tsx",
+      "target": "features/reader/settingsPanel/backupPreferences.ts",
+      "rule": "R1 plugins→features",
+      "why": "备份包的 preference 映射（readStyle/ttsEngine 归一化）是备份专属适配器，与上一条同源，随同一次重构解决",
+      "since": "2026-12-08"
+    },
+    {
+      "key": "plugins/source-health/SourceHealthModalEntry.tsx -> features/source-editor/SourceHealthModal.tsx",
+      "file": "plugins/source-health/SourceHealthModalEntry.tsx",
+      "target": "features/source-editor/SourceHealthModal.tsx",
+      "rule": "R1 plugins→features",
+      "why": "插件侧只负责挂一个入口，真正弹窗属于书源编辑功能；要么把弹窗迁进插件（需书源编辑 API 暴露为 lib 契约），要么让 features 自己注册入口",
+      "since": "2026-12-08"
+    }
+  ]
+}

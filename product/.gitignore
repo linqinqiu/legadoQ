@@ -86,6 +86,7 @@ local-patches.diff
 !/tools/verify/
 /tools/verify/*
 !/tools/verify/baselines/
+!/tools/verify/feature-boundary-check.mjs
 !/tools/verify/depth-check.mjs
 !/tools/verify/authfixes.mjs
 !/tools/verify/backup-cookie-import-check.mjs
