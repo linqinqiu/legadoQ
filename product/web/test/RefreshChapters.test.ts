@@ -49,7 +49,8 @@ test('单章也走批量接口（一批一章），content 接口保留 force �
 })
 
 test('刷新完成后当前章与续接段都换新，失败不冒充成功', () => {
-  const screen = read('features', 'reader', 'ReaderScreen.tsx')
+  // 2026-12-07 大改优化 A2 第 2 刀：刷新回调搬进 hooks/useReaderTocMaintenance.ts，断言随之迁移（判据不变）。
+  const screen = read('features', 'reader', 'hooks', 'useReaderTocMaintenance.ts')
   assert.match(screen, /const handleChaptersRefreshed = useCallback\(\(chapterUrls: string\[\]\) => \{/, '刷新回调')
   assert.match(screen, /chapterUrls\.forEach\(url => preloadedContentRef\.current\.delete\(url\)\)/, '要清预取缓存，否则翻页又回旧正文')
   assert.match(screen, /setCachedChapterUrls\(prev => \{/, '缓存集合要补上刚刷新的章节')

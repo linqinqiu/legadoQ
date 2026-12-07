@@ -338,8 +338,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     void api.tocRules().then(list => setTocRuleOptions(list.options)).catch(() => undefined)
   }, [currentBook.details.sourceId, tocRuleOptions.length])
 
-  // 目录维护（本地书重切目录规则 + 站源书刷新目录）整段收进 hook，这里只消费返回值。
-  const { reparseLocalBook, handleRefreshToc } = useReaderTocMaintenance({
+  // 目录与正文维护（本地书重切规则、站源书刷新目录、刷新正文、净化规则改后重载）整段收进 hook。
+  const {
+    reparseLocalBook,
+    handleRefreshToc,
+    handleChaptersRefreshed,
+    handleReplaceRulesChanged,
+  } = useReaderTocMaintenance({
     currentBook,
     setCurrentBook,
     chapterIndex,
@@ -351,79 +356,19 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     preloadedContentRef,
     clearPreload,
     syncCacheStatus,
+    chapter,
+    flowTailRef,
+    flowHeadRef,
+    currentChapterUrlRef,
+    chapterBaseContentRef,
+    setContent,
+    setMediaUrl,
+    setLoadedChapterUrl,
+    setLoading,
+    setMessage,
+    setCachedChapterUrls,
+    setChapterWordCounts,
   })
-  /**
-   * 手动刷新正文之后，屏幕上挂着的三处正文都要跟着换：当前章、下方续接段、向前接的段。
-   * 服务端缓存此时已经是新正文，这里重取命中缓存、不会二次回源；失败只影响界面这一份，
-   * 缓存里已是新内容，翻页回来仍能看到。
-   */
-  const handleChaptersRefreshed = useCallback((chapterUrls: string[]) => {
-    if (chapterUrls.length === 0) return
-    const refreshed = new Set(chapterUrls)
-    chapterUrls.forEach(url => preloadedContentRef.current.delete(url))
-    setCachedChapterUrls(prev => {
-      const next = new Set(prev)
-      chapterUrls.forEach(url => next.add(url))
-      return next
-    })
-    const sourceId = currentBook.details.sourceId
-    const bookUrl = currentBook.bookUrl
-    const updateFlow = async (items: { chapter: Chapter; content: string }[]) => {
-      if (!items.some(item => refreshed.has(item.chapter.url))) return items
-      return Promise.all(items.map(async item => {
-        if (!refreshed.has(item.chapter.url)) return item
-        const result = await api.content(sourceId, item.chapter.url, bookUrl).catch(() => null)
-        return result ? { chapter: item.chapter, content: result.content } : item
-      }))
-    }
-    const tailBefore = flowTailRef.current
-    void updateFlow(tailBefore).then(next => { if (next !== tailBefore) setFlowTail(next) })
-    const headBefore = flowHeadRef.current
-    void updateFlow(headBefore).then(next => { if (next !== headBefore) setFlowHead(next) })
-    const currentUrl = currentChapterUrlRef.current
-    if (currentUrl && refreshed.has(currentUrl)) {
-      void api.content(sourceId, currentUrl, bookUrl)
-        .then(result => {
-          if (currentChapterUrlRef.current !== currentUrl) return
-          setContent(result.content)
-          chapterBaseContentRef.current = result.content
-          setMediaUrl(result.mediaUrl ?? null)
-          setChapterWordCounts(prev => {
-            const next = new Map(prev)
-            next.set(currentUrl, result.content.length)
-            return next
-          })
-          warmContentImages(result.content, currentUrl, sourceId)
-        })
-        .catch(error => toast.error(`本章缓存已更新，但界面重载失败：${error instanceof Error ? error.message : '未知错误'}`))
-    }
-    void syncCacheStatus()
-  }, [currentBook.bookUrl, currentBook.details.sourceId, syncCacheStatus])
-
-  /**
-   * 净化规则改完后重取当前章：用户可能已经翻到别的章节，这里无条件写入会用旧章正文覆盖新章，
-   * 结果 `loadedChapterUrl` 与当前章不符 → 章节标题下永远空白。所以每次回写都先对一次 URL。
-   */
-  const handleReplaceRulesChanged = useCallback(() => {
-    if (!chapter) return
-    const requestedUrl = chapter.url
-    setLoadedChapterUrl('')
-    setContent('')
-    setLoading(true)
-    api.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
-      .then(res => {
-        if (currentChapterUrlRef.current !== requestedUrl) return
-        setContent(res.content)
-        setLoadedChapterUrl(requestedUrl)
-      })
-      .catch(err => {
-        if (currentChapterUrlRef.current !== requestedUrl) return
-        setMessage(err.message || '加载章节内容失败')
-      })
-      .finally(() => {
-        if (currentChapterUrlRef.current === requestedUrl) setLoading(false)
-      })
-  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, setContent, setLoadedChapterUrl, setLoading, setMessage])
 
   useEffect(() => {
     // 名字读单一来源而不是写死「legadoQ」：用户改了应用名之后，
