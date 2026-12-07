@@ -52,7 +52,8 @@ test('接线 - 后端回偏移，结果片段与正文都按它高亮', () => {
   const pos = read('../src/features/reader/useReaderPositionJump.ts')
   assert.match(pos, /const jumpToSearchHit = /, '阅读器要接住命中')
   assert.match(pos, /charOffset: hit\.offset/, '落点用后端给的偏移，不是章首')
-  assert.match(screen, /className="reader-search-hit"/, '正文里要画临时高亮')
+  const paragraph = read('../src/features/reader/components/ReaderParagraphContent.tsx')
+  assert.match(paragraph, /className="reader-search-hit"/, '正文里要画临时高亮（A2 拆解后渲染在 ReaderParagraphContent）')
   assert.match(screen, /window\.setTimeout\(\(\) => setSearchFlash\(null\), 6000\)/, '高亮是临时的，会自己消失')
 })
 
