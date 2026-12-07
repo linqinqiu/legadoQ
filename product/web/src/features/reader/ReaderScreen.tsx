@@ -52,6 +52,7 @@ import { useReaderProgress } from './useReaderProgress'
 import { useReaderAutoTurn } from './useReaderAutoTurn'
 import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
 import { useBoundaryNotice } from './hooks/useBoundaryNotice'
+import { useReaderModeRestore } from './hooks/useReaderModeRestore'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
@@ -203,10 +204,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const lastScrollYRef = useRef(0)
   /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
-  const lastViewportPositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
   const pendingModePositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
   const pageStartsRef = useRef<Map<number, { chapterIndex: number; charOffset: number }>>(new Map())
-  const prevPageModeRef = useRef(settings.pageMode)
   const pointerStartRef = useRef<(ReaderGestureStart & { x: number; y: number; target: EventTarget | null }) | null>(null)
   const targetInitialPageRef = useRef<'first' | 'last' | null>(null)
   const initialPagePositionRef = useRef<number | null>(null)
@@ -794,88 +793,21 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     readSnapshot: readProgressSnapshot,
   })
 
-  // 分页模式每翻一页都记下「屏首第一段」；切到滚动模式时用它当落点，
-  // 而不是复用进度存档那套锚点算法（那套会在页首跨章时把位置算到 current 的 p0）。
-  useEffect(() => {
-    if (settings.pageMode !== 'paginate') return
-    // 等 translateX 落到新页再量：effect 里马上量常常还是上一页的布局。
-    let cancelled = false
-    const frame = window.requestAnimationFrame(() => {
-      if (cancelled) return
-      const position = readViewportPosition()
-      if (position) lastViewportPositionRef.current = position
-    })
-    return () => { cancelled = true; window.cancelAnimationFrame(frame) }
-  }, [readViewportPosition, pageIndex, loading])
-
-  useEffect(() => {
-    const previous = prevPageModeRef.current
-    prevPageModeRef.current = settings.pageMode
-    if (previous === settings.pageMode) return
-    if (previous === 'paginate') {
-      // 优先查测量时记下的「本页首段」；后者是采样值，翻页动画期间可能是上一页。
-      const starts = pageStartsRef.current
-      const pageStart = starts.get(pageIndex)
-      const fallback = lastViewportPositionRef.current
-      pendingModePositionRef.current = pageStart
-        ? {
-          chapterIndex: pageStart.chapterIndex,
-          charOffset: pageStart.charOffset,
-          paragraphAnchor: paragraphAnchor(offsetToParagraph(logicalMetaRef.current.starts, pageStart.charOffset).index),
-          positionChecksum: logicalMetaRef.current.checksum,
-        }
-        : fallback
-    }
-  }, [settings.pageMode, pageIndex])
-
-  // 切到滚动后，正文挂好再滚到刚才记下的那一段；滚到了才清 pending，避免下一帧再弹回去。
-  useEffect(() => {
-    if (settings.pageMode === 'paginate' || loading) return
-    const pending = pendingModePositionRef.current
-    if (!pending) return
-    // 滚动模式的正文刚挂上时高度还没稳定，第一帧 scrollTo 会被夹到底部，随后内容变高就把
-    // 视口留在了目标前面几段。连几帧重试，直到屏首段真的到达目标（或超过 10 帧放弃）。
-    // 按段落标识滚动是幂等的；正文高度还在长，连几帧重打一次直到稳定。
-    // 滚到段落标识是幂等的；但正文的续接章是异步挂上的，挂上来之前 scrollTo 会被夹在
-    // 「当前文档底部」。所以一直重试到目标段真的停在视口顶部（或 90 帧 ≈1.5s 放弃）。
-    const anchorMatch = /^p(\d+)$/.exec(pending.paragraphAnchor ?? '')
-    let tries = 0
-    let frame = 0
-    let settleFrames = 0
-    const attempt = () => {
-      tries += 1
-      scrollToLogicalPosition(pending)
-      const el = anchorMatch
-        ? document.querySelector<HTMLElement>(
-          `.reading-content [data-chapter-index="${pending.chapterIndex}"] [data-paragraph-index="${anchorMatch[1]}"]`,
-        )
-        : null
-      const top = el?.getBoundingClientRect().top ?? null
-      // 目标段在视口下方且已经滚到文档底：不是定位错，是文档还不够高。再挂一章。
-      if (top !== null && top > 48) {
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-        if (window.scrollY >= maxScroll - 2) setTailTarget(target => Math.min(target + 1, 6))
-      }
-      if (top !== null && top <= 48 && top >= -16) {
-        // 到位后别立刻撒手：后面还会有一两次重排（续接章挂上、锚点内容的 suspense 落地），
-        // 它们可能把滚动位置又拉回去。按住十几帧，确保最终稳定在目标段。
-        settleFrames += 1
-        if (settleFrames >= 20) {
-          pendingModePositionRef.current = null
-          return
-        }
-      } else {
-        settleFrames = 0
-      }
-      if (tries >= 90) {
-        // 续接章可能还没挂上（异步取正文）；不清 pending，等 flowTail/content 变化后本 effect 会再试。
-        return
-      }
-      frame = window.requestAnimationFrame(attempt)
-    }
-    frame = window.requestAnimationFrame(attempt)
-    return () => window.cancelAnimationFrame(frame)
-  }, [settings.pageMode, loading, content, flowTail, scrollToLogicalPosition])
+  // 切模式落点还原（记本页首段 / 离开分页时存落点 / 切到滚动后连帧重试 + 续挂）。
+  // 整簇搬到 useReaderModeRestore，逻辑逐字未改；判据是 reader-progress-check 第 10 条。
+  useReaderModeRestore({
+    pageMode: settings.pageMode,
+    pageIndex,
+    loading,
+    content,
+    flowTail,
+    pageStartsRef,
+    pendingModePositionRef,
+    logicalMetaRef,
+    readViewportPosition,
+    scrollToLogicalPosition,
+    setTailTarget,
+  })
 
   // 切章的 ref：ReaderTtsManager 里的 playTtsChunk 要跨章续播，而 changeChapter 又要 stopTts —— 环用 ref 打破
   const changeChapterRef = useRef<(rawIndex: number) => void>(() => undefined)
