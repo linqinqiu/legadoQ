@@ -18,7 +18,8 @@ export type ReaderTocMaintenanceDeps = {
   currentBook: OpenBook
   setCurrentBook: (book: OpenBook) => void
   chapterIndex: number
-  setChapterIndex: (index: number) => void
+  /** A3-2：换章唯一入口（自愈时把越界下标夹回来）。不再直接把 setState 传进来。 */
+  goToChapter: (index: number) => void
   setFlowKey: (key: string) => void
   setFlowTail: (tail: FlowEntry[]) => void
   setFlowHead: (head: FlowEntry[]) => void
@@ -47,7 +48,7 @@ export function useReaderTocMaintenance({
   currentBook,
   setCurrentBook,
   chapterIndex,
-  setChapterIndex,
+  goToChapter,
   setFlowKey,
   setFlowTail,
   setFlowHead,
@@ -80,7 +81,7 @@ export function useReaderTocMaintenance({
       const chapters = await api.chapters(currentBook.details.sourceId, currentBook.bookUrl)
       const next = { ...currentBook, chapters }
       setCurrentBook(next)
-      setChapterIndex(0)
+      goToChapter(0)
       setShelfTocRule(result.tocRuleUsed)
       preloadedContentRef.current.clear()
       sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: next, index: 0 }))
@@ -114,7 +115,7 @@ export function useReaderTocMaintenance({
       while (nextIndex < chapters.length - 1 && chapters[nextIndex].isVolume) nextIndex += 1
       const next = { ...currentBook, chapters, details: { ...currentBook.details, tocUrl } }
       setCurrentBook(next)
-      setChapterIndex(nextIndex)
+      goToChapter(nextIndex)
       setFlowKey(chapters[nextIndex]?.url ?? `toc-${nextIndex}`)
       setFlowTail([])
       setFlowHead([])

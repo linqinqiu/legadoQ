@@ -160,7 +160,8 @@ test('朗读设置弹窗 - 系统没有本地音色时直说，而不是摆一�
 })
 
 test('章节过渡 - 切章不许再把已经到手的正文清成骨架屏', () => {
-  const block = sourceOf('changeChapter', 'setChapterIndex(nextIndex)')
+  // A3-2 起换章统一走 goToChapter（单一入口），范围判据跟着改锚点。
+  const block = sourceOf('changeChapter', "goToChapter(nextIndex, 'change')")
   assert.ok(
     !block.includes("setContent('')"),
     'changeChapter 里再出现 setContent(\'\') 就是回到"先白一闪"的老行为（用户 2026-09-30）',
