@@ -84,7 +84,10 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/ReaderChrome.tsx': 4,
   'src/features/reader/ReaderHeader.tsx': 3,
   'src/features/reader/ReaderOverlays.tsx': 1,
-  'src/features/reader/ReaderScreen.tsx': 15,
+  'src/features/reader/ReaderScreen.tsx': 14,
+  // 2026-12-07 大改优化 A2 第 1 刀（总数不增，15→14 + 1）：「本地书目录重切」两条断言随代码从
+  // ReaderScreen 搬进 `useReaderTocMaintenance.ts`，条目跟着挪，不新增耦合。
+  'src/features/reader/hooks/useReaderTocMaintenance.ts': 1,
   // 2026-12-02 追加（+1，总数 257→258）：书签动作抽到 `useReaderBookmark.ts` 后，
   // 「新建/取消都走笔记接口、位置取视口第一段」这几条文本断言随代码迁移到新文件；
   // 父组件仍保留 2 条负断言（不得绕过 notesApi 直接改 notes、死弹层不得复活），所以两处都读。
