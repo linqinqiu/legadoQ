@@ -51,6 +51,7 @@ import { useReaderPositionJump } from './useReaderPositionJump'
 import { useReaderProgress } from './useReaderProgress'
 import { useReaderAutoTurn } from './useReaderAutoTurn'
 import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
+import { useBoundaryNotice } from './hooks/useBoundaryNotice'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
@@ -162,7 +163,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       return window.localStorage.getItem('reader-ui-v2') !== '0'
     } catch { return true }
   })
-  const [boundaryMessage, setBoundaryMessage] = useState('')
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
   const [showSourceSwitch, setShowSourceSwitch] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -208,7 +208,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const pageStartsRef = useRef<Map<number, { chapterIndex: number; charOffset: number }>>(new Map())
   const prevPageModeRef = useRef(settings.pageMode)
   const pointerStartRef = useRef<(ReaderGestureStart & { x: number; y: number; target: EventTarget | null }) | null>(null)
-  const boundaryTimerRef = useRef<number | null>(null)
   const targetInitialPageRef = useRef<'first' | 'last' | null>(null)
   const initialPagePositionRef = useRef<number | null>(null)
   /** 首屏要恢复的语义位置；与 fraction 同时准备，语义位置校验通过时优先。 */
@@ -1082,13 +1081,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     )
   }
 
-  const showBoundaryNotice = useCallback((msg: string) => {    setBoundaryMessage(msg)
-    if (boundaryTimerRef.current !== null) window.clearTimeout(boundaryTimerRef.current)
-    boundaryTimerRef.current = window.setTimeout(() => {
-      boundaryTimerRef.current = null
-      setBoundaryMessage('')
-    }, 1400)
-  }, [])
+  // 边界提示条（章末 / 首章）整簇收进 hook，逻辑未改（含 1.4s 自动消失与卸载清理）。
+  const { boundaryMessage, showBoundaryNotice } = useBoundaryNotice()
 
   /**
    * @param keepContainer 翻页模式里"跨章的那一翻"用：不换容器 key，于是整棵子树不重挂、
@@ -1857,7 +1851,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
   }, [activeParagraphIndex, ttsActive, settings.pageMode, stride, pageCount, chunked, renderLimit, revealParagraph])
 
-  useEffect(() => () => { if (boundaryTimerRef.current !== null) window.clearTimeout(boundaryTimerRef.current) }, [])
 
   // 快捷键：动作与界面上那张「快捷键」表都取自 web/src/shortcuts.ts 同一份定义。
   useEffect(() => {
