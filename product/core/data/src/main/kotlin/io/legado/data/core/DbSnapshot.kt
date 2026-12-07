@@ -94,9 +94,18 @@ object DbSnapshot {
         return runCatching {
             if (Files.exists(target)) {
                 Files.move(target, dir.resolve("$PRE_RESTORE_PREFIX$stamp$SUFFIX"), StandardCopyOption.REPLACE_EXISTING)
+                // 当前库的 -wal 里可能还有没合并进主库的写入。这里若直接删掉，pre-restore 副本就只是
+                // 「当时的旧主库文件」——日志会写着「原库可回退」，实际退回去却少掉最后那批写入。
+                // 所以连 -wal 一起搬走（-shm 只是索引，SQLite 打开时会重建，删掉无害）。
+                runCatching {
+                    Files.move(
+                        Paths.get("$target-wal"),
+                        dir.resolve("$PRE_RESTORE_PREFIX$stamp$SUFFIX-wal"),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+                runCatching { Files.deleteIfExists(Paths.get("$target-shm")) }
             }
-            runCatching { Files.deleteIfExists(Paths.get("$target-wal")) }
-            runCatching { Files.deleteIfExists(Paths.get("$target-shm")) }
             Files.copy(snap, target, StandardCopyOption.REPLACE_EXISTING)
             Files.deleteIfExists(marker)
             System.err.println("已按启动快照恢复库：$name（原库留作 $PRE_RESTORE_PREFIX$stamp$SUFFIX，可回退）")

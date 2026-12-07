@@ -20,6 +20,9 @@ class DbSnapshotTest {
         val dbPath = dir.resolve("legado.sqlite").toString()
         val conn = DriverManager.getConnection("jdbc:sqlite:$dbPath")
         conn.createStatement().use {
+            // 真实库是 WAL 模式（Schema.kt 建库即 wal）：不设这一条，测试就永远是回滚日志模式，
+            // 「-wal 里还没合并的写入」这条最容易丢数据的路径根本不会被覆盖。
+            it.execute("pragma journal_mode=wal")
             it.execute("create table t(id integer primary key, v text)")
             it.execute("insert into t(v) values('hello')")
         }
@@ -120,7 +123,14 @@ class DbSnapshotTest {
         val (conn, dbPath) = seededDb(dir)   // 当前库有 hello
         val snap = DbSnapshot.run(conn, dbPath, keep = 5)!!   // 快照=hello 时刻
         conn.createStatement().use { it.execute("insert into t(v) values('after')") } // 现库多出 after
+        // 干净关闭会 checkpoint 并删掉 -wal；真实现场是「进程崩溃留下未合并的 -wal」。
+        // 这里先存一份 -wal、关连接、再放回去，等价模拟那个现场。
+        val walPath = java.nio.file.Paths.get("$dbPath-wal")
+        val walStash = dir.resolve("stashed-wal.bin")
+        Files.copy(walPath, walStash, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         conn.close()
+        Files.copy(walStash, walPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        Files.deleteIfExists(walStash)
         assertTrue(DbSnapshot.scheduleRestore(dbPath, snap.fileName.toString()))
         assertTrue(DbSnapshot.applyPendingRestore(dbPath))
         // 恢复后现库=快照内容（只有 hello，after 没了）
@@ -134,6 +144,24 @@ class DbSnapshotTest {
         }
         val backups = dir.resolve("backups")
         assertTrue("应留下 pre-restore 安全副本", Files.list(backups).use { s -> s.anyMatch { it.fileName.toString().startsWith("pre-restore-") } })
+        // 关键：pre-restore 副本必须带回当时的 -wal。否则日志说「原库可回退」，退回去却少了最后那批写入。
+        val saved = Files.list(backups).use { s ->
+            s.filter { it.fileName.toString().matches(Regex("pre-restore-\\d+\\.sqlite")) }.findFirst().orElse(null)
+        }!!
+        assertTrue("pre-restore 副本应带上同名的 -wal", Files.exists(saved.resolveSibling("${saved.fileName}-wal")))
+        // 在副本上验证可回退性：拷到临时目录再打开，别让「验证」本身 checkpoint 掉备份里的 -wal。
+        val probeDir = Files.createTempDirectory("legado-snap-rollback")
+        val probeDb = probeDir.resolve("legado.sqlite")
+        Files.copy(saved, probeDb)
+        Files.copy(saved.resolveSibling("${saved.fileName}-wal"), probeDir.resolve("legado.sqlite-wal"))
+        DriverManager.getConnection("jdbc:sqlite:${probeDb.toAbsolutePath()}").use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("select v from t").use { rs ->
+                    val vs = buildList { while (rs.next()) add(rs.getString(1)) }
+                    assertTrue("回退副本应能读回快照之后的写入（hello + after），实得 $vs", vs == listOf("hello", "after"))
+                }
+            }
+        }
         assertFalse("恢复后待恢复标记应清除", Files.exists(backups.resolve(".pending-restore")))
     }
 
