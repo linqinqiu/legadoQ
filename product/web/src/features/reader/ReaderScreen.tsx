@@ -51,6 +51,7 @@ import { useReaderPositionJump } from './useReaderPositionJump'
 import { useReaderProgress } from './useReaderProgress'
 import { useReaderAutoTurn } from './useReaderAutoTurn'
 import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
+import { useReaderImages } from './hooks/useReaderImages'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
 import { useReaderTts } from './tts/useReaderTts'
@@ -382,34 +383,15 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
   }, [bookName, chapter?.title, convert])
 
-  // 正文配图点击放大（借鉴 Legado「点击预览图片」）：position:fixed 遮罩，点任意处关闭。
-  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
-  /**
-   * 正文配图（漫画就是一页页图）的两件事，键都是**原图地址**：
-   * `imageGeneration` 是"这一张被重取过几次"，只用来改浏览器侧的缓存键；
-   * `failedImages` 是"哪几张取失败了、为什么"。
-   * 以前取失败的那张被 `setAttribute('hidden')` 整块藏掉 —— 于是"这张没取到"与"这一页本来没图"
-   * 在界面上是同一个样子（与 RSS 那条「还没到 / 取失败 / 确实没有是三件事」同一个病），
-   * 而站点用同一个 URL 换过图时，服务端那份按 `sha256(地址)` 落盘的副本永不过期，用户没有任何出路。
-   */
-  const [imageGeneration, setImageGeneration] = useState<Record<string, number>>({})
-  const [failedImages, setFailedImages] = useState<Record<string, string>>({})
-
-  /** 让服务端绕开盘上那份重取一次，成功后换代次（浏览器那份 7 天副本就此作废）。 */
-  const refetchChapterImage = async (image: string, referer: string | undefined) => {
-    try {
-      await api.refreshBookImage(image, referer)
-      setImageGeneration(current => ({ ...current, [image]: (current[image] ?? 0) + 1 }))
-      setFailedImages(current => {
-        const next = { ...current }
-        delete next[image]
-        return next
-      })
-    } catch (error) {
-      // 站点这次也可能不给：把原因留在这一行，让用户知道"又试了一次，还是不行，是因为什么"。
-      setFailedImages(current => ({ ...current, [image]: error instanceof Error ? error.message : '重取失败' }))
-    }
-  }
+  // 灯箱 + 配图取失败重取：整簇收进 hook，逻辑未改。
+  const {
+    lightboxSrc,
+    setLightboxSrc,
+    imageGeneration,
+    failedImages,
+    setFailedImages,
+    refetchChapterImage,
+  } = useReaderImages()
 
   // 拖动进度条时的临时读数：松手/键盘抬起才真正切章，避免拖一格发一次正文请求。
   const [scrubIndex, setScrubIndex] = useState<number | null>(null)
