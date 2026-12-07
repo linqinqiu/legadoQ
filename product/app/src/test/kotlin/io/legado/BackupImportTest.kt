@@ -585,6 +585,40 @@ class BackupImportTest {
     }
 
     /**
+     * 兄弟项目、分享链接的备份里常带本机没有落点的条目（`shareReadConfig.json`、`coverRule.json`）。
+     * 以前汇总只按 `KNOWN_BUT_UNSUPPORTED` 白名单报「不承接」：白名单之外的文件既不进库、也不留档、
+     * 还不出现在结果里 —— 用户看到「恢复成功」，其实那几节静默丢了。
+     * 现在凡包里没被原生逻辑吃下、也没留档的 json/xml 都要报出来；图片之类非配置条目不算一节，不报。
+     */
+    @Test
+    fun `reports unhandled sections instead of dropping them silently`() {
+        val directory = Files.createTempDirectory("legado-backup-unhandled")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            val archive = directory.resolve("backup.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookSource.json" to
+                        """[{"bookSourceUrl":"https://kept.example","bookSourceName":"留下来的书源","enabled":true}]""",
+                    "shareReadConfig.json" to """{"shareReadTheme":"light"}""",
+                    "coverRule.json" to """{"coverRule":"[a-z]"}""",
+                    "cover.jpg" to "not-a-config-section",
+                ),
+            )
+
+            val summary = BackupImporter(database).import(archive)
+
+            assertEquals(1, summary.sources)
+            assertEquals(listOf("coverrule.json", "sharereadconfig.json"), summary.skippedSections)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    /**
      * 手机「订阅」页存的是 `rssSources.json`（上游 `Backup.kt:287` 由 `rssSourceDao.all` 写出，
      * `Restore.kt:343` 按 sourceUrl 主键恢复）。以前这一节被整段跳过，本机订阅页永远是空的。
      * 这里同时钉住两件事：RSS 条目不再进 skippedSections，而**其它**不承接的条目照旧要报出来。
