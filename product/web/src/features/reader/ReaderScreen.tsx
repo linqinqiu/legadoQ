@@ -55,6 +55,7 @@ import { useBoundaryNotice } from './hooks/useBoundaryNotice'
 import { useReaderModeRestore } from './hooks/useReaderModeRestore'
 import { useSessionMirror } from './hooks/useSessionMirror'
 import { useReaderImages } from './hooks/useReaderImages'
+import { renderParagraphContent as renderParagraph } from './components/ReaderParagraphContent'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
 import { useReaderTts } from './tts/useReaderTts'
@@ -910,45 +911,25 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
   }, [ttsData.chunks, ttsActive, playTtsChunk])
 
-  const renderParagraphContent = (rawLine: string, pIndex: number, ownerIndex = chapterIndex) => {
-    // 有笔记就先画高亮。一段里「笔记高亮」与「朗读到哪句」叠着画不出来，笔记优先。
-    const highlighted = renderNoteHighlights(rawLine, ownerIndex, notesApi.notes, notesApi.openNote)
-    if (highlighted) return highlighted
-    /*
-      刚跳过来的搜索命中：只画在锚点章的那一段上。段起点来自本章 `paragraphStarts`，
-      续接进来的下一章没有这份偏移，硬算会标错位置。
-      偏移对不上（正文被源站改过）时退回本段里找关键词，找不到就安静地不高亮 —— 位置照旧滚到了。
-    */
-    if (searchFlash && ownerIndex === chapterIndex && searchFlash.chapterIndex === chapterIndex) {
-      const start = paragraphStarts[pIndex] ?? 0
-      const local = searchFlash.offset - start
-      const at = local >= 0 && rawLine.startsWith(searchFlash.term, local) ? local : rawLine.indexOf(searchFlash.term)
-      if (at >= 0) {
-        const end = at + searchFlash.term.length
-        return <>
-          {rawLine.slice(0, at)}
-          <mark className="reader-search-hit">{rawLine.slice(at, end)}</mark>
-          {rawLine.slice(end)}
-        </>
-      }
-    }
-    if (!ttsActive || activeParagraphIndex !== pIndex || !currentChunk) {
-      return rawLine
-    }
-    const sentenceText = currentChunk.text
-    const sIdx = rawLine.indexOf(sentenceText)
-    if (sIdx >= 0) {
-      const before = rawLine.slice(0, sIdx)
-      const after = rawLine.slice(sIdx + sentenceText.length)
-      return <>
-        {before}
-        <span className="tts-active-sentence">{sentenceText}</span>
-        {after}
-      </>
-    }
-    return rawLine
-  }
-
+  /**
+   * 一段正文怎么画（笔记高亮 > 搜索命中 > 朗读句 > 原样）已搬到
+   * `components/ReaderParagraphContent.tsx`：它是纯函数，只吃外部传进来的值。
+   * 这里只保留「从外壳取这些值」的那一层。
+   */
+  const renderParagraphContent = (rawLine: string, pIndex: number, ownerIndex = chapterIndex) =>
+    renderParagraph({
+      rawLine,
+      pIndex,
+      ownerIndex,
+      chapterIndex,
+      paragraphStarts,
+      searchFlash,
+      ttsActive,
+      activeParagraphIndex,
+      currentChunkText: currentChunk?.text ?? null,
+      notes: notesApi.notes,
+      openNote: notesApi.openNote,
+    })
   /**
    * 取图失败的那一行：说清失败了、为什么，并给一条「重取这一张」的出路。
    * 正文配图与漫画单图共用这一处，避免两套文案与两条重取路径。
