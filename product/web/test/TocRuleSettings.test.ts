@@ -61,9 +61,9 @@ test('默认规则长在书架的导入动作旁边，不在「皮肤」浮层�
 })
 
 test('阅读设置抽屉里那一档只对着手上这本', () => {
-  const reader = read('../src/features/reader/ReaderScreen.tsx')
   // PROPOSAL-020 P4：「本地书目录」这节从「行为」页搬去了「设置」弹层（OtherSettingsPanel），
-  // 重切那两条链路（打到服务端、回填服务端说的那条）仍在 ReaderScreen 上。
+  // 重切那两条链路（打到服务端、回填服务端说的那条）整段搬进了目录维护 hook
+  // （2026-12-07 大改优化 A2 纯搬运：`hooks/useReaderTocMaintenance.ts`），断言跟着搬到新文件。
   const panel = read('../src/features/reader/settingsPanel/OtherSettingsPanel.tsx')
   assert.match(panel, /\{!!localBook && \(tocRuleOptions\?\.length \?\? 0\) > 0 && \(/,
     '在线书没有"目录规则"这件事，这一组就跟着本地书出现')
@@ -71,8 +71,9 @@ test('阅读设置抽屉里那一档只对着手上这本', () => {
   assert.match(panel, /现在用的是「\{ruleLabelOf\(localBook\.tocRule\)\}」/, '报的是这本书**实际**用的规则')
   assert.match(panel, /ariaLabel="换一条规则重切这本"/, '那颗选择器的名字就说清了它只管这本')
   assert.match(panel, /按这条规则重新识别目录/, '有"重切"这个动作，不是选了不生效')
-  assert.match(reader, /api\.reparseLocalBook/, '重切真的打到服务端')
-  assert.match(reader, /setShelfTocRule\(result\.tocRuleUsed/, '重切之后把服务端说的那条回填进面板，界面不沿用旧值')
+  const tocMaintenance = read('../src/features/reader/hooks/useReaderTocMaintenance.ts')
+  assert.match(tocMaintenance, /api\.reparseLocalBook/, '重切真的打到服务端')
+  assert.match(tocMaintenance, /setShelfTocRule\(result\.tocRuleUsed/, '重切之后把服务端说的那条回填进面板，界面不沿用旧值')
   // 缓存状态同步那一支搬进了 hook（0.2.37 之后的第一刀），回填书架记录里的规则仍要在。
   const cacheHook = read('../src/features/reader/useReaderCacheStatus.ts')
   assert.match(cacheHook, /setShelfTocRule\(item\?\.tocRule/, '书架记录里的目录规则要回填进面板')
