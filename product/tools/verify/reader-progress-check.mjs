@@ -28,8 +28,13 @@ const openBook = { details, bookUrl: BOOK, chapters }
 const mangaContent = Array.from({ length: 6 }, (_, index) => `![页${index + 1}](/api/reader-progress-check-image/${index}.svg)`).join('\n\n')
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-/** 切模式首段漂移的基线钉：2026-12-08 实测 9 段（滚动 14 -> 分页 5）。A4 字号锚定完成后必须收紧到 1。 */
-const MODE_DRIFT_MAX = 12
+/**
+ * 切模式首段漂移的基线钉（只缩不放）。
+ * 2026-12-08 上午：实测 9 段（滚动 14 -> 分页 5），原因是滚动→分页方向没人接落点；
+ * 同日修复后实测 2 段（滚动 14 -> 分页 16，页边界吸附），连跑 3 次稳定，故从 12 收紧到 4。
+ * A4 字号锚定完成后必须收紧到 1。
+ */
+const MODE_DRIFT_MAX = 4
 
 async function eventually(predicate, message, timeout = TIMEOUT) {
   const deadline = Date.now() + timeout
