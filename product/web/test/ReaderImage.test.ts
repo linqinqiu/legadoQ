@@ -33,7 +33,9 @@ test('取失败的那一张要给一句结论和一条出路，不许整块藏�
   const failedRow = screen.split('\n').filter(line => line.includes('reader-image-failed'))
   assert.equal(failedRow.length, 1, `失败行应当恰好一处，实测 ${failedRow.length}`)
   assert.ok(/重取这一张/.test(screen), '那一行要有「重取这一张」这颗按钮')
-  assert.ok(/api\.refreshBookImage\(image, referer\)/.test(screen), '按钮要真去叫服务端重取，且带上这一段的 Referer')
+  // 2026-12-07 大改优化 A2 第 3 刀：重取函数搬进 hooks/useReaderImages.ts，判据随代码迁移。
+  const images = read('..', 'src', 'features', 'reader', 'hooks', 'useReaderImages.ts')
+  assert.ok(/api\.refreshBookImage\(image, referer\)/.test(images), '按钮要真去叫服务端重取，且带上这一段的 Referer')
   // 反向对照：老写法（把整个 figure 藏掉）必须被这条逮住
   const oldShape = '<figure key={i} className="reader-paragraph-image"><img onError={event => { event.currentTarget.closest(\'figure\')?.setAttribute(\'hidden\', \'\') }} /></figure>'
   assert.ok(/closest\('figure'\)[\s\S]{0,40}setAttribute\('hidden'/.test(oldShape), '反扫正则失效：老写法也逮不住')
