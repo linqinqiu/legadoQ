@@ -378,6 +378,16 @@ class FixtureBrowser {
     await pause(400)
   }
   /**
+   * 改窗口宽度（拖窗口 / 转屏的等价动作），并等 ResizeObserver 重量与落页跑完。
+   * 与 setFontSize 同一条路：都走真实布局，不直接调 hook。
+   */
+  async resizeTo(width, height = 844) {
+    await this.page.setViewport({ width, height, deviceScaleFactor: 1 })
+    await this.quiet()
+    await pause(500)
+  }
+
+  /**
    * A3-1 镜像读数：外壳把「模型里的当前章」渲染成 main[data-session-index]，
    * 与屏幕上第一个段落所在 section 的 data-chapter-index 比。
    * 返回 null 表示没读到（判据据此报错，而不是把"没渲染"当成"一致"）。
@@ -777,6 +787,37 @@ try {
     const drift = Math.abs(after - before)
     console.log(`  · 滚动改字号首段漂移 ${drift} 段（${before} -> ${after}）`)
     assert.ok(drift <= 1, `改字号后首段漂了 ${drift} 段（${before} -> ${after}）`)
+  })
+
+  /**
+   * A4-3 窗口尺寸锚定。拖窗口 / 转屏会重排正文，旧实现分页沿用旧页码（夹取）、滚动留着
+   * window.scrollY —— 两边的读者位置都跟着排版漂走。判据与 12/13 同口径：
+   * 分页看「改之前那一页的首段是否仍在屏内」，滚动看「屏首段漂移 ≤ 1」。
+   */
+  await scenario('14 分页：改窗口宽度后原首段不许丢', async h => {
+    for (let i = 0; i < 3; i += 1) await h.turnPage()
+    await pause(300)
+    const before = await h.firstVisibleParagraphIndex()
+    assert.notEqual(before, null, '分页模式应能找到视口内首段')
+    await h.resizeTo(760)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '改窗口后仍应能找到视口内首段')
+    const kept = await h.paragraphVisible(before)
+    console.log(`  · 分页改窗口首段 ${before} -> ${after}（原首段${kept ? '仍在屏内' : '已丢失'}）`)
+    assert.ok(kept, `改窗口后原首段 ${before} 不在屏内（现在首段是 ${after}）`)
+  }, { mode: 'paginate' })
+
+  await scenario('15 滚动：改窗口宽度后屏首段不许漂', async h => {
+    await h.scroll(0.45)
+    await h.quiet()
+    const before = await h.firstVisibleParagraphIndex()
+    assert.notEqual(before, null, '滚动模式应能找到视口内首段')
+    await h.resizeTo(760)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '改窗口后仍应能找到视口内首段')
+    const drift = Math.abs(after - before)
+    console.log(`  · 滚动改窗口首段漂移 ${drift} 段（${before} -> ${after}）`)
+    assert.ok(drift <= 1, `改窗口后首段漂了 ${drift} 段（${before} -> ${after}）`)
   })
 
 } catch (error) {

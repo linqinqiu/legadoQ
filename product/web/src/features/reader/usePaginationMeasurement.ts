@@ -21,6 +21,8 @@ export interface PaginationMeasurementOptions {
   logicalMetaRef: RefObject<{ starts: number[]; checksum: string }>
   /** 每页首段的章内字符偏移（页号 → 位置）。切到滚动模式时直接用，不再事后采样视口。 */
   pageStartsRef: RefObject<Map<number, { chapterIndex: number; charOffset: number }>>
+  /** 当前页号。窗口宽度变化时用它取「旧排版这一页的首段」当锚点。 */
+  pageIndexRef: RefObject<number>
 }
 
 /**
@@ -49,6 +51,7 @@ export function usePaginationMeasurement({
   initialLogicalPositionRef,
   logicalMetaRef,
   pageStartsRef,
+  pageIndexRef,
 }: PaginationMeasurementOptions) {
   const [pageCount, setPageCount] = useState(1)
   /** 每一章**前面**垫几栏空白（双栏时把章节边界对齐到页开头）；量出来的。 */
@@ -64,6 +67,8 @@ export function usePaginationMeasurement({
   /** 屏幕上真的对齐了吗（按 DOM 量出来的，不是按算术推的）—— 挪窗口的闸门看这个。 */
   const pageAlignedRef = useRef(true)
   const pendingPageRef = useRef<number | null>(null)
+  /** 上一次量到的视口宽度：宽度变了就是重排，页码不能再「原地不动」。 */
+  const measuredViewportWidthRef = useRef<number | null>(null)
 
   const measurePagination = useCallback(() => {
     const viewport = viewportRef.current
@@ -72,6 +77,13 @@ export function usePaginationMeasurement({
     const w = viewport.clientWidth
     if (w <= 0) return
     if (loading || !content) return
+
+    // 窗口宽度变化 = 正文按新宽度重排。沿用旧页码会把读者甩到别处
+    // （实测 1100→760：分页首段 16 → 10）。锚点必须在覆盖 pageStartsRef 之前取。
+    const previousViewportWidth = measuredViewportWidthRef.current
+    const widthChanged = previousViewportWidth !== null && Math.abs(previousViewportWidth - w) > 0.5
+    measuredViewportWidthRef.current = w
+    const previousPageStarts = pageStartsRef.current
 
     const measureStartedAt = performance.now()
     const totalScrollWidth = body.scrollWidth
@@ -158,11 +170,17 @@ export function usePaginationMeasurement({
       // 首屏恢复优先用语义位置：fraction 的分母是整个多章窗口，窗口一挂上前后章就会偏。
       const pendingLogical = initialLogicalPositionRef.current
       initialLogicalPositionRef.current = null
-      if (pendingLogical && pendingLogical.positionChecksum === logicalMetaRef.current.checksum) {
-        const section = sections.find(node => Number(node.dataset.chapterIndex ?? -1) === pendingLogical.chapterIndex)
+      // 宽度变化时拿「改之前那一页的首段」当锚点：pageStartsRef 此刻还是旧排版的表。
+      // 语义与首屏恢复、A4-2 字号锚定同一条：按章内字符位置落页，整页吸附。
+      const resizeAnchor = pendingLogical ? null : previousPageStarts.get(pageIndexRef.current)
+      const logicalTarget = pendingLogical ?? (widthChanged && resizeAnchor
+        ? { ...resizeAnchor, positionChecksum: logicalMetaRef.current.checksum }
+        : null)
+      if (logicalTarget && logicalTarget.positionChecksum === logicalMetaRef.current.checksum) {
+        const section = sections.find(node => Number(node.dataset.chapterIndex ?? -1) === logicalTarget.chapterIndex)
         const els = section ? Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]')) : []
         if (els.length) {
-          const { index, within } = offsetToParagraph(logicalMetaRef.current.starts, pendingLogical.charOffset)
+          const { index, within } = offsetToParagraph(logicalMetaRef.current.starts, logicalTarget.charOffset)
           let target = els.find(el => Number(el.dataset.paragraphIndex ?? 0) === index)
           if (!target) {
             const before = els.filter(el => Number(el.dataset.paragraphIndex ?? 0) <= index)
