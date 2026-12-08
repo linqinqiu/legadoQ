@@ -98,7 +98,9 @@ class CompatGoldenTest {
             assertTrue("正文应包含「$p」，实际：${result.content}", result.content.contains(p))
         }
         assertFalse("正文不应残留 HTML 标签，实际：${result.content}", result.content.contains("<p>"))
-        // L1 逐字符：若有 expected.txt 则整段 equals（当前 content-css 暂无，留作 14 §5 补充样本 #1 的接入点）
+        // L1 逐字符：expected.txt 是人工确认后的冻结输出（先绿再提交）
+        val expected = h.fixture("$dir/expected.txt")
+        assertEquals("正文应逐字符与金标准一致", expected, result.content)
     }
 
     @Test
