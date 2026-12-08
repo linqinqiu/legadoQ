@@ -193,4 +193,69 @@ class ReplaceRuleTest {
         assertEquals("大丑阁第一章", ContentProcessor.processTitle("大丑阁第一章", listOf(disabled)))
         assertEquals("大丑阁上，魔男们来了", ContentProcessor.processContent("大丑阁上，魔男们来了", listOf(disabled)))
     }
+
+    @Test
+    fun `图片占位行不参与文字净化规则`() {
+        val content = """
+            图前
+            ![图片](https://cdn.example.com/a.jpg)
+            ![图片](/api/books/local/asset?bookId=abc123&path=OEBPS%2Fimages%2Fp1.png)
+            图后
+        """.trimIndent()
+        // 用户全局规则里真实存在的那几条：把 `![` 打成破折号、半角括号转全角；外加一条正常改文字。
+        val rules = listOf(
+            ReplaceRule(id = "p1", pattern = "![", replacement = "——", isRegex = false),
+            ReplaceRule(id = "p2", pattern = "(", replacement = "（", isRegex = false),
+            ReplaceRule(id = "p3", pattern = ")", replacement = "）", isRegex = false),
+            ReplaceRule(id = "p4", pattern = "图前", replacement = "开头", isRegex = false),
+        )
+
+        val cleaned = ContentProcessor.processContent(content, rules)
+
+        assertTrue("文字规则该照常生效", cleaned.contains("开头"))
+        assertFalse("占位行被文字规则改坏了: $cleaned", cleaned.contains("——"))
+        assertTrue("远程图占位丢了: $cleaned", cleaned.contains("![图片](https://cdn.example.com/a.jpg)"))
+        assertTrue(
+            "本地资源占位丢了: $cleaned",
+            cleaned.contains("![图片](/api/books/local/asset?bookId=abc123&path=OEBPS%2Fimages%2Fp1.png)"),
+        )
+        assertEquals(
+            "占位行必须仍然独占一行",
+            2,
+            cleaned.lineSequence().count { it.trim().startsWith("![图片](") },
+        )
+    }
+
+    @Test
+    fun `去掉换行的规则不会把占位行并进句子`() {
+        val content = "图前\n![图片](https://cdn.example.com/a.jpg)\n图后"
+        val joinLines = ReplaceRule(id = "j1", pattern = "\\r?\\n", replacement = "")
+
+        val cleaned = ContentProcessor.processContent(content, listOf(joinLines))
+
+        assertEquals(
+            "占位被并进句子就等于没有图: $cleaned",
+            listOf("图前", "![图片](https://cdn.example.com/a.jpg)", "图后"),
+            cleaned.lines(),
+        )
+    }
+
+    @Test
+    fun `删数字的规则也伤不到占位行`() {
+        val content = "第1章\n![图片](https://cdn.example.com/a1.jpg)"
+        val stripDigits = ReplaceRule(id = "d1", pattern = "\\d", replacement = "")
+
+        val cleaned = ContentProcessor.processContent(content, listOf(stripDigits))
+
+        assertEquals("第章\n![图片](https://cdn.example.com/a1.jpg)", cleaned)
+    }
+
+    @Test
+    fun `没有占位行时结果与逐条规则直接替换一致`() {
+        val content = "大丑阁上，魔男们来了"
+        val rule = ReplaceRule(id = "n1", pattern = "魔男", replacement = "魔女", isRegex = false)
+
+        assertEquals("大丑阁上，魔女们来了", ContentProcessor.applyRule(content, rule))
+        assertEquals(content, ContentProcessor.applyRule(content, rule.copy(pattern = "")))
+    }
 }
