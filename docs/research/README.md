@@ -7,6 +7,7 @@
 > 用户可见变化看 [`product/CHANGELOG.md`](../../product/CHANGELOG.md)，逐轮工程记录看 [`../sessions/`](../sessions/)。
 
 ## 当前 frontier
+- [研究-上游生态最新进展-2026-12-08](研究-上游生态最新进展-2026-12-08.md) — GitHub API 实取六仓：只有 MD3 还在提交（自 11-14 基线 +113 提交），但**规则引擎与备份目录 0 提交**，`330e606` 语义基线仍有效。服务端真新增两条：孤立章节「恢复」（我们只有列举/导出，给了 A/B/C 三种语义，推荐目录末尾单列「本地留存」）与校验写回粒度（我们已用独立 `source_health` 表做得更彻底）；另纠正 `COMPATIBILITY_MATRIX` 三条过期 ❌（t2s/s2t、concurrentRate 已实现；refreshTocUrl 仍缺）
 - [研究-阅读器重构方向与分期-2026-12-03](研究-阅读器重构方向与分期-2026-12-03.md) — 用户已接受「推倒阅读器重写」：保留书源/备份/安全语义，前端按「核心（纯 TS 会话/位置/流）与外壳（桌面工作台、移动沉浸）分离」重写；含功能对齐矩阵（缺自动翻页、图片缩放拖拽、目录内搜索、桌面工作台）、保护措施与 P0–P4 分期；P0 已落 `features/reader/core/`（`types/session/position`，13 条判据）
 - [研究-上游生态总报告对照-2026-12-02](研究-上游生态总报告对照-2026-12-02.md) — 把用户提供的六仓库生态总报告（原版/Sigma/NG/Archive/MD3/LegadoTeam，890 行）收敛到服务端：逐项标出「已覆盖（变量分层/目录刷新/备份矩阵/位置语义/Rhino 不宣称沙箱）/ 不适用（WebView WebJS、MCP Agent、EPUB、主题）/ 暂缓（contentBatch 仍缺金样本）」；结论是报告里真正可行动项只剩备份字段对照与目录八步对齐两项低成本工作，附不采纳方向与理由，防止下一轮重开；§6 另记 2026-12-03 扩展稿的增量核对（谱系纠正：Archive←Sigma、阅读R←Archive，MD3 致谢两条线；新增仓库均不纳入）；§7 用 GitHub API 把 R1 谱系与 R6 维护质量落成硬数据（只有三个原创仓：原版/Sigma/MD3；NG 与 Archive 都 fork 自 Sigma；MD3 最活跃、Sigma 与阅读R 已停更）
 - [研究-正文缓存身份模型-2026-12-02](研究-正文缓存身份模型-2026-12-02.md) — 回答盘点 §3.4「缓存主键与章节身份不匹配」：缓存按 `chapter_url` 认章、目录按序号认章，同地址两章并行写会互相覆盖且进度虚高。决定先不动主键，写入端按地址去重（`BookCacheService.distinctBy`，总章数按可缓存章算），并给出「主键加序号」迁移的两条前置（读接口带 `chapterIndex` + 真实语料证明需要）与 5 条判据；本轮判据 `BookCacheServiceTest` 15 项（新增 1）；后续两次修订：兜底目录只认本书 URL 边界（`DatabaseTest` +3），缓存状态可读出目录之外的孤立章节（`DatabaseTest` 30 项），并可在书籍管理弹窗里导出成 txt 存档（只读，`/api/bookshelf/cached-chapters/export`）

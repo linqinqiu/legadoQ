@@ -92,6 +92,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | --- | --- | --- |
 | `bookSource.json` / `rssSources.json` | **保留**：源以原始 JSON 存 `payload` 列，字段原样带回；本机只额外抽出排序与启用标记 | `SourcesDao` / `RssDao` 的 `payload` 写入路径；`SourceCodec` 解析其余字段 |
 | `bookshelf.json` / `bookGroup.json` / `replaceRule.json` / `sourceSub.json` | **丢弃**：导入器逐字段读取（`text`/`number`/`flag`），未读的键不进库 | `BackupImporter.kt:714` 起的 `shelfOf`/`groupOf` 一类函数 |
+| `bookshelf.json` 的 `seriesId` / `seriesOrder`（MD3 2026-11-21 新增，书架系列折叠） | **丢弃**，不崩：逐字段读取不认这两个键，导入后系列折叠信息丢失 | 同上（`BackupImporter.kt:756-759`）；实例见 [研究-上游生态最新进展-2026-12-08](../../research/研究-上游生态最新进展-2026-12-08.md) §3 第 8 条 |
 | 任何「留档但不能用」的节 | **整节原文留档**（`kept`），字段不丢，只是没有消费方 | `BackupStore.KEEP_NAMES` + §2 表中的「存为文件」 |
 | 加密节（`cookies.json`） | 解密成功才进库；失败只跳过本节并回报，不阻塞其余节 | `BackupImporter.kt:506` |
 

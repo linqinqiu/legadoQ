@@ -130,3 +130,16 @@ grep -rn "t2s\|refreshTocUrl" ref-legadoteam/app/src/main/java/io/legado/app/mod
 - 语料来自两个公开合集，偏向「还能用」的源；失效源、私域源、需要登录的源覆盖不足。
 - 未纳入 WebView 形态、登录流程、RSS 规则、TXT 分章规则的兼容性。
 - 上游 `gedoor/legado` 已于 2026-05 下架（仓库只剩公告），本矩阵以 `LegadoTeam/legado` 为语义基准；MD3 只用于确认字段/条目差异。
+
+## 9. 2026-12-08 增量补记（不回改上文快照）
+
+上文是 2026-11-14 的只读快照，以下三条按当前源码修正；依据见 [研究-上游生态最新进展-2026-12-08](../../research/研究-上游生态最新进展-2026-12-08.md)。
+
+| 项 | 上文写法 | 现状 |
+| --- | --- | --- |
+| `java.t2s` / `java.s2t` | ❌ 零实现 | ✅ 已实现（2026-11-16）：`product/app/src/main/kotlin/io/legado/rules/ScriptConvert.kt` + `dict/opencc.txt` |
+| `concurrentRate` | ❌ 无执行点 | ✅ 已实现（0.4.0）：`product/app/src/main/kotlin/io/legado/rules/SourceConcurrentRate.kt`，解析 + 固定窗口 + 有预算等待 |
+| `java.refreshTocUrl` / `refreshBookUrl` | ❌ 零实现 | ❌ 仍零实现，只在 `SourceCodec.kt:230-236` 产生导入告警 |
+
+另：MD3 于 2026-12-03 新增书源字段 `ruleContent.themeAware`（布尔，客户端按配色区分正文缓存）。本仓缓存原始 HTML、配色在展示层，该字段**不适用**（导入保留原 JSON，不解析）。
+
