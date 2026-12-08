@@ -240,6 +240,37 @@ class DatabaseTest {
         } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
     }
 
+    /** B1-1（G6）：体检结论只写 `source_health`，不许碰 `source` 的 payload（规则列）。 */
+    @Test
+    fun `体检写回不触碰 source 规则列`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            val url = "https://health-writeback.example"
+            database.importSources(listOf(
+                """{"bookSourceUrl":"$url","bookSourceName":"源","searchUrl":"/s?q={{key}}","ruleSearch":{"bookList":"$.data","name":"$.t"}}""",
+            ))
+            val before = database.listSourceRecords(listOf(url)).getValue(url).json
+
+            database.saveHealthResults(listOf(
+                SourceHealthCheckItem(
+                    id = url,
+                    name = "源",
+                    ok = true,
+                    latencyMs = 12L,
+                    statusCode = 200,
+                    statusCategory = "valid",
+                ),
+            ))
+
+            val after = database.listSourceRecords(listOf(url)).getValue(url).json
+            assertEquals("体检写回不许改书源规则/字段", before, after)
+            assertTrue("规则原文必须还在", after.contains("\"bookList\":\"$.data\""))
+            assertEquals(1, database.listHealthResults().size)
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
     @Test
     fun `health check source records load in one batch and include named disabled sources`() {
         val path = temporaryDatabase()
