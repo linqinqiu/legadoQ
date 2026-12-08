@@ -21,6 +21,7 @@
   `07-DUPLICATES-AND-ORPHANS`（重复与孤儿）、`08-RECOMMENDED-STRUCTURE`（建议结构，含阶段 A-D 整改计划）。
 - `audit/ASSESSMENT_FACTCHECK_2026-12-06.md`：对外部公开评估（P0/P1/P2 建议清单）的逐条事实核查（基准 `HEAD 101272d`）：方向大体成立，但 2 处明确错误、4 处部分失实、引用数字普遍过期。
 - `audit/COMPAT_DIRECTION_FACTCHECK_2026-12-06.md`：对外部「兼容基线/社区生态」方向建议的核查（基准 `HEAD 6c0151f`）：方向与现状一致，但 P0 四项里三项已完成、兼容矩阵已有 4 份；文末带同日勘误（真实备份样本已于 2026-11-27 跑过 81 项）。
+- `audit/REPORT_FACTCHECK_2026-12-08.md`：对《Legado 生态与 LegadoQ 重构综合研究总报告 v2.0》的逐条核查（基准 `HEAD 7614e31`）：结构数字全对，3 处口径要改（前端 1,482→1,498、CI 红灯唯一命中项、许可证「需统一」属误判）；相关文档 6 处缺陷，3 处当批修正。
 - `audit/UPSTREAM_SCHEMA_MAP.md`：上游 Room 表 → 本仓表逐表逐列对照（v75/v113/v135 三档，21/26/65 张表）：`da17bb2` 是 v75，当基线会回退 38 个版本；`bookmarks`→`book_note` 是当前成本最低的真缺口。
 
 ## 与其它过程记录的关系
