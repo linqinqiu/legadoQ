@@ -99,18 +99,23 @@
 
 | 字段 | 语料 | 为什么不动 |
 | --- | --- | --- |
-| `bookUrlPattern` | 1,639 | 用于「粘贴书籍链接→自动匹配书源」。本服务端没有这个入口：`SourcesRoutes` 没有匹配路由，`ShelfRoutes` 的 `POST /bookshelf` 要求调用方先给出 `sourceId`。编辑器里该字段的提示语目前与实际能力不符 |
+| `bookUrlPattern` | 1,639 | 用于「粘贴书籍链接→自动匹配书源」。本服务端没有这个入口：`SourcesRoutes` 没有匹配路由，`ShelfRoutes` 的 `POST /bookshelf` 要求调用方先给出 `sourceId`。编辑器里该字段的提示语目前与实际能力不符（2026-12-09 起导入会点名告警） |
 | `enabledCookieJar` | 3,741 | Cookie 由 `RuleHttp` 的 Cookie 追踪统一处理，不按源区分；该开关不生效 |
 | `respondTime` | 7,000 | 体检结果写在独立的 `source_health` 表（`SourceHealth`），不回写书源 JSON |
-| `downloadUrls` | 223 | 客户端「下载全本」规则，服务端没有下载队列（按章缓存是另一套语义） |
-| `canReName` | 169 | 客户端允许重命名书名的开关 |
+| `downloadUrls` | 223 | 客户端「下载全本」规则，服务端没有下载队列（按章缓存是另一套语义；导入会告警） |
+| `canReName` | 169 | 客户端允许重命名书名的开关（服务端不限制重命名，导入会告警） |
 | `isPay` | 23 | `RuleRunner.chaptersImpl` 只读 `ruleToc.isVip`（取不到 / `0` / `false` / `null` 都算非 VIP），`isPay` 未读 |
 | `coverDecodeJs` | 1 | 无读取点 |
 | `eventListener` | 1 | Android 生命周期钩子，服务端无对应阶段 |
 | `customButton` | 1 | 客户端自定义按钮 |
-| `enabledExplore` | 181（显式 `false`） | 发现页源列表（`SourcesDao.listExploreSourcesFromDb`）只判 `enabled` 与 `exploreUrl` 非空，**不判这个开关**；关掉发现页的源仍会出现 |
 
 另外两个字段**有意不读**，不算缺口：`variableComment`（给用户看的注释）与 `lastUpdateTime`（元数据）。
+
+**已收口**（2026-12-09）：`enabledExplore`（181 源显式 `false`）不再属于本表——发现页源列表
+（`SourcesDao.listExploreSourcesFromDb`）已加谓词 `coalesce(json_extract(payload, '$.enabledExplore'), 1) <> 0`
+（缺省 true，与上游字段默认值一致），判据见 `DatabaseTest`「discovery listing skips sources with enabledExplore false」。
+另 `bookUrlPattern` / `downloadUrls` / `canReName` 三个客户端字段仍不执行，但导入时已逐条点名告警
+（`SourceCodec.scanIncompatibilities`，判据 `SourceRepositoryTest`「导入回传客户端专属字段告警」）。
 
 ## 7. 想验证某条说法，跑这三条
 
