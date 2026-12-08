@@ -47,3 +47,13 @@ test('行为页：漫画单页开/关恒在，双页与方向只在开了单页�
   for (const label of ['从左到右', '从右到左']) assert.ok(spread.includes(label), label)
   assert.match(spread, /<button class="selected">从右到左<\/button>/, 'rtl 时从右往左高亮')
 })
+
+test('行为页：自动翻页关了不显示方式；开了默认整页，可切连续', () => {
+  const off = render({ autoPageTurnSeconds: 0 })
+  assert.ok(!off.includes('自动翻页方式'))
+  const on = render({ autoPageTurnSeconds: 10 })
+  assert.ok(on.includes('自动翻页方式'))
+  assert.match(on, /<button class="selected">整页<\/button>/)
+  const continuous = render({ autoPageTurnSeconds: 10, autoTurnMode: 'continuous' })
+  assert.match(continuous, /<button class="selected">连续<\/button>/)
+})

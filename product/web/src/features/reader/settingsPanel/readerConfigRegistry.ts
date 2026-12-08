@@ -19,6 +19,7 @@
  */
 
 import { READER_FONT_SIZE_MAX, READER_FONT_SIZE_MIN } from '../content/fontSizeControl'
+import { NOTE_HIGHLIGHT_STYLE_IDS } from '../content/noteHighlight'
 
 /** 一项设置在哪些形态下生效。`scroll` / `paginate` 是阅读模式，`desktop` / `web` 是外壳。 */
 export type ReaderSettingSurface = 'scroll' | 'paginate' | 'desktop' | 'web'
@@ -94,9 +95,11 @@ export const READER_SCALAR_SPECS = [
   },
   { key: 'pageMode', kind: 'enum', default: 'scroll', values: ['scroll', 'paginate'], appliesTo: BOTH },
   { key: 'autoPageTurnSeconds', kind: 'number', default: 0, min: 0, max: 600, integer: true, appliesTo: BOTH },
+  { key: 'autoTurnMode', kind: 'enum', default: 'page', values: ['page', 'continuous'], appliesTo: BOTH },
   { key: 'pageAnim', kind: 'enum', default: 'slide', values: ['slide', 'fade', 'cover', 'none'], appliesTo: ['paginate'] },
   { key: 'columnMode', kind: 'enum', default: 'auto', values: ['auto', 'single', 'double'], appliesTo: ['paginate'] },
   { key: 'textAlign', kind: 'enum', default: 'justify', values: ['justify', 'left'], appliesTo: BOTH },
+  { key: 'highlightStyle', kind: 'enum', default: 'background', values: NOTE_HIGHLIGHT_STYLE_IDS, appliesTo: BOTH },
   { key: 'mangaDirection', kind: 'enum', default: 'ltr', values: ['ltr', 'rtl'], appliesTo: ['paginate'] },
   { key: 'ttsEngine', kind: 'enum', default: 'edge', values: ['webSpeech', 'edge', 'custom'], appliesTo: SCREENS },
   { key: 'ttsCustomMethod', kind: 'enum', default: 'GET', values: ['GET', 'POST'], appliesTo: SCREENS },
@@ -112,6 +115,7 @@ export const READER_CUSTOM_SPECS = [
   { key: 'builtinSkinOverrides', kind: 'custom', appliesTo: BOTH, why: '只认内置七套的键，逐套清洗' },
   { key: 'hiddenBuiltinSkins', kind: 'custom', appliesTo: BOTH, why: '只留内置 id 并按内置顺序返回' },
   { key: 'textIndent', kind: 'custom', appliesTo: BOTH, why: '只认 0/1/2 三档，中间值取最近档' },
+  { key: 'highlightColor', kind: 'custom', appliesTo: BOTH, why: '只认 #rrggbb；空串表示跟随主题强调色' },
   { key: 'ttsVoice', kind: 'custom', appliesTo: SCREENS, why: '空串要回落到默认音色，不能落成空发音人' },
   { key: 'ttsCustomUrl', kind: 'custom', appliesTo: SCREENS, why: '用户输入的自由文本，允许空' },
   { key: 'ttsCustomBody', kind: 'custom', appliesTo: SCREENS, why: '用户输入的自由文本，允许空' },

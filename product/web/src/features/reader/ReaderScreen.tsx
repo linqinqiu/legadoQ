@@ -69,6 +69,7 @@ import { splitParagraphs } from './content/paragraphs'
 import { CHUNK_SIZE, ensureLimit, growLimit, shouldChunk } from './content/chunkedRender'
 import { citationOf } from './notes/citation'
 import { mangaFraction, mangaIndexAtOffset, mangaNextStart, mangaPageLabel, mangaPages, mangaPrevStart, mangaSpreadPages, mangaSpreadSize, mangaSpreadStart } from './content/mangaPages'
+import { noteHighlightVars } from './content/noteHighlight'
 import type { OpenBook } from '../../lib/openBook'
 import {
   downloadChaptersToOffline,
@@ -266,6 +267,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  /** 分页主轨道：连续自动翻页直接写 `--reader-auto-offset`，避免每帧重渲染。 */
+  const autoTrackRef = useRef<HTMLDivElement | null>(null)
+  /** 连续自动翻页的底部 1px 进度线。 */
+  const autoProgressRef = useRef<HTMLDivElement | null>(null)
   /** 正文区（.reader-main）：点击分区按它的矩形算，不按整窗算。 */
   const readerMainRef = useRef<HTMLElement | null>(null)
 
@@ -1498,7 +1503,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     settlePrependedPage()
   }, [content, loading, measurePagination, pageFillers, settings.pageMode, settlePrependedPage, windowChapters])
 
-  const goNextPage = useCallback(() => {
+  const goNextPage = useCallback((options?: { instant?: boolean }) => {
     // 漫画：章内按屏翻（双页一屏两张），翻到末屏再进下一章（与文本分页同一套入口）。
     if (isMangaMode) {
       const next = mangaNextStart(mangaIndex, mangaSpread, mangaImages.length)
@@ -1509,7 +1514,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const plan = planNextPage(pageIndex, pageCount)
     if (plan.kind === 'step') {
       // 覆盖档要先把"新页"演出来，动画收尾才真翻页；其余档当场翻。
-      if (pageAnim === 'cover') setCoverTurn({ to: plan.page, direction: 1 })
+      // 连续自动翻页自己已经把新页滑到位了，提交时必须跳过覆盖动画。
+      if (pageAnim === 'cover' && !options?.instant) setCoverTurn({ to: plan.page, direction: 1 })
       else setPageIndex(plan.page)
       return
     }
@@ -1575,8 +1581,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }, [chapterIndex, changeChapter, isMangaMode, mangaIndex, mangaSpread, pageIndex, pageAnim, prependPreviousChapter, showBoundaryNotice])
 
   // 自动翻页：与手动翻页共用同一个入口；菜单/划词/朗读/后台时静默暂停（契约见 `content/autoTurn.ts`）。
-  useReaderAutoTurn({
+  const { continuous: continuousAutoTurn } = useReaderAutoTurn({
     seconds: settings.autoPageTurnSeconds,
+    mode: settings.autoTurnMode,
     pageMode: settings.pageMode,
     isMangaMode,
     drawerOpen: activeDrawer !== null,
@@ -1584,6 +1591,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     loading,
     ttsActive,
     chapterIndex,
+    pageIndex,
+    stride,
+    atEnd: settings.pageMode === 'paginate'
+      && chapterIndex >= currentBook.chapters.length - 1
+      && pageIndex >= pageCount - 1,
+    trackRef: autoTrackRef,
+    progressRef: autoProgressRef,
     changeChapter,
     goNextPage,
   })
@@ -1938,6 +1952,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     '--reader-max-width': `${settings.maxWidth}px`,
     '--reader-text-align': settings.textAlign,
     '--reader-font-family': effectiveReaderFontFamily(settings),
+    ...noteHighlightVars(settings),
     ...readerBackgroundVars(settings),
   } as CSSProperties
 
@@ -2125,7 +2140,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   return (
     <TtsContext.Provider value={ttsCtx}>
-  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''}`} data-session-index={sessionMirror.currentIndex} style={readerStyle}>
+  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''}`} data-session-index={sessionMirror.currentIndex} data-note-style={settings.highlightStyle} style={readerStyle}>
     <ReaderChrome
       uiV2={uiV2}
       activeDrawer={activeDrawer}
@@ -2204,6 +2219,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         pageIndex, pageCount, stride, columnWidth, columnGap, isDoubleColumn,
         pageAnim, fading, slideAnimOn, coverTurn, coverEntered, onCoverTransitionEnd,
         footerTitle: paginatedFooterTitle,
+        trackRef: autoTrackRef,
+        autoProgressRef,
+        autoActive: continuousAutoTurn && settings.pageMode === 'paginate',
       }}
       content={{
         chapter, chapterIndex, totalChapters: currentBook.chapters.length,

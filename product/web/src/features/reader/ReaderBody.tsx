@@ -1,4 +1,5 @@
 import type {
+  CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
@@ -54,6 +55,11 @@ export interface ReaderBodyProps {
     coverEntered: boolean
     onCoverTransitionEnd: (event: ReactTransitionEvent) => void
     footerTitle: string
+    /** 连续自动翻页：主轨道由 hook 直接写 `--reader-auto-offset`，这里只挂 ref 与类名。 */
+    trackRef?: RefObject<HTMLDivElement | null>
+    /** 底部 1px 进度线；hook 直接写 `--reader-auto-progress`。 */
+    autoProgressRef?: RefObject<HTMLDivElement | null>
+    autoActive?: boolean
   }
   content: {
     chapter: Chapter
@@ -211,7 +217,14 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
       {pageMode === 'paginate' ? (
         <div className="reader-paginated-wrap" onWheel={events.onWheel}>
           <div ref={refs.viewport} className={`reader-paginated-viewport ${pagination.isDoubleColumn ? 'is-double-column' : ''}${pagination.pageAnim === 'fade' && pagination.fading ? ' is-fading' : ''}`}>
-            <div className={`reader-paginated-track${pagination.slideAnimOn ? ' is-anim-slide' : ''}`} style={{ transform: `translateX(-${pagination.pageIndex * pagination.stride}px)` }}>
+            <div
+              ref={pagination.trackRef}
+              className={`reader-paginated-track${pagination.slideAnimOn ? ' is-anim-slide' : ''}${pagination.autoActive ? ' is-auto-continuous' : ''}`}
+              style={{
+                '--reader-page': pagination.pageIndex,
+                '--reader-stride': `${pagination.stride}px`,
+              } as CSSProperties}
+            >
               <article ref={refs.body} key={flowKey} className={`reader-paginated-column-body chapter-enter${stale ? ' is-stale' : ''}`} style={{ columnWidth: `${pagination.columnWidth}px`, columnGap: `${pagination.columnGap}px` }}>
                 {renderSections()}
               </article>
@@ -239,6 +252,9 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
             <span className="reader-paginated-chapter">{convert(pagination.footerTitle || '')}</span>
             <span className="reader-paginated-pagecount">{pagination.pageIndex + 1} / {pagination.pageCount}</span>
           </footer>
+          {pagination.autoActive && (
+            <div ref={pagination.autoProgressRef} className="reader-auto-progress" aria-hidden="true" />
+          )}
         </div>
       ) : (
         <article className={`reading-content chapter-enter${stale ? ' is-stale' : ''}`} key={flowKey}>
