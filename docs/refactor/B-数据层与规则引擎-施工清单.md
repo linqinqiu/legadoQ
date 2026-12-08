@@ -46,7 +46,7 @@ B 阶段不该「按文件拆」，该按**真实接缝**切：先 B1 补 4 刀�
 | G2 | 残留未 checkpoint `-wal` | 「写→stash `-wal`→关→放回→打开读到」无判据 | 沿用 `DbSnapshotTest.kt:128-133` 的 stash 手法，换成正常 `Database(path)` 启动 | B1-1 |
 | G3 | 真样本备份 | 无双目录、旧版本键、坏条目的真包 | 脱敏真手机导出包入 `resources/backup-golden/`；拿不到就退化合成包并标「推测」，**不得写成真样本已验证** | B1-3 |
 | G4 | 备份目录别名 | `BackupImporter.kt:781` 支持 `mybookshelf.json`/`readappbookshelf.json`，测试 0 命中 | 合成包一条用例 | B1-2 |
-| G5 | 规则方言逐字节 golden | 真缺口**不是测试**（xpath 18 处、allinone、put/get、image 都有），是 compat 缺夹具：`content-css` 无 `expected`（`CompatGoldenTest.kt:101`） | 按 `CompatGoldenTest.kt:27` 原文「每加一个 case 不改规则实现」逐 case 加 `source.json`+`expected.txt` | B1-4 |
+| G5 | 规则方言逐字节 golden | 真缺口**不是测试**（xpath 1,284 条/387 源、allinone 35 条、put/get 534 源、imageDecode 6 源都有实现），是 compat 缺夹具：`content-css` 无 `expected`（`CompatGoldenTest.kt:101`） | 按 `CompatGoldenTest.kt:27` 原文「每加一个 case 不改规则实现」逐 case 加 `source.json`+`expected.txt`；七 case 的频次、落地顺序与最小夹具设计见 [`docs/research/研究-规则golden盘点-2026-12-08.md`](../research/研究-规则golden盘点-2026-12-08.md) | B1-4 |
 | G6 | 体检写回粒度 | 「不触碰 source 规则列」无判据 | 现有 `Database`+`importSources` 一条用例 | B1-1 |
 
 **不得立的假判据**（现有代码下根本不复现，立了就是自欺）：
