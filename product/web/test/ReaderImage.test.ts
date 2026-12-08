@@ -29,17 +29,23 @@ test('站内地址（本地 EPUB 插图）原样交给浏览器，不过代理�
 })
 
 test('取失败的那一张要给一句结论和一条出路，不许整块藏掉', () => {
+  // 2026-12-08 大改优化 A2-6：图怎么画（失败出路 / 正文配图 / 漫画单图）整簇搬进
+  // `components/ReaderImageBlocks.tsx`，判据随代码迁移；外壳仍在扫描面里 ——
+  // 分派（段落 / 图片）与漫画一屏的容器还在 ReaderScreen，反向那条要两边都扫。
+  const blocks = read('..', 'src', 'features', 'reader', 'components', 'ReaderImageBlocks.tsx')
   const screen = read('..', 'src', 'features', 'reader', 'ReaderScreen.tsx')
-  const failedRow = screen.split('\n').filter(line => line.includes('reader-image-failed'))
+  const both = `${blocks}\n${screen}`
+  const failedRow = both.split('\n').filter(line => line.includes('reader-image-failed'))
   assert.equal(failedRow.length, 1, `失败行应当恰好一处，实测 ${failedRow.length}`)
-  assert.ok(/重取这一张/.test(screen), '那一行要有「重取这一张」这颗按钮')
+  // 钉到 `>重取这一张</button>` 而不是裸字样：注释里写一句「重取这一张」不该让这条判据变绿。
+  assert.ok(/>重取这一张<\/button>/.test(blocks), '那一行要有「重取这一张」这颗按钮')
   // 2026-12-07 大改优化 A2 第 3 刀：重取函数搬进 hooks/useReaderImages.ts，判据随代码迁移。
   const images = read('..', 'src', 'features', 'reader', 'hooks', 'useReaderImages.ts')
   assert.ok(/api\.refreshBookImage\(image, referer\)/.test(images), '按钮要真去叫服务端重取，且带上这一段的 Referer')
   // 反向对照：老写法（把整个 figure 藏掉）必须被这条逮住
   const oldShape = '<figure key={i} className="reader-paragraph-image"><img onError={event => { event.currentTarget.closest(\'figure\')?.setAttribute(\'hidden\', \'\') }} /></figure>'
   assert.ok(/closest\('figure'\)[\s\S]{0,40}setAttribute\('hidden'/.test(oldShape), '反扫正则失效：老写法也逮不住')
-  assert.equal(/closest\('figure'\)[\s\S]{0,40}setAttribute\('hidden'/.test(screen), false, '那一页还在把失败的图整块藏掉')
+  assert.equal(/closest\('figure'\)[\s\S]{0,40}setAttribute\('hidden'/.test(both), false, '那一页还在把失败的图整块藏掉')
 })
 
 test('重取接口是写操作，地址与回包字段要对得上', () => {
