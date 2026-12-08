@@ -5,7 +5,7 @@
 > `product/app/src/main/kotlin/io/legado/content/ContentProcessor.kt`、`product/app/src/test/kotlin/io/legado/ReplaceRuleTest.kt`、
 > `product/tools/verify/local-image-check.mjs`、`product/tools/verify/reader-flow-check.mjs`。
 > 方法：只取本地可复现证据（`wc -l`、`grep`、`git show`、GitHub API、门禁脚本实跑）。拿不到的一律写「未复跑」，不用推测补。
-> 结论先行：**结构数字全部成立；3 处口径要改（前端测试数、CI 红灯原因、许可证判断）。相关文档另有 7 处缺陷：3 处本次修正，4 处登记待办。**
+> 结论先行：**结构数字全部成立；3 处口径要改（前端测试数、CI 红灯原因、许可证判断）。相关文档另有 7 处缺陷：4 处本次修正（D1–D4），3 处登记（D5–D7）。**
 
 ## 一、报告逐条判定
 
@@ -57,7 +57,7 @@ HEAD:docs/refactor/2026-12-07-大改优化总方案.md:11
 - 规则在 `product/tools/verify/opensource-hygiene-check.mjs:40`；`ARCHIVE` 白名单（同文件 `:32`）含 `docs/{sessions,research,archive,engineering,acceptance,proposals,decisions}/`，**不含 `docs/refactor/`** —— 施工记录被当可分发面扫。
 - 另外三处 `C:\Users\<用户>` 命中：`DesktopLauncher.kt:114`、`runtime.mjs:49`、`start.mjs:349`，都带 `<` 占位符或被 `exempt` 跳过，不算红。
 - **为什么本地 `npm run full` 抓不到**：`product/scripts/tasks.mjs` 的 `qualitySteps`/`full` 不含 `opensource-hygiene-check`、`doc-hygiene-check`、`distribution-license-check`、`action-pins-check`。这四类只在 CI 跑：`gates.yml:114,119,123` 跑开源卫生 / 供应链 / 分发合规，`contract.yml:163` 跑文档卫生。本地全绿 ≠ CI 全绿。
-- 现状：`7614e31` 已把该行改成「仓库外备份样本」。本地 `node product/tools/verify/opensource-hygiene-check.mjs` = **PASS 11 / FAIL 0 / NOTE 1**。该提交尚未推送（`origin/main` 仍是 `e714e47`）。
+- 现状：`7614e31` 已把该行改成「仓库外备份样本」，本地门禁 = **PASS 11 / FAIL 0 / NOTE 1**。该提交与 `0ce1353`（facts §36）在本次核查末尾一并推送（`25fe06a`），CI 会按新 `main` 重跑。
 
 ## 四、相关文档缺陷
 
@@ -66,7 +66,7 @@ HEAD:docs/refactor/2026-12-07-大改优化总方案.md:11
 | D1 | `docs/ARCHITECTURE.md:530,535` | 开书链路写 `GET /api/progress`、`PUT /api/progress`，**这两个端点不存在** | 真实路由 `http/ReadersRoutes.kt:30,36` 的 `get/put("/reading-progress")`，挂在 `Routes.kt:29` 的 `route("/api")` 下；前端也用 `/api/reading-progress`（`lib/api/domains/reader.ts:153,184`） | 本次修正为 `/api/reading-progress` |
 | D2 | `docs/refactor/B-数据层与规则引擎-施工清单.md:23` | 前端基线写 1,482 | 见 §2 | 本次修正为 1,498 |
 | D3 | 同上 `:35`；`docs/research/研究-上游生态最新进展-2026-12-08.md:60` | 「`seriesId` 12-03 才进 MD3」 | MD3 `83cd707`（2026-11-21）一次提交改 `Book.kt`/`Backup.kt`/`Restore.kt`；12-03 `936e786` 是 `themeAware` | 本次修正为 2026-11-21 |
-| D4 | `product/docs/restructure/facts.md` 头部 | 「最近采集 2026-12-05，见 §34」，但 §35（12-06 供应链）已存在；12-08 的增量没有节 | `grep -n "^## 3[4-9]" facts.md` → §34、§35 | 仅登记：facts.md 是唯一数字真源，补 §36 需要连带改头部指针，留给 B 阶段主线一次改完 |
+| D4 | `product/docs/restructure/facts.md` §36 | §36（`0ce1353`）已补，但「前端 1,482」与它自己写的基线（`e714e47`/`cfc0c4c`）对不上：这两个提交实跑都是 1,498 | §2；`1,482` 是 `cfc0c4c` **之前**的快照（该提交新增 15 条判据） | 已追加 §36.1 勘误（保留原表，只补说明），与仓内「勘误以追加节留痕」的做法一致 |
 | D5 | `docs/ARCHITECTURE.md:719` | 「`ReaderScreen.tsx` 仍有 2,346 行」 | 实测 2,330 | 不修：该表口径是 11-24，±16 行属正常漂移 |
 | D6 | `product/LICENSE` + `NOTICE.md` + 两个 `package.json` | `product/LICENSE` 是 GPL-3.0 **正文**，而 `NOTICE.md`/两个 `package.json` 写 `GPL-3.0-or-later` | `head -3 product/LICENSE`；`grep '"license"' product/package.json product/web/package.json`；`NOTICE.md:8-9` | 仅登记：法律口径问题，需维护者决定是换 `-or-later` 版正文还是改元数据，不宜由脚本代改 |
 | D7 | `product/app/src/main/kotlin/io/legado/http/Guard.kt:41-43` | `READ_ONLY_POSTS` 仍列 `/api/agent/sources/validate`、`/api/agent/comprehend`、`/api/agent/chat` 三条**已不存在的路由** | 全仓无 `route("/api/agent")` 注册；`Application.kt:174` 注明 AI 已挪到 `product/experimental/ai/`；`/healthz` 返回 `"ai":false` | 仅登记：白名单里的死条目功能上无害，属清理项 |
@@ -85,11 +85,11 @@ HEAD:docs/refactor/2026-12-07-大改优化总方案.md:11
 
 ## 六、建议
 
-1. **先推 `7614e31`**：CI 红灯的唯一命中已修但没推，`origin/main` 还停在 `e714e47`，不推 CI 就一直红。
-2. **B1 之前改两处数字/日期**（D2、D3 本次已改）：基线数错会让「判据只增不减」的对照失效；日期错会让「MD3-only 字段」的论证站不住。
+1. **等 `25fe06a` 的 CI**：开源卫生的唯一命中已修并推送，若仍红只可能是新引入的命中，按同一命令复现即可。
+2. **B1 之前先对齐基线数**（D2、D3、D4 已改）：基线数错会让「判据只增不减」的对照失效；日期错会让「MD3-only 字段」的论证站不住。
 3. **把 hygiene 类门禁接进 `npm run pr`**（至少 `pr`，不必等 `full`）：这次红就是本地全绿、CI 才红。四个脚本都已是独立 `.mjs`，加四行到 `qualitySteps` 即可，代价是每次 `pr` 多几秒。
-4. **`facts.md` 补 §36**（D4）：至少记 `7614e31`、前端 1,498/0/0、`docs:api-check` 157/19、hygiene 11 PASS、CI run 48079503753 的失败步骤与命中行；同时把头部「最近采集」指针改到 §36。
-5. **D6/D7 单独小刀**：许可证正文与 SPDX 表达式对齐、`Guard` 死白名单清理，都不要混进 B1。
+4. **facts.md 的头部括注顺带收口**（D4 遗留）：指针已改到 §36，但同一句仍写「1,318 / 1,457，见 §34.1」，与 §36 的增量混在一句里；下次动 facts.md 时把这句拆开。
+5. **D5–D7 单独小刀**：`ReaderScreen` 行数漂移、许可证正文与 SPDX 表达式对齐、`Guard` 死白名单清理，都不要混进 B1。
 
 ---
 

@@ -1029,3 +1029,10 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 开源卫生门禁 | 本地首跑 **FAIL 1**：`docs/refactor/2026-12-07-大改优化总方案.md:11` 个人盘符路径；`7614e31` 修掉三处后 **PASS 11 / 0**；对应 CI run **48079503753** 的「门禁 4 —— 开源卫生」失败、供应链与分发合规被跳过 | `node product/tools/verify/opensource-hygiene-check.mjs` |
 | 文档漂移 | `compatibility.md` §4 与 `功能说明.md:157` 仍把 `concurrentRate` 列为「不执行」，实际自 2026-12-01 已由 `rules/SourceConcurrentRate.kt` 执行；`7614e31` 同步修正 | `grep -n concurrentRate product/docs/*.md` |
 | 文档卫生 | **4/4 PASS**（索引 21 份、相对链接 159 条全可达） | `npm --prefix product run verify:doc-hygiene` |
+
+### 36.1 勘误（2026-12-08 复核，`25fe06a`）
+
+本表「前端全量 1,482 / 1,482」与口径行写的基线（`e714e47` / `cfc0c4c`）**对不上**：这两个提交上实跑均为 **1,498 / 1,498 / 0 skipped**。1,482 是 `cfc0c4c` **之前**的快照 —— 该提交本身新增 15 条阅读器判据（`NoteHighlightStyle` 5、`ColorTab` 2、`ReaderAutoTurnWiring` 3、`AutoPageTurn` 4、`BehaviorTab` 1），改前为 1,483。
+
+- 复跑命令：`cd product/web && TMP=E:/legado/tmp TEMP=E:/legado/tmp npm test`（默认临时目录 `D:\AI-Agent\data\tmp` 被 ACL 拒写，会 `EPERM: mkdtemp` 只红一条）。
+- 引用前端基线一律用 **1,498**；§34 的 1,457、§35 的 1,458 仍按各自日期保留，不回改。
