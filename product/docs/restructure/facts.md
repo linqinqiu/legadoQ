@@ -4,7 +4,7 @@
 > 其他文档（`docs/STATUS.md`、`backend-layering.md`、`frontend-host.md`）里的规模数字写于各自 commit，
 > 属于历史事实；与本文冲突时以本文为准，并重新跑一遍命令。
 >
-> 最近采集：**2026-12-05，见 §34**（阅读器拆分日的前后端全量、行数与运行实例口径：后端 **1,318 项 / 176 suite / 0 失败**、前端 **1,457 项 / 0 失败**，见 §34.1；fatJar 重建并追平 1234 实例见 §34.2。上一次后端/前端全量与运行交付验收见 §30，CONNECT 首包修复及上游证据见 §29，标准前端构建见 §28，启动真实资源检查见 §27，历史书源版本与 73 项隔离浏览器见 §26。未重测的规模、核心模块、数据库与前端覆盖率数字仍按各历史节日期使用）。
+> 最近采集：**2026-12-08，见 §36（增量；§34/§35 仍按各自日期引用）**（阅读器拆分日的前后端全量、行数与运行实例口径：后端 **1,318 项 / 176 suite / 0 失败**、前端 **1,457 项 / 0 失败**，见 §34.1；fatJar 重建并追平 1234 实例见 §34.2。上一次后端/前端全量与运行交付验收见 §30，CONNECT 首包修复及上游证据见 §29，标准前端构建见 §28，启动真实资源检查见 §27，历史书源版本与 73 项隔离浏览器见 §26。未重测的规模、核心模块、数据库与前端覆盖率数字仍按各历史节日期使用）。
 >
 > **分工**：本文=规模/测试/覆盖率等数字的**唯一真源**；现行全景架构→[`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md)；外部报告审计→[`architecture-audit.md`](../architecture-audit.md)。
 
@@ -1013,3 +1013,19 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 
 口径提醒：`ls -t` 在本机 MSYS 中不按 mtime 排序（输出与不带 `-t` 相同），选"最新 jar"要用
 `ls -1 … | sort -V | tail -1`。CI 里 build 目录干净，两种写法等价，但本地复跑会选到旧包。
+
+## 36. 2026-12-08 阅读器 A4-3 与 B 阶段基线（增量）
+
+口径：Windows 本机；代码基线 `main @ e714e47`（B 清单与 A4-3 的父提交 `cfc0c4c`）。本节只记 2026-12-08 新测的增量，**不覆盖 §34/§35 的历史数字**；引用时带 commit。
+
+| 项 | 实测 | 命令 / 口径 |
+|---|---|---|
+| 前端全量 | **1,482 / 1,482**（65 s） | `npm --prefix product/web test`，A4-3 落地后 |
+| 后端全量 | **1,323 tests / 176 suites / 0 fail / 6 skipped**（3 m 43 s） | `cd product && ./gradlew :app:test --no-daemon`；首跑 3 个类报 `After waiting for 1m, the test body did not run to completion`（`AccessTokenGateTest` / `ApiCompressionHttpTest` / `ApiRoutesHttpTest`），`./gradlew --stop` 后只重跑 3 类全过、再跑全量绿 —— 判环境假失败 |
+| A4-3 真浏览器判据 | **15 pass / 0 fail，连跑三轮稳定**；判据 14 首段 16→17（原首段仍在屏内），判据 15 漂移 **4→1 段**（修前 14 pass / 1 fail） | `node product/tools/verify/reader-progress-check.mjs`；1100×844 → 760×844 |
+| 前端构建 | RC=0，PWA precache 25 entries | `npm --prefix product/web run build` |
+| B 阶段代码面 | 规则层 **27 文件 / 9,570 行**（`RuleRunner.kt` 1,850）；数据层 **22 文件 / 5,142 行**；`backup/BackupImporter.kt` **822 行**；`core:data` 4 文件 / 613 行；Schema **21 表**；`SchemaVersion.TARGET=3` | `wc -l` + `Schema.kt`；清单见 [B-数据层与规则引擎-施工清单](../../../docs/refactor/B-数据层与规则引擎-施工清单.md) |
+| B1 判据缺口 | 旧库直读无端到端判据（`MigrationTest.kt:19` 明写不经过 `Database`）；残留 `-wal` 只测快照恢复（`DbSnapshotTest.kt:126-133`）；测试资源无真备份包；`mybookshelf.json` 别名字段 0 命中；`content-css` 无逐字节 `expected`（`CompatGoldenTest.kt:101`） | 见 B 清单 §3；G1–G6 |
+| 开源卫生门禁 | 本地首跑 **FAIL 1**：`docs/refactor/2026-12-07-大改优化总方案.md:11` 个人盘符路径；`7614e31` 修掉三处后 **PASS 11 / 0**；对应 CI run **48079503753** 的「门禁 4 —— 开源卫生」失败、供应链与分发合规被跳过 | `node product/tools/verify/opensource-hygiene-check.mjs` |
+| 文档漂移 | `compatibility.md` §4 与 `功能说明.md:157` 仍把 `concurrentRate` 列为「不执行」，实际自 2026-12-01 已由 `rules/SourceConcurrentRate.kt` 执行；`7614e31` 同步修正 | `grep -n concurrentRate product/docs/*.md` |
+| 文档卫生 | **4/4 PASS**（索引 21 份、相对链接 159 条全可达） | `npm --prefix product run verify:doc-hygiene` |
