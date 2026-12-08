@@ -1,6 +1,6 @@
 # 书源与格式兼容性说明
 
-> 版本号已核对到 **0.3.0**（2026-11-22）；正文兼容性口径最后复核仍为 0.2.42 / 2026-11-14；目录 `formatJs` 兼容口径补充于 2026-11-29（差异台账唯一权威；审计语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md`，不回改本文口径）
+> 版本号已核对到 **0.3.0**（2026-11-22）；正文兼容性口径最后复核仍为 0.2.42 / 2026-11-14；目录 `formatJs` 兼容口径补充于 2026-11-29；字段级「配了也不执行」清单补充于 2026-12-08（差异台账唯一权威；审计语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md`，不回改本文口径）
 
 这份回答三个问题：**导入一本别人写的书源，哪些字段真会被执行**、**和上游 Legado App 的行为差在哪**、
 **哪些东西我们不内置也不实现**。每条都带「文件名 + 符号名」，**不写死行号**（行号随重构漂移，下次拆文件又会失效）；
@@ -91,6 +91,26 @@
 6. **跨书源的"同一本书"身份**：只能是书名 + 作者，章节坐标只能是标题 —— 换源时 `sourceId + bookUrl` 两个都会变。这条目前只在前端有实现与判据，服务端侧没有对应实现。
 7. **`java.t2s` / `java.s2t`（繁简转换）已实现**（2026-11-16）：表与前端「简繁转换」设置同一份（OpenCC，`tools/gen-script-dict.mjs` 生成 `rules/ScriptConvert.kt` 用的 `/dict/opencc.txt`），词组最长匹配 + s2t 收尾过台港字形表。此前为零实现：脚本调用直接失败，依赖它做繁简转换的正文/目录规则整章拿不到。2026-11-13 按本机 5,600 条源实测：30 / 7 条源使用（11 条在 `ruleContent` 正文级）；证据与计数口径见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md`。
 8. **备份导入仍有字段未保留**：书源 `customOrder` 与分组 `order` 已映射到 `sort_order`，本机已有排序优先保留；替换规则 `scopeSource` 布尔标记仍未保留（它控制上游书源导入时的 JSON 替换，不是 `scope` / `excludeScope` 的书源范围筛选）。字段级矩阵见 `docs/engineering/audit/BACKUP_MATRIX.md` §4。
+
+### 6.1 字段级：配了也不执行
+
+下面这些字段**能导入、能在编辑器里改、也原样存着**，但服务端没有任何读取点。语料数是 7,441 条真实书源里
+该字段有非空值的源数（2026-12-08 实测，口径见 `docs/research/研究-书源字段全量对账-2026-12-08.md`）。
+
+| 字段 | 语料 | 为什么不动 |
+| --- | --- | --- |
+| `bookUrlPattern` | 1,639 | 用于「粘贴书籍链接→自动匹配书源」。本服务端没有这个入口：`SourcesRoutes` 没有匹配路由，`ShelfRoutes` 的 `POST /bookshelf` 要求调用方先给出 `sourceId`。编辑器里该字段的提示语目前与实际能力不符 |
+| `enabledCookieJar` | 3,741 | Cookie 由 `RuleHttp` 的 Cookie 追踪统一处理，不按源区分；该开关不生效 |
+| `respondTime` | 7,000 | 体检结果写在独立的 `source_health` 表（`SourceHealth`），不回写书源 JSON |
+| `downloadUrls` | 223 | 客户端「下载全本」规则，服务端没有下载队列（按章缓存是另一套语义） |
+| `canReName` | 169 | 客户端允许重命名书名的开关 |
+| `isPay` | 23 | `RuleRunner.chaptersImpl` 只读 `ruleToc.isVip`（取不到 / `0` / `false` / `null` 都算非 VIP），`isPay` 未读 |
+| `coverDecodeJs` | 1 | 无读取点 |
+| `eventListener` | 1 | Android 生命周期钩子，服务端无对应阶段 |
+| `customButton` | 1 | 客户端自定义按钮 |
+| `enabledExplore` | 181（显式 `false`） | 发现页源列表（`SourcesDao.listExploreSourcesFromDb`）只判 `enabled` 与 `exploreUrl` 非空，**不判这个开关**；关掉发现页的源仍会出现 |
+
+另外两个字段**有意不读**，不算缺口：`variableComment`（给用户看的注释）与 `lastUpdateTime`（元数据）。
 
 ## 7. 想验证某条说法，跑这三条
 
