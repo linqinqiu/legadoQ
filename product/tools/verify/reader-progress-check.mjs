@@ -32,7 +32,14 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
  * 切模式首段漂移的基线钉（只缩不放）。
  * 2026-12-08 上午：实测 9 段（滚动 14 -> 分页 5），原因是滚动→分页方向没人接落点；
  * 同日修复后实测 2 段（滚动 14 -> 分页 16，页边界吸附），连跑 3 次稳定，故从 12 收紧到 4。
- * A4 字号锚定完成后必须收紧到 1。
+ *
+ * 2026-12-08 下午（A4-2 字号锚定完成后复测）：**这一条已经到头了，不再往下收**。
+ * A4-2 治的是「改排版丢位置」（判据 12/13：分页改字号原首段仍在屏内、滚动改字号漂移 ≤1），
+ * 不是切模式。切模式剩下那 2 段不是 bug 而是模型：分页按整页吸附，落点只能落在
+ * 「包含该字符位置的那一页」的首段，与上游 MD3 `ReaderPageNavigator.locateOrNull` 一致；
+ * 实测两轮都是 2 段（14 -> 16）。想收到 1 段就得给分页加「页内偏移」，那会改变分页的视觉模型
+ * （页首不再对齐段首），属于产品取舍，留给用户决定，详见 docs/refactor/A4-2-字号锚定.md §6。
+ * 在那之前这里保持 4：继续往下钉只会把门禁钉成一个永远红的假红。
  */
 const MODE_DRIFT_MAX = 4
 
@@ -104,11 +111,12 @@ function Fixture() {
     mangaSinglePage: true, mangaSpread: false, ttsEngine: 'webSpeech', scriptMode: 'off' });
   React.useLayoutEffect(() => {
     window.__readerProgressCheck = {
-      pageMode: settings.pageMode, isOpen: open,
+      pageMode: settings.pageMode, fontSize: settings.fontSize, isOpen: open,
       setPageMode: pageMode => setSettings(previous => ({ ...previous, pageMode })),
+      setFontSize: fontSize => setSettings(previous => ({ ...previous, fontSize })),
       close: () => setOpen(false),
     };
-  }, [open, settings.pageMode]);
+  }, [open, settings.pageMode, settings.fontSize]);
   return open ? React.createElement(ReaderScreen, { openBook: book, startIndex: ${START}, settings,
     onSettingsChange: setSettings, onClose: () => setOpen(false), sources: [] })
     : React.createElement('p', { id: 'reader-closed' }, '阅读器已关闭');
@@ -342,6 +350,32 @@ class FixtureBrowser {
       rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
       return Number(rows[0].dataset.paragraphIndex)
     })
+  }
+
+  /**
+   * 某个段号此刻是否还在视口里（与 firstVisibleParagraphIndex 同一套可见判定）。
+   * 分页模式下只看落在当前这一页的那一份：rect.left 在视口内才算「用户看得见」。
+   */
+  async paragraphVisible(index) {
+    return this.page.evaluate(target => [...document.querySelectorAll(`.reader-paragraph[data-paragraph-index="${target}"]`)]
+      .some(el => {
+        const r = el.getBoundingClientRect()
+        return r.height > 0 && r.top < window.innerHeight - 4 && r.bottom > 4 && r.left >= -4 && r.left < window.innerWidth - 4
+      }), index)
+  }
+
+  /**
+   * 在**同一个会话里**改字号（走 props → onSettingsChange，与设置抽屉同一条路），
+   * 并等排版真的落下来：computed font-size 变了再留一拍给重量与落页。
+   */
+  async setFontSize(size) {
+    await this.page.evaluate(value => window.__readerProgressCheck.setFontSize(value), size)
+    await this.page.waitForFunction(value => {
+      const el = document.querySelector('.reader-paragraph')
+      return window.__readerProgressCheck.fontSize === value
+        && !!el && Math.round(parseFloat(getComputedStyle(el).fontSize)) === value
+    }, {}, size)
+    await pause(400)
   }
   /**
    * A3-1 镜像读数：外壳把「模型里的当前章」渲染成 main[data-session-index]，
@@ -710,6 +744,39 @@ try {
     for (let i = 0; i < 3; i += 1) await h.turnPage()
     await pause(200)
     await check('分页连翻三页后')
+  })
+
+  /**
+   * A4-2 字号锚定。旧实现改字号后分页只「原地不动」（沿用旧页码）、滚动只留 window.scrollY，
+   * 两边都会把读者甩到别处。判据分两条：
+   * - 分页：改前那一页的首段必须**仍在屏内**（落进包含它的那一页，上游 MD3 的
+   *   `ReaderPageNavigator.locateOrNull` 同一语义：整页吸附，不做页内偏移）；
+   * - 滚动：锚点段必须回到视口顶部（滚动能精确到段，漂移上界钉 1）。
+   */
+  await scenario('12 分页：改字号后原首段不许丢', async h => {
+    for (let i = 0; i < 3; i += 1) await h.turnPage()
+    await pause(300)
+    const before = await h.firstVisibleParagraphIndex()
+    assert.notEqual(before, null, '分页模式应能找到视口内首段')
+    await h.setFontSize(26)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '改字号后仍应能找到视口内首段')
+    const kept = await h.paragraphVisible(before)
+    console.log(`  · 分页改字号首段 ${before} -> ${after}（原首段${kept ? '仍在屏内' : '已丢失'}）`)
+    assert.ok(kept, `改字号后原首段 ${before} 不在屏内（现在首段是 ${after}）`)
+  }, { mode: 'paginate' })
+
+  await scenario('13 滚动：改字号后屏首段不许漂', async h => {
+    await h.scroll(0.4)
+    await h.quiet()
+    const before = await h.firstVisibleParagraphIndex()
+    assert.notEqual(before, null, '滚动模式应能找到视口内首段')
+    await h.setFontSize(26)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '改字号后仍应能找到视口内首段')
+    const drift = Math.abs(after - before)
+    console.log(`  · 滚动改字号首段漂移 ${drift} 段（${before} -> ${after}）`)
+    assert.ok(drift <= 1, `改字号后首段漂了 ${drift} 段（${before} -> ${after}）`)
   })
 
 } catch (error) {
