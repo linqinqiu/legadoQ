@@ -276,6 +276,30 @@ class SourceRepositoryTest {
         }
     }
 
+    /**
+     * 上游客户端专属、服务端没有执行点的三个顶层字段（`docs/compatibility.md` §6，
+     * 2026-12-08 字段对账）：导入时要点名说出来，不能让人以为「源坏了」。
+     */
+    @Test
+    fun `导入回传客户端专属字段告警`() {
+        val fixture = fixture("legado-repo-source-client-only-warnings")
+        try {
+            val source = """{"bookSourceUrl":"https://src-probe.example/client-only","bookSourceName":"客户端字段源","searchUrl":"/s","ruleSearch":{"bookList":"$.data"},"bookUrlPattern":"https://site/book/[0-9]+","downloadUrls":["/download"],"canReName":true}"""
+
+            val imported = fixture.repository.importSources(listOf(source))
+
+            assertEquals(1, imported.imported)
+            val warnings = imported.warnings
+            assertTrue("告警应带书源名：$warnings", warnings.any { it.contains("客户端字段源") })
+            for (field in listOf("bookUrlPattern", "downloadUrls", "canReName")) {
+                assertTrue("$field 要单独告警：$warnings", warnings.any { it.contains(field) })
+            }
+            assertTrue("canReName 要说明不生效：$warnings", warnings.any { it.contains("canReName") && it.contains("不生效") })
+        } finally {
+            fixture.close()
+        }
+    }
+
     @Test
     fun `重复书源只按最终版本回兼容性告警`() {
         val fixture = fixture("legado-repo-source-import-duplicate-warning")

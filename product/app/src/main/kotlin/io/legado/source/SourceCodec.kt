@@ -1,5 +1,6 @@
 package io.legado.source
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -242,6 +243,28 @@ object SourceCodec {
         if (contentRule?.boolean("cacheContent") != null) {
             warnings += "配置了 ruleContent.cacheContent：上游用它控制批量读取时是否回存正文；" +
                 "本服务端始终按自己的缓存策略回存（书架里的书按章缓存），该开关不单独生效。"
+        }
+
+        /*
+         * 与上面同一类：存得下、编辑器可改，但服务端没有对应入口/执行点。
+         * 依据 `docs/compatibility.md` §6 的字段级对账（2026-12-08，80 字段里这 3 个属于
+         * 「配了也不执行」的顶层字段）。只提示、不改 valid 结论。
+         */
+        if (!obj.string("bookUrlPattern").isNullOrBlank()) {
+            warnings += "配置了 bookUrlPattern（上游用于「粘贴书籍链接→自动匹配书源」）：本服务端没有这个入口，" +
+                "该匹配模式不执行；加书请先选书源再给 bookUrl。"
+        }
+        val downloadUrls = obj["downloadUrls"]
+        val hasDownloadUrls = when (downloadUrls) {
+            is JsonArray -> downloadUrls.isNotEmpty()
+            else -> !obj.string("downloadUrls").isNullOrBlank() && obj.string("downloadUrls") != "[]"
+        }
+        if (hasDownloadUrls) {
+            warnings += "配置了 downloadUrls（上游「下载全本」规则）：本服务端没有整书下载队列，" +
+                "按章缓存是另一套语义，该字段不执行。"
+        }
+        if (obj.boolean("canReName") != null) {
+            warnings += "配置了 canReName（上游允许客户端重命名书名）：本服务端不限制重命名，该开关不生效。"
         }
 
         return warnings
