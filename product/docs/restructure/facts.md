@@ -1036,3 +1036,14 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 
 - 复跑命令：`cd product/web && TMP=E:/legado/tmp TEMP=E:/legado/tmp npm test`（默认临时目录 `D:\AI-Agent\data\tmp` 被 ACL 拒写，会 `EPERM: mkdtemp` 只红一条）。
 - 引用前端基线一律用 **1,498**；§34 的 1,457、§35 的 1,458 仍按各自日期保留，不回改。
+
+### 36.2 B1 判据落地（2026-12-08 深夜，`3156d0f` 起）
+
+| 刀 | 判据 | commit | 实测 |
+|---|---|---|---|
+| B1-1 | G2 `残留 -wal 在正常启动时被读出`（`data/db/OldDbStartupTest.kt`）；G6 `体检写回不触碰 source 规则列`（`DatabaseTest.kt`） | `7d6feef` | 两类合跑 **BUILD SUCCESSFUL 3 m 21 s**；G2 首次即绿 |
+| B1-2 | G1 `旧库文件经正常启动升级后数据不丢且可重入`（同文件）；G4 `书架子目录别名 mybookshelf 与 readappbookshelf 都认`（`BackupImportTest.kt`） | `3156d0f` | 两类合跑失败 1 次（G1 夹具旧 `reading_progress` 缺主键 → `ON CONFLICT` 报错），补 `primary key (source_id, book_url)` 后 **BUILD SUCCESSFUL 3 m 26 s**；G4 直接绿 |
+| B1-3 | G3 `合成手机备份包双目录旧键与未知节都能导入`（**合成样本，非真机导出**；仓里无脱敏真包） | `5be5eda` | `BackupImportTest` 全类 **BUILD SUCCESSFUL 1 m 39 s**；未知节进 `skippedSections` 而非静默丢 |
+| B1-4 | G5 样本 #1 `content-css` 逐字符 `expected.txt`（`CompatGoldenTest.kt` 由 contains 升整段 equals） | `768d5ef` | `CompatGoldenTest` 全类绿；冻结输出 `第一段正文。 第二段正文。 第三段正文。`（空格连接） |
+
+口径：以上是**按类**实跑，B1 期间未重跑全量；§36 表的 **1,323** 仍是最后一次全量实测，新增 5 条后应为 **1,328**，待下一次全量复跑回填。`content-css` expected 由当前输出录制、人工确认后冻结，属「锁定现状」而非「上游语义推导」。

@@ -58,6 +58,17 @@ B 阶段不该「按文件拆」，该按**真实接缝**切：先 B1 补 4 刀�
 
 **刀序**：B1-1（G2+G6，只测不改，预计直接绿；G2 若红即真 bug，先修再提交）→ B1-2（G1+G4，G4 预计红）→ B1-3（G3，需外部样本）→ B1-4（G5，逐 case 单独提交）。
 
+### 3.1 施工状态（2026-12-08）
+
+| 刀 | 状态 | 提交 | 判据落点 |
+|---|---|---|---|
+| B1-1 | ✅ 完成（G2 首次即绿，全程未动生产代码） | `7d6feef` | `data/db/OldDbStartupTest.kt` · `DatabaseTest.kt` |
+| B1-2 | ✅ 完成（G1 夹具补主键后绿；G4 别名分支直接绿） | `3156d0f` | `data/db/OldDbStartupTest.kt` · `BackupImportTest.kt` |
+| B1-3 | ⚠️ 合成样本完成（**非真机包**，证据等级不升） | `5be5eda` | `BackupImportTest.kt` |
+| B1-4 | 🟡 样本 #1（`content-css`）完成；xpath / regex-allinone / js-list / putget-lifecycle / toc-paging / image-decode 六 case 待逐项接入 | `768d5ef` | `rule-golden/content-css/expected.txt` · `CompatGoldenTest.kt` |
+
+口径：B1 期间只按类实跑，全量测试数待复跑回填（新增 5 条 → 1,328，见 facts §36.2）。B1-3 在拿到脱敏真包前不得写成「真实样本已验证」；B1-4 每加一 case 单独提交、不改规则实现。
+
 ## 4 B2：数据层 4 刀
 
 **不要动**：`DbSnapshot`（已下沉 `core:data`，调用方仅 `BackupRoutes.kt:56,63`、`SourceVersionDao.kt:45-46`、`Application.kt:169`）；`SchemaVersion`（→`core:data` 前必须先有 G1 旧库直读判据，否则 v1 baseline 六段补列无回归网）。
