@@ -1002,6 +1002,48 @@ class BackupImportTest {
         }
     }
 
+    /**
+     * B1-3（G3）：一份「手机导出形状」的合成备份包——双目录并存、旧字段名、未知节——原样导入不丢有效条目。
+     *
+     * **合成样本，不是真机导出**：仓里没有脱敏真包（`resources/` 只有 rule-golden），
+     * 所以这条只能按上游导出结构手搓；拿到真实样本后应替换为真包并升证据等级。
+     */
+    @Test
+    fun `合成手机备份包双目录旧键与未知节都能导入（合成样本，非真机导出）`() {
+        val directory = Files.createTempDirectory("legado-backup-phone-shaped")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            val archive = directory.resolve("backup-phone-shaped.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookSource.json" to
+                        """[{"bookSourceUrl":"https://phone.example","bookSourceName":"手机源A"},{"bookSourceUrl":"https://phone2.example","bookSourceName":"手机源B"}]""",
+                    // 兄弟项目用的是旧文件名 + 旧键名（durChapterPos/durChapterTime）
+                    "mybookshelf.json" to
+                        """[{"name":"手机书一","author":"作者","bookUrl":"https://phone.example/book/1","origin":"https://phone.example","tocUrl":"https://phone.example/book/1","durChapterIndex":3,"durChapterPos":10,"durChapterTime":1782343455600},{"name":"手机书二","author":"作者","bookUrl":"https://phone2.example/book/2","origin":"https://phone2.example","tocUrl":"https://phone2.example/book/2","durChapterIndex":1,"durChapterTime":1782343455600}]""",
+                    "bookGroup.json" to """[{"groupId":3,"groupName":"手机分组"}]""",
+                    "extraNotes.json" to """{"note":"兄弟项目多写的节"}""",
+                ),
+            )
+
+            val summary = BackupImporter(database).import(archive)
+
+            assertEquals("两个目录名都要认", 2, summary.books)
+            assertEquals(2, database.listBookshelf().size)
+            assertEquals("两本书的进度都要落", 2, summary.progress)
+            assertEquals(1, summary.bookGroups)
+            assertTrue(
+                "未知节不许静默丢，要进 skippedSections",
+                summary.skippedSections.any { it.equals("extranotes.json", ignoreCase = true) },
+            )
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     private fun writeArchive(target: Path, sections: Map<String, String>, charset: Charset = Charsets.UTF_8) {
         ZipOutputStream(Files.newOutputStream(target)).use { zip ->
             sections.forEach { (name, body) ->
