@@ -53,6 +53,7 @@ import { useReaderAutoTurn } from './useReaderAutoTurn'
 import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
 import { useBoundaryNotice } from './hooks/useBoundaryNotice'
 import { useReaderModeRestore } from './hooks/useReaderModeRestore'
+import { useTypographyAnchor } from './hooks/useTypographyAnchor'
 import { useSessionMirror } from './hooks/useSessionMirror'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderParagraphContent as renderParagraph } from './components/ReaderParagraphContent'
@@ -850,6 +851,19 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setTailTarget,
   })
 
+  // 排版参数（字号 / 行距 / 边距 / 字体 / 分栏…）变化后的落点还原：渲染期记下「改之前」的
+  // 视口首段，提交后按字符位置落回去。判据是 reader-progress-check 第 12/13 条。
+  // 位置必须在下面那个分页测量 effect 之前声明 —— 测量先跑就没人读这个锚点了。
+  useTypographyAnchor({
+    pageMode: settings.pageMode,
+    chapterIndex,
+    loading,
+    settings,
+    readViewportPosition,
+    scrollToLogicalPosition,
+    initialLogicalPositionRef,
+  })
+
   // 切章的 ref：ReaderTtsManager 里的 playTtsChunk 要跨章续播，而 changeChapter 又要 stopTts —— 环用 ref 打破
   const changeChapterRef = useRef<(rawIndex: number) => void>(() => undefined)
   /**
@@ -1466,6 +1480,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     settings.maxWidth,
     settings.columnMode,
     settings.font,
+    // 自定义字体与内置字体一样改字宽/行高：2026-12-08 之前它不在依赖里，换字体不重量，
+    // 页数过期、排版锚点也没人消费（useTypographyAnchor 的签名里已经含它）。
+    settings.customFont,
     measurePagination,
   ])
 
