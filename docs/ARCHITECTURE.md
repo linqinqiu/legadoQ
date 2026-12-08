@@ -527,12 +527,12 @@ pageSpans（章节 → 页区间） + pageFillers（双栏奇偶垫白）→ pag
 书架点击
   → GET /api/books/details        （详情：书名/作者/封面/简介）
   → GET /api/books/toc            （目录，落 book_toc_cache）
-  → GET /api/progress             （逻辑位置：章 + 字符偏移）
+  → GET /api/reading-progress     （逻辑位置：章 + 字符偏移）
   → GET /api/books/content?chapterUrl=…   （正文；命中 book_content_cache 直接回，
                                             否则走书源规则抓取并顺手写缓存）
   → 前端挂 CSS 分栏 + DOM 量栏（`usePaginationMeasurement`）
   → 渲染当前章 + 前后各一章窗口
-  → 阅读中滚动/翻页 → 更新 pageIndex → 节流上报 PUT /api/progress（逻辑位置）
+  → 阅读中滚动/翻页 → 更新 pageIndex → 节流上报 PUT /api/reading-progress（逻辑位置）
 ```
 
 ### 6.5 本书检索

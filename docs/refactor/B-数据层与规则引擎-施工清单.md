@@ -20,7 +20,7 @@ B 阶段不该「按文件拆」，该按**真实接缝**切：先 B1 补 4 刀�
 | 数据层 | **22 文件 / 5,142 行**；`BackupImporter.kt` 822 行（`backup/`） | `wc -l product/app/src/main/kotlin/io/legado/data/*.kt` |
 | 数据引擎 | `product/core/data/…/` 4 文件 / 613 行（Schema 21 表 / DatabaseEngine / ConnectionPool / DbSnapshot） | 同上 |
 | 迁移链 | `product/app/…/data/SchemaVersion.kt` `TARGET=3`；上游 `AppDatabase.kt:80` `version = 113`、显式 Migration 40 个（「上游」） | grep `user_version` |
-| 测试 | 后端 **1,323 tests / 176 suites / 0 fail**；前端 1,482 条 | 本机实跑 |
+| 测试 | 后端 **1,323 tests / 176 suites / 0 fail**；前端 **1,498 条 / 0 失败**（`cfc0c4c` 复跑；原写 1,482 是改前快照） | 本机实跑 `TMP=E:/legado/tmp` |
 | 门禁脚本 | `product/tools/verify/` 下 62 个 `*check*` | `ls` |
 
 ## 2 上游对照：什么必须做、什么不该做
@@ -32,7 +32,7 @@ B 阶段不该「按文件拆」，该按**真实接缝**切：先 B1 补 4 刀�
 | 体检结果只写回 3 列，避免整行 `@Update` 覆盖并发编辑（MD3 `f6ed077`） | 写独立表 `source_health`，全程不碰 `source` 规则列（`SourceHealthDao.kt:20-23`） | **不做**；补一条判据钉住（G6） |
 | 孤立章节缓存可**恢复**（MD3 `47f7082`） | 只能列举与导出（`CacheDao.kt:366,398`；路由 `ShelfRoutes.kt:176,223`） | **真缺口**，B2 之后单列一笔功能刀，语义按研究文档推荐的 C（目录末尾「本地留存」） |
 | 正文缓存按配色指纹失效（MD3 `936e786` `themeAware`） | 缓存原始 HTML，配色在展示层 | **不适用**，只在 COMPATIBILITY_MATRIX 登记 |
-| `Book.seriesId` / `seriesOrder` 进 `bookshelf.json` | 上游基线 `330e606` **全仓 0 命中**（该字段是 MD3 12-03 新增）；本仓导入器逐字段读、未读键丢弃（`BackupImporter.kt:734-752`） | **不为它改表**；只在 BACKUP_MATRIX 标「MD3-only，丢弃不崩」。研究文档 §3 #8 的「小缺口」写法易被误读成基线缺口，以本条为准 |
+| `Book.seriesId` / `seriesOrder` 进 `bookshelf.json` | 上游基线 `330e606` **全仓 0 命中**（该字段由 MD3 `83cd707` 于 **2026-11-21** 引入，同笔提交改 `Book.kt`/`Backup.kt`/`Restore.kt`；12-03 的 `936e786` 是 `themeAware`）；本仓导入器逐字段读、未读键丢弃（`BackupImporter.kt:734-752`） | **不为它改表**；只在 BACKUP_MATRIX 标「MD3-only，丢弃不崩」。研究文档 §3 #8 的「小缺口」写法易被误读成基线缺口，以本条为准 |
 | `WebView` / 本地文件 / 字体类 `java.*` | 载体不存在（`SourceCodec.kt:220` 明示 `needs_webview`） | **不补**，矩阵登记「载体不存在」 |
 
 ## 3 B1：先补判据（4 刀，前 2 刀当天可完）
