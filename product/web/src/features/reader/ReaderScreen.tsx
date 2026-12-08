@@ -57,6 +57,7 @@ import { useTypographyAnchor } from './hooks/useTypographyAnchor'
 import { useSessionMirror } from './hooks/useSessionMirror'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderParagraphContent as renderParagraph } from './components/ReaderParagraphContent'
+import { renderContentImage, renderMangaPage, type ReaderImageBlockContext } from './components/ReaderImageBlocks'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
 import { useReaderTts } from './tts/useReaderTts'
@@ -945,15 +946,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       openNote: notesApi.openNote,
     })
   /**
-   * 取图失败的那一行：说清失败了、为什么，并给一条「重取这一张」的出路。
-   * 正文配图与漫画单图共用这一处，避免两套文案与两条重取路径。
+   * 图怎么画（失败出路 / 正文配图 / 漫画单图）已搬到 `components/ReaderImageBlocks.tsx`：
+   * 三处共用同一套状态与同一条「重取这一张」的出路，逐字未改；这里只负责把值交出去。
    */
-  const renderImageFailure = (image: string, referer: string | undefined, key?: number) => (
-    <p key={key} className="reader-image-failed">
-      <span>{failedImages[image] ?? '这张图没取到'}</span>
-      <button type="button" className="link-button" onClick={event => { event.stopPropagation(); void refetchChapterImage(image, referer) }}>重取这一张</button>
-    </p>
-  )
+  const imageBlocks: ReaderImageBlockContext = {
+    imageGeneration,
+    failedImages,
+    setFailedImages,
+    refetchChapterImage,
+    setLightboxSrc,
+    pageMode: settings.pageMode,
+    measurePagination,
+  }
 
   /** 正文块渲染：`![图片](url)` 占位行还原成走代理的 `<img>`，其余仍是段落。 */
   const renderContentBlock = (line: string, index: number, owner?: Chapter) => {
@@ -962,37 +966,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       // 本地 EPUB 的插图本来就是站内地址，再过一道图片代理是错的（那一层只收 http(s)）
       // Referer 用**这一段属于哪一章**：续接进来的下一章的图，不能拿锚点章的地址当来源
       const referer = (owner ?? chapter)?.url
-      const src = readerImageSrc(image, referer, imageGeneration[image] ?? 0, currentBook.details.sourceId)
-      const failure = failedImages[image]
-      if (failure) {
-        // 取失败不当成"没有图"藏起来：这一行说清失败了、为什么，并给一条出路。
-        return renderImageFailure(image, referer, index)
-      }
-      const isFullImage = currentBook.details.imageStyle?.toUpperCase() === 'FULL'
-      return (
-        <figure key={index} className={`reader-paragraph-image${isFullImage ? ' is-full' : ''}`}>
-          <img
-            src={src}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            role="button"
-            tabIndex={0}
-            // 图没加载出来之前按 3:4 预留高度：否则分页量的时候图片高度是 0，量完图一进来页面就错位。
-            // 加载完把比例交还给图片本身（真实宽高比），并在分页模式下重新量一次。
-            style={{ cursor: 'zoom-in', aspectRatio: '3 / 4' }}
-            onClick={event => { event.stopPropagation(); setLightboxSrc(src) }}
-            onLoad={event => {
-              const element = event.currentTarget
-              element.style.aspectRatio = 'auto'
-              if (settings.pageMode === 'paginate') window.requestAnimationFrame(() => measurePagination())
-            }}
-            onError={event => {
-              event.currentTarget.hidden = true
-              setFailedImages(current => (current[image] ? current : { ...current, [image]: '这张图没取到' }))
-            }}
-          />
-        </figure>
+      return renderContentImage(
+        imageBlocks,
+        image,
+        referer,
+        index,
+        currentBook.details.sourceId,
+        currentBook.details.imageStyle?.toUpperCase() === 'FULL',
       )
     }
     return (
@@ -1009,30 +989,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   /**
    * 漫画一屏：渲染当前这一屏（单页或双页），翻页交给 `goNextPage` / `goPrevPage`。
-   * 失败仍复用「重取这一张」的出路；页码角标让读者知道这一章还有几张、现在在第几张。
+   * 页码角标让读者知道这一章还有几张、现在在第几张；单图本身在 `readerImageBlocks.tsx`。
    */
-  const renderMangaPage = (index: number) => {
-    const image = mangaImages[index]
-    if (!image) return null
-    const referer = chapter?.url
-    const src = readerImageSrc(image, referer, imageGeneration[image] ?? 0)
-    if (failedImages[image]) return renderImageFailure(image, referer, index)
-    return (
-      <img
-        key={index}
-        className="manga-page-image"
-        src={src}
-        alt=""
-        decoding="async"
-        onClick={event => { event.stopPropagation(); setLightboxSrc(src) }}
-        onError={event => {
-          event.currentTarget.hidden = true
-          setFailedImages(current => (current[image] ? current : { ...current, [image]: '这张图没取到' }))
-        }}
-      />
-    )
-  }
-
   const renderMangaContent = () => {
     const shown = mangaSpreadPages(mangaStart, mangaSpread, mangaImages.length, settings.mangaDirection)
     if (!shown.length) return null
@@ -1042,7 +1000,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         data-manga-index={mangaStart}
         data-manga-direction={settings.mangaDirection}
       >
-        {shown.map(index => renderMangaPage(index))}
+        {shown.map(index => renderMangaPage(imageBlocks, index, mangaImages[index], chapter?.url))}
         <span className="manga-page-count">{mangaPageLabel(mangaStart, mangaSpread, mangaImages.length)}</span>
       </div>
     )
