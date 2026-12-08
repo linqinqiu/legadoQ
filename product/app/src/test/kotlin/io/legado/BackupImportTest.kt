@@ -978,6 +978,30 @@ class BackupImportTest {
         }
     }
 
+    /** B1-2（G4）：兄弟包的 `mybookshelf.json` / `readappbookshelf.json` 与 `bookshelf.json` 等价。 */
+    @Test
+    fun `书架子目录别名 mybookshelf 与 readappbookshelf 都认`() {
+        val shelfJson = """[{"name":"别名书","author":"作者","bookUrl":"https://alias.example/book/1","origin":"https://alias.example","tocUrl":"https://alias.example/book/1","durChapterIndex":2,"durChapterPos":120,"durChapterTime":1782343455600}]"""
+        for (name in listOf("mybookshelf.json", "readappbookshelf.json")) {
+            val directory = Files.createTempDirectory("legado-backup-alias")
+            val database = Database(directory.resolve("legado.sqlite").toString())
+            try {
+                database.initialize()
+                val archive = directory.resolve("backup.zip")
+                writeArchive(archive, mapOf(name to shelfJson))
+
+                val summary = BackupImporter(database).import(archive)
+
+                assertEquals(name, 1, summary.books)
+                assertEquals(name, 1, summary.progress)
+                assertEquals(name, "别名书", database.listBookshelf().single().name)
+            } finally {
+                database.close()
+                directory.toFile().deleteRecursively()
+            }
+        }
+    }
+
     private fun writeArchive(target: Path, sections: Map<String, String>, charset: Charset = Charsets.UTF_8) {
         ZipOutputStream(Files.newOutputStream(target)).use { zip ->
             sections.forEach { (name, body) ->
