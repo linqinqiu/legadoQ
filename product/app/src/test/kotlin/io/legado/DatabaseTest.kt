@@ -29,6 +29,7 @@ import io.legado.data.getProgress
 import io.legado.data.healthSearchOrder
 import io.legado.data.importSources
 import io.legado.data.listBookshelf
+import io.legado.data.listExploreSources
 import io.legado.data.listHealthResults
 import io.legado.data.listSearchSourceRecords
 import io.legado.data.listSourceRecords
@@ -414,6 +415,30 @@ class DatabaseTest {
             val filtered = database.listSources("大型")
             assertEquals(1, filtered.size)
             assertEquals("大型书源", filtered.first().name)
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    /**
+     * 发现页源列表认上游的 `enabledExplore`（缺省 true）：显式 false 的源不该出现在发现页。
+     * 依据 `docs/compatibility.md` §6 与 2026-12-08 字段对账（本机库 181 条显式 false）。
+     */
+    @Test
+    fun `discovery listing skips sources with enabledExplore false`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize()
+
+            database.importSources(listOf(
+                """{"bookSourceUrl":"https://explore.on","bookSourceName":"发现开","exploreUrl":"/x"}""",
+                """{"bookSourceUrl":"https://explore.off","bookSourceName":"发现关","exploreUrl":"/x","enabledExplore":false}""",
+                """{"bookSourceUrl":"https://explore.absent","bookSourceName":"缺省","exploreUrl":"/x"}""",
+                """{"bookSourceUrl":"https://explore.nourl","bookSourceName":"无发现入口","enabledExplore":true}""",
+            ))
+
+            val ids = database.listExploreSources().map { it.id }.toSet()
+            assertEquals(setOf("https://explore.on", "https://explore.absent"), ids)
             database.close()
         } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
     }

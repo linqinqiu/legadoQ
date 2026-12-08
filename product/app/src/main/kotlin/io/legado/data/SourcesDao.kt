@@ -104,6 +104,10 @@ private fun Database.listExploreSourcesFromDb(): List<SourceSummary> = connect {
           and json_valid(payload)
           and json_type(payload, '$.exploreUrl') = 'text'
           and trim(json_extract(payload, '$.exploreUrl')) <> ''
+          /* enabledExplore：上游「发现页开关」，缺省 true（与 BookSource 字段默认值一致）。
+             以前这里只判 exploreUrl 非空，显式关掉发现页的源仍会出现在发现页
+             （本机库实测 181 条显式 false）。json_extract 对 JSON 布尔返回 0/1。 */
+          and coalesce(json_extract(payload, '$.enabledExplore'), 1) <> 0
         order by name collate nocase
         """.trimIndent()
     ).use { statement ->
