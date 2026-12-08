@@ -54,6 +54,7 @@ import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
 import { useBoundaryNotice } from './hooks/useBoundaryNotice'
 import { useReaderModeRestore } from './hooks/useReaderModeRestore'
 import { useTypographyAnchor } from './hooks/useTypographyAnchor'
+import { useWindowResizeAnchor } from './hooks/useWindowResizeAnchor'
 import { useSessionMirror } from './hooks/useSessionMirror'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderParagraphContent as renderParagraph } from './components/ReaderParagraphContent'
@@ -248,6 +249,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
   const pendingModePositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
   const pageStartsRef = useRef<Map<number, { chapterIndex: number; charOffset: number }>>(new Map())
+  /** `pageIndex` 的 ref 版：窗口宽度变化时，测量要取「旧排版这一页的首段」当锚点。 */
+  const pageIndexRef = useRef(0)
+  pageIndexRef.current = pageIndex
   const pointerStartRef = useRef<(ReaderGestureStart & { x: number; y: number; target: EventTarget | null }) | null>(null)
   const targetInitialPageRef = useRef<'first' | 'last' | null>(null)
   const initialPagePositionRef = useRef<number | null>(null)
@@ -570,6 +574,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     initialLogicalPositionRef,
     logicalMetaRef,
     pageStartsRef,
+    pageIndexRef,
   })
   /**
    * 漫画换章后的落点：往回翻跨章要落在**上一章末屏**（原来一律回到第一张，等于白翻）；
@@ -863,6 +868,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     readViewportPosition,
     scrollToLogicalPosition,
     initialLogicalPositionRef,
+  })
+
+  // 窗口**宽度**变化后的落点还原（滚动模式；分页由上面的测量按页首段落重落页）。
+  // 锚点靠滚动停稳后持续采样提前持有 —— resize 回调里 DOM 已按新宽度排好，当场量只会量到漂走之后。
+  // 判据是 reader-progress-check 第 14/15 条。
+  useWindowResizeAnchor({
+    pageMode: settings.pageMode,
+    loading,
+    isMangaMode,
+    content,
+    readViewportPosition,
+    scrollToLogicalPosition,
   })
 
   // 切章的 ref：ReaderTtsManager 里的 playTtsChunk 要跨章续播，而 changeChapter 又要 stopTts —— 环用 ref 打破
