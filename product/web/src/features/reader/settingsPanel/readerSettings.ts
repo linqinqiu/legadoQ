@@ -2,6 +2,8 @@ import { pushUiPref } from '../../../lib/uiPrefs'
 import { DEFAULT_MAPS, looksLikeGrid, migrateGrid, sanitizeMap, type TapMap } from '../interaction/tapZones'
 import { DEFAULT_READER_MENU, parseReaderMenu, type ReaderMenuAction } from '../interaction/readerMenu'
 import { parseScriptMode, type ScriptMode } from '../content/scriptConvert'
+import { parseNoteHighlightColor, NOTE_HIGHLIGHT_FALLBACK_COLOR, type NoteHighlightStyle } from '../content/noteHighlight'
+import type { AutoTurnMode } from '../content/autoTurn'
 import type { MangaDirection } from '../content/mangaPages'
 import type { PageTurnAnim } from '../interaction/pageTurn'
 import { clampNumber, clampScrollPosition, scrollPosition } from '../../../lib/scrollProgress'
@@ -109,10 +111,16 @@ export type ReaderSettings = {
   paragraphSpacing: number
   /** 首行缩进，单位 em（0 / 1 / 2 三档；2 是中文出版惯例，也是上游 Legado 的默认）。 */
   textIndent: number
+  /** 笔记划线的线型：底色 / 实线 / 虚线 / 波浪线 / 双线。 */
+  highlightStyle: NoteHighlightStyle
+  /** 划线颜色；空串跟随主题强调色，否则是 `#rrggbb`。 */
+  highlightColor: string
   contentPadding: number
   font: ReaderFont
   /** 自动翻页间隔（秒）；0 = 关。见 `content/autoTurn.ts`。 */
   autoPageTurnSeconds: number
+  /** 自动翻页方式：`page` 每 N 秒整页/整屏，`continuous` 按秒速连续推进。 */
+  autoTurnMode: AutoTurnMode
   pageMode: ReaderPageMode
   pageAnim: ReaderPageAnim
   maxWidth: number
@@ -218,6 +226,7 @@ export const defaultReaderSettings: ReaderSettings = {
   builtinSkinOverrides: {},
   hiddenBuiltinSkins: [],
   textIndent: 2,
+  highlightColor: NOTE_HIGHLIGHT_FALLBACK_COLOR,
   ttsVoice: 'zh-CN-XiaoxiaoNeural',
   ttsCustomUrl: '',
   ttsCustomBody: '',
@@ -683,6 +692,10 @@ export function loadReaderSettings(): ReaderSettings {
       builtinSkinOverrides,
       hiddenBuiltinSkins,
       textIndent: parseTextIndent(saved.textIndent),
+      // 空串是用户显式选的「跟随主题」；缺字段/坏值才回落到旧的琥珀色，保证老用户观感不变。
+      highlightColor: saved.highlightColor === ''
+        ? ''
+        : (parseNoteHighlightColor(saved.highlightColor) || defaultReaderSettings.highlightColor),
       ttsVoice: typeof saved.ttsVoice === 'string' && saved.ttsVoice.trim() ? saved.ttsVoice : defaultReaderSettings.ttsVoice,
       ttsCustomUrl: typeof saved.ttsCustomUrl === 'string' ? saved.ttsCustomUrl : '',
       ttsCustomBody: typeof saved.ttsCustomBody === 'string' ? saved.ttsCustomBody : '',

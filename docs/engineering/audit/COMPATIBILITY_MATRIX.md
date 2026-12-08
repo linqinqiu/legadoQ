@@ -143,3 +143,15 @@ grep -rn "t2s\|refreshTocUrl" ref-legadoteam/app/src/main/java/io/legado/app/mod
 
 另：MD3 于 2026-12-03 新增书源字段 `ruleContent.themeAware`（布尔，客户端按配色区分正文缓存）。本仓缓存原始 HTML、配色在展示层，该字段**不适用**（导入保留原 JSON，不解析）。
 
+## 10. 2026-12-08 阅读器交互补记
+
+依据 [研究-上游阅读器交互实现-2026-12-08](../../research/研究-上游阅读器交互实现-2026-12-08.md)（上游 `330e606` 逐文件核对 + Chromium 实测）。
+
+| 项 | 上游 | 本仓 | 状态 |
+| --- | --- | --- | --- |
+| 划线样式（线型 / 颜色） | 7 种下划线 + 颜色 + 宽度 + 距离 | 5 种线型（底色/实线/虚线/波浪/双线）+ 颜色（跟主题/自选） | ✅ 2026-12-08 已实现：`content/noteHighlight.ts`、`styles.css` 的 `[data-note-style]` 规则 |
+| 连续自动翻页 | `AutoPager` 按像素连续推进 + 底部进度线 | `autoTurnMode: page / continuous`，分页滑页、滚动按像素 | ✅ 2026-12-08 已实现：`content/autoTurn.ts`、`useReaderAutoTurn.ts`、`ReaderBody.tsx` |
+| 内联段评角标 | 段末 `ReviewColumn` + 章级 summary 计数 | 只有章级段评浮层 | — 暂缓：本机 7,441 条真实源 `ruleReview` 全为 null，做了没有数据 |
+| 页眉页脚模板 | 11 个占位符 + 自绘电量 | MD3 外壳刻意去掉进度条/百分比 | — 不做：与沉浸阅读方向冲突 |
+| 标点挤压 / 悬挂标点 | 自绘五档 / 可悬挂 | 无 | — 不做：Chromium 158/159 实测 `hanging-punctuation` 不支持、`text-spacing-trim` 解析通过但宽度无变化 |
+

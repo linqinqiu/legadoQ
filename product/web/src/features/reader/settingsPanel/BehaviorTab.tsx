@@ -26,6 +26,14 @@ export function BehaviorTab({ settings, onChange }: { settings: ReaderSettings; 
         ))}
       </div>
     </SettingGroup>
+    {settings.autoPageTurnSeconds > 0 && (
+      <SettingGroup title="自动翻页方式" hint="整页：到点翻一页。连续：按秒速平滑推进——分页沿页宽滑过、滚动按像素连续滚；暂停后从原处接着走。漫画与系统「减少动态效果」时自动用整页。">
+        <div className="page-modes">
+          <button className={settings.autoTurnMode === 'page' ? 'selected' : ''} onClick={() => update({ autoTurnMode: 'page' })}>整页</button>
+          <button className={settings.autoTurnMode === 'continuous' ? 'selected' : ''} onClick={() => update({ autoTurnMode: 'continuous' })}>连续</button>
+        </div>
+      </SettingGroup>
+    )}
     {settings.pageMode === 'paginate' && (
       <SettingGroup title="翻页动画" hint="翻页时怎么过渡。连续滚动模式没有页，用不上这一项。">
         <div className="page-modes">

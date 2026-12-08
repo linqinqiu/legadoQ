@@ -1500,7 +1500,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   opacity: 0.65;
   pointer-events: none;
 }
-.reader-paginated-track { height: 100%; transition: transform 0.28s cubic-bezier(0.25, 1, 0.5, 1); will-change: transform; }
+.reader-paginated-track { height: 100%; transform: translateX(calc(-1 * (var(--reader-page, 0) * var(--reader-stride, 0px) + var(--reader-auto-offset, 0px)))); transition: transform 0.28s cubic-bezier(0.25, 1, 0.5, 1); will-change: transform; }
 .reader-paginated-column-body { height: 100%; column-fill: auto; font-family: var(--reader-font-family, serif) !important; font-size: var(--reader-font-size); line-height: var(--reader-line-height); letter-spacing: var(--reader-letter-spacing); }
 /* 双栏分页的章节边界占位：确保下一章总是从新的左栏开始，避免右栏留白 */
 /* 双栏翻页时垫在章末的一整栏空白：这一章占了奇数栏，不垫的话下一章的第一栏
@@ -1514,6 +1514,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
    fade 靠短促的透明度下潜再回来。连续滚动模式两者都不生效。 */
 .reader-paginated-track { transition: opacity 140ms ease; }
 .reader-paginated-track.is-anim-slide { transition: transform 240ms ease, opacity 140ms ease; }
+/* 连续自动翻页自己逐帧写 --reader-auto-offset，不能再叠 240ms 的过渡，否则位移追不上帧。 */
+.reader-paginated-track.is-auto-continuous { transition: none; }
+.reader-auto-progress { position: fixed; left: 0; bottom: 0; width: 100%; height: 1px; background: var(--accent); transform: scaleX(var(--reader-auto-progress, 0)); transform-origin: 0 50%; pointer-events: none; z-index: 60; }
 .reader-paginated-viewport.is-fading .reader-paginated-track { opacity: .25; }
 /* 覆盖动画（pageAnim=cover）：新页从一侧滑进来**盖住**旧页，旧页原地不动（与 slide 相反）。
    这一层是同一份分栏正文的副本，先平移到目标页、整体停在视口外，再靠 is-entered 滑到 0。
@@ -6241,8 +6244,30 @@ body:has(.reader-drawer.open) .ai-fab:not(.ai-fab-open) {
 .reading-log-book-time { flex: none; color: var(--muted); }
 
 /* 笔记 / 划线（PROPOSAL-019 E）：正文高亮、选中后的浮层、抽屉里的「笔记」面板。 */
-.reader-note-highlight { background: rgba(255, 208, 92, .38); color: inherit; border-radius: 2px; cursor: pointer; }
+/* 线型由根节点 `data-note-style` 决定，颜色由 `--reader-note-color` 决定（空串时是 var(--accent)）。 */
+.reader-note-highlight { background: color-mix(in srgb, var(--reader-note-color, #f2b134) 38%, transparent); color: inherit; border-radius: 2px; cursor: pointer; }
 .reader-note-highlight.has-note { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+[data-note-style="solid"] .reader-note-highlight,
+[data-note-style="dashed"] .reader-note-highlight,
+[data-note-style="wavy"] .reader-note-highlight,
+[data-note-style="double"] .reader-note-highlight {
+  background: transparent;
+  text-decoration-line: underline;
+  text-decoration-color: var(--reader-note-color, #f2b134);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+[data-note-style="solid"] .reader-note-highlight { text-decoration-style: solid; }
+[data-note-style="dashed"] .reader-note-highlight { text-decoration-style: dashed; }
+[data-note-style="wavy"] .reader-note-highlight { text-decoration-style: wavy; }
+[data-note-style="double"] .reader-note-highlight { text-decoration-style: double; }
+/* 带想法的划线在“线型”模式下补一层很淡的底色，免得与普通划线只差在一条线上。 */
+[data-note-style="solid"] .reader-note-highlight.has-note,
+[data-note-style="dashed"] .reader-note-highlight.has-note,
+[data-note-style="wavy"] .reader-note-highlight.has-note,
+[data-note-style="double"] .reader-note-highlight.has-note {
+  background: color-mix(in srgb, var(--reader-note-color, #f2b134) 14%, transparent);
+}
 .reader-note-toolbar { position: fixed; transform: translate(-50%, calc(-100% - 10px)); z-index: 40; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100vw - 32px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2, 12px); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
 .reader-note-excerpt { margin: 0; max-height: 3.4em; overflow: hidden; color: var(--muted); font-size: var(--t-sm); line-height: 1.5; }
 .reader-note-input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-muted); color: var(--ink); font: inherit; font-size: var(--t-sm); outline: 0; }

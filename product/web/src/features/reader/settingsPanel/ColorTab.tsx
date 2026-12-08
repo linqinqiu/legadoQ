@@ -4,6 +4,7 @@ import { SkinModal } from './SkinModal'
 import { availableSkins, parseBgImage, resolveTheme, type ReaderSettings } from './readerSettings'
 import { BackgroundLibrary } from './BackgroundLibrary'
 import { SettingGroup, SettingRange } from './SettingRow'
+import { NOTE_HIGHLIGHT_FALLBACK_COLOR, NOTE_HIGHLIGHT_STYLES, parseNoteHighlightColor } from '../content/noteHighlight'
 
 /**
  * 「颜色与背景」标签页：主题网格 + 皮肤库入口 + 阅读背景。
@@ -125,6 +126,37 @@ export function ColorTab({ settings, onChange }: { settings: ReaderSettings; onC
         onChange={dim => update({ readerBgDim: dim })}
       />
       <BackgroundLibrary settings={settings} onChange={onChange} />
+    </SettingGroup>
+
+    <SettingGroup title="笔记与划线" hint="划线可以是底色，也可以换成实线 / 虚线 / 波浪线 / 双线；颜色空着时跟随主题强调色。只影响以后看到的划线，不改已存的笔记。">
+      <div className="page-modes" role="group" aria-label="划线线型">
+        {NOTE_HIGHLIGHT_STYLES.map(style => (
+          <button
+            key={style.id}
+            className={settings.highlightStyle === style.id ? 'selected' : ''}
+            onClick={() => update({ highlightStyle: style.id })}
+          >
+            {style.label}
+          </button>
+        ))}
+      </div>
+      <div className="bg-row">
+        <input
+          type="color"
+          className="reader-bg-color"
+          value={settings.highlightColor || NOTE_HIGHLIGHT_FALLBACK_COLOR}
+          onChange={event => update({ highlightColor: parseNoteHighlightColor(event.target.value) })}
+          aria-label="划线颜色"
+        />
+        <span className="bg-row-label">{settings.highlightColor || '跟随主题强调色'}</span>
+        <button
+          type="button"
+          className="ghost-button"
+          onClick={() => update({ highlightColor: '' })}
+        >
+          跟随主题
+        </button>
+      </div>
     </SettingGroup>
 
     {showSkinEditor && (

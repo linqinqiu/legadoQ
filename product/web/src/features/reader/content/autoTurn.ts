@@ -2,11 +2,15 @@
  * 自动翻页（P1 补齐，对齐上游 Legado 的「自动翻页」）。
  *
  * 契约：
- * - `autoPageTurnSeconds = 0` 关闭；`>0` 时每 N 秒翻一次（分段页翻页模式翻一页，连续滚动模式滚一屏）。
- * - 出现下面任一情况时**静默暂停**，恢复后从下一段完整间隔重新计时（由 effect 重建定时器实现）：
+ * - `autoPageTurnSeconds = 0` 关闭；`>0` 时按 `autoTurnMode` 推进：
+ *   `page` 每 N 秒翻一次（分页翻一页，滚动滚一屏）；`continuous` 按秒速连续推进
+ *   （分页按页宽平滑滑过，滚动按像素连续滚动）。
+ * - 出现下面任一情况时**静默跳过**（不排队、不补翻），条件解除后按原节奏继续：
  *   页面不可见、工具栏/弹层打开、点击区编辑、正文加载中、TTS 正在朗读、存在文字选区。
- * - 不改变任何阅读位置语义：它只是周期性调用与手动翻页完全相同的入口。
+ * - 不改变任何阅读位置语义：两种模式最终都调用与手动翻页完全相同的入口。
  */
+
+export type AutoTurnMode = 'page' | 'continuous'
 
 export type AutoTurnState = {
   /** 页面是否不可见（切标签、锁屏）。 */
@@ -60,4 +64,36 @@ export function autoTurnStep(context: AutoTurnContext): AutoTurnStep {
   // 到底了才换章：留 8px 容差，避免 smooth 滚动的末帧误差把「还差一屏」误判成「已到底」。
   if (context.remainingScroll <= 8) return { kind: 'nextChapter' }
   return { kind: 'scrollBy', delta: Math.max(160, Math.round(context.viewportHeight * 0.85)) }
+}
+
+/**
+ * 连续档是否可用：漫画按屏翻（一屏一张图，连续推进没有意义），
+ * 系统开了「减少动态效果」时退回整页定时（尊重可访问性偏好，不做平滑位移）。
+ */
+export function continuousTurnEnabled(mode: AutoTurnMode, isMangaMode: boolean, reducedMotion: boolean): boolean {
+  return mode === 'continuous' && !isMangaMode && !reducedMotion
+}
+
+const clampProgress = (value: number) => Math.min(1, Math.max(0, value))
+
+/**
+ * 连续档分页：这一帧把「当前页 → 下一页」的进度推进多少。
+ * `elapsedMs / (秒数 × 1000)`，夹到 0..1；参数不合法时原样返回进度（宁可不动）。
+ */
+export function continuousProgressStep(progress: number, elapsedMs: number, seconds: number): number {
+  if (!Number.isFinite(progress)) return 0
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return clampProgress(progress)
+  if (!Number.isFinite(seconds) || seconds <= 0) return clampProgress(progress)
+  return clampProgress(progress + elapsedMs / (seconds * 1000))
+}
+
+/**
+ * 连续档滚动：这一帧该滚多少像素（可带小数，调用方攒够整像素再滚）。
+ * 秒速定义与上游 AutoPager 一致：`视口高度 / 秒数`，即 N 秒滚完一屏。
+ */
+export function continuousScrollDelta(viewportHeight: number, elapsedMs: number, seconds: number): number {
+  if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return 0
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0
+  return viewportHeight / (seconds * 1000) * elapsedMs
 }
