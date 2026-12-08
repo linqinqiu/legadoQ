@@ -86,7 +86,7 @@ export const SOURCE_FIELD_GROUPS: SourceFieldGroup[] = [
     "id": "bookUrlPattern",
     "title": "链接验证",
     "type": "String",
-    "hint": "书籍URL正则，当详情页URL与源URL的域名不一致时有效，用于添加网址"
+    "hint": "书籍URL正则，上游用于「粘贴链接→自动匹配书源」；本服务端没有这个入口，该字段不执行（加书请先选书源再给 bookUrl）"
    },
    {
     "id": "header",
