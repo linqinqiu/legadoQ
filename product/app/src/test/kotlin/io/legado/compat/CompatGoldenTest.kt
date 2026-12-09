@@ -128,6 +128,37 @@ class CompatGoldenTest {
     }
 
     /**
+     * `bookList` 是 JS 时，脚本返回的 JSON 数组要逐项变成条目节点，字段规则再在节点上取**裸键**。
+     *
+     * 现有两条只测「`+@js:` 前缀被剥掉」与「脚本失败不返回整页」；这条路径退回「整串当 CSS」
+     * 时症状是 0 条而不是报错，语料里 `bookList` 为 JS 的有 330 条、任一列表规则为 JS 的 773 源。
+     */
+    @Test
+    fun `js-list：bookList 的 JS 数组 → 条目 → 裸键字段（L2）`() {
+        val dir = "rule-golden/js-list"
+        val source = h.fixture("$dir/source.json")
+        val expected = h.expected("$dir/expected.json")
+        val requested = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            requested += url
+            if (url.startsWith("https://jslist.example/s?q=")) h.fixture("$dir/page.html")
+            else error("js-list case 收到未预期请求：$url")
+        }
+
+        val found = runner.search(source, "测试")
+
+        h.assertRequestedSingle("js-list 搜索", "https://jslist.example/s?q=", requested)
+        val items = expected.getValue("items").jsonArray
+        assertEquals("条数应与金标准一致", expected.getValue("count").jsonPrimitive.int, found.size)
+        items.forEachIndexed { i, el ->
+            val item = el.jsonObject
+            assertEquals("第 ${i + 1} 条 name", item.getValue("name").jsonPrimitive.content, found[i].name)
+            assertEquals("第 ${i + 1} 条 author", item.getValue("author").jsonPrimitive.content, found[i].author)
+            assertEquals("第 ${i + 1} 条 bookUrl", item.getValue("bookUrl").jsonPrimitive.content, found[i].bookUrl)
+        }
+    }
+
+    /**
      * `@put` / `@get` 的**跨书源**隔离（RT-3，`RuleRunner.kt:147` 的 `(sourceId, url)` 复合键）。
      *
      * 现有 `RuleVariableHandoffTest` 只覆盖同一书源内「搜索 put → 目录 get」；跨源隔离零判据。

@@ -1,0 +1,13 @@
+{
+  "bookSourceUrl": "https://jslist.example",
+  "bookSourceName": "js-list",
+  "bookSourceGroup": "compat",
+  "enabled": true,
+  "searchUrl": "https://jslist.example/s?q={{key}}",
+  "ruleSearch": {
+    "bookList": "@js:JSON.stringify([{u:'/b/1',n:'我有一剑',a:'作者甲'},{u:'/b/2',n:'剑来',a:'作者乙'}])",
+    "name": "n",
+    "author": "a",
+    "bookUrl": "u"
+  }
+}

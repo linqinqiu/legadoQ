@@ -1,0 +1,7 @@
+{
+  "count": 2,
+  "items": [
+    { "name": "我有一剑", "author": "作者甲", "bookUrl": "https://jslist.example/b/1" },
+    { "name": "剑来", "author": "作者乙", "bookUrl": "https://jslist.example/b/2" }
+  ]
+}
