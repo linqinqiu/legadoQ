@@ -1,0 +1,7 @@
+{
+  "count": 2,
+  "items": [
+    { "name": "第一本", "bookUrl": "https://xpath.example/b/1" },
+    { "name": "第二本", "bookUrl": "https://xpath.example/b/2" }
+  ]
+}

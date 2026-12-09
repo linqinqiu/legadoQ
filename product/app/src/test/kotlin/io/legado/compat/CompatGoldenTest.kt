@@ -128,6 +128,36 @@ class CompatGoldenTest {
     }
 
     /**
+     * 列表规则与字段规则都用**裸 XPath**（不带 `@xpath:` 前缀）：语料里列表 274 条、字段 1,284 条。
+     *
+     * 字段用 `//a/text()` 而不是 `.//a/text()`：实测 `//` 写法按条目节点求值（两条不串），
+     * 而 `.//` 起头的规则被当成 CSS 选择器、取到 0 条——这是已登记的方言缺口，不在本 case 里钉。
+     */
+    @Test
+    fun `xpath：列表与字段都用裸 XPath（L2）`() {
+        val dir = "rule-golden/xpath"
+        val source = h.fixture("$dir/source.json")
+        val expected = h.expected("$dir/expected.json")
+        val requested = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            requested += url
+            if (url.startsWith("https://xpath.example/s?q=")) h.fixture("$dir/page.html")
+            else error("xpath case 收到未预期请求：$url")
+        }
+
+        val found = runner.search(source, "测试")
+
+        h.assertRequestedSingle("xpath 搜索", "https://xpath.example/s?q=", requested)
+        val items = expected.getValue("items").jsonArray
+        assertEquals("条数应与金标准一致", expected.getValue("count").jsonPrimitive.int, found.size)
+        items.forEachIndexed { i, el ->
+            val item = el.jsonObject
+            assertEquals("第 ${i + 1} 条 name", item.getValue("name").jsonPrimitive.content, found[i].name)
+            assertEquals("第 ${i + 1} 条 bookUrl", item.getValue("bookUrl").jsonPrimitive.content, found[i].bookUrl)
+        }
+    }
+
+    /**
      * `bookList` 是 JS 时，脚本返回的 JSON 数组要逐项变成条目节点，字段规则再在节点上取**裸键**。
      *
      * 现有两条只测「`+@js:` 前缀被剥掉」与「脚本失败不返回整页」；这条路径退回「整串当 CSS」
