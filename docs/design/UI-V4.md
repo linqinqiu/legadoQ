@@ -55,6 +55,7 @@
 | 书源侧栏排序提示贴左边缘 | 容器 `x=0`，同栏其他元素 `x=16`（侧栏没有统一内边距，每个子块自己带 padding） | `.source-order-bar` 补 `padding-inline: 16px` |
 | 发现页加载态是一块 1152×607 的淡色板 | `.explore-loading` 被 `flex: 1 1 auto` 拉满剩余高度 | 取消拉伸与底色，只留 `padding-block: 72px` 的居中转圈 |
 | 「继续阅读」进度只剩一段悬空蓝线 | 轨道用 `--surface-muted`，与白卡几乎同色 | 轨道改 `color-mix(in srgb, var(--ink) 10%, transparent)`，深浅主题都成立 |
+| 书源编辑器同一行左高右矮 | 选择器 53px、登录地址/链接验证/并发率 51px，同排其余 38px | `.source-field` 加 `align-content: start`（格子内三行不再按比例分掉多余高度）+ 控件钉死 38 |
 
 反例记一笔，免得下次又去"修"：`.shelf-bar h1 small`（书架标题旁那个「4 本」）看着像上标，
 量出来是 `align-items: baseline` + `gap: 9px`，位置本来就对；`.shelf-card-cover` 看着偏方，

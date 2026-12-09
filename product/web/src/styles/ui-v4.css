@@ -191,6 +191,20 @@
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
+/* 书源编辑器：左右两格共用一个网格行。某一格的内容更高（比如右边是 3 行 textarea），
+ * 另一格就被 stretch 拉长：`.source-field` 自己是 `display:grid`，多出来的高度按比例
+ * 分给三行，于是标签行也长高，控件被推到 16px 以下（实测选择器 53px、登录地址/链接验证/
+ * 并发率三个输入框 51px，而同排其余是 38px）。
+ * 两处一起收：格子内的行不参与拉伸（align-content），控件自己顶到格子上沿并钉死 38。 */
+.source-editor .source-field { align-content: start; }
+.source-editor .source-field-input,
+.source-editor .source-field select,
+.source-editor .ui-select-trigger {
+  align-self: start;
+  height: 38px;
+  min-height: 38px;
+}
+
 /* ---------- 6. 加载态不占版面 ----------
  * styles.css:4791 给 .explore-loading 铺了一层淡色底 + 大圆角，又靠 flex:1 撑满剩余高度，
  * 实测是一块 1152×607 的板子里只有一个转圈图标 —— 读起来像页面坏了。
