@@ -127,6 +127,61 @@ class CompatGoldenTest {
         }
     }
 
+    /**
+     * `@put` / `@get` 的**跨书源**隔离（RT-3，`RuleRunner.kt:147` 的 `(sourceId, url)` 复合键）。
+     *
+     * 现有 `RuleVariableHandoffTest` 只覆盖同一书源内「搜索 put → 目录 get」；跨源隔离零判据。
+     * 两个书源指向**同一本书 URL** 时，乙源不得读到甲源刚 put 的变量。
+     * 键退回纯 URL 时，本 case 的 `tocUrlB` 会变成 `…/toc/12345`，断言直接红。
+     */
+    @Test
+    fun `putget 生命周期：@put 跨书源不串（L2 + 跨源隔离）`() {
+        val dir = "rule-golden/putget-lifecycle"
+        val sourceA = h.fixture("$dir/source.json")
+        val sourceB = h.fixture("$dir/source-b.json")
+        val expected = h.expected("$dir/expected.json")
+        val bookUrl = expected.getValue("bookUrl").jsonPrimitive.content
+        val tocUrlA = expected.getValue("tocUrlA").jsonPrimitive.content
+        val requested = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            requested += url
+            when {
+                url.startsWith("https://putget.example/s?q=") -> h.fixture("$dir/search.json")
+                url == bookUrl -> h.fixture("$dir/book.html")
+                url == tocUrlA -> h.fixture("$dir/toc.html")
+                else -> error("putget case 收到未预期请求：$url")
+            }
+        }
+
+        // 甲源：搜索阶段 @put bid → 详情 tocUrl 的 @get 拼出目录地址
+        val foundA = runner.search(sourceA, "test")
+        h.assertRequestedSingle("putget 甲源搜索", "https://putget.example/s?q=", requested)
+        assertEquals("甲源搜索条数", expected.getValue("searchCount").jsonPrimitive.int, foundA.size)
+        assertEquals("搜索结果的 bookUrl", bookUrl, foundA[0].bookUrl)
+
+        val detailsA = runner.details(sourceA, foundA[0].bookUrl)
+        assertEquals("甲源 tocUrl 应带上 @put 的 bid", tocUrlA, detailsA.tocUrl)
+
+        val chapters = runner.chapters(sourceA, detailsA.tocUrl)
+        val expectedChapters = expected.getValue("chapters").jsonArray
+        assertEquals("甲源章数应与金标准一致", expectedChapters.size, chapters.size)
+        expectedChapters.forEachIndexed { i, el ->
+            val item = el.jsonObject
+            assertEquals("第 ${i + 1} 章标题", item.getValue("title").jsonPrimitive.content, chapters[i].title)
+            assertEquals("第 ${i + 1} 章地址", item.getValue("url").jsonPrimitive.content, chapters[i].url)
+        }
+
+        // 乙源：同一搜索页、同一本书 URL，但规则里没有 @put —— 不得读到甲源的 bid
+        val foundB = runner.search(sourceB, "test")
+        assertEquals("乙源搜索条数", expected.getValue("searchCount").jsonPrimitive.int, foundB.size)
+        val detailsB = runner.details(sourceB, foundB[0].bookUrl)
+        assertEquals(
+            "乙源不得读到甲源 @put 的 bid（跨源污染）",
+            expected.getValue("tocUrlB").jsonPrimitive.content,
+            detailsB.tocUrl,
+        )
+    }
+
     @Test
     fun `content 链路：CSS 正文不丢段落（L1 逐字符 + 中粒度 contains）`() {
         val dir = "rule-golden/content-css"

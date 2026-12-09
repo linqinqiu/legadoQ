@@ -1,0 +1,10 @@
+{
+  "searchCount": 1,
+  "bookUrl": "https://putget.example/book/12345",
+  "tocUrlA": "https://putget.example/toc/12345",
+  "tocUrlB": "https://putget.example/toc/",
+  "chapters": [
+    { "title": "第一章 起", "url": "https://putget.example/c/1" },
+    { "title": "第二章 承", "url": "https://putget.example/c/2" }
+  ]
+}

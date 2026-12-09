@@ -1,0 +1,21 @@
+{
+  "bookSourceUrl": "https://mirror.example",
+  "bookSourceName": "putget 乙源（同页无 @put）",
+  "bookSourceGroup": "compat",
+  "enabled": true,
+  "searchUrl": "https://putget.example/s?q={{key}}",
+  "ruleSearch": {
+    "bookList": "$.books[*]",
+    "name": "$.title",
+    "author": "$.author",
+    "bookUrl": "$.href"
+  },
+  "ruleBookInfo": {
+    "tocUrl": "https://putget.example/toc/@get:{bid}"
+  },
+  "ruleToc": {
+    "chapterList": "ul li",
+    "chapterName": "a@text",
+    "chapterUrl": "a@href"
+  }
+}
