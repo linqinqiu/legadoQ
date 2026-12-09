@@ -1,0 +1,282 @@
+/* ============================================================
+ * 阅读器 v3 外观层（2026-12-09）
+ *
+ * 视觉语言借自 Magpie 桌面客户端（本机 0.1.1559 实拍）：
+ *   1. 表面只有两种：白卡片 + 极淡的分组底；分隔一律用 1px 发丝线，不用阴影堆层级；
+ *   2. 互斥选项用「灰底容器 + 白色选中段」的分段胶囊（Magpie 顶栏 Agent/会话/资源库 那一排）；
+ *   3. 表单行是「标签左、控件右」的两列，标签 12–13px 灰色，行距 12–14px。
+ *
+ * 约束：
+ *   - 只覆盖阅读器与它的弹层（`.reader-workspace` 之下），不碰工作台、书源页与其它弹窗；
+ *   - 颜色一律走主题令牌（--surface / --ink / --line / --accent*），
+ *     7 套 theme-* 与夜读/石墨两套深色都要成立，所以发丝线用 color-mix 现算；
+ *   - 不改任何 class 名与 DOM 结构，现有判据（testid / aria / 文案）不受影响；
+ *   - 桌面（≥960px）的平顶栏与居中弹层已在 styles.css 里做过了，这里**不重复定义**，
+ *     否则会把居中对话框又压回贴底抽屉（两边都不带媒体查询时，后加载的这份会赢）。
+ * ============================================================ */
+
+.reader-workspace {
+  --rv3-line: color-mix(in srgb, var(--ink) 10%, transparent);
+  --rv3-line-soft: color-mix(in srgb, var(--ink) 7%, transparent);
+  --rv3-wash: color-mix(in srgb, var(--ink) 5%, transparent);
+  --rv3-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --rv3-shadow: 0 10px 30px color-mix(in srgb, #000 10%, transparent);
+  --rv3-shadow-soft: 0 1px 2px color-mix(in srgb, #000 8%, transparent);
+  --rv3-font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* ---------- 顶栏图标：Magpie 的方形浅底按钮 ---------- */
+
+.reader-workspace .md3-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.reader-workspace .md3-icon-btn:hover { background: var(--rv3-hover); color: var(--ink); }
+.reader-workspace .md3-icon-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+.reader-workspace .md3-icon-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+/* ---------- 窄屏顶栏：正文从下面滚过去，收成悬浮胶囊 ----------
+ * 桌面那条平顶栏（实底 + 发丝下边）在 styles.css 的 `min-width: 960px` 段里，
+ * 这里只改窄屏，别让胶囊跑到桌面上去。 */
+
+@media (max-width: 959px) {
+  .reader-workspace .md3-topbar {
+    top: calc(8px + var(--safe-top));
+    left: max(10px, var(--safe-left));
+    right: max(10px, var(--safe-right));
+    min-height: 50px;
+    padding: 6px 8px;
+    background: var(--surface);
+    border: 1px solid var(--rv3-line);
+    border-radius: 14px;
+    box-shadow: var(--rv3-shadow);
+  }
+}
+
+/* ---------- 窄屏底栏：同款胶囊 + 分段选中 ----------
+ * 宽屏整条 `display: none`（styles.css `min-width: 960px`），所以这里不必再挡。 */
+
+.reader-workspace .md3-bottombar {
+  left: max(10px, var(--safe-left));
+  right: max(10px, var(--safe-right));
+  bottom: calc(8px + var(--safe-bottom));
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--rv3-line);
+  border-radius: 16px;
+  box-shadow: var(--rv3-shadow);
+}
+
+.reader-workspace .md3-actions-row { gap: 2px; }
+.reader-workspace .md3-pill {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.reader-workspace .md3-pill svg { width: 20px; height: 20px; }
+.reader-workspace .md3-pill:hover { background: var(--rv3-hover); color: var(--ink); }
+.reader-workspace .md3-pill.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+
+/* ---------- 目录抽屉：白面 + 发丝线，搜索框做成 Magpie 的浅底输入 ---------- */
+
+.reader-workspace .reader-drawer-left {
+  background: var(--surface);
+  border-right: 1px solid var(--rv3-line);
+  box-shadow: var(--rv3-shadow);
+}
+.reader-workspace .chapter-search {
+  height: 38px;
+  margin: 12px 14px 8px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--rv3-wash);
+  color: var(--muted);
+}
+.reader-workspace .chapter-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--surface);
+}
+.reader-workspace .chapter-search input { font-size: 13px; }
+.reader-workspace .reader-chapter-item { font-size: 13px; }
+.reader-workspace .reader-chapter-item:hover { background: var(--rv3-hover); }
+.reader-workspace .reader-chapter-item.current {
+  background: var(--accent-soft);
+  border-left-width: 3px;
+}
+
+/* ---------- 弹层外壳 ---------- */
+
+.reader-workspace .overlay-backdrop.is-sheet {
+  background: color-mix(in srgb, #000 32%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+/* 贴底抽屉的几何只在窄屏改；桌面（≥960px）是居中对话框，圆角与边框由 styles.css 定。 */
+@media (max-width: 959px) {
+  .reader-workspace .dialog-shell.is-sheet {
+    border: 1px solid var(--rv3-line);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px color-mix(in srgb, #000 16%, transparent);
+  }
+}
+
+.reader-workspace .md3-sheet-header { padding: 10px 20px 6px; border-bottom: 0; }
+.reader-workspace .md3-sheet-handle {
+  width: 40px;
+  height: 4px;
+  margin-bottom: 10px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.reader-workspace .md3-sheet-title strong {
+  font-family: var(--rv3-font-ui);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+/* 分组自己带内边距与发丝分隔，所以弹层内容区不再另加 16px 行距（否则组间空成两倍）。
+ * 两种层级都要管：读「阅读」页时分组在 `.settings-tab-body` 里，读「其它」页时直接是
+ * `.md3-sheet-body` 的子节点（`OtherSettingsPanel` 返回的是 fragment）。 */
+.reader-workspace .md3-sheet-body {
+  gap: 0;
+  padding: 2px 0 calc(22px + var(--safe-bottom));
+}
+.reader-workspace .md3-sheet-body .settings-tab-body { padding: 0; gap: 0; }
+.reader-workspace .md3-sheet-body .setting-section {
+  padding: 14px 20px;
+  gap: 12px;
+}
+.reader-workspace .md3-sheet-body .setting-section + .setting-section {
+  border-top: 1px solid var(--rv3-line-soft);
+}
+.reader-workspace .setting-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--muted);
+}
+
+/* ---------- 标签页：灰底容器 + 白色选中段（Magpie 顶栏那一排） ----------
+ * 底子是 sticky 的，所以底色必须是**不透明**的：用「wash 叠在 surface 上」而不是
+ * 半透明 wash —— 半透明时下面的设置行会从 tab 条里透出来。 */
+
+.reader-workspace .settings-tabs {
+  margin: 4px 20px 12px;
+  padding: 3px;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(var(--rv3-wash), var(--rv3-wash)), var(--surface);
+}
+.reader-workspace .settings-tab {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.reader-workspace .settings-tab svg { width: 16px; height: 16px; }
+.reader-workspace .settings-tab:hover { color: var(--ink); }
+.reader-workspace .settings-tab.selected {
+  /* 选中段要"浮起来"：浅色下是白底、深色下比灰底更亮。直接写 --surface 在深色里
+   * 反而比轨道更暗（轨道是 ink 5% 叠出来的，深色主题的 ink 是亮的），看着像凹进去。
+   * 往白里混则两个方向都对：浅色 surface 本来就是白，混了不变；深色会被提亮。 */
+  background: color-mix(in srgb, var(--surface) 86%, #fff);
+  border-color: var(--rv3-line);
+  box-shadow: var(--rv3-shadow-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- 设置行：标签左、控件右（Magpie 的「名称 / Base URL / API 密钥」行） ---------- */
+
+.reader-workspace .setting-choice {
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.reader-workspace .setting-choice > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.reader-workspace .setting-range {
+  grid-template-columns: 84px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.reader-workspace .setting-range > span {
+  grid-column: 1; grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.reader-workspace .setting-range input { grid-column: 2; grid-row: 1; height: 18px; }
+.reader-workspace .setting-range output {
+  grid-column: 3; grid-row: 1;
+  text-align: right;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* 互斥选项：分段胶囊。容器灰底、选中段白底带发丝线（Magpie Base URL 那一排）。
+ * 列数跟着选项数走（`grid-auto-flow: column`）：原来固定两列，三档选项会折成
+ * 「2 + 1」，第二行左边那格空着，看着像漏了一个。 */
+.reader-workspace .page-modes {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--rv3-wash);
+}
+.reader-workspace .page-modes button {
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.reader-workspace .page-modes button:hover { color: var(--ink); }
+.reader-workspace .page-modes button.selected {
+  background: color-mix(in srgb, var(--surface) 86%, #fff);
+  border-color: var(--rv3-line);
+  box-shadow: var(--rv3-shadow-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 弹层里的按钮统一成 Magpie 的「浅底 + 发丝线 + 10px 圆角」，不再用实色块。 */
+.reader-workspace .md3-sheet-body .rules-setting-btn {
+  border-radius: 10px;
+  border: 1px solid var(--rv3-line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--rv3-shadow-soft);
+}
+.reader-workspace .md3-sheet-body .rules-setting-btn:hover {
+  background: var(--rv3-hover);
+  border-color: var(--rv3-line);
+}

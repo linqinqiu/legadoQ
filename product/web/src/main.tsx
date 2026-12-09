@@ -50,6 +50,9 @@ import { WallpaperLayer } from './components/WallpaperLayer'
 import { CookieModal } from './features/settings/CookieSection'
 import './styles.css'
 import './ui/material/glass.css'
+// 阅读器 v3 外观层：只覆盖阅读器外壳与它的弹层，选择器全部挂在 .reader-workspace 下。
+// 与 backup.css 同理放全局入口 —— ReaderChrome 被 node:test 直接 import，tsx 不认 .css。
+import './features/reader/reader-v3.css'
 // 备份页样式从全局 styles.css 迁出到组件级（架构门禁 G8）；在此全局入口 import，
 // 不放在 BackupPage.tsx —— 那里被 node:test 直接 import，tsx 不认识 .css 扩展名。
 import './plugins/backup/backup.css'
