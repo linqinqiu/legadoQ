@@ -128,6 +128,25 @@ class CompatGoldenTest {
     }
 
     /**
+     * `ruleContent.imageDecode`：二进制不进沙箱——`result` 是原图 Base64，脚本返回 data URL 也能解。
+     *
+     * 同时是 2026-12-09 缺陷的回归判据：`imageDecoder` 原来用 `string("ruleContent")` 取对象，
+     * 永远拿到 null，等于所有源的 imageDecode 都被当成「没配」（字体加密站点的图原样返回）。
+     */
+    @Test
+    fun `image-decode：原图 Base64 → JS → data URL 逐字节回环（L4）`() {
+        val source = h.fixture("rule-golden/image-decode/source.json")
+        val runner = RuleRunner { url -> error("image-decode 不应发起请求：$url") }
+        val decoder = runner.imageDecoder(source) ?: error("书源配了 imageDecode，应能取到解密器")
+
+        // ImageDecodeTest 用的同一段 PNG 头：只要字节原样回来，就说明 Base64 往返没被改动。
+        val original = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00,
+        )
+        h.assertBytesEquals("PNG 头 11 字节", original, decoder(original))
+    }
+
+    /**
      * `nextTocUrl` 链式翻页：顺序、`index` 连续、回环守卫与**请求序列**。
      *
      * 现有 `RuleRunnerTest` 只断言「三章都在」，既没断言顺序，也没断言只请求两次：

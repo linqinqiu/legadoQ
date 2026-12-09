@@ -7,8 +7,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 
 /**
@@ -67,5 +69,11 @@ object CompatHarness {
         expected.forEachIndexed { i, el ->
             assertEquals("$label[$i]", pick(el.jsonObject), actual[i])
         }
+    }
+
+    // ---- L4：二进制逐字节 ----
+    fun assertBytesEquals(label: String, expected: ByteArray, actual: ByteArray?) {
+        assertNotNull("$label 不应为空（解密失败时调用方会拿到 null）", actual)
+        assertArrayEquals("$label 应逐字节一致", expected, actual)
     }
 }

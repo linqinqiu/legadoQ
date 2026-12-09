@@ -760,7 +760,10 @@ class RuleRunner(
      */
     fun imageDecoder(sourceJson: String): ((ByteArray) -> ByteArray?)? {
         val source = runCatching { Json.parseToJsonElement(sourceJson).jsonObject }.getOrNull() ?: return null
-        val script = source.string("ruleContent")?.objectValue()?.string("imageDecode")?.trim().orEmpty()
+        // `ruleContent` 在书源里是**对象**，用 `string()` 取只会拿到 null（它只认 JsonPrimitive）——
+        // 原来这一行写成 `source.string("ruleContent")`，于是所有源的 imageDecode 都被当成「没配」，
+        // 字体加密站点的图一律原样返回。判据见 CompatGoldenTest 的 image-decode case。
+        val script = source.objectValue("ruleContent")?.string("imageDecode")?.trim().orEmpty()
         if (script.isBlank()) return null
         val sourceUrl = source.string("bookSourceUrl") ?: ""
         return { bytes ->

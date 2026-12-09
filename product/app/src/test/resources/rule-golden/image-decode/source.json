@@ -1,0 +1,10 @@
+{
+  "bookSourceUrl": "https://imgdecode.example",
+  "bookSourceName": "imageDecode 回环",
+  "bookSourceGroup": "compat",
+  "enabled": true,
+  "ruleContent": {
+    "content": "#content@html",
+    "imageDecode": "@js:'data:image/png;base64,' + result"
+  }
+}
