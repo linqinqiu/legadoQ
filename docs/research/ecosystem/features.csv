@@ -1,0 +1,40 @@
+feature_id,group,feature,original,sigma,md3,archive,evidence,grade,as_of
+R1,rule,JS引擎(Rhino),M1,M1,M1,M1,orig:modules/rhino/src/main/java/com/script/CompiledScript.kt;sigma:modules/rhino/src/main/java/com/script/AbstractScriptEngine.kt;md3:modules/rhino/src/main/java/com/script/AbstractScriptEngine.kt;arch:modules/rhino/src/main/java/com/script/AbstractScriptEngine.kt,E1,2026-12-09
+R2,rule,XPath,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByXPath.kt;sigma:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByXPath.kt;md3:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByXPath.kt;arch:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByXPath.kt,E1,2026-12-09
+R3,rule,CSS选择器,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSoup.kt;sigma:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSoup.kt;md3:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSoup.kt;arch:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSoup.kt,E1,2026-12-09
+R4,rule,JSONPath,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSonPath.kt;sigma:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSonPath.kt;md3:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSonPath.kt;arch:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSonPath.kt,E1,2026-12-09
+R5,rule,正则,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByRegex.kt;sigma:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByRegex.kt;md3:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByRegex.kt;arch:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByRegex.kt,E1,2026-12-09
+R6,rule,@put/@get,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt(@put);sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+R7,rule,concurrentRate并发率,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/BookSource.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+R8,rule,preUpdateJs,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/webBook/WebBook.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+R9,rule,webJs+WebView登录,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/rule/ContentRule.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+R10,rule,单文件JS源,M1,NA,NA,NA,orig:app/src/main/java/io/legado/app/model/jsSource/;sigma:rg 'jsSource|SingleFile' 0命中;md3:0命中;arch:0命中,E1,2026-12-09
+R11,rule,contentBatch,M1,NA,NA,NA,orig:app/src/main/java/io/legado/app/model/BatchContentContext.kt + data/entities/rule/ContentRule.kt(contentBatch×3);sigma:ContentRule.kt 0命中;md3:0;arch:0,E1,2026-12-09
+R12,rule,queryTTF字体解密,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/analyzeRule/QueryTTF.java;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+R13,rule,createAsymmetricCrypto,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/help/JsEncodeUtils.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+V1,reader,翻页模式(仿真/覆盖/滑动/滚动),M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/constant/PageAnim.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+V2,reader,typeset排版,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/ui/book/read/page/provider/TextPageFactory.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/model/FullBookPaginator.kt;arch:TextPageFactory.kt,E1,2026-12-09
+V3,reader,段评·本章说,M1,NA,NA,NA,orig:app/src/main/java/io/legado/app/model/analyzeRule/ReviewRuleParser.kt + api/controller/ReviewController.kt;sigma:rg '\bReview\b' 0命中;md3:0;arch:0,E1,2026-12-09
+V4,reader,漫画模式,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/ReadManga.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/data/repository/manga/LocalMangaLoader.kt;arch:ReadManga.kt,E1,2026-12-09
+V5,reader,TTS·听书,M1,M1,M1,M1,"orig:app/src/main/java/io/legado/app/service/BaseReadAloudService.kt(46命中);sigma:同路径(38);md3:同路径(159,+ReadAloudSessionStore.kt);arch:同路径(93)",E1,2026-12-09
+V6,reader,自动翻页,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/ui/book/read/page/AutoPager.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt;arch:AutoPager.kt,E1,2026-12-09
+V7,reader,阅读统计·时长,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/ReadRecord.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/data/repository/ReadRecordRepository.kt;arch:ReadRecord.kt,E1,2026-12-09
+V8,reader,笔记·高亮·书签,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/Bookmark.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+S1,source,导入(URL/文件/二维码/剪贴板),M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/ui/association/ImportBookSourceViewModel.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/ui/main/MainNavGraph.kt;arch:ImportBookSourceViewModel.kt,E1,2026-12-09
+S2,source,调试·校验,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/CheckSource.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/data/repository/BookSourceCheckRepository.kt;arch:CheckSource.kt,E1,2026-12-09
+S3,source,发现页explore,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/BookSource.kt(exploreUrl);sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+S4,source,WebView登录,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/ui/login/WebViewLoginFragment.kt;sigma:同路径;md3:app/src/main/java/io/legado/app/ui/login/SourceLoginSheets.kt;arch:WebViewLoginFragment.kt,E1,2026-12-09
+S5,source,分组·替换规则,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/rule/ReplaceRule.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+D1,data,本地备份Backup.json,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/help/storage/;sigma:同目录;md3:同目录;arch:同目录,E1,2026-12-09
+D2,data,WebDAV,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/lib/webdav/WebDav.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+D3,data,本地书籍(epub/txt),M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/localBook/;sigma:同目录;md3:同目录;arch:同目录,E1,2026-12-09
+D4,data,正文缓存,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/model/CacheBook.kt;sigma:同路径;md3:同路径+model/CacheBookModel.kt;arch:同路径,E1,2026-12-09
+D5,data,阅读进度同步,M2,M2,M2,M2,orig:app/src/main/java/io/legado/app/help/storage/Backup.kt:297(readRecordDao.all)+lib/webdav/WebDav.kt;sigma:同;md3:同;arch:同,E1,2026-12-09
+F1,discovery,RSS,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/RssSource.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+F2,discovery,订阅,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/ui/rss/subscription/;sigma:同目录;md3:同目录;arch:同目录,E1,2026-12-09
+F3,discovery,搜索(并发/分页),M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/SearchBook.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+F4,discovery,换源,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/ui/book/changesource/;sigma:同目录;md3:同目录;arch:同目录,E1,2026-12-09
+F5,discovery,字典·百科,M1,M1,M1,M1,orig:app/src/main/java/io/legado/app/data/entities/DictRule.kt;sigma:同路径;md3:同路径;arch:同路径,E1,2026-12-09
+U1,ai,AI助手,NA,NA,M1,M1,orig:rg openai|ChatGPT|deepseek 0命中;sigma:0命中;md3:app/src/main/java/io/legado/app/domain/model/AiModels.kt+ui/ai/chat/;arch:app/src/main/java/io/legado/app/ui/main/ai/AiChatActivity.kt,E1,2026-12-09
+U2,ui,主题·MD3,M2,M2,M1,M2,orig:app/src/main/java/io/legado/app/lib/theme/WallpaperTheme.kt(dynamicColor 1命中);sigma:lib/theme/ 0命中;md3:app/src/main/java/io/legado/app/ui/theme/ThemeOverride.kt(179命中);arch:app/src/main/java/io/legado/app/lib/theme/ThemeUiPalette.kt,E1,2026-12-09
+U3,ui,EPUB渲染,M1,M1,M1,M1,orig:modules/book/src/main/java/me/ag2s/epublib/;sigma:同目录;md3:同目录;arch:同目录,E1,2026-12-09

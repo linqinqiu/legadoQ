@@ -1,0 +1,16 @@
+child,parent,relation,verified,note,grade,source,as_of
+rimvoid/legado,Luoyacheng/legado-E,fork,是,fork=true parent=Luoyacheng/legado-E source=Luoyacheng/legado-E；推翻第三方索引「Archive 独立分支自 gedoor」(E3),E1,追踪-2026-12-09-生态扩充与血缘核验.md:40,2026-12-09
+refgd/legado,rimvoid/legado,fork,是,fork=true parent=rimvoid/legado；source 仍指 Luoyacheng/legado-E（链式 fork 的 source 指向根）,E1,追踪-2026-12-09-生态扩充与血缘核验.md:41,2026-12-09
+joestar817/legado_NG,Luoyacheng/legado-E,fork,是,fork=true parent=Luoyacheng/legado-E；今日复核维持,E1,追踪-2026-12-09-生态扩充与血缘核验.md:39,2026-12-09
+HapeLee/legado-with-MD3,gedoor/legado,借鉴非fork,是,fork=false parent=null；README 致谢 Sigma 与 Archive,E1,追踪-2026-12-09-生态扩充与血缘核验.md:38,2026-12-09
+Luoyacheng/legado-E,gedoor/legado,同源非fork,是,API fork=false parent=null created=2025-07-25；简介自述「阅读Sigma是legado的继承」→ 语义继承而非 GitHub fork；覆盖 lineage.csv:6 的 E4 推断,E1,追踪-2026-12-09-生态扩充与血缘核验.md:37,2026-12-09
+LegadoTeam/legado,gedoor/legado,承接（历史连续，非改名）,是,GET /repos/LegadoTeam/legado/commits/9bb0569 → 200，sha=9bb0569269ed557753fc3866250970de6d454fcf，author date 2026-05-27T08:30:57Z，message「公告」；与 gedoor/legado 最新提交同 sha → 承接且历史连续，非重命名（fork=false 已在 E1 侧证）,E1,api.github.com/repos/LegadoTeam/legado/commits/9bb0569（2026-12-09 18:35 复核）,2026-12-09
+Jingshiro/legado,Luoyacheng/legado-E,二改,是,fork=false parent=null；简介自述「基于Luoyacheng/legado的二改自用版」,E1,追踪-2026-12-09-生态扩充与血缘核验.md:42,2026-12-09
+Luoyacheng/legado,Luoyacheng/legado-E,同一仓改名,是,GET /repos/Luoyacheng/legado →301→ Location: /repositories/1026050069 → full_name=Luoyacheng/legado-E；「legado_E 与 legado-E 是否两个仓」答案：同一仓,E1,追踪-2026-12-09-生态扩充与血缘核验.md:9,2026-12-09
+Rimchars/legado,rimvoid/legado,同一仓改名,是,GET /repos/Rimchars/legado →301→ /repositories/1218348252 → full_name=rimvoid/legado；账号改名，索引里的 Rimchars 与 rimvoid 不是两个仓,E1,追踪-2026-12-09-生态扩充与血缘核验.md:10,2026-12-09
+Mupceet/EssentialReader,HapeLee/legado-with-MD3,移植（eink 改造）,是,"文件树递归比对：MD3 3,780 vs Mupceet 3,719 blob，共享 3,642（Jaccard 0.944）；Mupceet 独有 77 文件集中在 app/src/main/java/io/legado/app/eink/，MD3 独有 138",E1,API git/trees?recursive=1 对比 HapeLee/legado-with-MD3@main 与 Mupceet/EssentialReader@eink/port/md3/modules 2026-12-09,2026-12-09
+hbxs0571/legado-with-md3-harmonyos,HapeLee/legado-with-MD3,原生移植（ArkTS 重写）,是,README 原文「基于 Legado with MD3 与阅读 (Legado) 的 HarmonyOS 原生移植，使用 ArkTS、ArkUI 与 Stage 模型开发」,E2,raw:README.md,2026-12-09
+hbxs0571/legado-with-md3-harmonyos,wip3l/harmony-book-source-engine,内嵌 third_party 内核,是,仓内 third_party/harmony-book-source-engine 含 LICENSE/NOTICE/THIRD_PARTY_LICENSES.txt + quickjs/ + sourceengine/,E1,API contents/third_party/harmony-book-source-engine,2026-12-09
+wip3l/harmony-book-source-engine,wip3l/qingye-reader,拆分（自 qingye-reader 抽出）,是,third_party README：「从开源轻页（qingye-reader）中拆出，供其他鸿蒙阅读类应用复用」,E2,raw:third_party/harmony-book-source-engine/README.md,2026-12-09
+FEI352/legado-server-rs,lukelzlz/legado-server,重写（后端 Rust，前端复用）,是,README 自述「基于 lukelzlz/legado-server 重写后端为 Rust，并直接复用其 React 19 前端与 /simple 界面」,E2,raw:README.md,2026-12-09
+lukelzlz/legado-server,hectorqin/reader,借鉴（/simple 墨水屏界面）,否,README 鸣谢：「Kindle / 墨水屏极简版 UI (/simple) 深度借鉴并移植了其优秀的墨水屏前端设计」,E3,raw:README.md,2026-12-09

@@ -1,0 +1,49 @@
+project_id,name,repo,tier,origin,what_it_gives_us,fit,grade,source,as_of
+core-original,原版 Legado,LegadoTeam/legado,核心,原创,书源规则语义基准（AnalyzeUrl / RuleParser / ConcurrentRateLimiter）,A1,E1,研究-上游生态总报告对照-2026-12-02.md:100,2026-12-08
+core-sigma,Sigma,Luoyacheng/legado-E,核心,原创,书源字段增量与 webJs/webView 证据；半停更只作补充来源,A3,E1,研究-上游生态总报告对照-2026-12-02.md:100,2026-12-08
+core-md3,MD3,HapeLee/legado-with-MD3,核心,原创,阅读器领域规则（位置返回 / 同名书状态隔离 / 孤立章节恢复 / 校验写回粒度）,A1,E1,研究-上游生态最新进展-2026-12-08.md:21,2026-12-08
+core-ng,NG,joestar817/legado_NG,核心,fork Sigma,AI 生图与联网能力（本仓 AI 已冻结，不采）,A4,E1,研究-上游生态最新进展-2026-12-08.md:22,2026-12-08
+core-archive,Archive,rimvoid/legado,核心,fork Sigma,EPUB/漫画双渲染与页面模板（服务端无第二渲染路径）,A3,E1,研究-十二仓借鉴-2026-11-12.md:32,2026-11-12
+core-reader-r,阅读R,refgd/legado,核心,fork Archive,WebJS 在真 WebView 执行的安全样本（本仓无浏览器）,A4,E1,研究-上游生态总报告对照-2026-12-02.md:19,2026-12-02
+borrow-komikku,komikku,komikku-app/komikku,借鉴,独立（Tachiyomi 分支）,按封面生成书级主题色,A1,E1,研究-十二仓借鉴-2026-11-12.md:62,2026-11-12
+borrow-miuix,miuix,compose-miuix-ui/miuix,借鉴,独立,squircle/glass 形状与材质参数,A2,E1,研究-十二仓借鉴-2026-11-12.md:43,2026-11-12
+borrow-coui,COUI-Kit,ItosEO/COUI-Kit,借鉴,独立,凝光视效的材质分解（blur/混色/轮廓光）,A2,E1,研究-十二仓借鉴-2026-11-12.md:37,2026-11-12
+borrow-mochi,mochi-compose,feice11/mochi-compose,借鉴,独立,软弹跟手动效参数（press-scale/橡皮筋）,A2,E1,研究-十二仓借鉴-2026-11-12.md:49,2026-11-12
+borrow-liquid-glass,AndroidLiquidGlass,Kyant0/AndroidLiquidGlass,借鉴,独立,玻璃折射层与动效基线（pressedScale=1.5f）,A2,E1,研究-十二仓借鉴-2026-11-12.md:56,2026-11-12
+borrow-materialkolor,MaterialKolor,jordond/MaterialKolor,借鉴,独立,seed→scheme 取色流程与变体表,A1,E1,研究-十二仓借鉴-2026-11-12.md:74,2026-11-12
+borrow-reorderable,Reorderable,Calvin-LL/Reorderable,借鉴,独立,网格/多列拖动重排语义,A2,E1,研究-十二仓借鉴-2026-11-12.md:80,2026-11-12
+borrow-gramophone,Gramophone,FoedusProgramme/Gramophone,借鉴,独立,封面主导的详情头图版式（证据最薄，只用版式）,A2,E3,研究-十二仓借鉴-2026-11-12.md:68,2026-11-12
+cand-pp,PP,PP,候选,未知,2026-12-09 核验：未找到（q=PP 阅读 legado → total_count=0）,—,E5,追踪-2026-12-09-生态扩充与血缘核验.md:18-28,2026-12-09
+cand-x,X,X,候选,未知,2026-12-09 核验：未找到（q=X 阅读 legado → 6 条均为书源/转换工具，单字符名不可区分）,—,E5,追踪-2026-12-09-生态扩充与血缘核验.md:18-28,2026-12-09
+cand-yisou,亦搜,亦搜,候选,未知,2026-12-09 核验：排除——「亦搜」是另一阅读器的规则集，非 Legado 实现,—,E3,追踪-2026-12-09-生态扩充与血缘核验.md:18-28,2026-12-09
+cand-kaiyuan,开元,开元,候选,未知,2026-12-09 核验：未找到（q=开元 阅读 → total_count=0）,—,E5,追踪-2026-12-09-生态扩充与血缘核验.md:18-28,2026-12-09
+cand-readcat,ReadCat,ReadCat,候选,未知,GitHub search repositories 复核：仍无主应用仓（仅 MxaHub/ReadCat-BookSource、cosmic-dawn/cosmos2020-readcat 等无关同名）→ 主仓定位关闭为「不存在公开源码」,—,E1,追踪-2026-12-09-鸿蒙端与二轮补齐.md:§3,2026-12-09
+cand-books,Books,Books,候选,未知,2026-12-09 核验：排除——命中的全是书源合集/服务,—,E3,追踪-2026-12-09-生态扩充与血缘核验.md:18-28,2026-12-09
+peer-server,legado-server,lukelzlz/legado-server,参考实现,独立（Kotlin/GPL-3.0）,与 LegadoQ 同形态：Headless 服务端 + Web 客户端；服务端切分与阅读器组织的横向对照,A1,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:42,2026-12-09
+periph-reader,hadc188/reader,hadc188/reader,外围,独立（Rust/Tauri/Vue3）,桌面端三件套实现（Rust+Tauri v2+Vue3），桌面交互参考,A2,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:16,2026-12-09
+periph-tlegado,Tlegado,WEP-56/Tlegado,外围,独立（Rust/ratatui/MIT）,终端版阅读器，只作终端形态参考,A4,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:9,2026-12-09
+periph-harmony,legado-Harmony,mgz0227/legado-Harmony,外围,独立（TypeScript/GPL-3.0）,main 已无源码：147 文件/0 .ets，只有截图+签名模板，build-profile 引用的 entry 目录不存在 → 不是实现仓；实现见 new-harmony-port,A4,E1,追踪-2026-12-09-鸿蒙端与二轮补齐.md:§2,2026-12-09
+periph-jingshiro,Jingshiro/legado,Jingshiro/legado,外围,二改（基于 Luoyacheng/legado-E）,阅读记录/笔记想法/AI 助手/主题导出/藏书票；Kotlin/GPL-3.0,A3,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:11,2026-12-09
+periph-iyuedu,i阅读（镜像）,legado-backup/iyuedu,外围,镜像（源 CNB mingwuyan/iyuedu）,分叉自 legado-E/Sigma 的镜像，只作血缘证据,A4,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:12,2026-12-09
+periph-caidu,彩读 3.0,ssnangua/ColorTxt,外围,独立（TypeScript/MPL-2.0）,本地 TXT 阅读器但支持 Legado 书源；书源兼容的另一条消费方,A3,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:13,2026-12-09
+periph-max,Legado_Max,wangyisll1/Legado_Max,外围,未知,28★/GPL-3.0/2026-05-25；12-02 文档记的 youfengknight/Legado_Max 为另一同名仓，待辨,A4,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:14,2026-12-09
+index-wiki,legado-wiki,CCSSNE/legado-wiki,索引源,独立,分支索引与评论聚合页；交叉验证存在性与活跃度（不当证据）,A3,E1,追踪-2026-12-09-候选仓核验与生态扩充.md:49,2026-12-09
+index-forks,-legado-forks,lismc33/-legado-forks,索引源,独立,Fork 汇总含包名对比与兼容性分析；可补包名字段,A3,E3,追踪-2026-12-09-候选仓核验与生态扩充.md:50,2026-12-09
+new-moben-essentialreader,墨本阅读,Mupceet/EssentialReader,外围,移植（MD3→墨水屏，E3 推断；fork=false）,墨水屏排版与低刷新翻页策略；默认分支 eink/port/md3/modules 指向 MD3 血统；取代 cand-moben（原 E5）,A2,E1,追踪-2026-12-09-生态扩充与血缘核验.md:61,2026-12-09
+new-reader-legado,reader-legado,hectorqin/reader-legado,参考实现,独立（Kotlin 库 1.7MB）,把 legado 核心抽成可嵌入库的最小切口；服务端复用书源引擎的对照,A1,E1,追踪-2026-12-09-生态扩充与血缘核验.md:59,2026-12-09
+new-legado-web,legado-web,kukume/legado-web,参考实现,独立（Kotlin 4.5MB，fork=false）,与 LegadoQ 同形态的第二个 Web 端：Kotlin 直接输出 Web 阅读界面的切法,A1,E1,追踪-2026-12-09-生态扩充与血缘核验.md:60,2026-12-09
+new-legado-windows,legado-windows,TttXxx36/legado-windows,外围,独立（Compose Multiplatform 桌面端）,Kotlin/Compose 桌面分发路线对照（与 Tauri 路线并列）,A2,E1,追踪-2026-12-09-生态扩充与血缘核验.md:62,2026-12-09
+new-legadoc,阅读Color,CCSSNE/legadoC,外围,分支（简介自述 书源融合/AI 净化/多媒体插入）,书架与书源融合的 UI 组织方式；与本仓能力重叠,A3,E1,追踪-2026-12-09-生态扩充与血缘核验.md:63,2026-12-09
+new-legado-sk,阅读SK,skxingyu/legado-sk,外围,二改（对 Archive 简化 + legado-E 进度同步）,阅读进度同步增强的语义对照,A3,E1,追踪-2026-12-09-生态扩充与血缘核验.md:64,2026-12-09
+new-edge-tts,legado-edge-tts,wangy-code/legado-edge-tts,外围,独立（Kotlin TTS 引擎）,以语音引擎方式接入 Edge TTS 的边界；本仓走系统 TTS 暂不采,A3,E1,追踪-2026-12-09-生态扩充与血缘核验.md:65,2026-12-09
+new-readcat-booksource,ReadCat 书源插件,MxaHub/ReadCat-BookSource,候选,独立（TypeScript）,"证明 ReadCat 是""消费书源的另一客户端""；主仓未定位，仅作候选闭环证据",A3,E3,追踪-2026-12-09-生态扩充与血缘核验.md:23,2026-12-09
+new-readcat-lite,Readcat-lite,Huizz021/Readcat-lite,候选,二改（ReadCat 非官方二开，GPL-3.0）,新增 EPUB 本地导入、移除书城的改造点；主仓仍未定位,A3,E3,追踪-2026-12-09-生态扩充与血缘核验.md:23,2026-12-09
+new-koplugin,legado.koplugin,pengcw/legado.koplugin,外围,独立（Lua，KOReader 插件）,"在第三方阅读器里读 Legado 书库的桥接方式；消费""书库""而非书源规则",A4,E3,追踪-2026-12-09-生态扩充与血缘核验.md:67,2026-12-09
+new-harmony-port,legado-with-md3-HarmonyOS,hbxs0571/legado-with-md3-harmonyos,外围,移植（基于 MD3 + gedoor/legado，ArkTS 重写）,"当前唯一有源码的 HarmonyOS 原生移植（1,702 文件/1,075 .ets，v0.2.0 未签名 HAP）；书源内核直接内嵌 third_party QuickJS 引擎",A3,E1,追踪-2026-12-09-鸿蒙端与二轮补齐.md:§2,2026-12-09
+new-harmony-engine,harmony-book-source-engine,wip3l/harmony-book-source-engine,外围,独立（ArkTS + QuickJS）,Legado 书源格式的第三方内核：CSS/XPath/JSONPath/正则、Java 正则方言转换、@js:/<js>、登录与网页验证、图片字节脚本；可作「非 Rhino 运行时」对照,A2,E2,追踪-2026-12-09-鸿蒙端与二轮补齐.md:§2,2026-12-09
+new-qingye,轻页 qingye-reader,wip3l/qingye-reader,外围,独立（ArkTS + QuickJS）,61★ 的鸿蒙阅读器，上述内核的上游；证明 Legado 书源格式已有非 JVM 的第二实现,A4,E2,追踪-2026-12-09-鸿蒙端与二轮补齐.md:§2,2026-12-09
+new-legado-server,Legado Server（无头服务端）,lukelzlz/legado-server,外围,独立（Kotlin/Ktor + React 19）,同构对照：无头服务端 + Web 客户端 + 内置 WebDAV；能力面与本仓高度重叠，可作功能基准与反面参照（Routes.kt 213KB 单体）,A3,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§3,2026-12-09
+new-legado-server-rs,Legado Server Rust 重写,FEI352/legado-server-rs,外围,独立（Rust axum + rquickjs）,单二进制 + QuickJS 沙箱 + 复用上游 React 前端；说明对端 API 面被第三方当作事实标准,A4,E2,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+new-aoaostar,aoaostar 书源聚合,aoaostar/legado,外围,独立（书源/规则索引站）,"第 4 份书源语料快照的候选（自述 3,907 条），仅作语料来源",A2,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+new-legado-ios,小浣熊阅读（iOS）,Aminark/legado-ios,外围,独立（Swift/SwiftUI）,书源格式跨出 JVM 的第二实现，规则方言参照,A3,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+new-legado-wiki,Legado 生态文档站,CCSSNE/legado-wiki,外围,独立（文档站）,只作事实核对来源（E3），不作实现证据,A3,E3,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09

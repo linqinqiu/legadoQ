@@ -1,0 +1,26 @@
+repo,project,kind,fork_of,default_branch,head,head_date,latest_release,release_date,commits_since,stars,open_issues,activity,grade,source,as_of
+LegadoTeam/legado,原版,原创,,master,330e606,2026-11-01,beta,2026-08-11,0,2177,22,冻结；pushed_at 2026-11-23 为 dependabot,E1,研究-上游生态最新进展-2026-12-08.md:19,2026-12-09
+Luoyacheng/legado-E,Sigma,原创,,main,8b87c5a,2026-08-01,beta,2026-08-01,0,3255,63,冻结,E1,研究-上游生态最新进展-2026-12-08.md:19,2026-12-09
+HapeLee/legado-with-MD3,MD3,原创,,main,86d69ca,2026-12-08,3.26.34,2026-12-05,121,7622,71,唯一活跃（11-14 基线起 +121 提交）；model/ 目录 0 提交,E1,本档案追踪-2026-12-09-六仓元数据复核.md:20,2026-12-09
+joestar817/legado_NG,NG,fork,Luoyacheng/legado-E,main,53a8aa6,2026-12-01,3.26.111815,2026-11-18,0,276,24,冻结（12-01 为 AI 增量）,E1,本档案追踪-2026-12-09-六仓元数据复核.md:21,2026-12-09
+rimvoid/legado,Archive,fork,Luoyacheng/legado-E,main,e111bf6,2026-09-24,Archive v15,2026-09-24,0,713,3,冻结,E1,本档案追踪-2026-12-09-六仓元数据复核.md:20,2026-12-09
+refgd/legado,阅读R,fork,rimvoid/legado,own,accef33,2026-06-21,3.26.062203,2026-06-21,0,349,16,冻结；默认分支名 own,E1,研究-上游生态总报告对照-2026-12-02.md:19,2026-12-09
+gedoor/legado,原版（历史作者仓）,原创,,main,9bb0569,2026-05-27,?,无发行,0,47370,18,公开仓留壳公告（README 为侵权公告，size 52KB）,E1,本档案追踪-2026-12-09-六仓元数据复核.md:26,2026-12-09
+linqinqiu/legadoQ,LegadoQ（本仓）,,,main,5c33ac0,?,v0.5.0,2026-12-02,—,?,?,唯一原创服务端仓,E1,docs/STATUS.md,2026-12-09
+Jingshiro/legado,Jingshiro/legado,二改（fork=false）,,main,未知,2026-09-06,未知,未知,未知,143,未知,冻结,E1,追踪-2026-12-09-生态扩充与血缘核验.md:42,2026-12-09
+Mupceet/EssentialReader,墨本阅读,移植（fork=false 推断 MD3）,,eink/port/md3/modules,未知,2026-11-27,未知,未知,未知,40,未知,活跃,E1,追踪-2026-12-09-生态扩充与血缘核验.md:61,2026-12-09
+hectorqin/reader-legado,reader-legado,独立库（fork=false）,,main,未知,2025-03-06,未知,未知,未知,155,未知,冻结,E1,追踪-2026-12-09-生态扩充与血缘核验.md:59,2026-12-09
+kukume/legado-web,legado-web,独立（fork=false）,,main,未知,2026-11-24,未知,未知,未知,16,未知,活跃,E1,追踪-2026-12-09-生态扩充与血缘核验.md:60,2026-12-09
+TttXxx36/legado-windows,legado-windows,独立桌面端,,未知,未知,2026-10-01,未知,未知,未知,15,未知,活跃,E3,追踪-2026-12-09-生态扩充与血缘核验.md:62,2026-12-09
+CCSSNE/legadoC,阅读Color,分支,,未知,未知,2026-12-01,未知,未知,未知,239,未知,活跃,E3,追踪-2026-12-09-生态扩充与血缘核验.md:63,2026-12-09
+skxingyu/legado-sk,阅读SK,二改（自述基于 Archive）,,未知,未知,2026-11-16,未知,未知,未知,22,未知,活跃,E3,追踪-2026-12-09-生态扩充与血缘核验.md:64,2026-12-09
+wangz-code/legado-edge-tts,edge-tts,独立 TTS,,未知,未知,2026-06-12,未知,未知,未知,37,未知,冻结；2026-12-09 核：原名 wangy-code（旧址 404），已改名,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§2,2026-12-09
+MxaHub/ReadCat-BookSource,ReadCat 书源插件,独立,,未知,未知,2024-11-10,未知,未知,未知,45,未知,冻结,E3,追踪-2026-12-09-生态扩充与血缘核验.md:23,2026-12-09
+Huizz021/Readcat-lite,Readcat-lite,二改,,未知,未知,2026-10-19,未知,未知,未知,1,未知,活跃,E3,追踪-2026-12-09-生态扩充与血缘核验.md:23,2026-12-09
+pengcw/legado.koplugin,legado.koplugin,独立插件,,未知,未知,2026-12-04,未知,未知,未知,321,未知,活跃,E3,追踪-2026-12-09-生态扩充与血缘核验.md:67,2026-12-09
+lukelzlz/legado-server,legado-server,独立服务端,,main,b2aa1e6,2026-12-09,无,无,未知,62,未知,活跃（2026-07-22 建仓，每日提交；625 文件/29.3MB）,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§3.1,2026-12-09
+FEI352/legado-server-rs,legado-server-rs,Rust 重写,lukelzlz/legado-server,main,18f2054,2026-12-09,无,无,未知,0,未知,活跃（2026-12-08 建仓，宣称 100% 兼容上游 API/DB）,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+aoaostar/legado,书源聚合站,独立（书源/规则索引）,,main,bdcd154,2026-12-09,无,无,未知,8403,未知,"活跃；自述 3,907 条书源",E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+Aminark/legado-ios,iOS 阅读器,独立（SwiftUI）,,main,71f70a7,2026-12-08,无,无,未知,390,未知,活跃；兼容 Legado 书源,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+suixincrazy/legado-tauri,Tauri 桌面壳,独立,,main,8f0ecfd,2026-12-09,无,无,未知,8,未知,活跃；规模过小,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+CCSSNE/legado-wiki,生态文档站,独立,,main,2917b36,2026-12-09,无,无,未知,68,未知,活跃；只作 E3 事实核对,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
