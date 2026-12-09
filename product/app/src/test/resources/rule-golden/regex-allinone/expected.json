@@ -1,0 +1,8 @@
+{
+  "tocUrl": "https://allinone.example/toc",
+  "chapters": [
+    { "title": "第一章 起", "url": "https://allinone.example/c/1" },
+    { "title": "第二章 承", "url": "https://allinone.example/c/2" },
+    { "title": "第三章 转", "url": "https://allinone.example/c/3" }
+  ]
+}

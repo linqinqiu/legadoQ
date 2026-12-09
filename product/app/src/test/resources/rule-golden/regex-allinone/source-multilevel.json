@@ -1,0 +1,11 @@
+{
+  "bookSourceUrl": "https://allinone.example",
+  "bookSourceName": "allinone 多级 &&",
+  "bookSourceGroup": "compat",
+  "enabled": true,
+  "ruleToc": {
+    "chapterList": ":<dd>[\\s\\S]*?</dd>&&href=\"([^\"]+)\"[^>]*>([^<]+)</a>",
+    "chapterName": "$2",
+    "chapterUrl": "$1"
+  }
+}

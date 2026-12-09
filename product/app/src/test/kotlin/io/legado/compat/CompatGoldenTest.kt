@@ -128,6 +128,37 @@ class CompatGoldenTest {
     }
 
     /**
+     * AllInOne 正则列表（`:` 起头的列表规则）：一个条目 = 一次匹配的全部分组，字段规则写 `$1`/`$2`。
+     *
+     * 同一条链路上再钉 `&&` 是**多级正则**而不是并集：前一级把所有匹配整段拼起来交给下一级，
+     * 条目分组只来自最后一级。语料里 `:` 起头的列表规则 35 条 / 34 源。
+     */
+    @Test
+    fun `regex-allinone：冒号列表 + 分组 + 多级 &&（L2）`() {
+        val dir = "rule-golden/regex-allinone"
+        val expected = h.expected("$dir/expected.json")
+        val tocUrl = expected.getValue("tocUrl").jsonPrimitive.content
+        val expectedChapters = expected.getValue("chapters").jsonArray
+        val requested = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            requested += url
+            if (url == tocUrl) h.fixture("$dir/toc.html")
+            else error("regex-allinone case 收到未预期请求：$url")
+        }
+
+        listOf("source.json", "source-multilevel.json").forEach { name ->
+            val chapters = runner.chapters(h.fixture("$dir/$name"), tocUrl)
+            assertEquals("$name 章数应与金标准一致", expectedChapters.size, chapters.size)
+            expectedChapters.forEachIndexed { i, el ->
+                val item = el.jsonObject
+                assertEquals("$name 第 ${i + 1} 章标题", item.getValue("title").jsonPrimitive.content, chapters[i].title)
+                assertEquals("$name 第 ${i + 1} 章地址", item.getValue("url").jsonPrimitive.content, chapters[i].url)
+            }
+        }
+        assertEquals("两个源各请求一次目录，不重复", listOf(tocUrl, tocUrl), requested)
+    }
+
+    /**
      * 列表规则与字段规则都用**裸 XPath**（不带 `@xpath:` 前缀）：语料里列表 274 条、字段 1,284 条。
      *
      * 字段用 `//a/text()` 而不是 `.//a/text()`：实测 `//` 写法按条目节点求值（两条不串），
