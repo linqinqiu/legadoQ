@@ -646,7 +646,11 @@ internal fun isXpathRule(rule: String): Boolean {
     val r = rule.trim()
     // 对齐原版 AnalyzeRule：显式 @xpath:/@xp: 前缀，或以 "/" 开头的裸 XPath（真实书源常不带前缀）都判为 XPath。
     // CSS 选择器不会以 "/" 开头、JSONPath 以 "$" 开头，故无副作用。
-    return XPATH_PREFIX.containsMatchIn(r) || r.startsWith("/")
+    //
+    // `./` / `.//` 起头的**相对** XPath 也算：语料里 55 个裸 XPath 列表源有 4 个用 `.//`，
+    // 以前它们被当成 CSS 选择器（`.//a` 当类名），Jsoup 选到 0 条 —— 症状是"整本书 0 章"，
+    // 不是报错。CSS 的类选择器是 `.foo`，点后面直接跟名字，不会跟 `/`，所以这个判别不会误伤。
+    return XPATH_PREFIX.containsMatchIn(r) || r.startsWith("/") || r.startsWith("./")
 }
 
 // @json: 显式前缀（原版 ruleStr.startsWith("@Json:")）：去掉后按 JSONPath 求值。

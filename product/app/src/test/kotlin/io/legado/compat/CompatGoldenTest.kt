@@ -219,8 +219,8 @@ class CompatGoldenTest {
     /**
      * 列表规则与字段规则都用**裸 XPath**（不带 `@xpath:` 前缀）：语料里列表 274 条、字段 1,284 条。
      *
-     * 字段用 `//a/text()` 而不是 `.//a/text()`：实测 `//` 写法按条目节点求值（两条不串），
-     * 而 `.//` 起头的规则被当成 CSS 选择器、取到 0 条——这是已登记的方言缺口，不在本 case 里钉。
+     * 两种写法都要成立：`//a/text()`（绝对）与 `.//a/text()`（相对，见下一个 case）。
+     * 曾经 `.//` 起头的规则被当成 CSS 选择器（`.//a` 当类名）取到 0 条 —— 症状是"整本书 0 章"。
      */
     @Test
     fun `xpath：列表与字段都用裸 XPath（L2）`() {
@@ -239,6 +239,34 @@ class CompatGoldenTest {
         h.assertRequestedSingle("xpath 搜索", "https://xpath.example/s?q=", requested)
         val items = expected.getValue("items").jsonArray
         assertEquals("条数应与金标准一致", expected.getValue("count").jsonPrimitive.int, found.size)
+        items.forEachIndexed { i, el ->
+            val item = el.jsonObject
+            assertEquals("第 ${i + 1} 条 name", item.getValue("name").jsonPrimitive.content, found[i].name)
+            assertEquals("第 ${i + 1} 条 bookUrl", item.getValue("bookUrl").jsonPrimitive.content, found[i].bookUrl)
+        }
+    }
+
+    /**
+     * 同一页、同样的结果，规则换成 `.//` 起头的**相对** XPath。
+     *
+     * 语料里 55 个裸 XPath 列表源有 4 个用 `.//`。它们以前落到 CSS 分支（`.//a` 被当类名），
+     * Jsoup 选到 0 条 —— 不报错，只是整本书 0 章，从界面上看不出来是哪条规则的问题。
+     * 这条判据钉的是「两种写法等价」，所以期望值直接复用绝对写法的 `expected.json`。
+     */
+    @Test
+    fun `xpath：相对写法与绝对写法等价（L2）`() {
+        val dir = "rule-golden/xpath"
+        val source = h.fixture("$dir/source-relative.json")
+        val expected = h.expected("$dir/expected.json")
+        val runner = RuleRunner { url ->
+            if (url.startsWith("https://xpath.example/s?q=")) h.fixture("$dir/page.html")
+            else error("xpath 相对写法收到未预期请求：$url")
+        }
+
+        val found = runner.search(source, "测试")
+
+        val items = expected.getValue("items").jsonArray
+        assertEquals("`.//` 起头的列表规则也要选得出条目", expected.getValue("count").jsonPrimitive.int, found.size)
         items.forEachIndexed { i, el ->
             val item = el.jsonObject
             assertEquals("第 ${i + 1} 条 name", item.getValue("name").jsonPrimitive.content, found[i].name)

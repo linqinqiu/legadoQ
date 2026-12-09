@@ -1,0 +1,12 @@
+{
+  "bookSourceUrl": "https://xpath.example",
+  "bookSourceName": "xpath 相对写法",
+  "bookSourceGroup": "compat",
+  "enabled": true,
+  "searchUrl": "https://xpath.example/s?q={{key}}",
+  "ruleSearch": {
+    "bookList": ".//ul[@class='nums']/li",
+    "name": ".//a/text()",
+    "bookUrl": ".//a/@href"
+  }
+}
