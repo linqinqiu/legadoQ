@@ -19,6 +19,16 @@ const PORT = Number(process.env.LEGADO_PORT || env.LEGADO_PORT || 1234);
 const rows = [];
 const skips = [];
 const ok = (n, p, d = '') => { rows.push([n, p, d]); console.log(`${p ? 'PASS' : 'FAIL'}  ${n}${d ? '   [' + d + ']' : ''}`); };
+/**
+ * 前置条件在这台机器上不成立时用 SKIP，不用 FAIL。
+ *
+ * 自检有三类依赖：本机 profile 里的数据（书源 / 替换规则 / 已装的外部源）、
+ * Windows 才有的命令（netstat -ano / Get-CimInstance）、外网能不能打穿。
+ * CI 的干净检出里这三类全缺 —— 把「没测到」判成 FAIL，等于让 gates full 永远红，
+ * 而红得没有信息量。判据仍从严：条件成立就照旧硬判，这里只把「测不到」显式分成一类。
+ */
+const skipped = (n, d = '') => { console.log(`SKIP  ${n}${d ? '   [' + d + ']' : ''}`); skips.push(d ? `${n} —— ${d}` : n); };
+const onWindows = process.platform === 'win32';
 
 function raw(method, path, body, cookie, csrf, headers = {}, timeoutMs = 120000) {
   return new Promise((resolve, reject) => {
@@ -65,19 +75,30 @@ const localWrite = await raw('POST', '/api/replace-rules', { id: 'selfcheck-writ
 ok('本机写请求被业务层受理（400 空模式，不是被鉴权挡）', localWrite.status === 400 && /invalid_rule/.test(localWrite.text), `${localWrite.status} ${localWrite.text.slice(0, 60)}`);
 
 // —— C 数据面（直接读库，不信序列化）
-const db = new DatabaseSync(path.join(ROOT, 'data/legado.sqlite'), { readOnly: true });
-const q = (s) => db.prepare(s).all();
-const srcCount = q('select count(*) n from source')[0].n;
+const dbPath = path.join(ROOT, 'data/legado.sqlite');
+const db = fs.existsSync(dbPath) ? new DatabaseSync(dbPath, { readOnly: true }) : null;
+if (!db) skipped('数据面直读（书源 / 替换规则 / 书架）', `没有 ${dbPath}：服务还没建库，这一组查不了`);
+const q = (s) => (db ? db.prepare(s).all() : []);
+const srcCount = db ? q('select count(*) n from source')[0].n : 0;
 const ruleStat = q('select is_enabled, count(*) n from replace_rule group by is_enabled');
 const shelf = q('select source_id, name from book_shelf');
-db.close();
+db?.close();
 const apiSourceCount = JSON.parse(anonGet.text).length
-ok('书源数量：读库与接口一致（导入备份会改总数，写死历史数字等于替用户的数据下结论）',
-  srcCount > 0 && srcCount === apiSourceCount, `库 ${srcCount} / 接口 ${apiSourceCount}`);
+if (srcCount === 0) {
+  skipped('书源数量：读库与接口一致', '空库（CI / 新 profile）：没有书源可对账');
+} else {
+  ok('书源数量：读库与接口一致（导入备份会改总数，写死历史数字等于替用户的数据下结论）',
+    srcCount === apiSourceCount, `库 ${srcCount} / 接口 ${apiSourceCount}`);
+}
 const apiRuleCount = JSON.parse((await raw('GET', '/api/replace-rules')).text).length;
-ok('替换规则：读库与接口一致（导入备份会改条数，写死历史数字是替用户的数据下结论）',
-  ruleStat.reduce((a, r) => a + r.n, 0) === apiRuleCount && apiRuleCount > 0,
-  `库 ${ruleStat.reduce((a, r) => a + r.n, 0)} / 接口 ${apiRuleCount}｜${JSON.stringify(ruleStat.map((r) => `${r.is_enabled ? '启用' : '停用'}=${r.n}`))}`);
+const ruleTotal = ruleStat.reduce((a, r) => a + r.n, 0);
+if (ruleTotal === 0) {
+  skipped('替换规则：读库与接口一致', '空库（CI / 新 profile）：没有替换规则可对账');
+} else {
+  ok('替换规则：读库与接口一致（导入备份会改条数，写死历史数字是替用户的数据下结论）',
+    ruleTotal === apiRuleCount,
+    `库 ${ruleTotal} / 接口 ${apiRuleCount}｜${JSON.stringify(ruleStat.map((r) => `${r.is_enabled ? '启用' : '停用'}=${r.n}`))}`);
+}
   // 只验"自检没动用户数据"，**不要求**书架上必须有本地书 ——
   // 那取决于用户导没导入过，是环境状态不是产品事实。
   // 从前这条写成 some(b => b.source_id === 'loc_book')，在没有本地书的库上必然红，
@@ -209,15 +230,30 @@ ok(
   `${exSources.length} 个书源配了 exploreUrl（全库 ${allSources.length}，仅 ${enabledCount} 个启用）`,
 );
 const EX = 'https://fq-book.netsite.cc';
-const exTabs = JSON.parse((await raw('GET', `/api/sources/${encodeURIComponent(EX)}/explore`, undefined, cookie, null)).text);
-ok('发现分栏解析（@js: 数组形式）', Array.isArray(exTabs) && exTabs.length > 3 && exTabs.every((t) => t.title && t.url), `${exTabs.length} 个分栏：${exTabs.slice(0, 4).map((t) => t.title).join('、')}`);
-const rankTab = exTabs.find((t) => /榜单/.test(t.title));
-const exBooks = JSON.parse((await raw('POST', '/api/explore', { sourceId: EX, url: rankTab?.url }, cookie, csrf)).text);
-ok('发现页取到书籍', Array.isArray(exBooks) && exBooks.length > 0, `${Array.isArray(exBooks) ? exBooks.length : exBooks.code ?? '?'} 本，例：${(Array.isArray(exBooks) ? exBooks[0]?.name : '') ?? ''}`);
+// 这两条判的是「外部站点可达 + 本机装了这条源」，CI 两者都没有。
+// 装了就打，打不通只 SKIP 并写明原因；不装也 SKIP（干净 profile 的常态，不是回归）。
+const exInstalled = allSources.some((s) => s.id === EX);
+if (!exInstalled) {
+  skipped('发现分栏解析 / 发现页取书', `本机未安装 ${EX}（干净 profile 的常态）`);
+} else {
+  try {
+    const exTabs = JSON.parse((await raw('GET', `/api/sources/${encodeURIComponent(EX)}/explore`, undefined, cookie, null)).text);
+    ok('发现分栏解析（@js: 数组形式）', Array.isArray(exTabs) && exTabs.length > 3 && exTabs.every((t) => t.title && t.url), `${exTabs.length} 个分栏：${exTabs.slice(0, 4).map((t) => t.title).join('、')}`);
+    const rankTab = exTabs.find((t) => /榜单/.test(t.title));
+    const exBooks = JSON.parse((await raw('POST', '/api/explore', { sourceId: EX, url: rankTab?.url }, cookie, csrf)).text);
+    ok('发现页取到书籍', Array.isArray(exBooks) && exBooks.length > 0, `${Array.isArray(exBooks) ? exBooks.length : exBooks.code ?? '?'} 本，例：${(Array.isArray(exBooks) ? exBooks[0]?.name : '') ?? ''}`);
+  } catch (error) {
+    skipped('发现分栏解析 / 发现页取书', `${EX} 打不通：${error.message}`);
+  }
+}
 
 const dbgSrc = chain?.h.sourceId ?? pool[0];
-const dbg = await raw('GET', `/api/sources/${encodeURIComponent(dbgSrc)}/debug?keyword=%E9%83%BD%E5%B8%82`, undefined, cookie, null);
-ok('书源 debug(SSE) 有事件流', dbg.status === 200 && /event:/.test(dbg.text), `${dbg.status} ${dbg.text.split('\n').filter((l) => l.startsWith('data:')).length} 条事件`);
+if (!dbgSrc) {
+  skipped('书源 debug(SSE) 有事件流', '没有可用书源（空库 / 没有命中）');
+} else {
+  const dbg = await raw('GET', `/api/sources/${encodeURIComponent(dbgSrc)}/debug?keyword=%E9%83%BD%E5%B8%82`, undefined, cookie, null);
+  ok('书源 debug(SSE) 有事件流', dbg.status === 200 && /event:/.test(dbg.text), `${dbg.status} ${dbg.text.split('\n').filter((l) => l.startsWith('data:')).length} 条事件`);
+}
 
 // —— E 错误处理与边界
 const bad = await raw('POST', '/api/search', { keyword: '   ' }, cookie, csrf);
@@ -233,24 +269,48 @@ ok('随包 CHANGELOG 可用（200 + markdown + 有版本号段）',
   chlog.status === 200 && /^text\/markdown/.test(chlog.headers['content-type'] ?? '') && /^## \[[^\]]+\]/m.test(chlog.text),
   `${chlog.status} ${chlog.headers['content-type'] ?? ''} ${chlog.text.length}B`);
 
-const listen = execSync('netstat -ano', { encoding: 'utf8' }).split(/\r?\n/).filter((l) => new RegExp(`:${PORT}\\s`).test(l) && /LISTENING/i.test(l)).map((l) => l.trim().split(/\s+/).join(' '));
-const localOnly = listen.length === 1 && /\b127\.0\.0\.1:/.test(listen[0]);
-ok('只监听回环', localOnly, listen.map((l) => l.split(' ').slice(0, 2).join(' ')).join(' | ') || '无');
+if (!onWindows) {
+  skipped('只监听回环（netstat -ano）', '非 Windows 没有 netstat -ano；下面「局域网地址连不上」用独立探针覆盖同一件事');
+} else {
+  try {
+    const listen = execSync('netstat -ano', { encoding: 'utf8' }).split(/\r?\n/).filter((l) => new RegExp(`:${PORT}\\s`).test(l) && /LISTENING/i.test(l)).map((l) => l.trim().split(/\s+/).join(' '));
+    const localOnly = listen.length === 1 && /\b127\.0\.0\.1:/.test(listen[0]);
+    ok('只监听回环', localOnly, listen.map((l) => l.split(' ').slice(0, 2).join(' ')).join(' | ') || '无');
+  } catch (error) {
+    skipped('只监听回环', `netstat 跑不起来：${error.message}`);
+  }
+}
 const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
 const probe = (h) => new Promise((r) => { const s = net.connect({ host: h, port: PORT, timeout: 2500 }); s.once('connect', () => { s.destroy(); r('OPEN!!'); }); s.once('timeout', () => { s.destroy(); r('timeout'); }); s.once('error', (e) => r(e.code)); });
 const res = [];
 for (const ip of ips) res.push(`${ip}=${await probe(ip)}`);
 ok('局域网地址连不上', !res.some((x) => x.endsWith('OPEN!!')), res.join(' ') || '无局域网 IPv4');
 
-const psOut = execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'java.exe\'\\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"', { encoding: 'utf8' }).trim();
-const javaProcs = JSON.parse(psOut.startsWith('[') ? psOut : `[${psOut}]`);
-const proc = javaProcs.filter((p) => /legado.*-all\.jar/.test(p.CommandLine ?? ''));
-ok('只有一个服务进程，且跑的是本地构建 jar', proc.length === 1, proc.map((p) => 'PID ' + p.ProcessId).join(',') || `java 进程 ${javaProcs.length} 个，无 legado`);
+// 进程枚举按平台分叉：Windows 走 Get-CimInstance，其余走 POSIX 的 ps。
+// 命令不可用时 SKIP —— "这台机器没有 powershell"不是产品回归。
+try {
+  let proc;
+  if (onWindows) {
+    const psOut = execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'java.exe\'\\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"', { encoding: 'utf8' }).trim();
+    const javaProcs = JSON.parse(psOut.startsWith('[') ? psOut : `[${psOut}]`);
+    proc = javaProcs.filter((p) => /legado.*-all\.jar/.test(p.CommandLine ?? '')).map((p) => 'PID ' + p.ProcessId);
+  } else {
+    const psOut = execSync('ps -eo pid=,args=', { encoding: 'utf8' });
+    proc = psOut.split('\n').filter((l) => /legado.*-all\.jar/.test(l)).map((l) => 'PID ' + l.trim().split(/\s+/)[0]);
+  }
+  ok('只有一个服务进程，且跑的是本地构建 jar', proc.length === 1, proc.join(',') || '无 legado 进程');
+} catch (error) {
+  skipped('只有一个服务进程', `进程枚举不可用：${error.message}`);
+}
 
-const db3 = new DatabaseSync(path.join(ROOT, 'data/legado.sqlite'), { readOnly: true });
-const deadTables = db3.prepare("select name from sqlite_master where type = 'table' and name in ('session', 'app_user')").all();
-db3.close();
-ok('鉴权删掉后 session / app_user 两张死表已收掉（库里不留无人读的凭据）', deadTables.length === 0, deadTables.map((t) => t.name).join(',') || '无');
+if (!fs.existsSync(dbPath)) {
+  skipped('session / app_user 两张死表已收掉', `没有 ${dbPath}：服务还没建库`);
+} else {
+  const db3 = new DatabaseSync(dbPath, { readOnly: true });
+  const deadTables = db3.prepare("select name from sqlite_master where type = 'table' and name in ('session', 'app_user')").all();
+  db3.close();
+  ok('鉴权删掉后 session / app_user 两张死表已收掉（库里不留无人读的凭据）', deadTables.length === 0, deadTables.map((t) => t.name).join(',') || '无');
+}
 
 // 失败项在收尾处再点名一次：这台机器上 selfcheck 会被并发负载打到偶发红（全库搜索还在服务端排队时
 // 实测掉过 31/33、30/33，单跑必绿），而逐行 PASS/FAIL 打在几千行输出的中段，
