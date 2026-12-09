@@ -1,0 +1,12 @@
+{
+  "bookSourceUrl": "https://pg.example",
+  "bookSourceName": "nextToc 链",
+  "bookSourceGroup": "compat",
+  "enabled": true,
+  "ruleToc": {
+    "chapterList": ".toc a",
+    "chapterName": "text",
+    "chapterUrl": "href",
+    "nextTocUrl": "a.next@href"
+  }
+}

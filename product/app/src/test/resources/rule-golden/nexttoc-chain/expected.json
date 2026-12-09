@@ -1,0 +1,9 @@
+{
+  "tocUrl": "https://pg.example/toc1",
+  "chapters": [
+    { "title": "第一章", "url": "https://pg.example/c/1" },
+    { "title": "第二章", "url": "https://pg.example/c/2" },
+    { "title": "第三章", "url": "https://pg.example/c/3" }
+  ],
+  "requests": ["https://pg.example/toc1", "https://pg.example/toc2"]
+}

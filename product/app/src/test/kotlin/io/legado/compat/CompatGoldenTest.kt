@@ -128,6 +128,45 @@ class CompatGoldenTest {
     }
 
     /**
+     * `nextTocUrl` 链式翻页：顺序、`index` 连续、回环守卫与**请求序列**。
+     *
+     * 现有 `RuleRunnerTest` 只断言「三章都在」，既没断言顺序，也没断言只请求两次：
+     * 改成「先抓完再排序」或回环守卫失效多抓一轮，它仍然通过。语料里 `nextTocUrl` 非空 1,515 源。
+     */
+    @Test
+    fun `nexttoc-chain：翻页顺序、回环守卫与请求序列（L2 + L3）`() {
+        val dir = "rule-golden/nexttoc-chain"
+        val expected = h.expected("$dir/expected.json")
+        val toc1 = expected.getValue("tocUrl").jsonPrimitive.content
+        val toc2 = "https://pg.example/toc2"
+        val requests = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            requests += url
+            when (url) {
+                toc1 -> h.fixture("$dir/toc1.html")
+                toc2 -> h.fixture("$dir/toc2.html")
+                else -> error("nexttoc-chain case 收到未预期请求：$url")
+            }
+        }
+
+        val chapters = runner.chapters(h.fixture("$dir/source.json"), toc1)
+
+        val expectedChapters = expected.getValue("chapters").jsonArray
+        assertEquals("章数应与金标准一致", expectedChapters.size, chapters.size)
+        expectedChapters.forEachIndexed { i, el ->
+            val item = el.jsonObject
+            assertEquals("第 ${i + 1} 章标题", item.getValue("title").jsonPrimitive.content, chapters[i].title)
+            assertEquals("第 ${i + 1} 章地址", item.getValue("url").jsonPrimitive.content, chapters[i].url)
+            assertEquals("第 ${i + 1} 章 index 应连续", i, chapters[i].index)
+        }
+        assertEquals(
+            "请求序列：第二页回环指回第一页，不得再抓一次",
+            expected.getValue("requests").jsonArray.map { it.jsonPrimitive.content },
+            requests,
+        )
+    }
+
+    /**
      * AllInOne 正则列表（`:` 起头的列表规则）：一个条目 = 一次匹配的全部分组，字段规则写 `$1`/`$2`。
      *
      * 同一条链路上再钉 `&&` 是**多级正则**而不是并集：前一级把所有匹配整段拼起来交给下一级，
