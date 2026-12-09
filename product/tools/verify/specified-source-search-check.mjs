@@ -13,6 +13,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { ROOT, OUT, SHOTS, BASE, launchOptions, acceptAgreement } from './env.mjs'
+import { skipUnlessSources } from './preconditions.mjs'
+
+await skipUnlessSources(2, '「指定书源」下拉要有 2 个以上书源（空库上只剩一句「请选择」）')
 
 const require = createRequire(path.join(ROOT, 'web/package.json'))
 const puppeteer = require('puppeteer-core')

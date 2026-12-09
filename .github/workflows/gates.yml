@@ -166,12 +166,26 @@ jobs:
             CHROME="$(command -v google-chrome)"
           fi
           echo "LEGADO_CHROME=$CHROME" >> "$GITHUB_ENV"
+          # 脚本侧读 LEGADO_CHROME；服务端「拉真浏览器」那条（/api/sources/login-probe）读 LEGADO_BROWSER_PATH
+          echo "LEGADO_BROWSER_PATH=$CHROME" >> "$GITHUB_ENV"
           chmod +x gradlew
           # 四步一体：web dist → dist-check → :app:fatJar → bundled-ui-check
           npm run build
 
       - name: 起服务
         run: node start.mjs --no-open
+
+      - name: 起前端 dev（5174，阅读进度探针要它）
+        # reader-progress-check 打的是设置页那种「跑 vite dev、/api 反代 1234」的环境，
+        # 不是包内前端。没有这一支它 4 条全红，且红得像产品坏了。
+        run: |
+          nohup npm --prefix web run dev > /tmp/vite-dev.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:5174/ && exit 0
+            sleep 2
+          done
+          echo "vite dev 60 秒没起来：" && tail -40 /tmp/vite-dev.log
+          exit 1
 
       - name: 跑全部门禁（串行，失败继续跑完再汇总）
         run: |

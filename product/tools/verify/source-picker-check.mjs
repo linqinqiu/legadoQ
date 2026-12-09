@@ -16,6 +16,7 @@
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { ROOT, SHOTS, BASE, launchOptions, acceptAgreement } from './env.mjs'
+import { skipUnlessSources } from './preconditions.mjs'
 
 const require = createRequire(path.join(ROOT, 'web/package.json'))
 const puppeteer = require('puppeteer-core')
@@ -53,6 +54,8 @@ const clickByText = (page, selector, text) => page.evaluate((sel, needle) => {
   node.click()
   return true
 }, selector, text)
+
+await skipUnlessSources(2, '选源口判据要至少 2 个书源（空库上只剩一句「请选择」）')
 
 const browser = await puppeteer.launch(launchOptions())
 let failed = 0

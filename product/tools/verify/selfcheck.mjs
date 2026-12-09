@@ -186,6 +186,10 @@ if (chain) {
     `${chain.det.name}｜${chain.n} 章｜《${chain.title}》${chain.len} 字｜${JSON.stringify(chain.sample)}…`)
 } else if (chainStuckUpstream) {
   skips.push(`详情→目录→正文 / 净化 A/B —— 试了 ${chainTried.length} 个候选全部停在详情或目录（域名连不上或站已关），不是代码回归。要覆盖这两项：启用一个确认存活的源后重跑，或 node tools/verify/chaincheck.mjs <源> <关键词>`)
+} else if (chainTried.length === 0 && hits.length === 0) {
+  // 一条命中都没有（空书库 / 关键字没命中）：没有对象可测，属"没测到"。
+  // 书库有货却一条都搜不出来，交给上面「多源并发搜索出结果」那条判 FAIL。
+  skips.push('详情→目录→正文 / 净化 A/B —— 本次搜索 0 条命中（空库或关键字没命中），无对象可测。有书库时这条由「多源并发搜索出结果」兜住')
 } else {
   ok('详情→目录→正文 全链路', false, `未取到正文（试了 ${chainTried.length} 个候选：${chainTried.slice(0, 3).join('; ') || '没有可用命中'}）`)
 }

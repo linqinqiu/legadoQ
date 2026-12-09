@@ -17,6 +17,7 @@
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { ROOT, SHOTS, BASE, launchOptions } from './env.mjs'
+import { skipUnlessSources } from './preconditions.mjs'
 
 const require = createRequire(path.join(ROOT, 'web/package.json'))
 const puppeteer = require('puppeteer-core')
@@ -25,6 +26,9 @@ const A_ID = `https://health-a-${STAMP}.test/`
 const B_ID = `https://health-b-${STAMP}.test/`
 const TAG = '体检异常'
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// 体检弹窗的「超过 300 个源不自动开跑」只在整库规模下成立；空库上它会（正确地）直接开跑
+await skipUnlessSources(300, '「整库规模下不自动开跑」要 >300 个书源')
 
 const results = []
 const check = (name, condition, detail = '') => results.push({ name, ok: !!condition, detail })

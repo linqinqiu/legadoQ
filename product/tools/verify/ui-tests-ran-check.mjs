@@ -20,8 +20,12 @@ const results = []
 const record = (name, state, detail = '') => results.push({ name, state, detail })
 
 if (!fs.existsSync(DIR)) {
-  console.log(`ui-tests-ran-check: 找不到 ${DIR} —— :app:test 没跑过，无从判起`)
-  process.exit(1)
+  // 这条门禁的语义是"该跑却没跑"：它只对**跑过 :app:test 的流水线**有意义
+  // （build-jar.yml 在 :app:test 之后调它）。gates full 只构建 jar、不跑后端测试，
+  // 那里没有测试结果目录是正常状态，红在这里等于把"没测到"报成"测了但坏了"。
+  console.log(`ui-tests-ran-check: SKIP —— 找不到 ${DIR}，这条流水线没跑过 :app:test，无从判起`)
+  console.log('  该跑却没跑的场景由 build-jar.yml（:app:test 之后）兜住。')
+  process.exit(0)
 }
 
 for (const cls of WATCHED) {

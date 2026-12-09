@@ -11,6 +11,7 @@
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { ROOT, SHOTS, BASE, launchOptions } from './env.mjs'
+import { skipUnlessSources } from './preconditions.mjs'
 
 const require = createRequire(path.join(ROOT, 'web/package.json'))
 const puppeteer = require('puppeteer-core')
@@ -94,6 +95,8 @@ const SCAN = () => {
   }
 }
 
+await skipUnlessSources(1000, '压力测试要 ≥1000 个书源（虚拟滚动 / 整库筛选的规模效应）')
+
 const browser = await puppeteer.launch(launchOptions())
 try {
   const page = await browser.newPage()
@@ -111,7 +114,7 @@ try {
     }
     return { total: list.length, enabled: list.filter(item => item.enabled).length, distinctGroups: groups.size, longestName: list.reduce((best, item) => (item.name.length > (best?.name.length ?? 0) ? item : best), null)?.name ?? '' }
   })
-  check('本机书源规模足以构成压力测试（<1000 时这一条门禁没有意义）', scale.total >= 1000, `共 ${scale.total}，启用 ${scale.enabled}，标签去重后 ${scale.distinctGroups} 组，最长名「${scale.longestName}」`)
+  console.log(`  书库规模：共 ${scale.total}，启用 ${scale.enabled}，标签去重后 ${scale.distinctGroups} 组，最长名「${scale.longestName}」`)
 
   for (const view of VIEWS) {
     for (const target of PAGES) {
