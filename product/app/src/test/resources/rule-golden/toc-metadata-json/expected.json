@@ -1,0 +1,9 @@
+{
+  "tocUrl": "https://golden.example/toc/meta",
+  "chapters": [
+    { "title": "第一章 免费", "url": "https://golden.example/c/1", "isVolume": false, "isVip": false, "isPay": false, "updateTime": null },
+    { "title": "第二章 会员", "url": "https://golden.example/c/2", "isVolume": false, "isVip": true, "isPay": false, "updateTime": "2026-11-01 08:00" },
+    { "title": "第三章 付费", "url": "https://golden.example/c/3", "isVolume": false, "isVip": true, "isPay": true, "updateTime": "2026-11-02" },
+    { "title": "卷一头", "url": "", "isVolume": true, "isVip": false, "isPay": false, "updateTime": null }
+  ]
+}

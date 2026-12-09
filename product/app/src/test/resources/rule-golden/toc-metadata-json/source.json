@@ -1,0 +1,14 @@
+{
+  "bookSourceUrl": "https://golden.example",
+  "bookSourceName": "金标准·目录元数据",
+  "bookSourceType": 0,
+  "ruleToc": {
+    "chapterList": "$.chapters",
+    "chapterName": "$.title",
+    "chapterUrl": "$.url",
+    "isVolume": "$.volume",
+    "isVip": "$.vip",
+    "isPay": "$.pay",
+    "updateTime": "$.time"
+  }
+}

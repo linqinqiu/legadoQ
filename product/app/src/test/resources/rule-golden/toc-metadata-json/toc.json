@@ -1,0 +1,8 @@
+{
+  "chapters": [
+    { "title": "第一章 免费", "url": "https://golden.example/c/1", "volume": "0", "vip": "", "pay": "0", "time": "" },
+    { "title": "第二章 会员", "url": "https://golden.example/c/2", "volume": "false", "vip": "true", "pay": "false", "time": "2026-11-01 08:00" },
+    { "title": "第三章 付费", "url": "https://golden.example/c/3", "volume": "0", "vip": "1", "pay": "1", "time": "2026-11-02" },
+    { "title": "卷一头", "url": "", "volume": "true", "vip": "false", "pay": "false", "time": "" }
+  ]
+}

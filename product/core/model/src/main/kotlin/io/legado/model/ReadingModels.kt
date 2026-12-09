@@ -34,6 +34,11 @@ import kotlinx.serialization.Serializable
     val isVolume: Boolean = false,
     /** `ruleToc.isVip`：null / false / 0 / "" 都按非 VIP 处理（与上游一致）。 */
     val isVip: Boolean = false,
+    /**
+     * `ruleToc.isPay`：付费标记，布尔语义与 [isVip] 完全一致（上游 `isTrue()` 等价：
+     * 取不到 / null / false / 0 / "" 都算非付费）。此前只实现了 isVip，两种付费标记只认了一种。
+     */
+    val isPay: Boolean = false,
     /** `ruleToc.updateTime` 的原文；源没配置或取不到时为 null。 */
     val updateTime: String? = null,
 )

@@ -104,7 +104,6 @@
 | `respondTime` | 7,000 | 体检结果写在独立的 `source_health` 表（`SourceHealth`），不回写书源 JSON |
 | `downloadUrls` | 223 | 客户端「下载全本」规则，服务端没有下载队列（按章缓存是另一套语义；导入会告警） |
 | `canReName` | 169 | 客户端允许重命名书名的开关（服务端不限制重命名，导入会告警） |
-| `isPay` | 23 | `RuleRunner.chaptersImpl` 只读 `ruleToc.isVip`（取不到 / `0` / `false` / `null` 都算非 VIP），`isPay` 未读 |
 | `coverDecodeJs` | 1 | 无读取点 |
 | `eventListener` | 1 | Android 生命周期钩子，服务端无对应阶段 |
 | `customButton` | 1 | 客户端自定义按钮 |
@@ -116,6 +115,10 @@
 （缺省 true，与上游字段默认值一致），判据见 `DatabaseTest`「discovery listing skips sources with enabledExplore false」。
 另 `bookUrlPattern` / `downloadUrls` / `canReName` 三个客户端字段仍不执行，但导入时已逐条点名告警
 （`SourceCodec.scanIncompatibilities`，判据 `SourceRepositoryTest`「导入回传客户端专属字段告警」）。
+`isPay`（23 源）也已不再属于本表：`RuleRunner.chaptersImpl` 按与 `isVip` 相同的布尔语义读取
+（取不到 / `null` / `false` / `0` / `""` 都算非付费），并随章节 JSON 输出；目录元数据三件套
+（`isVolume` / `isVip` / `isPay` / `updateTime`）的**规则取值**判据见 `CompatGoldenTest`
+「toc 目录元数据：isVolume、isVip、isPay、updateTime 规则取值（L2）」。
 
 ## 7. 想验证某条说法，跑这三条
 

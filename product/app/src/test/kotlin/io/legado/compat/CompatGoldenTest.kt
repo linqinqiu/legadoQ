@@ -9,6 +9,7 @@ import io.legado.rules.loginUiVersion
 import io.legado.rules.parseLoginUi
 import io.legado.rules.renderLoginUiV2
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -81,6 +82,48 @@ class CompatGoldenTest {
             val item = el.jsonObject
             assertEquals("第 ${i + 1} 章标题", item.getValue("title").jsonPrimitive.content, chapters[i].title)
             assertEquals("第 ${i + 1} 章地址", item.getValue("url").jsonPrimitive.content, chapters[i].url)
+        }
+    }
+
+    /**
+     * 目录元数据的**规则取值**路径（不是 formatJs 改写）：isVolume / isVip / isPay / updateTime。
+     * 此前只覆盖 formatJs，三件套规则零判据；isPay 连实现都没有（与 isVip 不对称）。
+     */
+    @Test
+    fun `toc 目录元数据：isVolume、isVip、isPay、updateTime 规则取值（L2）`() {
+        val dir = "rule-golden/toc-metadata-json"
+        val source = h.fixture("$dir/source.json")
+        val expected = h.expected("$dir/expected.json")
+        val tocUrl = expected.getValue("tocUrl").jsonPrimitive.content
+        val runner = h.offlineRunner(mapOf(tocUrl to h.fixture("$dir/toc.json")))
+
+        val chapters = runner.chapters(source, tocUrl)
+
+        val expectedChapters = expected.getValue("chapters").jsonArray
+        assertEquals("章数应与金标准一致", expectedChapters.size, chapters.size)
+        expectedChapters.forEachIndexed { i, el ->
+            val item = el.jsonObject
+            val chapter = chapters[i]
+            assertEquals("第 ${i + 1} 章标题", item.getValue("title").jsonPrimitive.content, chapter.title)
+            assertEquals("第 ${i + 1} 章地址", item.getValue("url").jsonPrimitive.content, chapter.url)
+            listOf("isVolume", "isVip", "isPay").forEach { field ->
+                val actual = when (field) {
+                    "isVolume" -> chapter.isVolume
+                    "isVip" -> chapter.isVip
+                    else -> chapter.isPay
+                }
+                assertEquals(
+                    "第 ${i + 1} 章 $field",
+                    item.getValue(field).jsonPrimitive.content.toBoolean(),
+                    actual,
+                )
+            }
+            val expectedTime = item.getValue("updateTime")
+            if (expectedTime is JsonNull) {
+                assertNull("第 ${i + 1} 章 updateTime 应为 null", chapter.updateTime)
+            } else {
+                assertEquals("第 ${i + 1} 章 updateTime", expectedTime.jsonPrimitive.content, chapter.updateTime)
+            }
         }
     }
 

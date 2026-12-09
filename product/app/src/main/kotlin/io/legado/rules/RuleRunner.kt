@@ -790,6 +790,7 @@ class RuleRunner(
         val url: String,
         val isVolume: Boolean,
         val isVip: Boolean,
+        val isPay: Boolean,
         val updateTime: String?,
     )
 
@@ -851,6 +852,7 @@ class RuleRunner(
                     url = entry.url,
                     isVolume = entry.isVolume,
                     isVip = entry.isVip,
+                    isPay = entry.isPay,
                     updateTime = entry.updateTime,
                 )
             }
@@ -867,6 +869,7 @@ class RuleRunner(
                 "url" to chapter.url,
                 "isVolume" to chapter.isVolume,
                 "isVip" to chapter.isVip,
+                "isPay" to chapter.isPay,
                 "updateTime" to chapter.updateTime,
             )
         }
@@ -980,6 +983,8 @@ class RuleRunner(
                 url = stringValue(values[2]) ?: original.url,
                 isVolume = values[3] as? Boolean ?: original.isVolume,
                 isVip = values[4] as? Boolean ?: original.isVip,
+                // formatJs 的返回数组是 7 槽（上游同样不含 isPay），值只能沿用规则取值结果。
+                isPay = original.isPay,
                 updateTime = if (values[5] == null) null else stringValue(values[5]) ?: original.updateTime,
             )
         }
@@ -1020,7 +1025,11 @@ class RuleRunner(
         if (seedVars.isNotEmpty()) chapterNodes.forEach { it.seedVariables(seedVars) }
         val isVolumeRule = rule.string("isVolume")?.trim()
         val isVipRule = rule.string("isVip")?.trim()?.takeIf { it.isNotEmpty() }
+        val isPayRule = rule.string("isPay")?.trim()?.takeIf { it.isNotEmpty() }
         val updateTimeRule = rule.string("updateTime")?.trim()?.takeIf { it.isNotEmpty() }
+        // 上游 `String?.isTrue()`：只有真值文本算 true，取不到 / null / false / 0 / "" 都算 false。
+        fun flag(value: String?): Boolean = value != null && value.isNotEmpty() && value != "0" &&
+            !value.equals("false", ignoreCase = true) && !value.equals("null", ignoreCase = true)
         val items = chapterNodes.mapNotNull { node ->
             val isVolume = isVolumeRule?.let { node.value(it, jsSandbox, body, pageUrl) }
                 ?.trim()?.let { it.isNotEmpty() && it != "0" && it != "false" } ?: false
@@ -1028,13 +1037,12 @@ class RuleRunner(
             val name = node.value(rule.string("chapterName"), jsSandbox, body, pageUrl).orEmpty()
             // 卷分组头可无正文地址；普通章节没有地址则丢弃（维持原行为）。
             if (chapterHref == null && !isVolume) return@mapNotNull null
-            // 上游语义：isVip 取不到 / null / false / 0 / "" 都算非 VIP。
-            val vipText = isVipRule?.let { node.value(it, jsSandbox, body, pageUrl) }?.trim()
-            val isVip = vipText != null && vipText.isNotEmpty() && vipText != "0" &&
-                !vipText.equals("false", ignoreCase = true) && !vipText.equals("null", ignoreCase = true)
+            // 上游语义：isVip / isPay 取不到 / null / false / 0 / "" 都算 false。
+            val isVip = flag(isVipRule?.let { node.value(it, jsSandbox, body, pageUrl) }?.trim())
+            val isPay = flag(isPayRule?.let { node.value(it, jsSandbox, body, pageUrl) }?.trim())
             val updateTime = updateTimeRule?.let { node.value(it, jsSandbox, body, pageUrl) }
                 ?.trim()?.takeIf { it.isNotEmpty() }
-            TocEntry(name, chapterHref ?: "", isVolume, isVip, updateTime)
+            TocEntry(name, chapterHref ?: "", isVolume, isVip, isPay, updateTime)
         }
         val nextRaw = if (!followNext || nextRule.isEmpty()) "" else NodeValue.document(body)
             .also { it.seedVariables(seedVars) }
