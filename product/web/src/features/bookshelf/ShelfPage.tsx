@@ -493,7 +493,7 @@ export function ShelfPage({
           />
           <button
             type="button"
-            className="shelf-import-btn"
+            className="shelf-import-btn is-primary"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
             title="导入本地 TXT 或 EPUB 小说"

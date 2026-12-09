@@ -1,0 +1,212 @@
+/* ============================================================
+ * UI v4 —— 外壳统一层（2026-12-10）
+ *
+ * 只统一骨架：页头 / 控件 / 卡片 / 空状态。配色交给 7 套皮肤，阅读器交给 reader-v3.css。
+ * 来源与规则见 docs/design/UI-V4.md：
+ *   · shadcn-ui/ui（MIT）—— 圆角阶梯与四层令牌的命名
+ *   · radix-ui/colors（MIT）—— 灰分「底 / 边 / 字」三档
+ *   · readest / koodo（AGPL）—— **只看截图，不取代码**（AGPL 与本仓 GPL-3.0 不兼容）
+ *
+ * 为什么是覆盖层而不是改原文件：styles.css 有 6,900 行、被 1,500 多条前端判据间接依赖，
+ * 就地改写会把「改一个高度」变成「改一处、红一片」。这里全部用选择器覆盖，
+ * 特异度够就生效，回退只需删掉 main.tsx 里那一行 import。
+ * ============================================================ */
+
+:root {
+  --ui4-ctl: 32px;
+  --ui4-r-ctl: 8px;
+  --ui4-r-card: 12px;
+  --ui4-gap: 8px;
+  --ui4-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ---------- 1. 页头：一种尺度 ----------
+ * 原来 书架 23px / 设置 28–38 / 发现 26–34 / 书库 hero 28–38 / 书源侧栏 17px，五个数。
+ * 现在只有两档：页面标题与 hero。 */
+
+.page-title h1,
+.shelf-bar h1,
+.explore-header h1,
+.library-hero h1 {
+  font-family: Georgia, "Noto Serif SC", serif;
+  font-size: clamp(24px, 2.1vw, 30px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+}
+
+/* 书库首页是唯一带 hero 的页：比普通页标题大一档，但不再大两档。 */
+.library-hero h1 { font-size: clamp(28px, 2.6vw, 34px); }
+
+.page-title p,
+.explore-header p,
+.library-hero p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.shelf-bar h1 small { font-size: 13px; font-weight: 500; }
+
+/* ---------- 2. 控件：一个高度、一个圆角 ---------- */
+
+.primary-button,
+.subtle-button,
+.ghost-button,
+.secondary-button,
+.shelf-import-btn,
+.shelf-batch-btn,
+.rules-setting-btn {
+  min-height: var(--ui4-ctl);
+  border-radius: var(--ui4-r-ctl);
+  font-size: 13px;
+}
+
+.primary-button,
+.subtle-button,
+.ghost-button,
+.secondary-button,
+.shelf-import-btn,
+.shelf-batch-btn {
+  padding-inline: 12px;
+}
+
+/* 书架工具条：主操作实底，其余描边 —— 原来「导入本地」和「分章规则」长得一模一样，
+ * 一排看过去没有主次。 */
+.shelf-import-btn.is-primary {
+  border-color: transparent;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+}
+.shelf-import-btn.is-primary:hover {
+  border-color: transparent;
+  background: var(--accent-solid-hover);
+  color: var(--on-accent);
+}
+
+/* 工具条分组：同一行控件之间 8px，组与组之间用一条竖线隔开。 */
+.shelf-header-actions { gap: var(--ui4-gap); }
+.shelf-sort {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.shelf-sort .ui-select-trigger {
+  min-height: var(--ui4-ctl);
+  border-radius: var(--ui4-r-ctl);
+}
+.shelf-sort-direction {
+  width: var(--ui4-ctl);
+  height: var(--ui4-ctl);
+  /* styles.css:4496 有一条全局 `button { min-height: 34px }`，只写 height 会被它撑回 34，
+   * 实测这一排里只有这颗按钮比邻居高 2px。 */
+  min-height: var(--ui4-ctl);
+  border-radius: var(--ui4-r-ctl);
+}
+
+/* 分段控件（书架布局 三选一）：外框 8px、内块 6px，块高 28。
+ * 总高 = 28 + 2×2(padding) + 2×1(border) = 34，比同排控件高 2px —— padding 收到 1px 才落在 32。 */
+.shelf-layout-picker {
+  padding: 1px;
+  border-radius: var(--ui4-r-ctl);
+}
+.shelf-layout-picker button {
+  width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+}
+
+/* ---------- 3. 卡片：静止不投影 ---------- */
+
+.shelf-card {
+  border-radius: var(--ui4-r-card);
+  box-shadow: none;
+}
+.shelf-card:hover {
+  transform: none;
+  box-shadow: var(--elev-1);
+}
+
+/* 设置页的分组列表与搜索框 */
+.settings-rows { border-radius: var(--ui4-r-card); }
+.settings-section { margin-top: 26px; }
+.settings-search {
+  max-width: none;
+  border-radius: var(--ui4-r-ctl);
+}
+
+/* ---------- 4. 空状态不是卡片 ----------
+ * 书源页没选中时，`.source-editor` 那张卡会撑成一整块 1000×400 的白板，
+ * 里面只有图标 + 两行字。去掉卡片的边框与底色，让它浮在页面底上。 */
+
+.source-editor.empty-editor {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 书源侧栏：衬线只留给页面级标题，侧栏这一档改成无衬线 —— 原来 17px 衬线的「书源」
+ * 和右边 30px 衬线的「书源管理」在同一屏里争主次。 */.source-sidebar-heading {
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 「N 个书源有自定义位置」+「清除自定义顺序」原来挤在一行：320px 的侧栏里那段说明有 30 多个字，
+ * 按钮被顶到右边缘、压在上一条筛选框下沿。让它自己占一行，按钮跟在下面左对齐。
+ * 侧栏没有统一内边距（每个子块自己带 padding），所以这里必须补 16px，否则这段说明会贴着
+ * 侧栏左边界、比上下所有元素都靠外 16px —— 实测 x=0，邻居 x=16。 */
+.source-order-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding-inline: 16px;
+}
+.source-order-bar .subtle-button { align-self: flex-start; }
+
+.source-create-btn,
+.source-import-toggle {
+  min-height: var(--ui4-ctl);
+  border-radius: var(--ui4-r-ctl);
+}
+
+/* ---------- 5. 书库首页的搜索框：按钮从"贴边的方块"改成内嵌胶囊 ---------- */
+
+.library-hero form {
+  height: 52px;
+  gap: 8px;
+  padding: 4px 4px 4px 16px;
+  border-radius: var(--ui4-r-card);
+}
+.library-hero form .primary-button {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 9px;
+}
+
+/* 「继续阅读」那条进度：轨道用 --surface-muted，在白卡上几乎与底同色，
+ * 于是只剩一段悬空的蓝线，读不出「一共多长、读到哪」。轨道改用 ink 的一层淡染，
+ * 深浅主题都成立（--ink 在深色主题里是亮的，同样比卡面更明显）。 */
+.shelf-resume-track {
+  height: 4px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* ---------- 6. 加载态不占版面 ----------
+ * styles.css:4791 给 .explore-loading 铺了一层淡色底 + 大圆角，又靠 flex:1 撑满剩余高度，
+ * 实测是一块 1152×607 的板子里只有一个转圈图标 —— 读起来像页面坏了。
+ * 加载中不需要"容器"，让转圈直接浮在页面底上。 */
+.explore-page > .explore-loading {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding-block: 72px;
+  background: none;
+  border-radius: 0;
+}
+
+/* ---------- 7. 焦点环兜底 ----------
+ * `:where()` 特异度为 0：组件自己写了 focus 样式的照旧赢，只有没写的才落到这一条。 */
+
+:where(button, [role='button'], a, input, select, textarea):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
