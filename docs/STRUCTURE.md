@@ -33,6 +33,7 @@
 | `docs/engineering/` | 工程审计快照（audit/）与整改执行记录（remediation/）；放置规则见其 README | 产品手册、研究快照 |
 | `docs/development/` | 工程治理规范（变更识别→影响评估→发行范围→版本号决策） | 发行操作流程（在 `RELEASING.md`）、发布记录（在 `RELEASES.md`） |
 | `docs/refactor/` | 2026-12-07 起「大改优化」每一刀的施工记录（红基线 / 根因 / 上游借鉴 / 判据 / 遗留）与总方案；放置规则见其 README | 跨多个刀的轮次记录（走 `docs/sessions/`）、方案取舍（走 `docs/research/`）、用户可见变化（走 `product/CHANGELOG.md`） |
+| `docs/design/` | 界面层设计与规则：来源与许可证结论、尺度令牌、可量测的规则与反例 | 具体实现（在 `product/web/src/styles/`）、用户可见变化（走 `product/CHANGELOG.md`） |
 | `docs/.scratch/` | 未定稿草稿 md 与分析脚本（gitignored，毕业迁 research/sessions） | 上游克隆与大语料（放仓库外 refs）、任何需提交的文件 |
 | `scripts/` | `start` / `stop` 包装，委托 `product` | 旧内嵌模式启动脚本 |
 | `product/logs/` | 1234 运行日志 | 需要提交的文件 |
