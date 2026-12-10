@@ -98,7 +98,7 @@ jobs:
           cache-dependency-path: product/web/package-lock.json
 
       - name: Setup Java JDK 17
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           # 与 app/build.gradle 的 toolchain 一致；写 21 会让 Gradle 找不到 17
@@ -245,7 +245,7 @@ jobs:
           cache-dependency-path: product/web/package-lock.json
 
       - name: Setup Java JDK 17 (jlink + jpackage)
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
