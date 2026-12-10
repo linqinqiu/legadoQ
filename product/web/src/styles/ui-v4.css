@@ -224,3 +224,162 @@
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
+
+/* ============================================================
+ * 8. 书架：让封面像一本书，让卡片有主次（2026-12-10 第二轮）
+ *
+ * 第一轮只统一了尺度，截图一看书架仍然是「一排淡蓝色空方块」——
+ * 占位封面是淡蓝渐变里居中两行字，一张 153×203 的框里 70% 是空的；
+ * 卡片静止时还有投影，和旁边的白底分不开。
+ * 这一轮把封面改成**有版式的纸封面**（顶带 / 左上衬线书名 / 下沿作者 + 发丝线），
+ * 卡片去掉静止投影、只留 1px 边框，hover 才浮起来。
+ * ============================================================ */
+
+/* 8.1 占位封面。compact 档（继续阅读 / 书籍管理那 44px 小图）与列表档（52px）
+ * 字都放不下，继续走原来的紧凑画法 —— 用 :not() 把它们挡在外面。 */
+.cover-fallback:not(.cover-fallback-compact) {
+  position: relative;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 15% 12% 9%;
+  text-align: left;
+  /* 顶部一层 accent-soft 晕开，像封面顶端的色带；底仍是纸白，不抢书名。
+   * 必须用 `var(--accent-soft)` 这种**实色**令牌：`shelf-layout-check` 会把
+   * 计算后的 background/box-shadow 拿去比对 `--accent*` 的 rgb 值，确认占位封面
+   * 还带着强调色（用户 2026-10-03 点名要回来的那版）。写成 `color-mix(... 9%)`
+   * 得到的是 rgba()，字符串比对不上，那条判据会红。 */
+  background:
+    linear-gradient(180deg, var(--accent-soft), var(--surface) 44%),
+    var(--surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent),
+    inset 4px 0 0 color-mix(in srgb, var(--ink) 8%, transparent);
+}
+/* 顶带只给书架的卡片与「继续阅读」：搜索结果一屏七张卡，每张顶上都压一条 accent
+ * 就变成一排蓝线，反而吵。搜索结果的占位封面保留纸面与作者行，不加顶带。 */
+.shelf-card .cover-fallback:not(.cover-fallback-compact)::before,
+.shelf-resume .cover-fallback::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+}
+.cover-fallback:not(.cover-fallback-compact) .cover-fallback-title {
+  font-size: max(14px, min(18px, 1vw + 8px));
+  line-height: 1.5;
+  letter-spacing: .01em;
+}
+/* 作者压在下沿：margin-top:auto 把它推到底，上面一条发丝线当「版权页」的分隔 */
+.cover-fallback:not(.cover-fallback-compact) .cover-fallback-author {
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+
+/* 8.2 卡片：网格档不再在封面下面重复书名与作者 —— 占位封面本身就是一张写了书名、
+ * 落了作者的纸封面，真封面图里也印着这两样；下面再排一遍，看着像渲染错了。
+ * 这一档改成「封面（书名 + 作者）+ 一行进度」，信息不重复，卡片也矮一截。
+ * `.shelf-card-name` 只是 display:none，节点与文本都还在（门禁靠它定位卡片）。 */
+.shelf-card {
+  border-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  box-shadow: none;
+}
+.shelf-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.shelf-grid.shelf-mode-grid .shelf-card-name,
+.shelf-grid.shelf-mode-grid .shelf-card-author { display: none; }
+/* 进度那一行原本在网格档被藏掉了（styles.css:4937）。藏它的时候封面下沿还画着进度条，
+ * 现在进度条没了、书名也不重复了，这一行就是卡片唯一的说明文字 —— 放出来。 */
+.shelf-grid.shelf-mode-grid .shelf-card-meta { display: flex; }
+.shelf-card-info { padding-top: 10px; gap: 3px; }
+.shelf-card-meta { gap: 6px; }
+.shelf-meta-chapter,
+.shelf-meta-percent,
+.shelf-meta-when { font-size: 11.5px; }
+
+/* 8.3 「继续阅读」：左侧封面上加一点纸的厚度感，整条给一层极淡的 accent 底色，
+ * 让它看起来是「这一页的主操作」，而不是又一张普通卡片。 */
+.shelf-resume {
+  padding: 12px 16px;
+  gap: 14px;
+  border-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent 46%),
+    var(--surface);
+  box-shadow: none;
+}
+.shelf-resume-cover {
+  width: 46px;
+  height: 62px;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.shelf-resume-info strong { font-size: 15px; font-weight: 650; }
+.shelf-resume-track { height: 4px; }
+
+/* 8.4 页签：选中档给墨色 + 2px 下划线，未选中压到 muted —— 原来三档几乎同色，
+ * 看不出当前停在哪一档。 */
+.shelf-tabs button { color: var(--muted); font-size: 13px; }
+.shelf-tabs button:hover { color: var(--ink); }
+.shelf-tabs button.active { color: var(--ink); font-weight: 600; }
+.shelf-tabs button.active::after { background: var(--accent); }
+
+/* 8.5 设置页：分组卡统一圆角与行高，右侧动作按钮等宽 —— 原来四个按钮
+ * 「管理 Cookie / 改端口 / 看日志 / 去改」宽窄不一，右边缘参差。 */
+.settings-page .settings-rows {
+  border-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: var(--ui4-r-card);
+}
+.settings-page .settings-row { padding: 14px 16px; gap: 14px; }
+.settings-page .settings-row-main strong { font-size: 13.5px; }
+.settings-page .settings-row-main small { font-size: 12px; line-height: 1.55; }
+.settings-page .settings-row .subtle-button {
+  flex: none;
+  width: 104px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* 8.6 书库的三个快速入口：原来是一条 18px 图标 + 一行标题 + 一行说明的白条，
+ * 三块长得一模一样、也看不出能点。改成「图标进色块 + 右上角箭头」的入口卡。 */
+.library-idle { gap: 14px; }
+.library-idle a {
+  position: relative;
+  gap: 10px;
+  padding: 18px;
+  border-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: var(--ui4-r-card);
+  box-shadow: none;
+}
+.library-idle a:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.library-idle a strong { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.library-idle a strong svg {
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.library-idle a small { padding-left: 44px; font-size: 12px; line-height: 1.6; }
+.library-idle a::after {
+  content: '→';
+  position: absolute;
+  top: 20px;
+  right: 18px;
+  color: var(--muted);
+  font-size: 14px;
+  transition: transform .18s ease, color .18s ease;
+}
+.library-idle a:hover::after { transform: translateX(3px); color: var(--accent); }
