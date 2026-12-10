@@ -244,6 +244,22 @@ object SourceCodec {
             warnings += "配置了 ruleContent.cacheContent：上游用它控制批量读取时是否回存正文；" +
                 "本服务端始终按自己的缓存策略回存（书架里的书按章缓存），该开关不单独生效。"
         }
+        /*
+         * 批量取正文（上游 2026-09-07 的 `BatchContentContext`，PR #1184）。
+         *
+         * 本服务端只把 `contentBatch` / `maxBatchSize` 原样透传进 JS（`JsSandbox.createRuleContentBridge`），
+         * 没有执行点：既不会拿这批章节去调脚本，也没有上游那个 `java.cacheContent(chapter, content)`
+         * 回存桥。不说清楚的话，源作者写了 `java.cacheContent(...)` 只会得到一个
+         * 「undefined is not a function」，而界面上看不出是本服务端不执行还是源坏了。
+         * 语料 7,441 源里这两个字段目前是 0 条（2026-09-22 快照），所以这是给新导出源准备的说明。
+         */
+        if (!contentRule?.string("contentBatch").isNullOrBlank()) {
+            warnings += "配置了 ruleContent.contentBatch：那是上游「批量取正文」的入口（脚本里逐章调 java.cacheContent 回存）。" +
+                "本服务端不执行批量取正文，也没有 java.cacheContent —— 依赖它的源会取不到正文，改用单章 content 规则即可。"
+        } else if (contentRule?.get("maxBatchSize") != null) {
+            warnings += "配置了 ruleContent.maxBatchSize：它只在批量取正文（contentBatch）里生效，" +
+                "本服务端不执行批量取正文，这个上限不生效。"
+        }
 
         /*
          * 与上面同一类：存得下、编辑器可改，但服务端没有对应入口/执行点。

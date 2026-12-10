@@ -115,4 +115,31 @@ class RuleRunnerExtendedTest {
         val content = runner.content(jsSource, "https://js.example/c1")
         assertEquals("JS正文内容：大道至简。", content.content)
     }
+
+    /**
+     * `contentBatch` 的边界（研究-R04B §3 J-3）：字段**透传**进 JS，但**不执行**。
+     *
+     * 上游 2026-09-07 引入批量取正文（`BatchContentContext` + `java.cacheContent(chapter, content)`），
+     * 本服务端没有对应执行点。把现状钉成判据，是为了防止两种回归：
+     * 1. 有人顺手补了 `java.cacheContent` 却没实现回存 —— 源作者会以为批量生效了；
+     * 2. 有人「清理无用字段」时把 `source.ruleContent.contentBatch` 摘掉 —— 已导出的源读不到自己的配置。
+     * 导入侧的点名告警见 `SourceCodecTest`。
+     */
+    @Test
+    fun `contentBatch is passed through to JS but cacheContent is not implemented`() {
+        val source = """{
+            "bookSourceUrl": "https://batch-probe.example",
+            "bookSourceName": "批量透传探针",
+            "ruleContent": {
+                "content": "@js: 'cacheContent=' + (typeof java.cacheContent) + '|batch=' + String(source.ruleContent.contentBatch) + '|max=' + String(source.ruleContent.maxBatchSize)",
+                "contentBatch": "batch-rule-text",
+                "maxBatchSize": 3
+            }
+        }"""
+
+        val content = RuleRunner { "<html><body><p>正文</p></body></html>" }
+            .content(source, "https://batch-probe.example/ch/1")
+
+        assertEquals("cacheContent=undefined|batch=batch-rule-text|max=3", content.content)
+    }
 }

@@ -862,6 +862,13 @@ class JsSandbox(
         val imageDecode = text("imageDecode")
         val payAction = text("payAction")
         val callBackJs = text("callBackJs")
+        /*
+         * 批量取正文的两个字段：**只透传，不执行**（上游 2026-09-07 的 `BatchContentContext`，PR #1184）。
+         * 本服务端没有「拿一批章节去调脚本」的执行点，也没有 `java.cacheContent(chapter, content)`
+         * 这个回存桥 —— 所以脚本里写 `java.cacheContent(...)` 只会得到 undefined。
+         * 之所以仍然把值挂上去：已导出的源里 `source.ruleContent.contentBatch` 是它自己的配置，
+         * 读不到会让源作者以为配置丢了。边界与判据见 `docs/compatibility.md` §6 第 9 条。
+         */
         val contentBatch = text("contentBatch")
         val maxBatchSize = (rule["maxBatchSize"] as? JsonPrimitive)?.intOrNull
         val legacyText = buildString {

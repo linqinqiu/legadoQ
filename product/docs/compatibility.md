@@ -91,6 +91,7 @@
 6. **跨书源的"同一本书"身份**：只能是书名 + 作者，章节坐标只能是标题 —— 换源时 `sourceId + bookUrl` 两个都会变。这条目前只在前端有实现与判据，服务端侧没有对应实现。
 7. **`java.t2s` / `java.s2t`（繁简转换）已实现**（2026-11-16）：表与前端「简繁转换」设置同一份（OpenCC，`tools/gen-script-dict.mjs` 生成 `rules/ScriptConvert.kt` 用的 `/dict/opencc.txt`），词组最长匹配 + s2t 收尾过台港字形表。此前为零实现：脚本调用直接失败，依赖它做繁简转换的正文/目录规则整章拿不到。2026-11-13 按本机 5,600 条源实测：30 / 7 条源使用（11 条在 `ruleContent` 正文级）；证据与计数口径见 `docs/research/研究-书源JS与字段缺口实测-2026-11-13.md`。
 8. **备份导入仍有字段未保留**：书源 `customOrder` 与分组 `order` 已映射到 `sort_order`，本机已有排序优先保留；替换规则 `scopeSource` 布尔标记仍未保留（它控制上游书源导入时的 JSON 替换，不是 `scope` / `excludeScope` 的书源范围筛选）。字段级矩阵见 `docs/engineering/audit/BACKUP_MATRIX.md` §4。
+9. **批量取正文（`ruleContent.contentBatch` / `maxBatchSize`）只透传、不执行**（2026-12-10 收口）：字段会原样进 JS（`source.ruleContent.contentBatch` 读得到），但服务端既不会拿一批章节去调脚本，也没有上游那个 `java.cacheContent(chapter, content)` 回存桥 —— 脚本里调它得到 `undefined`，依赖它的源会取不到正文。导入时会点名告警。上游是 2026-09-07 才引入（PR #1184），本机 7,441 条源里这两个字段目前 0 条。判据：`RuleRunnerExtendedTest`「contentBatch is passed through to JS but cacheContent is not implemented」与 `SourceCodecTest`「warns about contentBatch being passed through but never executed」。
 
 ### 6.1 字段级：配了也不执行
 

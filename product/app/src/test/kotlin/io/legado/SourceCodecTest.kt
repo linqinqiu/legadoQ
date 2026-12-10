@@ -149,4 +149,29 @@ class SourceCodecTest {
             source.warnings.any { it.contains("ruleContent.cacheContent") && it.contains("不单独生效") },
         )
     }
+
+    @Test
+    fun `warns about contentBatch being passed through but never executed`() {
+        val batch = SourceCodec.parse(
+            """{"bookSourceUrl":"https://batch.example.com","bookSourceName":"批量源","searchUrl":"https://batch.example.com/s?q=${'$'}{key}","ruleContent":{"contentBatch":"@js:batch()","maxBatchSize":3,"content":"y"}}"""
+        )
+        assertTrue(
+            "contentBatch 要告警并点名 java.cacheContent：${batch.warnings}",
+            batch.warnings.any { it.contains("ruleContent.contentBatch") && it.contains("java.cacheContent") },
+        )
+        // 两个字段同时配时只说一次：maxBatchSize 的说明已经被上面那条覆盖，再报一遍是噪音。
+        assertEquals(
+            "contentBatch 与 maxBatchSize 同时配只报一条：${batch.warnings}",
+            1,
+            batch.warnings.count { it.contains("批量取正文") },
+        )
+
+        val onlyMax = SourceCodec.parse(
+            """{"bookSourceUrl":"https://batch2.example.com","bookSourceName":"上限源","searchUrl":"https://batch2.example.com/s?q=${'$'}{key}","ruleContent":{"maxBatchSize":5,"content":"y"}}"""
+        )
+        assertTrue(
+            "只配 maxBatchSize 时也要说明它不生效：${onlyMax.warnings}",
+            onlyMax.warnings.any { it.contains("ruleContent.maxBatchSize") && it.contains("不生效") },
+        )
+    }
 }
