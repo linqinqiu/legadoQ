@@ -193,6 +193,37 @@ try {
       check('点完就落盘（下次进阅读器还是这一档）', persisted === 0, `localStorage.textIndent = ${JSON.stringify(persisted)}`)
 
       await page.screenshot({ path: path.join(SHOTS, 'typography-drawer.png') })
+
+      /*
+       * 窄屏：弹层自己不许横向溢出。
+       *
+       * 排版页「字体」那一组里是三个控件并排（选择字体文件 / 地址输入 / 从地址导入），
+       * 弹层与分组三层都是 `display: grid` 且列宽 `auto` —— 轨道最小值取最宽子项的
+       * min-content（368），比 390 视口下弹层的内宽（388）还多 20，于是滑块右侧的数值
+       * （0.00 / 1.95 / 1.15）被切掉半个字。修法见 reader-v3.css 的 `minmax(0, 1fr)`。
+       *
+       * 那一行只在字体选「自定义字体名…」时才渲染（`settings.font === 'custom'`），
+       * 所以必须先切过去再量 —— 否则判据会在别的档位上恒绿，等于没测。
+       * 判据只看「有没有横向溢出」，不看具体像素：换字号/换皮肤都不该让它红。
+       */
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 })
+      await sleep(500)
+      await page.select('.font-select select', 'custom')
+      await sleep(600)
+      const sheetFit = await page.evaluate(() => {
+        const body = document.querySelector('.md3-sheet-body')
+        if (!body) return null
+        return {
+          hasImportRow: !!document.querySelector('.settings-search-row'),
+          sheet: body.scrollWidth - body.clientWidth,
+          doc: document.documentElement.scrollWidth - window.innerWidth,
+        }
+      })
+      check('手机档：设置弹层不横向溢出（右侧数值不被切）',
+        !!sheetFit && sheetFit.hasImportRow && sheetFit.sheet <= 1 && sheetFit.doc <= 1,
+        sheetFit
+          ? `${sheetFit.hasImportRow ? '' : '字体导入行没渲染 · '}弹层溢出 ${sheetFit.sheet}px · 页面溢出 ${sheetFit.doc}px`
+          : '(没量到弹层)')
     }
   }
   check('全程没有页面 JS 异常', errors.length === 0, errors.slice(0, 2).join(' / '))

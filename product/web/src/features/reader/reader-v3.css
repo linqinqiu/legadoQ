@@ -147,6 +147,20 @@
 /* 分组自己带内边距与发丝分隔，所以弹层内容区不再另加 16px 行距（否则组间空成两倍）。
  * 两种层级都要管：读「阅读」页时分组在 `.settings-tab-body` 里，读「其它」页时直接是
  * `.md3-sheet-body` 的子节点（`OtherSettingsPanel` 返回的是 fragment）。 */
+/* 三层 grid 的列都写死 minmax(0, 1fr)。
+ *
+ * 只写 `display: grid` 时列宽是 `auto`，轨道最小值取「最宽子项的 min-content」——
+ * 排版页的 `.settings-search-row` 是 flex，里面那个 `flex: 1 1 auto` 的地址输入框
+ * min-content 是 157（`min-width: 0` 只让它可缩，不改它在轨道定尺时的贡献），
+ * 加上「选择字体文件 104 + 从地址导入 91 + 两条 8px 间隙」正好 368；
+ * 弹层在 390 视口下内宽 388、分组再各让 20px 内边距，轨道按 368 排就横向溢出 20px，
+ * 滑块右侧的数值（0.00 / 1.95 / 1.15）被切掉半个字。
+ * 改成 minmax(0, 1fr) 后宽度只由容器决定，输入框再按 flex-shrink 让出这 20px。 */
+.reader-workspace .md3-sheet-body,
+.reader-workspace .md3-sheet-body .settings-tab-body,
+.reader-workspace .md3-sheet-body .setting-section {
+  grid-template-columns: minmax(0, 1fr);
+}
 .reader-workspace .md3-sheet-body {
   gap: 0;
   padding: 2px 0 calc(22px + var(--safe-bottom));
