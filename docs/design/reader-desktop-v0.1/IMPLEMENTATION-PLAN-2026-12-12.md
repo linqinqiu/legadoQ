@@ -61,7 +61,7 @@
 | `lib/sidebarWidth.ts` 有 clamp 规则可沿用 | 有：`clampSidebarWidth`/`readStoredSidebarWidth`/`storeSidebarWidth`，240–560 | ✅ 可复用；但区间是 240–560（原写 200 已改） |
 | 原型 `prototype-v0.4.html` 1,626 行、16/16 场景 | `wc -l` = 1,626 | ✅ 原型即视觉真源 |
 | 阅读器根是 `reader-workspace` | `reader-v3.css` 全文件作用域 `.reader-workspace` | ✅ 开关类挂这个根 |
-| 抽屉开合状态机在 `ReaderChrome` | 实际在 `ReaderScreen.tsx:223`：`const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | 'other' | null>(null)`，经 `ReaderChrome`→`Md3Chrome` 以 `drawerOpen` 下发 | ⚠️ B3 改状态要动 `ReaderScreen`，不是只换样式 |
+| 抽屉开合状态机在 `ReaderChrome` | 实际在 `ReaderScreen.tsx:225`：v4 是两层栈 `openPanels: ReaderPanelId[]`（`activeDrawer` 取栈顶），v3 是原来的单值 `activeDrawerV3`；经 `ReaderChrome`→`Md3Chrome` 以 `drawerOpen` 下发 | ⚠️ B3 改状态要动 `ReaderScreen`，不是只换样式 |
 | 验收里有 `ProgressWriteGuardE2E` | 仓库内不存在该名字（`grep` 零命中） | ❌ 已换成真实门禁，见 §3.1 |
 
 ## 3.1 四刀与可机判判据
@@ -73,7 +73,7 @@
 | B2 外壳 | **顶栏**对齐原型 `.wtop`（底栏原型里不存在：桌面外壳只有 `.stagebar` / `.extbar` / `.ttsbar` / `.mangabar`，没有底部动作条，见 §3.4） | 顶栏 `gap=12px`、高 `52px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)`；动作排分隔线不挤压标题 | `node product/tools/verify/reader-flow-check.mjs` + `node product/tools/verify/overlay-tier-check.mjs` |
 | B2 状态 | **半落地**：`e1c4e78` 做了顶栏排版（书名为主/作者·章节为辅/目录并入动作排），但有三处与原型的实测偏差待拍板（§3.4） | — | — |
 | B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `product/tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
-| B3 状态 | **核心已落地**：`0461937` 抽出 `interaction/readerPanelState.ts`（`resolveReaderLayout` / `clampPanelWidth` / `fitPanelWidth` / `togglePanel` / `planPanelEscape`）+ 5 组判据；**接线未做**（等 B2 偏差拍板，避免同时改外壳与抽屉） | — | — |
+| B3 状态 | **核心 + 接线第 1/2 步已落地**：`0461937` 抽 `interaction/readerPanelState.ts`；`714937f` 宽度改由存储决定（`readStoredPanelWidth` / `readEffectivePanelWidth`，键 `legado.readerPanelWidth`，宿主收窄）；`b18427c` v4 抽屉改两维（`openPanels` 栈 + `isPanelOpen` + 面板各自关闭 + 遮罩全关），v3 语义未变。**剩**：拖动改宽（`planPanelEscape` 的 drag 分支还没人调）、Escape 在下拉宽时回退、窄屏单列 CSS。 | `ReaderPanelState.test.ts` 8 组；`npm test` 1626/1626 | 拖动与窄屏单列见 §B4 |
 | B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
 
 回滚：统一开关 `data-reader-ui="v4"` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v4` → `localStorage['legado.readerUi']` → 默认关）。关掉即回到当前 v3 观感，**不需要回滚代码**；B1 之前零风险。
@@ -138,3 +138,5 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 | B2 | `e1c4e78` | 顶栏 v4 排版：书名为主、`作者 · 章节` 为辅，目录从左移入右侧动作排，动作排加左分隔线；v3 走 `!v4` 分支不变 |
 | B1 收尾 | `9fad297` | 密度档落到 `data-reader-density`、`?readerUi=` URL 覆盖开关（并行会话） |
 | B3 核心 | `0461937` | 面板两维状态 `readerPanelState.ts`（宽度夹取、Escape 语义）+ 5 组判据（并行会话） |
+| B3 接线 1 | `714937f` | 面板宽度读存储（`legado.readerPanelWidth`）、按宿主收窄、`--reader-drawer-w` 下发；测试补 2 组 |
+| B3 接线 2 | `b18427c` | v4 抽屉两维（`openPanels` 栈、`isPanelOpen`、逐层关闭、遮罩全关）；抽屉 id 联合类型对齐为 `'toc' \| 'settings'` |
