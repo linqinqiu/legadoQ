@@ -86,4 +86,6 @@
 24. **R10 落地并推送**（2026-12-11 17:36，`cc1715b`）：`UrlOptions` 增 `timeoutMs`/`followRedirects`（缺省 `null` = 旧行为）；`capToDeadline` 取「整趟剩余 / 源声明 / 默认 20s」最小；`followRedirects:false` 时 3xx 原样返回 `Fetched`。判据 `LooseUrlOptionsTest` +2、`RuleHttpRedirectTest` +1；全量 1355/0。收窄：`dnsIp`/`proxy` 未做。
 
 25. **R08 落地并推送**（2026-12-11 17:36，`d9dae95`，`[no-changelog]`）：`RuleUrlSupport.kt` 新增纯函数 `supportsPageSelection(rule)` 与 `PageSelectionSupport`（`{{page}}` 明确 / `@js:`·`<js>` 可能 / `<1,2,3>` 清单），不执行源 JS、暂零调用方。判据 `PagingRuleStaticTest` 7 条。
+
+26. **R05 落地并推送**（2026-12-11 17:58，`cc0e080`）：书源列表（含批量模式）按体检基线给 `needs_webview` 的源打「需渲染JS」徽标，`SourceHealth.kt:107` 文案改成「不是源坏了 + 装浏览器插件/换搜索地址」。只读 `loadBaseline()`，API 契约未动；前端 1562/0、`SourceHealth*` 绿。收窄：没给 DTO 加 `requiresWebView`，未体检的源不显示徽标。
    - 顺带核实：`07` 卡写的 `RuleUrlSupportTest` 实际不存在（只有 `RuleUrlScriptsTest`），已在记录里注明，避免下游照卡找文件。
