@@ -75,3 +75,51 @@ export function planPanelEscape(state: {
   if (!top) return { type: 'none' }
   return { type: 'close-panel', panel: top }
 }
+
+/** 面板宽度的存储键。与书源侧栏分开存：两个界面的手感互不影响。 */
+export const READER_PANEL_W_KEY = 'legado.readerPanelWidth'
+
+/** 读上次拖到的宽度；读不到、脏值、隐私模式都回落默认，并夹一次防止旧值超范围。 */
+export function readStoredPanelWidth(): number {
+  try {
+    const raw = window.localStorage.getItem(READER_PANEL_W_KEY)
+    if (!raw) return READER_PANEL_W_DEFAULT
+    const parsed = Number(raw)
+    if (!Number.isFinite(parsed) || parsed <= 0) return READER_PANEL_W_DEFAULT
+    return clampPanelWidth(parsed)
+  } catch {
+    return READER_PANEL_W_DEFAULT
+  }
+}
+
+/** 记下宽度。写不进去不影响这一次的显示，只是下次进来回到默认。 */
+export function storePanelWidth(width: number): void {
+  try {
+    window.localStorage.setItem(READER_PANEL_W_KEY, String(clampPanelWidth(width)))
+  } catch {
+    /* 隐私模式 / 配额满：静默放弃持久化 */
+  }
+  invalidateEffectivePanelWidth()
+}
+
+let cachedEffectiveWidth: number | null = null
+
+/**
+ * 实际生效的面板宽度：存储值按宿主宽度收一次，并缓存。
+ *
+ * 阅读器重渲染很频繁（滚动、翻页都会），不该每次渲染都读一次 localStorage；
+ * 改宽后调 `storePanelWidth`，它会把缓存清掉，下一次渲染读到新值。
+ */
+export function readEffectivePanelWidth(): number {
+  if (cachedEffectiveWidth === null) {
+    cachedEffectiveWidth = typeof window === 'undefined'
+      ? READER_PANEL_W_DEFAULT
+      : fitPanelWidth(window.innerWidth, readStoredPanelWidth())
+  }
+  return cachedEffectiveWidth
+}
+
+/** 清缓存：宿主变宽（窗口 resize）或拖动结束后，让下一次渲染重新算。 */
+export function invalidateEffectivePanelWidth(): void {
+  cachedEffectiveWidth = null
+}

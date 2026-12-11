@@ -2,10 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   READER_PANEL_W_DEFAULT,
+  READER_PANEL_W_KEY,
   clampPanelWidth,
   fitPanelWidth,
+  invalidateEffectivePanelWidth,
   planPanelEscape,
+  readEffectivePanelWidth,
+  readStoredPanelWidth,
   resolveReaderLayout,
+  storePanelWidth,
   togglePanel,
 } from '../src/features/reader/interaction/readerPanelState'
 
@@ -58,4 +63,57 @@ test('Escape：拖拽中先收手（回退到拖动前宽度），否则关最�
     planPanelEscape({ dragging: false, widthAtDragStart: 300, panels: [] }),
     { type: 'none' },
   )
+})
+
+// ---- 存储与生效宽度：用假 window 钉住「读脏值回落默认、写入夹取、缓存失效」 ----
+//
+// 注意：这里替换的是 `globalThis.window`，用完必须还原 —— 同一个测试进程里还有别的
+// 用例会读 `window.localStorage`，漏还原会让它们成片红（踩过一次）。
+
+type FakeWindow = { innerWidth: number; localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void } }
+
+const realWindow = (globalThis as unknown as { window?: FakeWindow }).window
+
+function withFakeWindow(innerWidth: number, stored: Record<string, string> = {}): void {
+  const store = new Map<string, string>(Object.entries(stored))
+  const fake: FakeWindow = {
+    innerWidth,
+    localStorage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => { store.set(k, v) },
+    },
+  }
+  ;(globalThis as unknown as { window: FakeWindow }).window = fake
+  invalidateEffectivePanelWidth()
+}
+
+function restoreWindow(): void {
+  if (realWindow === undefined) delete (globalThis as unknown as { window?: FakeWindow }).window
+  else (globalThis as unknown as { window: FakeWindow }).window = realWindow
+  invalidateEffectivePanelWidth()
+}
+
+test('读宽度：脏值回落 320，超范围被夹回 560', () => {
+  try {
+    withFakeWindow(1280, { [READER_PANEL_W_KEY]: 'abc' })
+    assert.equal(readStoredPanelWidth(), 320)
+    withFakeWindow(1280, { [READER_PANEL_W_KEY]: '999' })
+    assert.equal(readStoredPanelWidth(), 560)
+    withFakeWindow(1280, { [READER_PANEL_W_KEY]: '-10' })
+    assert.equal(readStoredPanelWidth(), 320)
+  } finally {
+    restoreWindow()
+  }
+})
+
+test('生效宽度：按宿主收一次，并缓存到 storePanelWidth 才刷新', () => {
+  try {
+    withFakeWindow(500, { [READER_PANEL_W_KEY]: '560' })
+    assert.equal(readEffectivePanelWidth(), 484)
+    storePanelWidth(300)
+    assert.equal(readEffectivePanelWidth(), 300)
+    assert.equal(readStoredPanelWidth(), 300)
+  } finally {
+    restoreWindow()
+  }
 })

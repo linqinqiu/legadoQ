@@ -6,6 +6,7 @@ import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as Re
 import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
 import { readReaderDensity, readReaderUiMode } from './readerUiMode'
+import { readEffectivePanelWidth } from './interaction/readerPanelState'
 import { registerAppBusy, READER_BUSY_SOURCE } from '../../lib/appBusy'
 import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
@@ -2106,6 +2107,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     return () => window.removeEventListener('wheel', onWheel)
   }, [settings, onSettingsChange])
 
+  /**
+   * 面板宽度（v4 抽屉消费）：存储值按宿主宽度收一次，带模块级缓存，
+   * 所以这里每次渲染都是纯读，不会在滚动时反复打 localStorage。
+   */
+  const readerPanelWidth = readEffectivePanelWidth()
   const readerStyle = {
     '--reader-font-size': `${settings.fontSize}px`,
     '--reader-line-height': settings.lineHeight,
@@ -2116,6 +2122,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     '--reader-max-width': `${settings.maxWidth}px`,
     '--reader-text-align': settings.textAlign,
     '--reader-font-family': effectiveReaderFontFamily(settings),
+    ...(readerPanelWidth ? { '--reader-drawer-w': `${readerPanelWidth}px` } : {}),
     ...noteHighlightVars(settings),
     ...readerBackgroundVars(settings),
   } as CSSProperties
