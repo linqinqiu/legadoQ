@@ -9,8 +9,11 @@ import { resetTtsBarPosition } from './tts/ttsBarPosition'
 import type { TtsPlayState } from './tts/ttsEngine'
 import { ReaderSettingsSheet } from './settingsPanel/ReaderSettingsSheet'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
+import type { ReaderUiMode } from './readerUiMode'
 
 export interface ReaderChromeProps {
+  /** 界面代号（B1 开关）：v4 时顶栏按桌面端原型排版。 */
+  readerUiMode: ReaderUiMode
   uiV2: boolean
   activeDrawer: 'toc' | 'settings' | 'other' | null
   bookName: string
@@ -77,6 +80,7 @@ export interface ReaderChromeProps {
  */
 export function ReaderChrome({
   uiV2,
+  readerUiMode,
   activeDrawer,
   bookName,
   bookAuthor,
@@ -109,6 +113,8 @@ export function ReaderChrome({
       {/* 顶栏：MD3 外壳（PROPOSAL-020）或旧浮动工具栏，由 uiV2 开关切换 */}
       {uiV2 ? <Md3TopBar
         bookName={bookName}
+        bookAuthor={bookAuthor}
+        v4={readerUiMode === 'v4'}
         chapterTitle={chapter?.title ? convert(chapter.title) : null}
         menuItems={settings.menuItems}
         isFullscreen={isFullscreen}

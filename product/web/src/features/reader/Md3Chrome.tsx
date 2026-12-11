@@ -54,9 +54,12 @@ function TopAction({ id, ...props }: { id: ReaderMenuAction } & ActionProps) {
   }
 }
 
-export function Md3TopBar({ bookName, chapterTitle, menuItems, onBack, onToggleToc, onBookSearch, onToggleNotes, notesCount, ...action }: {
+export function Md3TopBar({ bookName, bookAuthor, chapterTitle, menuItems, v4 = false, onBack, onToggleToc, onBookSearch, onToggleNotes, notesCount, ...action }: {
   bookName: string
+  bookAuthor: string
   chapterTitle: string | null
+  /** v4（桌面端原型）排版：书名为主、作者·章节为辅，目录移到右侧动作排。默认 false，v3 逐像素不变。 */
+  v4?: boolean
   menuItems: ReaderMenuAction[]
   onBack: () => void
   onToggleToc: () => void
@@ -67,13 +70,19 @@ export function Md3TopBar({ bookName, chapterTitle, menuItems, onBack, onToggleT
   return <header className="md3-topbar" data-testid="reader-header">
     <div className="md3-topbar-side">
       <button className="md3-icon-btn" aria-label="返回书架" title="返回书架" onClick={onBack}><Icon name="arrowLeft" /></button>
-      <button className="md3-icon-btn md3-topbar-toc" aria-label="目录" title="目录" onClick={onToggleToc}><Icon name="list" /></button>
+      {!v4 && <button className="md3-icon-btn md3-topbar-toc" aria-label="目录" title="目录" onClick={onToggleToc}><Icon name="list" /></button>}
     </div>
     <div className="md3-topbar-title">
-      <strong data-testid="reader-chapter-title">{chapterTitle || bookName}</strong>
-      <small>{bookName}</small>
+      {v4 ? <>
+        <strong data-testid="reader-chapter-title">{bookName}</strong>
+        <small>{[bookAuthor, chapterTitle].filter(Boolean).join(' · ')}</small>
+      </> : <>
+        <strong data-testid="reader-chapter-title">{chapterTitle || bookName}</strong>
+        <small>{bookName}</small>
+      </>}
     </div>
     <div className="md3-topbar-side md3-topbar-actions">
+      {v4 && <button className="md3-icon-btn md3-topbar-toc" aria-label="目录" title="目录" onClick={onToggleToc}><Icon name="list" /></button>}
       <button
         type="button"
         className="md3-icon-btn md3-topbar-search"

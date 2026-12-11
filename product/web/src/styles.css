@@ -6961,3 +6961,23 @@ html.theme-dynamic body {
 .reader-desktop .reader-drawer {
   width: var(--reader-drawer-w);
 }
+
+/* v4 顶栏排版：书名为主、作者·章节为辅，目录并入右侧动作排（原型 .wtop） */
+.reader-desktop .md3-topbar {
+  gap: var(--reader-gap);
+}
+
+.reader-desktop .md3-topbar-title {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.reader-desktop .md3-topbar-title small {
+  opacity: 0.72;
+}
+
+.reader-desktop .md3-topbar-actions {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+  margin-left: 4px;
+}

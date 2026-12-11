@@ -133,3 +133,16 @@ test('窄屏顶栏不重复底栏动作，且隐藏规则排在图标基础样�
   assert.ok(hideAt > baseAt,
     '隐藏规则排在 .md3-icon-btn 前面会被它的 display:grid 盖回去（2026-11-02 实拍确认过）')
 })
+
+test('v4 顶栏按原型排版：书名为主、作者·章节为辅、目录并入右侧动作排', () => {
+  // 结构判据（无 jsdom，与上面几条同一套办法）：v4 分支必须真的接进组件与样式。
+  const shell = read('features', 'reader', 'ReaderChrome.tsx')
+  assert.match(shell, /bookAuthor=\{bookAuthor\}/, 'v4 顶栏需要作者，副标题才有内容')
+  assert.match(shell, /v4=\{readerUiMode === 'v4'\}/, 'ReaderChrome 要把界面代号传下去')
+  assert.match(chrome, /\{!v4 && <button className="md3-icon-btn md3-topbar-toc"/, 'v3 目录仍在左侧')
+  assert.match(chrome, /\{v4 && <button className="md3-icon-btn md3-topbar-toc"/, 'v4 目录移到右侧动作排')
+  assert.match(chrome, /\[bookAuthor, chapterTitle\]\.filter\(Boolean\)\.join\(' · '\)/, 'v4 副标题是「作者 · 章节」')
+  assert.match(styles, /\.reader-desktop \.md3-topbar-actions \{/, 'v4 动作排左分隔线要在样式里')
+  // 反向对照：v3 的副标题仍是书名，老排版不许被顺手改掉。
+  assert.match(chrome, /<small>\{bookName\}<\/small>/, 'v3 副标题仍是书名')
+})
