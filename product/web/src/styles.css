@@ -6930,3 +6930,34 @@ html.theme-dynamic body {
 .backup-webdav label { display: grid; gap: .35rem; margin-bottom: .75rem; }
 .backup-webdav input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--surface-muted); color: var(--ink); }
 .backup-webdav-name { overflow-wrap: anywhere; min-width: 0; }
+
+/* ─────────────────────────────────────────────────────────────
+ * 阅读器 v4（桌面端原型 prototype-v0.4.1 落地）—— B1 令牌与密度
+ *
+ * 规则：只在根节点带 `.reader-desktop` 时生效（`data-reader-ui="v4"`，默认关闭）；
+ * 原型自己的 `--c-*` 令牌**不搬进产品**，一律映射到既有令牌，避免出现第二套配色体系。
+ * `--reader-density`：1 = 舒适（默认），0 = 紧凑；B2/B3 的间距都乘它。
+ * ───────────────────────────────────────────────────────────── */
+.reader-desktop {
+  --reader-density: 1;
+  --reader-gap: calc(8px * var(--reader-density));
+  --reader-ctl: var(--ctl);
+  --reader-drawer-w: 320px;
+}
+
+.reader-desktop[data-reader-density="compact"] {
+  --reader-density: 0.75;
+  --reader-ctl: var(--ctl-sm);
+}
+
+/* 外壳：原型是 32px 控件，产品 34 更接近触达热区，只在 v4 下收紧到 --reader-ctl */
+.reader-desktop .md3-topbar,
+.reader-desktop .md3-bottombar,
+.reader-desktop .reader-chrome button {
+  min-height: var(--reader-ctl);
+}
+
+/* 抽屉：宽度改读令牌，拖动改宽仍走 lib/sidebarWidth.ts 的 clamp（B3 接线） */
+.reader-desktop .reader-drawer {
+  width: var(--reader-drawer-w);
+}

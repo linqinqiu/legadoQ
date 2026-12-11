@@ -5,6 +5,7 @@
 import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
+import { readReaderUiMode } from './readerUiMode'
 import { registerAppBusy, READER_BUSY_SOURCE } from '../../lib/appBusy'
 import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
@@ -2295,6 +2296,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     else goPrevPage()
   }
 
+  /** 界面代号只在挂载时读一次：切界面要整页重载，不在会话中途换壳。 */
+  const readerUiMode = useMemo(() => readReaderUiMode(), [])
   const cachePercent = Math.min(100, Math.round((cacheStatus.cached / Math.max(1, cacheStatus.total || currentBook.chapters.length)) * 100))
 
   /**
@@ -2303,7 +2306,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   return (
     <TtsContext.Provider value={ttsCtx}>
-  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''}`} data-session-index={sessionMirror.currentIndex} data-note-style={settings.highlightStyle} style={readerStyle}>
+  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''} ${readerUiMode === 'v4' ? 'reader-desktop' : ''}`} data-session-index={sessionMirror.currentIndex} data-reader-ui={readerUiMode} data-note-style={settings.highlightStyle} style={readerStyle}>
     <ReaderChrome
       uiV2={uiV2}
       activeDrawer={activeDrawer}
