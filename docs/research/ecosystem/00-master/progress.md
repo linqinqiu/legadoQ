@@ -78,6 +78,8 @@
 35. **R14 滑动匹配落地**（2026-12-11 21:26）：新增 `product/web/src/features/reader/content/reanchor.ts`（`reanchorByFingerprint`）与 `product/web/test/Reanchor.test.ts`（9 条）。行为：存储段命中 → `exact`；`±window`（默认 3）由近及远 → `moved` + 距离；找不到 → `miss` 退回夹取段号（旧数据路径不变）。**未接线 `planRestore`**：`reading_progress` 还没有指纹列，等协议 v2 落库再消费。单跑 9/9 green；全量 `npm test` 1586/1587，唯一失败是 `SourceTextReads.test.ts` 的基线哨兵（`useReaderNotes.ts` 引用 1→0），来自并行会话未提交改动，非本轮引入。
 36. **R03 观测汇总脚本**（2026-12-11 21:29）：新增 `scripts/progress-conflict-report.mjs`（只读 grep `server.log`，无依赖）：输出 would-conflict 次数、涉及书数、章差分布、跨 ≥2 章次数，并按 `附-R03-切on判据` §3 的五个阈值给 ✔/✘/?。合成日志实跑通过（4 次/3 本/50% 集中 → 正确判「未达标」）。
 
+37. **回归抽检与交接表纠错**（2026-12-11 21:36）：按 `README.md §1.5` 对 13 笔落地提交做 `git show --stat` + 文件存在性抽检，结果写进 `交接-2026-12-11.md §2.5`（12 卡全部在位、单测文件均在）。**同时发现初版交接表 6 个提交号不是仓库对象**（凭记忆写的），已按 `git log` 全部更正并在文首留痕；教训记入该文档 §2.5 末段。前端全量当时 1586/1587，唯一失败是并行会话改 `useReaderNotes.ts` 触发的基线哨兵，非本轮引入。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
