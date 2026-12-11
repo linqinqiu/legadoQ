@@ -56,6 +56,7 @@
 - [restructure/backend-layering.md](../product/docs/restructure/backend-layering.md) — 后端分层
 - [restructure/frontend-host.md](../product/docs/restructure/frontend-host.md) — 前端宿主拆分
 - [restructure/root-split.md](../product/docs/restructure/root-split.md) — 仓库根拆分
+- [restructure/r1-reader-position-architecture.md](../product/docs/restructure/r1-reader-position-architecture.md) — 阅读位置体系重构（R1 设计稿：章节级 PositionRegistry，含已核实缺陷清单，本文不改代码）
 - [architecture-audit.md](../product/docs/architecture-audit.md) — 架构审计
 - [rules-sandbox-audit.md](../product/docs/rules-sandbox-audit.md) — 规则沙箱审计
 - [rule-processor-migration-plan.md](../product/docs/rule-processor-migration-plan.md) — 规则处理器迁移计划
@@ -84,7 +85,7 @@
 ## 工程审计与整改（`docs/engineering/`）
 
 - [engineering/README.md](engineering/README.md) — 子目录职责与放置规则
-- [engineering/audit/](engineering/audit/) — 只读审计快照：第一阶段全套 11 份（REPOSITORY_AUDIT、SECURITY_THREAT_MODEL、DATA_MIGRATION_AUDIT、BACKUP_MATRIX、COMPATIBILITY_MATRIX、ECOSYSTEM_COMPATIBILITY_AUDIT 等）+ [directory/](engineering/audit/directory/) 目录与文件资产审计 9 份（2026-11-14）
+- [engineering/audit/](engineering/audit/) — 只读审计快照：第一阶段全套 11 份（REPOSITORY_AUDIT、SECURITY_THREAT_MODEL、DATA_MIGRATION_AUDIT、BACKUP_MATRIX、COMPATIBILITY_MATRIX、ECOSYSTEM_COMPATIBILITY_AUDIT 等）+ [directory/](engineering/audit/directory/) 目录与文件资产审计 9 份（2026-11-14）+ [PROJECT_STATUS_AUDIT_2026-12-09.md](engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md)（现状与问题审计 V1.0：规模实跑、阅读器/书源链路取证、文档漂移更正）
 - **当前执行计划** = [engineering/audit/ROADMAP.md](engineering/audit/ROADMAP.md)（整改阶段 2-6）+ [PHASE2_PREFLIGHT_REPORT.md](engineering/audit/PHASE2_PREFLIGHT_REPORT.md) §10 执行记录；与 [ROADMAP.md](ROADMAP.md)（产品长期框架）是有意分层，互不替代
 - 审计报告一律进 `engineering/audit/`，不再放 `product/docs/`；快照不回改，勘误以追加节形式写在原文件末尾
 

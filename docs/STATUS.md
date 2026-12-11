@@ -74,6 +74,8 @@
 
 `source` `source_login_state` `cookie` `book_shelf` `book_shelf_tombstone` `book_group` `reading_progress` `reading_log` `book_note` `book_content_cache` `book_content_process` `book_cache_status` `book_toc_cache` `cover_cache` `replace_rule` `source_subscription` `rss_source` `log_entry` `source_health` `script_cache` `app_meta`
 
+（另有 `app` 侧四张：`work` `content_item` `source_entry` `local_asset`，由 `data/ContentIdentityMigration.kt:20` 建 —— 2026-12-09 实测合计 25；上面 21 张仍是 `:core:data` `Schema.kt` 的真源，判据见 `web/test/SchemaTableCount.test.ts`。）
+
 （分章规则不是独立表：`book_shelf.toc_rule` 记住这本书用哪条规则切的章。AI 连接、会话与技能走文件存储，不进库。**代码建的表 ≠ 磁盘上的表**：2026-11-09 实测这台机器 24 张 = 代码建 20 + 遗留 `book_mark`（0.6.12 移除书签后没删表）+ `sqlite_sequence` / `sqlite_stat1` / `sqlite_stat4` 三张内部表。数表数量要用 `sqlite_master` 实测。）
 
 写入走**单写连接 + 全局锁**（WAL + `busy_timeout` + 失败重连），避免流式搜索与进度写入并发撞 `SQLITE_BUSY`。启动时按碎片率决定是否 `VACUUM`。
@@ -82,7 +84,7 @@
 
 ## 3. 前端结构（TypeScript / React 19）
 
-**规模**：211 个 ts/tsx / 38,045 行（`src/`，2026-11-26 实测），149 个测试文件 / 1,156 项。
+**规模**：254 个 ts/tsx / 41,945 行（`src/`，2026-12-09 实测），215 个测试文件 / 1,457 项（项数 2026-12-05）。
 
 | 目录 | 内容 |
 |---|---|
