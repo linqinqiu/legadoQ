@@ -72,6 +72,9 @@
 
 32. **交接文档**（2026-12-11 20:47）：新增 `00-master/交接-2026-12-11.md`，登记在 `00-master/README.md §2` 表与 `../README.md` 状态行。内容：14 卡落地表（含提交号）、验证现状（后端 1354–1356 绿、前端 1583/1583、门禁 4/4）、未完成与别碰清单（R03 并行、R14 schema 评审、R01 dry-run 观察、ReaderScreen 系列文件）、遗留风险 K-08/K-09/K-10、复跑命令。
 
+33. **R14 落库方案评审**（2026-12-11 21:05）：新增 `07-legadoq/附-段落指纹-v2-schema评审-2026-12-11.md`。结论：v2 最小落点是方案 B（`reading_progress` 加 `paragraph_fingerprint` + `paragraph_index` 两列），备份首版**不带**（与 `ImportDao.kt:183-196` 现有口径一致），三态开关 `dry-run` 起步；`on` 的验收用现有 T 矩阵（段前插/删、段被改写、重复段、旧行 NULL）。开放问题 4 条（算在哪端/带不带版本前缀/与 epoch 正交/图片章恒 NULL）。
+34. **R03 切 on 判据**（2026-12-11 21:10）：新增 `07-legadoq/附-R03-切on判据-2026-12-11.md`。只读复核确认护栏已按「`If-Match` → `position_epoch` + `AppConfig.progressWriteMode`（环境变量 `LEGADO_PROGRESS_EPOCH`，默认 `dry-run`）」接线；本文定切换判据（7 天、≥10 次 would-conflict、单书 ≤30%、投诉 0、旧客户端 ≤20%）、观测口径（`server.log` grep 行 `progress-conflict would-overwrite`）、回滚（改回环境变量即恢复）。**实现归并行会话，本仓不改其文件。**
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
