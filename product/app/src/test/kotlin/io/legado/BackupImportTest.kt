@@ -1087,6 +1087,44 @@ class BackupImportTest {
         }
     }
 
+    /**
+     * 反向兼容：**新备份里的未知字段必须被忽略，不能整包失败**。
+     *
+     * 依据 `Application.kt` 的全局 `Json { ignoreUnknownKeys = true }`；这条钉住的是「未来加列
+     * （如段落指纹 `paragraphFingerprint`）后，旧客户端导入新包只丢精度、不丢书」这一承诺。
+     */
+    @Test
+    fun `新备份的未知字段被忽略而不是整包失败`() {
+        val directory = Files.createTempDirectory("legado-backup-unknown-fields")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            val archive = directory.resolve("backup-from-future.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookSource.json" to
+                        """[{"bookSourceUrl":"https://future.example","bookSourceName":"未来源","futureField":{"a":1}}]""",
+                    "bookshelf.json" to
+                        """[{"name":"未来书","author":"作者","bookUrl":"https://future.example/book/1","origin":"https://future.example","tocUrl":"https://future.example/book/1","durChapterIndex":7,"durChapterPos":42,"durChapterTime":1782343455600,"paragraphFingerprint":"deadbeefdeadbeefdeadbeefdeadbeef","paragraphIndex":3}]""",
+                    "readingProgress.json" to
+                        """[{"sourceId":"https://future.example","bookUrl":"https://future.example/book/1","chapterIndex":7,"chapterUrl":"https://future.example/book/1/7","paragraphFingerprint":"cafebabecafebabecafebabecafebabe","positionEpoch":9}]""",
+                ),
+            )
+
+            val summary = BackupImporter(database).import(archive)
+
+            assertEquals(1, summary.sources)
+            assertEquals(1, summary.books)
+            assertEquals("https://future.example", database.listSources(null).single().id)
+            assertEquals(7, database.listBookshelf().single().chapterIndex)
+            assertEquals(7, database.getProgress("https://future.example", "https://future.example/book/1")!!.chapterIndex)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     private fun writeArchive(target: Path, sections: Map<String, String>, charset: Charset = Charsets.UTF_8) {
         ZipOutputStream(Files.newOutputStream(target)).use { zip ->
             sections.forEach { (name, body) ->

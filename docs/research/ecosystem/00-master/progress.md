@@ -86,6 +86,8 @@
 
 40. **护栏↔存档器接缝判据**（2026-12-11 23:42）：新增 `product/web/test/ProgressWriteGuardE2E.test.ts` 5 条，按 `ReaderScreen` 实际链路（取样 → `shouldSuppressProgressWrite` → 放行才 `persist`）搭夹具：`loading` / `chapterLoaded=false` / `restored=false` 三种状态一次都不落库；三者可信时恰好一条且位置原样；放行后 `charOffset=-1` 仍被 `progressSaver` 的 `sanitize` 清掉位置（两道防线各自独立生效）。全量 1611/1611 绿。
 
+41. **新备份未知字段兼容性钉成测试**（2026-12-12 00:13）：`BackupImportTest` 增 1 条「新备份的未知字段被忽略而不是整包失败」——合成 `bookSource.json`/`bookshelf.json`/`readingProgress.json` 全部携带未来字段（`paragraphFingerprint`、`paragraphIndex`、`positionEpoch`、嵌套 `futureField`），实测导入成功且书源/书架/进度三条都在；`BackupImportTest` 现 31 项全绿。这把 §9.2「旧读新只丢精度不报错」从「读配置推断」升级为「实跑证据」（首次断言写错成 `https://future.example/`，实测不带尾斜杠，已改）。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
