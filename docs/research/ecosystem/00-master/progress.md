@@ -63,6 +63,13 @@
 | K-09 | 07 报告写 `ReaderScreen.tsx` 2,184 行、`AGENTS.md` 写 2,177 行 | 两个数字都对，只是时间点不同；协议文档行数会漂移 | 只记不动：研究文档自洽，总控无权改协议档的规模数字 | 已记录 |
 | K-10 | `ReaderScreen.tsx:810` 注释称「分页与滚动是两套 `starts`」，与实现不符（两模式共用同一份） | 后续读者会据此误判跨模式坐标风险、写多余兼容分支 | 本轮不改产品代码，已在附录 §4.4 与 D010 写明，待实施阶段顺手改注释 | 待实施 |
 
+31. **R04 实施：登录头按同站判定**（2026-12-11 20:21，提交 `33f3ba5`）：
+    - 上游 `up:app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:154-170` 直接回答了卡内两问——按**注册域**比较、注册域相等即保留、判不出域时保持原行为；卡内「封面 CDN 同主域不带」是笔误。
+    - 纯函数落在 `本:product/app/src/main/kotlin/io/legado/rules/RuleUrlSupport.kt`：`registrableDomainOf`（去端口/大小写/尾点，IP 与单段原样，多段 TLD 折三级）+ `isSameSite`（空则 `true`）；`RuleHttp.kt` 以**首次请求 host** 为基准逐跳判定，替代原 host 精确比较。
+    - `rules/` 不 import `source/WebViewProxy`（`ArchitectureBoundaryTest` 基线相等），多段 TLD 表因此保留两份，注释写明同步义务。
+    - 测试：`RuleHttpRedirectTest` 12 条原样（跨主机剥/同主机保留）+ 新增 `RuleLoginHeaderScopeTest` 6 条纯函数用例；干净 worktree `E:\legado-out\wt-r04`（HEAD=`6d10cf1`+本刀）定向跑两文件 **BUILD SUCCESSFUL**。端到端同站子域用例要 DNS（`NetworkSecurity.resolveAndValidateSafeHttpTarget` 抛 `UnreachableTargetException`），离线不跑，故用纯函数钉住。
+    - 全量 `:app:test` 在工作树里出现 1 条非本刀失败：`ApiRoutesHttpTest > reading progress epoch guard routes`（`ReadingProgress` 缺 ContentNegotiation 序列化）——`product/core/model/.../ReadingModels.kt`、`ApiRoutesHttpTest.kt` 属并行会话在制品，另有未跟踪 `ReadingProgressEpochTest.kt`，未触碰。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
