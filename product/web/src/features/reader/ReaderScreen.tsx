@@ -862,7 +862,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       const rect = el.getBoundingClientRect()
       return gradeScrollLanding({ top: rect.top, height: rect.height }, window.innerHeight)
     }
-    // 段落标识优先：分页与滚动是两套 `starts`，同一个 charOffset 在两边指的不是同一段。
+    // 段落标识优先：`charOffset` 只在内容校验对得上时才有意义，而段号是分页与滚动共用的坐标
+    // （`paragraphStarts` 只由本章正文算出，两种模式同一份）。
     const anchored = /^p(\d+)$/.exec(position.paragraphAnchor ?? '')
     if (anchored) {
       const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)

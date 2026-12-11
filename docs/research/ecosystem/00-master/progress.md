@@ -82,6 +82,8 @@
 
 38. **R14 接线到 `planRestore`**（2026-12-11 21:48）：`restorePosition.ts` 增四个可选入参（`savedFingerprint`/`fingerprintIndex`/`paragraphTexts`/`fingerprintWindow`），只在同时给「段落文本 + 指纹」时调用 `reanchorByFingerprint`，`miss` 不改判据；不传时返回对象键不变（老快照逐字节一致）。`product/web/test/ReanchorWiring.test.ts` 4 条：未传文本不消费、段前插入纠正 2→3、miss 保持、exact 保持。
 
+39. **R14 备份口径二阶问题 + K-10 注释纠错**（2026-12-11 23:27）：`附-段落指纹-v2-schema评审` 增 §9——① 两列语义不对称（指纹跨设备可比、段号不可比）；② 三向兼容矩阵，已用 `Application.kt:218` 的 `ignoreUnknownKeys = true` 证实「旧读新」只丢精度不报错；③ 关键结论「导入侧不对位、恢复侧才消费」（导入时本机通常无正文）；④ 与 R11 `anchorsReset` 的口径冲突（进备份后需拆「带指纹/旧格式」两个维度）；⑤ 建议保留 §4「首版不进备份」但先建列。同时修 K-10：`ReaderScreen.tsx:865` 注释原称「分页与滚动是两套 starts」，与实现不符（`paragraphStarts` 只由正文算出、两模式共用），改为「charOffset 只在内容校验对得上时有意义，段号是两模式共用坐标」。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
