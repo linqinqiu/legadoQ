@@ -301,6 +301,7 @@ internal fun RuleRunner.fetchDetailedImpl(
     concurrentRate: String? = null,
 ): RuleRunner.Fetched {
     RuleIoCancellation.ensureActive()
+    val originHost = runCatching { parseUri(url).host }.getOrNull()
     fetchedFetcher?.let { return it(url) }
     responseFetcher?.let { return RuleRunner.Fetched(url, it(url), 200, emptyMap()) }
     // 每源限速：源写了 concurrentRate 就按它排队（等待有预算，超出即点名报错，见 SourceConcurrentRate）。
@@ -418,11 +419,14 @@ internal fun RuleRunner.fetchDetailedImpl(
         val followOptions = options?.let { opts ->
             val method = opts.method.uppercase()
             val downgrade = response.statusCode() in 301..303 && method != "GET" && method != "HEAD"
-            // OkHttp 4.x 口径：跨主机重定向剥掉 `Authorization`。书源常把接口令牌写在
-            // `headers` 里（`{"Authorization":"Bearer …"}`），落地域名可能只是图片/中转 CDN，
-            // 照原样带过去等于把凭据交给第三方。同主机重定向保持原样（登录态接口会自行校验）。
-            val crossHost = redirect.host?.lowercase() != request.uri().host?.lowercase()
-            val headers = if (crossHost) {
+            // 登录头只发「同站」：按注册域比较（上游 `AnalyzeUrl.isLoginHeaderSite:154-170` 同粒度）。
+            // 书源常把接口令牌写在 `headers` 里（`{"Authorization":"Bearer …"}`），跨站落地域名
+            // 可能只是图片/中转 CDN，照原样带过去等于把凭据交给第三方；同站子域（`img.example.com`
+            // → `www.example.com`）保持，避免同域资源被误判成跨站。
+            // 基准固定为**首次请求的 host**，不随逐跳漂移——否则 `a.com→b.a.com→cdn.b.a.com`
+            // 会一路「同站」下去，等于不判。
+            val sameSite = isSameSite(originHost, redirect.host)
+            val headers = if (!sameSite) {
                 opts.headers.filterKeys { !it.equals("Authorization", ignoreCase = true) }
             } else {
                 opts.headers

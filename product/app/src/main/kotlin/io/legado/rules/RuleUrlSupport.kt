@@ -197,3 +197,46 @@ internal fun supportsPageSelection(rule: String?): PageSelectionSupport {
         list = PAGE_LIST.containsMatchIn(rule),
     )
 }
+
+/**
+ * 「同站」判定用的注册域（eTLD+1）折取。
+ *
+ * 与 `io.legado.source.WebViewProxy.registrableDomain` 同口径，但**不能直接调它**：
+ * `ArchitectureBoundaryTest` 规定 `rules/` 不得 import `source/` 的具体实现类（基线相等）。
+ * 多段 TLD 表因此在这里保留一份，改表时两处一起改（上游同表见
+ * `up:app/src/main/java/io/legado/app/constant/AppPattern.kt` 的 `IPV4_PATTERN` 邻域）。
+ */
+private val MULTI_PART_TLDS = setOf(
+    "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
+    "com.tw", "org.tw", "com.hk", "co.jp", "ne.jp", "co.uk", "com.au", "com.sg", "com.my", "com.br",
+)
+
+private val IPV4_OR_IPV6 = Regex("""^\d{1,3}(\.\d{1,3}){3}$|:""")
+
+/** 纯函数：域名 → 注册域。IP、localhost、单段都原样返回。 */
+internal fun registrableDomainOf(host: String?): String {
+    var normalized = host?.lowercase()?.trim()?.trim('.') ?: return ""
+    if (normalized.isEmpty()) return ""
+    // 去掉非 IPv6 的端口后缀（`host:port`）；IPv6 有多个冒号，原样交给下面的判断。
+    if (normalized.count { it == ':' } == 1) normalized = normalized.substringBefore(':')
+    if (IPV4_OR_IPV6.containsMatchIn(normalized)) return normalized
+    val parts = normalized.split('.').filter { it.isNotEmpty() }
+    if (parts.size <= 2) return normalized
+    val lastTwo = parts.takeLast(2).joinToString(".")
+    if (lastTwo in MULTI_PART_TLDS && parts.size >= 3) return parts.takeLast(3).joinToString(".")
+    return lastTwo
+}
+
+/**
+ * 登录头是否发往「同站」——对应上游 `AnalyzeUrl.isLoginHeaderSite`（`:154-170`）的粒度：
+ * 按注册域比较，而不是按 host 精确比较。
+ *
+ * 任一侧取不到域名时返回 true（保持原有行为：仍带登录头），与上游
+ * 「无法判定域名时保持原有行为」一致。这正是 R04 要修的那一处。
+ */
+internal fun isSameSite(originHost: String?, targetHost: String?): Boolean {
+    val a = registrableDomainOf(originHost)
+    val b = registrableDomainOf(targetHost)
+    if (a.isEmpty() || b.isEmpty()) return true
+    return a == b
+}
