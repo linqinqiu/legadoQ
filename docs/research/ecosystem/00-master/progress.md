@@ -70,6 +70,8 @@
     - 测试：`RuleHttpRedirectTest` 12 条原样（跨主机剥/同主机保留）+ 新增 `RuleLoginHeaderScopeTest` 6 条纯函数用例；干净 worktree `E:\legado-out\wt-r04`（HEAD=`6d10cf1`+本刀）定向跑两文件 **BUILD SUCCESSFUL**。端到端同站子域用例要 DNS（`NetworkSecurity.resolveAndValidateSafeHttpTarget` 抛 `UnreachableTargetException`），离线不跑，故用纯函数钉住。
     - 全量 `:app:test` 在工作树里出现 1 条非本刀失败：`ApiRoutesHttpTest > reading progress epoch guard routes`（`ReadingProgress` 缺 ContentNegotiation 序列化）——`product/core/model/.../ReadingModels.kt`、`ApiRoutesHttpTest.kt` 属并行会话在制品，另有未跟踪 `ReadingProgressEpochTest.kt`，未触碰。
 
+32. **交接文档**（2026-12-11 20:47）：新增 `00-master/交接-2026-12-11.md`，登记在 `00-master/README.md §2` 表与 `../README.md` 状态行。内容：14 卡落地表（含提交号）、验证现状（后端 1354–1356 绿、前端 1583/1583、门禁 4/4）、未完成与别碰清单（R03 并行、R14 schema 评审、R01 dry-run 观察、ReaderScreen 系列文件）、遗留风险 K-08/K-09/K-10、复跑命令。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
