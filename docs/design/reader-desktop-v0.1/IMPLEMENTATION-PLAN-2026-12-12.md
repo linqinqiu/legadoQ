@@ -1,6 +1,6 @@
 # 桌面端阅读器 v0.4.1 原型 → 产品界面 落地计划
 
-> 口径：2026-12-12，仓库 `E:\legado`，`git rev-parse --short HEAD` = `b0612d1`。
+> 口径：2026-12-12。原文写于 `b0612d1`；**§3 一致性核对与 §3.1–§3.3 于 `32f6611` 实测补齐**（本节是唯一随 HEAD 变化的部分）。
 > 原型：`prototype-v0.4.html`（1,626 行，v0.4.1，16/16 场景自测通过）。
 > 产品侧现状：`product/web/src/styles.css`（6,932 行，已有令牌/主题/尺寸档体系）· `ReaderChrome.tsx`(222) · `Md3Chrome.tsx`(131)。
 > 本文只谈**怎么把原型搬进产品**，不改原型；原型仍是视觉真源。
@@ -49,23 +49,60 @@
 ### 2.3 交互层（原型已演示、产品要对上的行为）
 
 1. 布局与面板是**两维状态**（`layout` × `panels`），不是互斥枚举 —— 与 v0.4 评审结论一致。
-2. 拖动改宽在 200–560 之间 clamp，失焦/Escape 取消并回退（`clampW` 拒绝 `null`/空串）。
+2. 拖动改宽 clamp 区间**以产品为准**：`product/web/src/lib/sidebarWidth.ts:14-16` 实为 `SIDEBAR_WIDTH_MIN=240` / `SIDEBAR_WIDTH_MAX=560` / `DEFAULT=320`，键 `legado.sourceSidebarWidth`；原型写的 200 不采用（240 起已是产品既有语义，缩小下限会改变书源侧栏手感）。失焦/Escape 取消并回退（`clampW` 拒绝 `null`/空串）。
 3. 浮动面板超宿主宽先缩到 `host-16`。
-4. 排版变更后按「段落 id + 字符偏移」重定位并显示 Δ —— 产品已有 `restorePosition.ts`，B3 接上即可。
+4. 排版变更后按「段落 id + 字符偏移」重定位并显示 Δ —— 正文侧能力**已存在**（`features/reader/content/restorePosition.ts` 的 `planRestore`，本轮 G1-02 刚加了 `hasRestorableBody` 与 `anchorOnContentChange` 开关）；但**面板宽度/密度本身没有恢复实现**，B3 的「两维状态持久化」是新增，不是接线。
 
-## 3. 分刀与验收
+## 3. 一致性核对（2026-12-12 实测，改计划前先对账）
 
-| 刀 | 内容 | 判据 | 验收命令 |
+| 计划里的说法 | 实测 | 结论 |
+| --- | --- | --- |
+| 产品已有 `--ctl`/`--ctl-sm`/`--r-1`/`--r-2`/`--s-2`/`--canvas`/`--surface`/`--line`/`--ink`/`--muted`/`--accent` | 全部在 `product/web/src/styles.css` 有定义（各 1 处定义，8–9 处引用） | ✅ 令牌映射成立，按计划**不新增令牌** |
+| `lib/sidebarWidth.ts` 有 clamp 规则可沿用 | 有：`clampSidebarWidth`/`readStoredSidebarWidth`/`storeSidebarWidth`，240–560 | ✅ 可复用；但区间是 240–560（原写 200 已改） |
+| 原型 `prototype-v0.4.html` 1,626 行、16/16 场景 | `wc -l` = 1,626 | ✅ 原型即视觉真源 |
+| 阅读器根是 `reader-workspace` | `reader-v3.css` 全文件作用域 `.reader-workspace` | ✅ 开关类挂这个根 |
+| 抽屉开合状态机在 `ReaderChrome` | 实际在 `ReaderScreen.tsx:223`：`const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | 'other' | null>(null)`，经 `ReaderChrome`→`Md3Chrome` 以 `drawerOpen` 下发 | ⚠️ B3 改状态要动 `ReaderScreen`，不是只换样式 |
+| 验收里有 `ProgressWriteGuardE2E` | 仓库内不存在该名字（`grep` 零命中） | ❌ 已换成真实门禁，见 §3.1 |
+
+## 3.1 四刀与可机判判据
+
+| 刀 | 内容 | 判据（可机判，不靠肉眼） | 验收命令 |
 | --- | --- | --- | --- |
-| B1 | 令牌映射 + `--reader-density` + 阅读器根加 `.reader-desktop` 类（默认**不加**，靠开关切） | `tsc -b` 过；切类前后 DOM 一致、仅样式变 | `npm --prefix product/web run check` && `npm test` |
-| B2 | 外壳（顶栏/底栏）对齐原型，`md3-*` 复用 | 1280/1024 两档截图人工比对 | 手动 + `npm --prefix product/web test` |
-| B3 | 抽屉 + 目录 + 面板宽度两维状态 | 窄窗退化单列、拖动 clamp、Escape 回退 | `ProgressWriteGuardE2E` 等现有测试不回归 |
-| B4 | 设置面板重排 + 浮动笔记候选气泡 | 划词条贴边、候选不越界 | 同上 |
+| B1 令牌 | 映射到产品令牌 + 新增局部 `--reader-density` + 阅读器根 `.reader-desktop`（默认不加） | 切类前后 **DOM 结构字符串一致**（快照比对），仅 `getComputedStyle` 的字体/圆角/间距变化；`tsc -b` 零错 | `npm --prefix product/web run check` && `npm --prefix product/web test` |
+| B1 状态 | **已落地**：`aa6972d`（令牌层 + 开关 + 2 测）· `9fad297`（补 `data-reader-density` 下发与 `?readerUi=v4\|v3` 覆盖，+2 测）；实测 `tsc` 0 错、`npm test` 1616/1616 | — | — |
+| B2 外壳 | 顶栏/底栏对齐原型，复用 `md3-*` | 三个量在 1280/1024 两档读到与原型一致的**数**：底栏 `border-radius=16px`、`bottom=8px+safe`、`padding=6px`；胶囊 `min-height` 与 `--ctl` 一致 | `node product/tools/verify/reader-flow-check.mjs` + `node product/tools/verify/overlay-tier-check.mjs` |
+| B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `product/tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
+| B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
 
-回滚：每刀只新增一个 `data-reader-ui="v4"` 开关（`main.tsx` 或阅读器入口），关掉即回退；B1 之前零风险。
+回滚：统一开关 `data-reader-ui="v4"` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v4` → `localStorage['legado.readerUi']` → 默认关）。关掉即回到当前 v3 观感，**不需要回滚代码**；B1 之前零风险。
 
-## 4. 开放问题（需要拍板，不阻塞 B1）
+## 3.2 每刀必跑的回归红线（缺一不得合入）
 
-1. **是否保留 7 套皮肤**：原型只有纸面/实色/MD3/毛玻璃四材质；若保留皮肤，材质是「叠在鞋上」还是「替换」。
-2. **密度两档是否给用户可见开关**（原型控制台里有，产品里是否暴露）。
-3. **移动端**：原型是桌面 1280/1024；移动端布局本轮不动，避免同时改两套断点。
+这四刀都落在 `.reader-workspace` 覆盖层，会同时影响正文排版与恢复行为，因此红线是「正文与恢复不许变」：
+
+| 红线 | 命令 | 通过标准 |
+| --- | --- | --- |
+| 类型 | `npm --prefix product/web run check` | exit 0 |
+| 单测 | `npm --prefix product/web test` | 0 fail（当前 1607/1607） |
+| 阅读恢复 | `node product/tools/verify/reader-progress-check.mjs`（需 5175 端口静态服务 + `LEGADO_WEB_URL`） | 24 场景全绿；场景 19/20 的 `plan.exact` 与 `restore.grade` 断言不得回退 |
+| 正文字排 | `node product/tools/verify/reader-typography-check.mjs` | 行高/字号/段距读数不变（容差 0.5px） |
+| 文档卫生 | `npm --prefix product run verify:doc-hygiene` | 4/4 PASS（本卡改了 `docs/**` 就要跑） |
+
+## 3.3 唯一新增资产：`reader-shell-v4-check.mjs`
+
+B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级），所以本卡允许新增**一个**探针，且必须满足：
+
+- 复用 `reader-progress-check.mjs` 的夹具骨架（同一 `FixtureBrowser` + stub 路由），不新起第二套；
+- 只断言「数」：宽度 clamp 边界、Escape 回退值、窄窗列数、底栏圆角/内距；
+- 默认 `LEGADO_ONLY` 可单场景单跑，退出码即结论。
+
+
+## 4. 待拍板三项（每项都给了默认值，不拍就按默认走）
+
+| # | 问题 | 建议默认 | 代价 / 若选另一支 |
+| --- | --- | --- | --- |
+| Q1 | 7 套皮肤 vs 原型四材质（纸面/实色/MD3/毛玻璃） | **保留 7 套皮肤，材质「叠加」**：材质只改 `--surface`/背景层与阴影，不替换皮肤色板 | 叠加只需一个 `.reader-desktop[data-material]` 选择器；替换则要改 `lib/theme` 的皮肤解析，风险高、也违背「不新增平行体系」 |
+| Q2 | 密度两档是否给用户可见开关 | **给开关，默认「舒适」**：`--reader-density` 由 `settings` 承载（与字号同面板），`localStorage` 记忆 | 只多一个设置项；不给开关则只能全局写死一档，等于放弃原型能力 |
+| Q3 | 移动端是否本轮一起改 | **不动**：原型是 1280/1024 桌面两档，移动端断点在 `styles.css` 的 `max-width: 960px`，两套断点同改会把 B2 的判据搞成不可判 | 动则 B2 判据要×2、探针要×2，建议单列下一刀（B5） |
+
+另有一项**不算开放问题、但需知会**：B2/B3 会改 `.reader-workspace` 覆盖层，而 G1-02 刚把「恢复/写入」判据钉在同一条链上，因此 §3.2 的 `reader-progress-check` 24 场景是硬门槛，不是可选项。

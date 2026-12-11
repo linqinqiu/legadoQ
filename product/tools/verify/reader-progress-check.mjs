@@ -147,6 +147,8 @@ class FixtureBrowser {
     this.page = page
     this.mode = mode
     this.saves = []
+    /** 笔记创建请求体（场景 24 断言偏移口径）。 */
+    this.notePosts = []
     this.active = new Map()
     this.peak = 0
     this.replyStatus = 200
@@ -299,6 +301,12 @@ class FixtureBrowser {
       return json({ cachedChapterUrls: [], cachedWordCounts: [] })
     }
     if (pathname === '/api/notes' && method === 'GET') { queryIdentity(); return json([]) }
+    // 场景 24：划线创建。夹具只回写记录，`id` 递增即可 —— 读者侧只拿它当 key。
+    if (pathname === '/api/notes' && method === 'POST') {
+      const body = JSON.parse(req.postData() || '{}')
+      this.notePosts.push(body)
+      return json({ ...body, id: this.notePosts.length, createdAt: Date.now() })
+    }
     if (['/api/replace-rules', '/api/tts/voices'].includes(pathname) && method === 'GET') return json([])
     if (pathname === '/api/reading-log' && method === 'POST') {
       validateIdentity(body)
@@ -936,6 +944,75 @@ try {
       const marking = await page.$('.reader-marking-menu')
       return toolbar === null && marking === null
     }, '取消后笔记编辑器与快捷条都应消失')
+  })
+
+  // S6：`paragraphStarts` 是**转写前**空间，正文是转写后空间（AUD-07）。旧算法把 DOM 的
+  // 段内偏移直接加到段首偏移上，非 off 模式下从第二段起整体跑偏；现在只存段首，高亮仍按摘录画。
+  await scenario('24 s2t 划词：笔记偏移收敛到段首，高亮仍落在原句', async h => {
+    const page = h.page
+    const snapshot = await h.scroll(0.3)
+    await h.savedAfter(0, snapshot)
+
+    const firstText = () => page.$eval('.reader-paragraph', node => node.textContent)
+    const offText = await firstText()
+    await page.evaluate(() => window.__readerProgressCheck.setScriptMode('s2t'))
+    // 字典是动态 chunk：等正文真换了字形再选，否则测的还是 off 路径。
+    await eventually(async () => {
+      const now = await firstText().catch(() => offText)
+      return now !== offText
+    }, 's2t 应把正文换成转写字形（字典 chunk 加载完成后）')
+
+    // 从段内第 2 个字选起：选在段首时新旧算法结果相同，分不出对错。
+    const picked = await page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top > 120 && rect.bottom < window.innerHeight - 120
+      })
+      const walker = paragraph ? document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT) : null
+      const first = walker?.nextNode()
+      if (!first || !first.textContent || first.textContent.length < 12) return null
+      const range = document.createRange()
+      range.setStart(first, 2)
+      range.setEnd(first, 10)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      document.querySelector('.reader-main')?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+      return {
+        excerpt: selection.toString().trim(),
+        paragraphIndex: Number(paragraph.getAttribute('data-paragraph-index')),
+      }
+    })
+    assert.ok(picked?.excerpt, '正文要有可划的词，才能验证笔记偏移')
+    assert.ok(picked.paragraphIndex > 0, '要挑非首段：首段的段首偏移是 0，新旧算法分不出来')
+
+    await page.waitForSelector('.reader-marking-menu', { visible: true })
+    await page.click('.reader-marking-btn[aria-label="划线"]')
+    await eventually(async () => h.notePosts.length > 0, '划线应发出一次笔记创建请求')
+    const note = h.notePosts.at(-1)
+
+    // 期望值用产品自己的拆段规则算，不在夹具里复刻一份：
+    // `paragraphStarts[i]` = 前 i 段原文长度之和 + 每段一个换行（`ReaderScreen` 的算法）。
+    const expected = await page.evaluate(async (raw, index) => {
+      const { splitParagraphs } = await import('/src/features/reader/content/paragraphs.ts')
+      const lines = splitParagraphs(raw)
+      let running = 0
+      for (let i = 0; i < index; i += 1) running += (lines[i] ?? '').length + 1
+      return { start: running, count: lines.length }
+    }, contents[START], picked.paragraphIndex)
+    assert.ok(picked.paragraphIndex < expected.count, `段号越界：${picked.paragraphIndex} / ${expected.count}`)
+
+    assert.equal(note.startOffset, expected.start,
+      `s2t 下笔记应落在段首 ${expected.start}（旧算法会写成段首+段内偏移）：${JSON.stringify(note)}`)
+    assert.equal(note.endOffset - note.startOffset, picked.excerpt.length,
+      '终点按摘录长度收口，不把两种空间的长度差带进来')
+
+    // 高亮按摘录定位（`text.indexOf(excerpt)`），偏移收敛到段首不该让划线画错位置。
+    const highlighted = await page.evaluate(() => {
+      const mark = document.querySelector('.reader-note-highlight')
+      return mark ? mark.textContent : null
+    })
+    assert.equal(highlighted, picked.excerpt, '高亮应仍落在原句上')
   })
 
   await scenario('17 右键：无选区只给目录，有选区先给选段动作', async h => {
