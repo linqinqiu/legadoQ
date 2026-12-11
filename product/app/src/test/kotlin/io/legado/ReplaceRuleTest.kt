@@ -251,6 +251,58 @@ class ReplaceRuleTest {
     }
 
     @Test
+    fun `用户真实规则里的整行删除也吃不到占位行`() {
+        // 三条都是从用户那批全局规则里逐字摘出来的子式：#07 标点—— 的「行首一串非文字」、
+        // #14 净化标点 与 #15 净化词语 的「整行非文字」。它们正是哨兵方案被打穿的原因 ——
+        // 哨兵本身也是一整行非文字，照样被删。
+        val content = """
+            图前
+            ![图片](https://cdn.example.com/a.jpg)
+            ![图片](/api/books/local/asset?bookId=abc123&path=OEBPS%2Fimages%2Fp1.png)
+            图后
+        """.trimIndent()
+        val lineStartGarbage = ReplaceRule(id = "g1", pattern = "(?m)^[^\\n\\wꁘ“”【】（）…]{4,}", replacement = "——")
+        val stripPunctLine = ReplaceRule(id = "g2", pattern = "(?<=\\n)[^\\w「」…●]+$", replacement = "")
+        val stripNonWordTail = ReplaceRule(id = "g3", pattern = "(?<=\\n)\\W+$", replacement = "")
+
+        // 先钉住「不加保护就会被改坏」，否则这条测试是空的（规则根本碰不到占位行）。
+        val raw = Regex(lineStartGarbage.pattern).replace(content, lineStartGarbage.replacement)
+        assertFalse("这条规则本该打坏占位行，测试却没复现: $raw", raw.contains("![图片](https://cdn.example.com/a.jpg)"))
+
+        val cleaned = ContentProcessor.processContent(content, listOf(lineStartGarbage, stripPunctLine, stripNonWordTail))
+
+        assertTrue("远程图占位被改坏: $cleaned", cleaned.contains("![图片](https://cdn.example.com/a.jpg)"))
+        assertTrue(
+            "本地资源占位被改坏: $cleaned",
+            cleaned.contains("![图片](/api/books/local/asset?bookId=abc123&path=OEBPS%2Fimages%2Fp1.png)"),
+        )
+        assertEquals(
+            "占位行必须仍然独占一行",
+            2,
+            cleaned.lineSequence().count { it.trim().startsWith("![图片](") },
+        )
+        assertTrue("占位行两侧的文字照常保留: $cleaned", cleaned.contains("图前") && cleaned.contains("图后"))
+    }
+
+    @Test
+    fun `行内与前端不认的写法不保护`() {
+        // 保护范围与前端 contentImageUrl 逐字同契约：只有「整行 + http(s) 或站内绝对路径」才算占位行。
+        // 行内写法、相对路径、协议相对地址前端都当普通文字，规则照常可以改它 —— 保护了也不会被渲染成图。
+        val rule = ReplaceRule(id = "m1", pattern = "![", replacement = "——", isRegex = false)
+
+        assertEquals(
+            "看这张 ——图片](https://cdn.example.com/a.jpg) 真好看",
+            ContentProcessor.applyRule("看这张 ![图片](https://cdn.example.com/a.jpg) 真好看", rule),
+        )
+        assertEquals("——图片](./images/p1.png)", ContentProcessor.applyRule("![图片](./images/p1.png)", rule))
+        assertEquals("——图片](//cdn.example.com/a.jpg)", ContentProcessor.applyRule("![图片](//cdn.example.com/a.jpg)", rule))
+
+        // 前端是 trim 之后再判整行，所以两侧带空格的整行占位同样受保护。
+        val padded = "  ![图片](https://cdn.example.com/a.jpg)  "
+        assertEquals(padded, ContentProcessor.applyRule(padded, rule))
+    }
+
+    @Test
     fun `没有占位行时结果与逐条规则直接替换一致`() {
         val content = "大丑阁上，魔男们来了"
         val rule = ReplaceRule(id = "n1", pattern = "魔男", replacement = "魔女", isRegex = false)
