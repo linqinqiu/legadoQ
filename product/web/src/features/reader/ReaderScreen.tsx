@@ -6,7 +6,7 @@ import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as Re
 import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
 import { readReaderDensity, readReaderUiMode } from './readerUiMode'
-import { readEffectivePanelWidth } from './interaction/readerPanelState'
+import { readEffectivePanelWidth, type ReaderPanelId } from './interaction/readerPanelState'
 import { registerAppBusy, READER_BUSY_SOURCE } from '../../lib/appBusy'
 import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
@@ -222,7 +222,46 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }, [jumpSession])
   /** 目录维护 hook 只用这一种换章（自愈：把越界的下标夹回来），单独给一个窄接口。 */
   const repairChapterIndex = useCallback((index: number) => goToChapter(index, 'toc-repair'), [goToChapter])
-  const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | 'other' | null>(null)
+  /**
+   * 抽屉状态。v3 是互斥的：同一时刻只有一层（`activeDrawerV3`）。
+   * v4 拆成两层：目录在左、设置在右，可以同时开着 —— 原型就是这么摆的
+   * （`resolveReaderLayout` 只在窄屏退化成单列）。
+   *
+   * `activeDrawer` 仍取「最上面那层」，所以所有拿它当布尔用的地方（遮罩、翻页屏蔽、
+   * 划词菜单、Escape）语义不变：v3 下的行为一个字都没改。
+   */
+  const [openPanels, setOpenPanels] = useState<ReaderPanelId[]>([])
+  const [activeDrawerV3, setActiveDrawerV3] = useState<ReaderPanelId | null>(null)
+  const readerUiMode = useMemo(() => readReaderUiMode(), [])
+  const activeDrawer = readerUiMode === 'v4'
+    ? (openPanels[openPanels.length - 1] ?? null)
+    : activeDrawerV3
+  /** 切换/关闭：v4 走栈（null 只关最上面一层），v3 落到原来的单值 state。 */
+  const setActiveDrawer = useCallback(
+    (next: ReaderPanelId | null | ((prev: ReaderPanelId | null) => ReaderPanelId | null)) => {
+      if (readerUiMode !== 'v4') {
+        setActiveDrawerV3(prev => (typeof next === 'function' ? next(prev) : next))
+        return
+      }
+      setOpenPanels(prev => {
+        const top = prev[prev.length - 1] ?? null
+        const want = typeof next === 'function' ? next(top) : next
+        if (want === top) return prev
+        if (want === null) return prev.slice(0, -1)
+        return prev.includes(want) ? prev.filter(panel => panel !== want) : [...prev, want]
+      })
+    },
+    [readerUiMode],
+  )
+  /** 面板自己的 × 关自己那一层 —— 不能复用「关最上面一层」。 */
+  const closePanel = useCallback((panel: ReaderPanelId) => {
+    setOpenPanels(prev => prev.filter(item => item !== panel))
+  }, [])
+  /** 遮罩点击一次全关：两层都开着时，点空白只想回到阅读。 */
+  const closeAllPanels = useCallback(() => {
+    setOpenPanels([])
+    setActiveDrawerV3(null)
+  }, [])
   /** 「在正文上编辑点击区域」那层开着没有（见 TapZoneEditor）。 */
   const [tapZoneEditing, setTapZoneEditing] = useState(false)
   const [toolbarsVisible, setToolbarsVisible] = useState(false)
@@ -2303,8 +2342,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     else goPrevPage()
   }
 
-  /** 界面代号只在挂载时读一次：切界面要整页重载，不在会话中途换壳。 */
-  const readerUiMode = useMemo(() => readReaderUiMode(), [])
   /** 密度同理只读一次：它在 v3 下不生效，只有 v4 的间距乘子会消费它。 */
   const readerDensity = useMemo(() => readReaderDensity(), [])
   const cachePercent = Math.min(100, Math.round((cacheStatus.cached / Math.max(1, cacheStatus.total || currentBook.chapters.length)) * 100))
@@ -2320,6 +2357,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       uiV2={uiV2}
       readerUiMode={readerUiMode}
       activeDrawer={activeDrawer}
+      openPanels={readerUiMode === 'v4' ? openPanels : undefined}
+      onClosePanel={closePanel}
+      onCloseAllPanels={closeAllPanels}
       bookName={bookName}
       bookAuthor={currentBook.details.author ?? ''}
       sourceId={currentBook.details.sourceId}

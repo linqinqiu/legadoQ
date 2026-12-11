@@ -12,7 +12,7 @@
 
 export type ReaderLayout = 'split' | 'single'
 
-export type ReaderPanelId = 'toc' | 'settings' | 'notes'
+export type ReaderPanelId = 'toc' | 'settings'
 
 /** 低于这个宿主宽度就退化成单列：与 `styles.css` 的 `max-width: 960px` 断点一致。 */
 export const READER_SPLIT_MIN_HOST = 960
@@ -50,6 +50,15 @@ export function fitPanelWidth(hostWidth: number, preferred: number): number {
 }
 
 /** 纯函数：切换一个面板的开合，保持其余面板与顺序不变（两维状态，不互斥）。 */
+/** 某一层是否打开：v4 读栈，v3 只认单值（此时栈为 undefined）。 */
+export function isPanelOpen(
+  panels: readonly ReaderPanelId[] | undefined,
+  activeDrawer: ReaderPanelId | null,
+  id: ReaderPanelId,
+): boolean {
+  return panels ? panels.includes(id) : activeDrawer === id
+}
+
 export function togglePanel(
   panels: readonly ReaderPanelId[],
   id: ReaderPanelId,

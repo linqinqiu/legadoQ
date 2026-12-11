@@ -10,12 +10,18 @@ import type { TtsPlayState } from './tts/ttsEngine'
 import { ReaderSettingsSheet } from './settingsPanel/ReaderSettingsSheet'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
 import type { ReaderUiMode } from './readerUiMode'
+import { isPanelOpen } from './interaction/readerPanelState'
+import type { ReaderPanelId } from './interaction/readerPanelState'
 
 export interface ReaderChromeProps {
   /** 界面代号（B1 开关）：v4 时顶栏按桌面端原型排版。 */
   readerUiMode: ReaderUiMode
   uiV2: boolean
-  activeDrawer: 'toc' | 'settings' | 'other' | null
+  activeDrawer: ReaderPanelId | null
+  /** v4：左右两层可以同时开着；v3 不传，保持「同时只有一层」。 */
+  openPanels?: ReaderPanelId[]
+  onClosePanel?: (panel: ReaderPanelId) => void
+  onCloseAllPanels?: () => void
   bookName: string
   bookAuthor: string
   sourceId: string
@@ -82,6 +88,9 @@ export function ReaderChrome({
   uiV2,
   readerUiMode,
   activeDrawer,
+  openPanels,
+  onClosePanel,
+  onCloseAllPanels,
   bookName,
   bookAuthor,
   sourceId,
@@ -167,7 +176,7 @@ export function ReaderChrome({
 
       {/* TOC Drawer (Left)：桌面与移动统一为覆盖式抽屉，不挤压正文；内容在 ReaderCatalog 里 */}
       <ReaderCatalog
-        open={activeDrawer === 'toc'}
+        open={isPanelOpen(openPanels, activeDrawer, 'toc')}
         chapterTitle={chapter?.title ? convert(chapter.title) : null}
         chapters={chapters}
         chapterIndex={chapterIndex}
@@ -175,7 +184,7 @@ export function ReaderChrome({
         wordCounts={chapterWordCounts}
         convertTitle={convert}
         onSelectChapter={actions.onSelectChapter}
-        onCloseDrawer={actions.onCloseDrawer}
+        onCloseDrawer={() => (openPanels ? onClosePanel?.('toc') : actions.onCloseDrawer)}
         notesPanel={notesPanel}
         onBackToToc={actions.onBackToToc}
         onOpenSourceSwitch={actions.onOpenSourceSwitch}
@@ -188,16 +197,16 @@ export function ReaderChrome({
         onBookmarkHere={actions.onToggleBookmark}
         bookMeta={{ bookName, author: bookAuthor, sourceId }}
         chapterTitles={chapterTitles}
-        autoScrollKey={activeDrawer === 'toc' ? 1 : 0}
+        autoScrollKey={isPanelOpen(openPanels, activeDrawer, 'toc') ? 1 : 0}
       />
 
       {/* 阅读设置：弹层（MD3）或右侧抽屉（旧界面），内容与标签页在 ReaderSettingsSheet 里 */}
       <ReaderSettingsSheet
         uiV2={uiV2}
-        open={activeDrawer === 'settings'}
+        open={isPanelOpen(openPanels, activeDrawer, 'settings')}
         settings={settings}
         onSettingsChange={actions.onSettingsChange}
-        onClose={actions.onCloseDrawer}
+        onClose={() => (openPanels ? onClosePanel?.('settings') : actions.onCloseDrawer)}
         onOpenReplaceRules={actions.onOpenReplaceRules}
         onEditTapZones={actions.onEditTapZones}
         localBook={localBook}
@@ -207,8 +216,14 @@ export function ReaderChrome({
       />
 
       {/* Backdrop for Drawers：目录抽屉两种界面都用；设置抽屉在 MD3 下改由弹层自带遮罩 */}
-      {activeDrawer && (activeDrawer === 'toc' || !uiV2) && (
-        <div className="reader-drawer-backdrop" onClick={actions.onCloseDrawer} aria-hidden="true" />
+      {(openPanels
+        ? openPanels.length > 0
+        : Boolean(activeDrawer) && (activeDrawer === 'toc' || !uiV2)) && (
+        <div
+          className="reader-drawer-backdrop"
+          onClick={openPanels ? onCloseAllPanels : actions.onCloseDrawer}
+          aria-hidden="true"
+        />
       )}
 
       {/* 点击区域编辑层：盖在正文之上（正文仍渲染，看得见字），只编当前翻页方式那张表。 */}

@@ -6,6 +6,7 @@ import {
   clampPanelWidth,
   fitPanelWidth,
   invalidateEffectivePanelWidth,
+  isPanelOpen,
   planPanelEscape,
   readEffectivePanelWidth,
   readStoredPanelWidth,
@@ -116,4 +117,12 @@ test('生效宽度：按宿主收一次，并缓存到 storePanelWidth 才刷新
   } finally {
     restoreWindow()
   }
+})
+
+test('isPanelOpen：v4 读栈，v3 回落单值', () => {
+  assert.equal(isPanelOpen(['toc', 'settings'], 'settings', 'toc'), true)
+  assert.equal(isPanelOpen(['toc', 'settings'], 'settings', 'settings'), true)
+  assert.equal(isPanelOpen(undefined, 'toc', 'toc'), true)
+  assert.equal(isPanelOpen(undefined, 'settings', 'toc'), false)
+  assert.equal(isPanelOpen([], null, 'toc'), false)
 })
