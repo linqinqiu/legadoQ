@@ -58,6 +58,23 @@ fun Database.putScriptCache(sourceId: String, key: String, value: String, deadli
         }
     }
 
+/**
+ * 删除已过期的行，返回删除条数。
+ *
+ * 读路径（[getScriptCacheEntry]）刻意不删行：它走读池，不该带写副作用。
+ * 过期行因此只能靠这里回收——不回收的话，`script_cache` 只增不减：
+ * 脚本每换一次 key 就多一行，长期运行的服务会一直胀（表上已有
+ * `idx_script_cache_deadline` 索引，删除只扫到期区间）。
+ *
+ * `deadline = 0` 表示「永不过期」，保留。
+ */
+fun Database.deleteExpiredScriptCache(now: Long = System.currentTimeMillis()): Int = write { db ->
+    db.prepareStatement("delete from script_cache where deadline > 0 and deadline <= ?").use { stmt ->
+        stmt.setLong(1, now)
+        stmt.executeUpdate()
+    }
+}
+
 fun Database.deleteScriptCache(sourceId: String, key: String): Boolean = write { db ->
     db.prepareStatement("delete from script_cache where source_id = ? and key = ?").use { stmt ->
         stmt.setString(1, sourceId)

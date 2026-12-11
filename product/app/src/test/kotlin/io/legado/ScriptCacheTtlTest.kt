@@ -1,6 +1,7 @@
 package io.legado
 
 import io.legado.data.Database
+import io.legado.data.deleteExpiredScriptCache
 import io.legado.data.getScriptCacheEntry
 import io.legado.data.putScriptCache
 import io.legado.rules.ResponseBody
@@ -51,6 +52,24 @@ class ScriptCacheTtlTest {
         val entry = db.getScriptCacheEntry(source, "k")
         assertEquals("v", entry?.value)
         assertEquals(deadline, entry?.deadline)
+    }
+
+    @Test
+    fun `过期行会被回收，未过期与永不过期的留下`() {
+        val db = freshDb()
+        val source = "https://ttl3.example.com"
+        val now = System.currentTimeMillis()
+        db.putScriptCache(source, "expired", "old", now - 1_000)
+        db.putScriptCache(source, "fresh", "new", now + 60_000)
+        db.putScriptCache(source, "forever", "keep", 0)
+
+        assertEquals("只删到期的 1 条", 1, db.deleteExpiredScriptCache(now))
+        assertNull("过期值不该再被读到", db.getScriptCacheEntry(source, "expired", now))
+        assertEquals("new", db.getScriptCacheEntry(source, "fresh", now)?.value)
+        assertEquals("keep", db.getScriptCacheEntry(source, "forever", now)?.value)
+
+        // 再跑一次没有到期行，返回 0：启动时重复调用不会误删。
+        assertEquals(0, db.deleteExpiredScriptCache(now))
     }
 
     @Test

@@ -5,6 +5,7 @@ import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
 import io.legado.data.Database
 import io.legado.data.MentionsWarmer
+import io.legado.data.deleteExpiredScriptCache
 import io.legado.data.getCookieForUrl
 import io.legado.feedback.FeedbackService
 import io.legado.localbook.TocRules
@@ -47,6 +48,9 @@ class AppContainer private constructor(
         database.scheduleReclaimFragmentation()
         val purgedCovers = coverCache.purgeGeneratedLocalCovers(database)
         if (purgedCovers > 0) log("已回收 $purgedCovers 张自动生成的本地书封面")
+        // 脚本缓存只在读路径判过期、从不删行；这里补一次回收，否则表只增不减。
+        val purgedScriptCache = runCatching { database.deleteExpiredScriptCache() }.getOrDefault(0)
+        if (purgedScriptCache > 0) log("已清理 $purgedScriptCache 条过期的脚本缓存")
     }
 
     fun close() {
