@@ -18,6 +18,7 @@
 | [`g1-reading-state/G1-02-B-implementation-plan-2026-12-11.md`](g1-reading-state/G1-02-B-implementation-plan-2026-12-11.md) | G1-02-B 实施计划：同步 SHA-256、P1–P5 任务包、T 矩阵与提级阈值、回滚/验收门禁；P1–P5 已落地（§11–§20） | 计划，P1–P5 已交付，未提交 |
 | [`g1-reading-state/G1-03-progress-reliability-2026-12-11.md`](g1-reading-state/G1-03-progress-reliability-2026-12-11.md) | G1-03 研究卡：多端 LWW 覆盖、离线补发、旧客户端混合写、updatedAt 可信度与实验设计 | 研究，未提交 |
 | [`g1-reading-state/G1-03-proposal-2026-12-11.md`](g1-reading-state/G1-03-proposal-2026-12-11.md) | G1-03 方案：先 A 观测后 B `position_epoch` 乐观锁；后端 P1+前端 P2 已实现（工作树），含 If-Match 发送与 409 重试；待全量回归与真机观察 | 方案，未提交 |
+| R14 段落指纹研究卡 | [`g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md`](g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md) | 协议 v2 草案：段落指纹纠 Δ段、备份不携带的取舍、6 条判据、3 个开放问题 | 研究卡 |
 | [`g1-reading-state/reference/`](g1-reading-state/reference/contentIdentity.ts) | G1-02-B 参考实现（非产品代码）：同步 `sha256_128`、身份编码/解析/决策矩阵 + 8 条 node:test | 参考，未提交 |
 | [`reader-desktop-v0.1/README.md`](reader-desktop-v0.1/README.md) | 桌面端阅读器视觉原型 v0.4.1：16 场景 / 11 皮肤 / 4 材质 / 4 档窗口；可运行 `prototype-v0.4.html`，评审包 `reader-v0.4-review.html` | 原型 |
 | [`reader-desktop-v0.1/BASELINE.md`](reader-desktop-v0.1/BASELINE.md) | 桌面端重构现状基线（阶段 0）：`@142598a` 的工作区状态与不可覆盖清单 | 基线 |
@@ -31,4 +32,3 @@
 - 本目录**不进构建**，原型是评审材料，不是产品代码。
 - 引用的行号与数字以当时基线为准（`BASELINE.md` / 各文档首段），不随 HEAD 更新。
 - 新增文档后回来补本索引（文档卫生门禁按文件名匹配索引）。
-| R14 段落指纹研究卡 | [`g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md`](g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md) | 协议 v2 草案：段落指纹纠 Δ段、备份不携带的取舍、6 条判据、3 个开放问题 | 研究卡 |
