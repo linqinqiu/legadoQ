@@ -146,3 +146,13 @@ test('v4 顶栏按原型排版：书名为主、作者·章节为辅、目录并
   // 反向对照：v3 的副标题仍是书名，老排版不许被顺手改掉。
   assert.match(chrome, /<small>\{bookName\}<\/small>/, 'v3 副标题仍是书名')
 })
+
+test('B4：v4 划词条与设置 tab 换成分段控件，且样式块不接管定位', () => {
+  const start = styles.indexOf('.reader-desktop .reader-marking-menu {')
+  assert.ok(start >= 0, 'v4 划词条样式块缺失')
+  const block = styles.slice(start, styles.indexOf('.reader-desktop .settings-tabs {'))
+  assert.ok(block.includes('color-mix'), '分段控件的底应来自 color-mix 而不是硬编码色')
+  assert.doesNotMatch(block, /position\s*:|left\s*:|top\s*:/, '贴边定位归 markingMenuPlacement.ts，样式块不许接管')
+  assert.ok(styles.includes('.reader-desktop .settings-tab.selected'), 'v4 设置 tab 选中态缺失')
+})
+
