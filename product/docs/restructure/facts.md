@@ -1047,3 +1047,58 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | B1-4 | G5 样本 #1 `content-css` 逐字符 `expected.txt`（`CompatGoldenTest.kt` 由 contains 升整段 equals） | `768d5ef` | `CompatGoldenTest` 全类绿；冻结输出 `第一段正文。 第二段正文。 第三段正文。`（空格连接） |
 
 口径：以上是**按类**实跑，B1 期间未重跑全量；§36 表的 **1,323** 仍是最后一次全量实测，新增 5 条后应为 **1,328**，待下一次全量复跑回填。`content-css` expected 由当前输出录制、人工确认后冻结，属「锁定现状」而非「上游语义推导」。
+
+## 37. 2026-12-09 阅读器 A5-1 判据与真浏览器门禁修复（增量）
+
+口径：Windows 本机；代码基线 `main @ 506ae85` + 未提交改动（与另一并行 agent 同仓，见 §37.1）。只记本轮增量，不覆盖 §34–§36。
+
+| 项 | 实测 | 命令 / 口径 |
+|---|---|---|
+| 前端全量 | **1,508 / 1,508 pass / 0 fail**（80 s） | `npm --prefix product/web test`；新增 `ReaderChapterEntry.test.ts` 4 条 + `ReaderRestorePosition.test.ts` 5 条 |
+| 前端类型 | `tsc -b` 通过 | `npm --prefix product/web run check` |
+| 真浏览器 `reader-progress-check` | **16 pass / 0 fail**（判据 16 = 划词浮层）；同一 HEAD 修探针前为 **10 pass / 5 fail** | `LEGADO_WEB_URL=http://127.0.0.1:5174 node product/tools/verify/reader-progress-check.mjs`；单条调试用 `LEGADO_ONLY=16` |
+| 5 条红根因 | 探针比对内联 `style.transform`，而 `cfc0c4c` 起页码位移由 CSS 变量表达：`styles.css:1503` `.reader-paginated-track { transform: translateX(calc(-1 * (var(--reader-page,0) * var(--reader-stride,0px) + var(--reader-auto-offset,0px)))) }` → 内联样式恒为空串，含 `turnPage()` 的场景全部 10 s 超时；改读 `getComputedStyle(el).transform` 后 15/15，**判据本身未放宽** | `product/tools/verify/reader-progress-check.mjs` 的 `turnPage()` |
+
+### 37.1 同仓并行改动（不是本轮产物）
+
+`git status` 显示以下文件有**其他 agent 的未提交改动**，本轮未触碰、未暂存、未提交：`product/tools/verify/reader-flow-check.mjs`、`product/tools/verify/local-image-check.mjs`、`product/app/src/main/kotlin/io/legado/content/ContentProcessor.kt`、`product/app/src/test/kotlin/io/legado/ReplaceRuleTest.kt`。提交前必须由人工确认归属。
+
+### 37.2 本轮判据（A5-1 位置恢复与换章单入口）
+
+- `web/test/ReaderChapterEntry.test.ts`（静态扫源码）：`acceptChapter`（唤醒 `jumpSession`）在 `features/reader/**` **只有 1 处调用**且在 `goToChapter` 体内；`const chapterIndex = sessionMirror.currentIndex` 在、无 `setChapterIndex`/`useState(startIndex)`；`goToChapter(...,'reason')` 的理由字面量冻结为 `['change','flow-advance','flow-advance','source-switch','toc-repair']`；`ChapterNavReason` 集合一致。
+- `web/src/features/reader/content/restorePosition.ts` + `web/test/ReaderRestorePosition.test.ts`（5 条）：`planRestore({ advancing, alreadyRestored, isStartChapter, saved })` 保持原 `handleChapterLoaded` 语义 —— `applies = !advancing && !alreadyRestored && isStartChapter`；`logical` 仅当 `charOffset != null && positionChecksum` 非空；`effectiveScrollPosition(plan, advancing)` 只在 `applies` 时返回 `saved?.scrollPosition ?? 0`。
+
+### 37.3 判据 16 抓到的真 bug：划词快捷条一直偏着摆
+
+新增判据 16（真选区 → 松手 → `.reader-marking-menu` 出现在视口内 → 点「笔记」换编辑器 → 取消全收起）在**产品代码**上抓到一个早已存在的问题：
+
+- `6c288c0`（2026-12-05「划词快捷条贴边时收进视口」）把 `MarkingMenu` 的坐标从「选区中心/顶部」改成 `placeMarkingMenu` 返回的**左上角**（`style={{ left: pos.left, top: pos.top }}`），但 CSS 里 `.reader-marking-menu` 的 `transform: translate(-50%, calc(-100% - 10px))` 没有同步删掉 → 每次都再偏移半个宽度、再抬一个身高。
+- 实测：选中视口内第一段文字，浮层 `x=-1.73`（越出左边界）；`placeMarkingMenu` 的边距夹取因此从未真正生效 —— 提交 6c288c0 声称修好的「贴边收进视口」实际上没发生。
+- 修复：`product/web/src/styles.css` 的 `.reader-marking-menu` 去掉 `transform`（只保留 `position:fixed`），坐标语义与 `placeMarkingMenu` 的契约统一为左上角；判据 16 追加「浮层 top = 选区 top − 浮层高 − 8」的贴靠断言防回退。CHANGELOG `### 修复` 增一条用户可见说明。
+
+### 37.4 A5-2：划词偏移算术抽成纯函数（2026-12-09）
+
+- 新文件 `product/web/src/features/reader/content/selectionDraft.ts`：`buildSelectionDraft(range: SelectedRange, ctx: SelectionContext)` 返回 `{ draft, selection } | null`；DOM 抓取（Range/TreeWalker/`getBoundingClientRect`）仍留 `useReaderNotes`，两边用 `SelectedRange` 交接。
+- 口径不变：章内字符偏移 = `paragraphStarts[段落号] + 段内偏移`；终点不早于起点（摘录长度兜底）；归属章按容器 `data-chapter-index`，`ownerIndex` 非有限数时回落锚点章（原实现在 Dataset 缺失时会算成 `NaN`，这次顺带兜住）。
+- 判据 `product/web/test/SelectionDraft.test.ts` 8 条：同段/跨段偏移、终点兜底、续接章归属、NaN 回落、selection 快照字段映射、空摘录/段落号非法 → null。
+- 实测（2026-12-09）：`npm --prefix product/web test` **1,516 pass / 0 fail**（原 1,508 + 8）；`tsc -b` 通过；`LEGADO_ONLY=16` 真浏览器划词场景仍 **1/0**（提取后行为不变）。`useReaderNotes.ts` 198 行（原 210），`ReaderScreen.tsx` 2,331 行。
+- 复跑：`LEGADO_ONLY=16` **1/0**；全量 **17 pass / 0 fail**（2026-12-09 加判据 17 后，见 §37.5）；前端全量 **1,517 / 1,517**（2026-12-09 复测；含既有 Citation 3 条与本轮新增 1 条）。
+
+口径提示：判据 16 只挑**视口内**段落（`rect.top > 120 && rect.bottom < innerHeight - 120`）——屏外段落会让 `placeMarkingMenu` 的 `top` 变成负数（当前实现对「选区在视口上方」不做下界夹取，真实划词不会发生，暂不改产品）。
+
+### 37.5 判据 17：右键菜单 = 章节目录 + 选区动作菜单（2026-12-09）
+
+- 新判据（`product/tools/verify/reader-progress-check.mjs` 场景 17）：`ReaderScreen.tsx` 的 `onBodyContextMenu`（2055 行起）——无选区右键只出「章节目录」（点开头抽屉，菜单自收，Esc 关）；视口内选 8 个字符后右键，菜单首项是「复制」、必含「划线/笔记/段评」、末项「章节目录」与复制分隔。
+- 菜单编排仍留在 `ReaderScreen`：`showContextMenu(event, items)` 过滤 `disabled` 项后交给 `ContextMenu.tsx` 的 `publish/setMenu`；这一条钉的是**项清单与顺序**，不是抽取。
+- 探针夹具的两个坑（以后加真浏览器判据都会踩）：
+  1. 夹具把 `ReaderScreen` 直接渲染进 `#root`，不执行 `main.tsx`，**`ContextMenuLayer` 不挂载则菜单永远不出现**（模块级 `publish` 停在空函数）。夹具须同时渲染 `<ContextMenuLayer/>`。
+  2. Vite 对改过的模块带 `?t=` 时间戳，夹具按固定 URL `import('/src/components/ContextMenu.tsx')` 会拿到**第二份模块实例**，`publish` 各管各的。夹具应从 `performance.getEntriesByType('resource')` 取 ReaderScreen 实际加载的同 URL 再动态 import（见 `fixtureModule()` 的 `contextMenuUrl`）。
+- 实测：`LEGADO_ONLY=17` **1/0**；全量探针 **17 pass / 0 fail**；`tsc -b` 通过；产品代码净改动为 0（只动探针夹具）。
+
+### 37.6 判据 18：复制为引用 = 正文 + 一行出处（2026-12-09）
+
+- 新判据（探针场景 18）：右键菜单点「复制为引用」后，剪贴板里必须是 `citationOf(选中文字, 书名, 章节名)`——`<正文>\n—— 《阅读进度测试夹具》 · <章节名>`。夹具把 `navigator.clipboard` 换成记录桩（`window.__copiedAll`），不伪造写成功。
+- 章节号从被选段落的 `[data-chapter-index]` 容器上取，不写死第 1 章：连续滚动时视口内段落可能已在第 2 章（首次跑就因此误报过一次）。
+- 菜单项按**精确文本**点击：Playwright `hasText` 会把父节点一起算，`复制` 那一项也能匹配「复制为引用」。
+- 单元测试 `product/web/test/Citation.test.ts` 在原 3 条（有章名/无章名/空串）后补 1 条「正文不裁剪」；`tsc -b` 通过。
+- 实测：`LEGADO_ONLY=18` **1/0**；全量探针 **18 pass / 0 fail**；前端全量 **1,517 pass / 0 fail**。
