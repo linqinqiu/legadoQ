@@ -1,0 +1,368 @@
+{
+  "file": "file:///E:/legado/docs/design/reader-desktop-v0.1/prototype.html",
+  "failed": 0,
+  "skinFails": [],
+  "themeFails": [],
+  "panelFails": [],
+  "v04": [],
+  "md3": {
+    "btnR": "12px",
+    "segR": "999px",
+    "btnBg": "rgb(31, 106, 76)",
+    "paperR": "16px"
+  },
+  "glass": {
+    "railFilter": "blur(20px) saturate(1.5)",
+    "tocFilter": "blur(20px) saturate(1.5)",
+    "railAlpha": 0.62,
+    "paperBg": "rgb(251, 249, 242)"
+  },
+  "customDemo": {
+    "pageBg": "#f6f2e6",
+    "meter": "正文 10.86:1 ✓ AA界面 10.86:1 ✓ AA纸面 #f6f2e6 / 字 #33372f"
+  },
+  "customApplied": {
+    "pageBg": "#eef6f0",
+    "pageInk": "#24322b",
+    "custom": "1",
+    "meter": "正文 12.18:1 ✓ AA界面 12.18:1 ✓ AA纸面 #eef6f0 / 字 #24322b"
+  },
+  "exported": {
+    "hidden": false,
+    "len": 400
+  },
+  "persisted": {
+    "pageBg": "#eef6f0",
+    "custom": "1"
+  },
+  "railHidden": true,
+  "railW": 64,
+  "skin": "dark",
+  "extbar": {
+    "flex": true,
+    "w": 52
+  },
+  "errors": [],
+  "results": [
+    {
+      "scene": 1,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 2,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 3,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 4,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 5,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 528,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 6,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 528,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 7,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 8,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 0,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 9,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 10,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 11,
+      "ok": true,
+      "bad": [],
+      "scale": 1,
+      "holder": {
+        "w": 1024,
+        "h": 768
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 12,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 13,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 14,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 12.58,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 15,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 10.86,
+        "ui": 10.86,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    },
+    {
+      "scene": 16,
+      "ok": true,
+      "bad": [],
+      "scale": 0.914,
+      "holder": {
+        "w": 1316,
+        "h": 823
+      },
+      "metrics": {
+        "page": 14.78,
+        "ui": 14.74,
+        "overflowX": 0,
+        "paperOverflowX": 0,
+        "paperAlpha": 1,
+        "measure": 720,
+        "barInside": true,
+        "ttsInside": true
+      }
+    }
+  ]
+}

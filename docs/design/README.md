@@ -10,7 +10,8 @@
 | 文件 | 内容 | 状态 |
 | --- | --- | --- |
 | [`g1-reading-state/MORNING-2026-12-11.md`](g1-reading-state/MORNING-2026-12-11.md) | 夜间自主工作报告：A-lite 复跑、G1-02-B 计划与参考实现、G1-03 研究卡、门禁与待拍板事项 | 正式资料，未提交 |
-| [`g0-architecture-map/G0-01-architecture-map-2026-12-10.md`](g0-architecture-map/G0-01-architecture-map-2026-12-10.md) | 本仓 `@a043f06` 架构事实地图：4 个 Gradle 模块、入口、数据流（只读取证） | 快照，未提交 || [`g1-reading-state/G1-02-reading-state-protocol-2026-12-10.md`](g1-reading-state/G1-02-reading-state-protocol-2026-12-10.md) | 阅读状态协议 v0.1：已有逻辑位置模型 + 5 个协议级缺口 F1–F5 | 草案，未提交 |
+| [`g0-architecture-map/G0-01-architecture-map-2026-12-10.md`](g0-architecture-map/G0-01-architecture-map-2026-12-10.md) | 本仓 `@a043f06` 架构事实地图：4 个 Gradle 模块、入口、数据流（只读取证） | 快照，未提交 |
+| [`g1-reading-state/G1-02-reading-state-protocol-2026-12-10.md`](g1-reading-state/G1-02-reading-state-protocol-2026-12-10.md) | 阅读状态协议 v0.1：已有逻辑位置模型 + 5 个协议级缺口 F1–F5 | 草案，未提交 |
 | [`g1-reading-state/G1-02-A-a-lite-task-2026-12-10.md`](g1-reading-state/G1-02-A-a-lite-task-2026-12-10.md) | A-lite 任务定义：checksum 不匹配→段落序号夹取→段首；7 条单测 + 1 条浏览器判据 | 任务定义，未提交 |
 | [`g1-reading-state/G1-02-A-implementation-2026-12-10.md`](g1-reading-state/G1-02-A-implementation-2026-12-10.md) | A-lite 实施记录：纯函数只出 `anchorIndex`，消费端用当前 `starts` 解析；13 条单测 + 浏览器场景 19 | 实施，未提交 |
 | [`g1-reading-state/G1-02-audit-2026-12-11.md`](g1-reading-state/G1-02-audit-2026-12-11.md) | G1-02 只读审计：源码追踪 + 真函数探针 + 测试对账，列出缺口与切片 | 审计，未提交 |
@@ -20,7 +21,7 @@
 | [`g1-reading-state/G1-03-progress-reliability-2026-12-11.md`](g1-reading-state/G1-03-progress-reliability-2026-12-11.md) | G1-03 研究卡：多端 LWW 覆盖、离线补发、旧客户端混合写、updatedAt 可信度与实验设计 | 研究，未提交 |
 | [`g1-reading-state/G1-03-proposal-2026-12-11.md`](g1-reading-state/G1-03-proposal-2026-12-11.md) | G1-03 方案：先 A 观测后 B `position_epoch` 乐观锁；后端 P1+前端 P2 已实现（工作树），含 If-Match 发送与 409 重试；待全量回归与真机观察 | 方案，未提交 |
 | [`g1-reading-state/G1-02-audit-2026-12-11.md`](g1-reading-state/G1-02-audit-2026-12-11.md) | G1-02 审计报告：状态所有权/主链路、AUD-01–AUD-12 风险清单、锚点降级链与坐标实测、F01–F21 矩阵、7 个最小切片与决策建议（阻断项：续读按序号而非章节 URL） | 审计，未提交 |
-| R14 段落指纹研究卡 | [`g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md`](g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md) | 协议 v2 草案：段落指纹纠 Δ段、备份不携带的取舍、8 条判据；参考实现 `reference/paragraphFingerprint.ts` + 11 条测试（实测把「首尾 12 字」改成整段归一哈希） | 研究卡 + 参考实现 |
+| [`g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md`](g1-reading-state/附-R14-段落指纹研究卡-2026-12-11.md) | 协议 v2 草案：段落指纹纠 Δ段、备份不携带的取舍、8 条判据；参考实现 `reference/paragraphFingerprint.ts` + 11 条测试（实测把「首尾 12 字」改成整段归一哈希） | 研究卡 + 参考实现 |
 | [`g1-reading-state/reference/`](g1-reading-state/reference/contentIdentity.ts) | G1-02-B 参考实现（非产品代码）：同步 `sha256_128`、身份编码/解析/决策矩阵 + 8 条 node:test | 参考，未提交 |
 | [`reader-desktop-v0.1/README.md`](reader-desktop-v0.1/README.md) | 桌面端阅读器视觉原型 v0.4.1：16 场景 / 11 皮肤 / 4 材质 / 4 档窗口；可运行 `prototype-v0.4.html`，评审包 `reader-v0.4-review.html` | 原型 |
 | [`reader-desktop-v0.1/BASELINE.md`](reader-desktop-v0.1/BASELINE.md) | 桌面端重构现状基线（阶段 0）：`@142598a` 的工作区状态与不可覆盖清单 | 基线 |
