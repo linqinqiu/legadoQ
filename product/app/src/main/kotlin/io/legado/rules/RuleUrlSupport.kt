@@ -166,3 +166,34 @@ internal fun mergeExploreRule(explore: JsonObject?, search: JsonObject?): JsonOb
     }
     return JsonObject(merged)
 }
+
+/**
+ * 一条 URL 规则有没有**分页能力**，静态判据（不执行源里的 JS）。
+ *
+ * 只回答「这条规则看上去会不会换页」，不回答「第几页取到几条」。三档信号各自独立：
+ *  - [explicit] 写明 `{{page}}`（含 `{{page+1}}`）——最硬的证据；
+ *  - [scripted] 含 `@js:` / `<js>`——脚本里可能用 `page`，静态看不出来，只能说"可能"；
+ *  - [list] 含 `<1,2,3>` 这类页码清单——按清单翻页。
+ *
+ * 用途：书源体检 / 诊断报告先说清「这个源能不能翻页」，而不是让用户点到最后才发现没有下一页。
+ */
+internal data class PageSelectionSupport(
+    val explicit: Boolean = false,
+    val scripted: Boolean = false,
+    val list: Boolean = false,
+) {
+    val supports: Boolean get() = explicit || scripted || list
+}
+
+private val PAGE_PLACEHOLDER = Regex("""\{\{\s*page\b""")
+private val PAGE_LIST = Regex("""<\s*\d+\s*,[^<>]*>""")
+
+/** 纯函数：只看字符串，不碰脚本上下文。null / 空串 = 没有分页信号。 */
+internal fun supportsPageSelection(rule: String?): PageSelectionSupport {
+    if (rule.isNullOrBlank()) return PageSelectionSupport()
+    return PageSelectionSupport(
+        explicit = PAGE_PLACEHOLDER.containsMatchIn(rule),
+        scripted = rule.contains("@js:") || rule.contains("<js>"),
+        list = PAGE_LIST.containsMatchIn(rule),
+    )
+}
