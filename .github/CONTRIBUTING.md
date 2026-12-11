@@ -1,6 +1,6 @@
 # 贡献指南
 
-欢迎为 legadoQ 贡献代码！这是一个**完全由人类控制、零自动化 Bot** 的开源项目。
+欢迎为 legadoQ 贡献代码！这是一个**由人类维护者主导**的开源项目：CI 与依赖机器人只负责提出改动（PR）和跑校验，没有任何改动能绕过人工审核进入 `main`。
 本文件是 GitHub「Contribute」页展示的权威版；本地构建细节见 [`product/CONTRIBUTING.md`](../product/CONTRIBUTING.md)，
 文档唯一索引见 [`docs/README.md`](../docs/README.md)。
 
@@ -11,8 +11,9 @@
 - **沟通良好**：愿意讨论技术细节和设计方案
 - **尊重项目边界**：本地优先、不内置书源与内容、默认安全模型不放宽（见根 README「边界」）
 
-不接受：依赖自动更新 Bot（Dependabot/Renovate 等）生成的提交、未经测试的代码、
-无必要的大规模重构。**所有依赖更新必须由人类开发者手动审核、选择版本、编写说明并提交。**
+不接受：自动合并的改动（Dependabot/Renovate 等机器人 PR 直接合入 `main`）、未经测试的代码、
+无必要的大规模重构。依赖更新由 Dependabot 每周开 PR（见 [`dependabot.yml`](dependabot.yml)），
+**必须由人类开发者审核 diff、选定版本、补写说明并手动合并**；仓库不配置自动合并，也不接受机器人直接推送。
 
 ## 开发环境
 
