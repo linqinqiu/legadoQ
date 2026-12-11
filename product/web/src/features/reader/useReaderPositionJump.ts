@@ -1,8 +1,14 @@
 import { useCallback, useEffect, type RefObject } from 'react'
 import type { BookNote, BookSearchHit, Chapter } from '../../lib/api'
 import { offsetToParagraph, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
+import { placeJump } from './content/jumpTarget'
+import type { PositionIdentity } from './content/contentIdentity'
 
-type NoteTarget = LogicalPosition & { chapterIndex: number }
+/**
+ * 笔记跳转带身份校验（R13）；搜索命中的偏移由服务端按当前正文算出，直接信任。
+ * `pending` 里的目标跨章后才挂进 DOM，届时再按新章的正文身份落点。
+ */
+type NoteTarget = LogicalPosition & { chapterIndex: number; resolveIdentity?: boolean }
 
 type SearchFlash = { chapterIndex: number; offset: number; term: string }
 
@@ -26,7 +32,7 @@ interface PositionJumpParams {
   renderLimit: number
   revealParagraph: (index: number) => void
   bodyRef: RefObject<HTMLDivElement | null>
-  logicalMetaRef: RefObject<{ starts: number[] }>
+  logicalMetaRef: RefObject<{ starts: number[]; checksum?: string; identity?: PositionIdentity | null } | null>
   setPageIndex: (index: number) => void
 }
 
@@ -45,7 +51,23 @@ export function useReaderPositionJump(params: PositionJumpParams) {
     revealParagraph, bodyRef, logicalMetaRef, setPageIndex,
   } = params
 
-  const jumpToNotePosition = useCallback((position: NoteTarget): boolean => {
+  /** 笔记跳转的身份校验：指纹对得上才用精确偏移，否则退回段号段首（R13）。 */
+  const resolveIdentityTarget = useCallback((position: NoteTarget): NoteTarget => {
+    const meta = logicalMetaRef.current
+    const placement = placeJump({
+      charOffset: position.charOffset,
+      paragraphAnchor: position.paragraphAnchor,
+      positionChecksum: position.positionChecksum,
+      currentIdentity: meta?.identity ?? null,
+      currentChecksum: meta?.checksum ?? null,
+      starts: meta?.starts ?? [],
+    })
+    if (placement.degraded === 'none') return position
+    return { ...position, charOffset: placement.charOffset }
+  }, [logicalMetaRef])
+
+  const jumpToNotePosition = useCallback((rawPosition: NoteTarget): boolean => {
+    const position = rawPosition.resolveIdentity ? resolveIdentityTarget(rawPosition) : rawPosition
     if (pageMode !== 'paginate') {
       /*
         分块章节里目标段可能还没挂出来：先补块，把落点交给 pending 的 effect，
@@ -73,7 +95,7 @@ export function useReaderPositionJump(params: PositionJumpParams) {
     const offset = rect.left - body.getBoundingClientRect().left
     setPageIndex(Math.min(pageCount - 1, Math.max(0, Math.round(offset / stride))))
     return true
-  }, [pageMode, scrollToLogicalPosition, stride, pageCount, chunked, renderLimit, revealParagraph, pendingNoteJumpRef, bodyRef, logicalMetaRef, setPageIndex])
+  }, [pageMode, scrollToLogicalPosition, resolveIdentityTarget, stride, pageCount, chunked, renderLimit, revealParagraph, pendingNoteJumpRef, bodyRef, logicalMetaRef, setPageIndex])
 
   /** 从「笔记」面板跳到那一条所在的章，并滚到它的位置（跨章异步，落点挂 ref 等 DOM）。 */
   const jumpToNote = (note: BookNote) => {
@@ -82,6 +104,8 @@ export function useReaderPositionJump(params: PositionJumpParams) {
       charOffset: note.startOffset,
       paragraphAnchor: note.paragraphAnchor ?? '',
       positionChecksum: note.positionChecksum ?? '',
+      // 笔记是按「写笔记那一刻的排版」存的偏移；当前正文身份未必是同一个（R13）。
+      resolveIdentity: true,
     }
     const index = chapters.findIndex(item => item.url === note.chapterUrl)
     setNotesPanel(false)
