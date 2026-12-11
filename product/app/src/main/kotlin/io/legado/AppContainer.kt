@@ -48,6 +48,18 @@ class AppContainer private constructor(
         database.scheduleReclaimFragmentation()
         val purgedCovers = coverCache.purgeGeneratedLocalCovers(database)
         if (purgedCovers > 0) log("已回收 $purgedCovers 张自动生成的本地书封面")
+        // 封面缓存卫生（R12）：先 dry-run 报孤儿，再摘「登记了但文件没了」的行。
+        // 未登记的文件一律不删 —— 这个目录与正文配图共用。
+        runCatching { coverCache.scanOrphans(database) }.getOrNull()?.let { report ->
+            if (!report.isEmpty) {
+                log(
+                    "封面缓存：${report.unreferencedFiles} 个未登记文件（${report.unreferencedBytes / 1024} KB）、" +
+                        "${report.danglingRows} 条无文件登记（dry-run，仅摘登记）",
+                )
+            }
+        }
+        val danglingRows = runCatching { coverCache.purgeDanglingRows(database) }.getOrDefault(0)
+        if (danglingRows > 0) log("已摘掉 $danglingRows 条无文件的封面登记")
         // 脚本缓存只在读路径判过期、从不删行；这里补一次回收，否则表只增不减。
         val purgedScriptCache = runCatching { database.deleteExpiredScriptCache() }.getOrDefault(0)
         if (purgedScriptCache > 0) log("已清理 $purgedScriptCache 条过期的脚本缓存")

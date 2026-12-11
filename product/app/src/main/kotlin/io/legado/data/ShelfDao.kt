@@ -375,6 +375,26 @@ fun Database.generatedLocalCoverKeys(): List<String> = connect { db ->
     }
 }
 
+/** 已登记的全部封面键（孤儿扫描用）。只读。 */
+fun Database.coverCacheKeys(): List<String> = connect { db ->
+    db.prepareStatement("select cache_key from cover_cache").use { query ->
+        query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
+    }
+}
+
+/**
+ * 摘掉「登记了但文件已经不在」的封面行，返回删掉的条数。
+ * 与 [forgetCover] 的区别：那条会同时清书架的 `cover_key`；这里书架上可能已经不引用它了，
+ * 只清登记本身。只读-判定在调用方，本函数只负责删。
+ */
+fun Database.forgetDanglingCoverRows(keys: Collection<String>): Int = write { db ->
+    var removed = 0
+    db.prepareStatement("delete from cover_cache where cache_key = ?").use { stmt ->
+        keys.forEach { key -> stmt.setString(1, key); removed += stmt.executeUpdate() }
+    }
+    removed
+}
+
 /** 摘掉一张封面：书架引用与缓存登记一起清，界面才会回落到主题化的文字占位。 */
 fun Database.forgetCover(key: String) = write { db ->
     db.prepareStatement("update book_shelf set cover_key = null where cover_key = ?").use { it.setString(1, key); it.executeUpdate() }

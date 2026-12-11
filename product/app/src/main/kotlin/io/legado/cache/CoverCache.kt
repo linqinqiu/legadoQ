@@ -16,10 +16,14 @@ import java.time.Duration
 import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
 import io.legado.data.Database
+import io.legado.data.coverCacheKeys
 import io.legado.data.forgetCover
+import io.legado.data.forgetDanglingCoverRows
 import io.legado.data.generatedLocalCoverKeys
 import io.legado.ops.NetworkSecurity
 import io.legado.ops.proxyRequestHeaders
+
+private val HEX_KEY = Regex("[0-9a-f]{64}")
 
 data class CachedCover(val key: String, val contentType: String)
 
@@ -89,6 +93,45 @@ class CoverCache(
             purged++
         }
         return purged
+    }
+
+    /** 封面缓存的孤儿扫描结果。文件数按「未登记」算，不含已登记的。 */
+    data class OrphanReport(val danglingRows: Int, val unreferencedFiles: Int, val unreferencedBytes: Long) {
+        val isEmpty: Boolean get() = danglingRows == 0 && unreferencedFiles == 0
+    }
+
+    /**
+     * 孤儿扫描（**只读，dry-run**）。两类分开算：
+     * ① 登记了但文件没了 —— 摘登记是无害的，由 [purgeDanglingRows] 执行；
+     * ② 文件在但没登记 —— **只报数不删**：这个目录与正文配图共用（见 [cacheContentImage]），
+     *    没登记的 64 位键很可能正是配图，删了读者回到那章就少图。
+     *
+     * 为什么不去扫 `book_shelf.cover_key` 反查：书架引用的是「当前在用的那几张」，
+     * 而历史封面（换源、换封面后留下的旧图）本来就没有引用了 —— 按书架反查会把这批全判成孤儿。
+     */
+    fun scanOrphans(database: Database): OrphanReport {
+        val registered = database.coverCacheKeys().toSet()
+        val dangling = registered.count { file(it) == null }
+        var files = 0
+        var bytes = 0L
+        runCatching {
+            Files.list(directory).use { stream ->
+                stream.filter { Files.isRegularFile(it) && it.fileName.toString().matches(HEX_KEY) }.forEach { path ->
+                    if (path.fileName.toString() !in registered) {
+                        files++
+                        bytes += runCatching { Files.size(path) }.getOrDefault(0L)
+                    }
+                }
+            }
+        }
+        return OrphanReport(dangling, files, bytes)
+    }
+
+    /** 摘掉「登记了但文件已不在」的行；返回条数。文件侧一律不动。 */
+    fun purgeDanglingRows(database: Database): Int {
+        val dangling = database.coverCacheKeys().filter { file(it) == null }
+        if (dangling.isEmpty()) return 0
+        return database.forgetDanglingCoverRows(dangling)
     }
 
     /**
