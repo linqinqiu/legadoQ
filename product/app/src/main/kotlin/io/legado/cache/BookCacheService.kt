@@ -28,6 +28,8 @@ import io.legado.data.cacheBookContent
 import io.legado.data.cacheRequests
 import io.legado.data.cachedChapterUrls
 import io.legado.data.finishBookCache
+import io.legado.data.evictBookContentCache
+import io.legado.data.getProgress
 import io.legado.data.getSource
 import io.legado.data.listBookshelf
 import io.legado.data.saveTocCache
@@ -180,11 +182,41 @@ class BookCacheService(private val database: Database, private val runner: RuleR
             val totalFailures = failures.get()
             val error = if (totalFailures == 0) null else "$totalFailures 章未缓存"
             database.finishBookCache(book.sourceId, book.bookUrl, error)
+            evictContentCache(book)
             log("book cache completed: ${book.bookUrl}, chapters=${chapters.size}, cacheable=${cacheableChapters.size}, sharedUrl=$sharedUrlChapters, skipped=${alreadyCached.size}, failures=$totalFailures")
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             database.finishBookCache(book.sourceId, book.bookUrl, error.message ?: "缓存失败")
             log("book cache failed: ${book.bookUrl}, error=${error.message}")
+        }
+    }
+
+    /**
+     * 缓存完一本后跑一次淘汰扫描：正文缓存没有 TTL，只增不减。
+     *
+     * 三态由 `AppConfig.contentCacheEviction` 决定（默认 `dry-run` 只统计）。
+     * 保留窗口以**当前阅读章**为中心；读不到进度就退化为 0（只保护开头几章），
+     * 因为这时没有「正在读哪里」的可靠依据，宁可少保护也不误删。
+     * 失败只写日志：淘汰是维护动作，不该让一本已缓存好的书变成失败。
+     */
+    private fun evictContentCache(book: CachedBookRequest) {
+        val mode = AppConfig.contentCacheEviction
+        if (mode == "off") return
+        val keepIndex = runCatching { database.getProgress(book.sourceId, book.bookUrl)?.chapterIndex }
+            .getOrNull() ?: 0
+        val result = runCatching {
+            database.evictBookContentCache(
+                sourceId = book.sourceId,
+                bookUrl = book.bookUrl,
+                keepChapterIndex = keepIndex,
+                dryRun = mode != "on",
+            )
+        }.getOrElse {
+            log("content cache eviction failed: ${book.bookUrl}, error=${it.message}")
+            return
+        }
+        if (result.candidates > 0) {
+            log("content cache eviction($mode): ${book.bookUrl}, candidates=${result.candidates}, deleted=${result.deleted}, keepAround=$keepIndex")
         }
     }
 

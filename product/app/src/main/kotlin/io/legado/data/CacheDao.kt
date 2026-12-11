@@ -578,3 +578,96 @@ fun Database.finishBookCache(sourceId: String, bookUrl: String, error: String? =
 }
 
 fun Database.cacheRequests(): List<CachedBookRequest> = connect { db -> db.prepareStatement("select source_id,book_url,toc_url from book_shelf").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(CachedBookRequest(rs.getString(1), rs.getString(2), rs.getString(3))) } } } }
+
+/**
+ * 一次淘汰扫描的结果：`candidates` 是按规则**本可以删**的条数，`deleted` 是实际删除的条数。
+ *
+ * dry-run 时两者不等（`deleted = 0`）——这正是「先看数字再决定」的依据。
+ */
+data class ContentCacheEviction(val candidates: Int, val deleted: Int)
+
+/**
+ * 正文缓存淘汰：把「离当前阅读位置最远」的旧章删到 [maxChapters] 以内。
+ *
+ * 为什么需要它：`book_content_cache` 只增不减，没有 TTL（见 R1-05 的结论）。
+ * 一本 5000 章的书会留下 5000 行正文；书源换 URL 之后旧行还可能再也命中不到，
+ * 只是占着库。`book_cache_status.cached_chapters` 是 UI 的进度来源，淘汰后必须同源更新，
+ * 否则进度条会显示一个库里已不存在的数字。
+ *
+ * 保护规则（三条同时成立）：
+ * 1. [keepChapterIndex] 前后各 [keepWindow] 章永不淘汰 —— 那是「正在读的附近」；
+ * 2. 只按 `cached_at` 从旧到新删，且最多删到 `count - maxChapters` 条；
+ * 3. [dryRun] 为真时只统计、不落 DELETE，也不动 `cached_chapters`。
+ *
+ * @param maxChapters 这本书保留的正文行数上限；<= 0 表示不设上限，直接返回。
+ */
+fun Database.evictBookContentCache(
+    sourceId: String,
+    bookUrl: String,
+    keepChapterIndex: Int,
+    keepWindow: Int = 5,
+    maxChapters: Int = 2000,
+    dryRun: Boolean = true,
+): ContentCacheEviction = write { db ->
+    if (maxChapters <= 0) return@write ContentCacheEviction(0, 0)
+    val total = countContentRows(db, sourceId, bookUrl)
+    val excess = total - maxChapters
+    if (excess <= 0) return@write ContentCacheEviction(0, 0)
+    val low = keepChapterIndex - keepWindow
+    val high = keepChapterIndex + keepWindow
+    // 候选 = 窗口外、按 cached_at 最旧的那一批，最多 excess 条。
+    val candidateSql = """
+        select count(*) from (
+            select rowid from book_content_cache
+            where source_id=? and book_url=? and (chapter_index < ? or chapter_index > ?)
+            order by cached_at asc limit ?
+        )
+    """.trimIndent()
+    fun countCandidates(): Int = db.prepareStatement(candidateSql).use { query ->
+        query.setString(1, sourceId); query.setString(2, bookUrl)
+        query.setInt(3, low); query.setInt(4, high); query.setInt(5, excess)
+        query.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+    }
+    val candidates = countCandidates()
+    if (dryRun || candidates == 0) return@write ContentCacheEviction(candidates, 0)
+    val deleted = db.prepareStatement(
+        """
+        delete from book_content_cache where rowid in (
+            select rowid from book_content_cache
+            where source_id=? and book_url=? and (chapter_index < ? or chapter_index > ?)
+            order by cached_at asc limit ?
+        )
+        """.trimIndent(),
+    ).use { statement ->
+        statement.setString(1, sourceId); statement.setString(2, bookUrl)
+        statement.setInt(3, low); statement.setInt(4, high); statement.setInt(5, excess)
+        statement.executeUpdate()
+    }
+    // 进度与库同源：删完重数，别让 UI 显示库里已不存在的数字。
+    val remaining = countContentRows(db, sourceId, bookUrl)
+    db.prepareStatement("update book_cache_status set cached_chapters=?, updated_at=? where source_id=? and book_url=?").use { statement ->
+        statement.setInt(1, remaining)
+        statement.setLong(2, System.currentTimeMillis())
+        statement.setString(3, sourceId); statement.setString(4, bookUrl)
+        statement.executeUpdate()
+    }
+    ContentCacheEviction(candidates, deleted)
+}
+
+private fun countContentRows(db: java.sql.Connection, sourceId: String, bookUrl: String): Int =
+    db.prepareStatement("select count(*) from book_content_cache where source_id=? and book_url=?").use { query ->
+        query.setString(1, sourceId); query.setString(2, bookUrl)
+        query.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+    }
+
+/** 这本书当前真正缓存的正文行数（诊断/判据用；与 `cached_chapters` 应恒等）。 */
+fun Database.cachedChapterCount(sourceId: String, bookUrl: String): Int =
+    connect { db -> countContentRows(db, sourceId, bookUrl) }
+
+/** `book_cache_status.cached_chapters` 的当前值；无行时返回 0。 */
+fun Database.cachedChaptersStatus(sourceId: String, bookUrl: String): Int = connect { db ->
+    db.prepareStatement("select cached_chapters from book_cache_status where source_id=? and book_url=?").use { query ->
+        query.setString(1, sourceId); query.setString(2, bookUrl)
+        query.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+    }
+}

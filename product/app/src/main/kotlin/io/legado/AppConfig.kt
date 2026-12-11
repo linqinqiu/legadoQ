@@ -302,6 +302,28 @@ object AppConfig {
     val aiNeverDowngradeProtocol: Boolean
         get() = flag("LEGADO_AI_NEVER_DOWNGRADE_PROTOCOL")
 
+    /**
+     * 正文缓存淘汰器的三态开关（`LEGADO_CONTENT_CACHE_EVICTION`）。
+     *
+     * `off` 不扫描；`dry-run`（默认）只统计候选、不删行，只把数字写进日志；
+     * `on` 才真删。默认 dry-run 的理由：淘汰会丢正文缓存，第一次上线先让人看见
+     * 「这本书有多少章会被清掉」再决定，比一上来就删安全；确认没问题后设 `on` 即可。
+     */
+    val contentCacheEviction: String
+        get() = triState("LEGADO_CONTENT_CACHE_EVICTION", "dry-run")
+
+    /** 三态解析；非法值回落到 [default]，账本记的是归一后的值（`off`/`dry-run`/`on`）。 */
+    private fun triState(key: String, default: String): String {
+        val value = when (env[key]?.trim()?.lowercase()) {
+            "off", "0", "false", "no" -> "off"
+            "on", "1", "true", "yes" -> "on"
+            "dry-run", "dryrun", "dry_run" -> "dry-run"
+            else -> default
+        }
+        record(key, value)
+        return value
+    }
+
     private fun flag(key: String): Boolean {
         val on = when (env[key]?.trim()?.lowercase()) {
             "1", "true", "yes", "on" -> true
