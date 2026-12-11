@@ -80,6 +80,8 @@
 
 37. **回归抽检与交接表纠错**（2026-12-11 21:36）：按 `README.md §1.5` 对 13 笔落地提交做 `git show --stat` + 文件存在性抽检，结果写进 `交接-2026-12-11.md §2.5`（12 卡全部在位、单测文件均在）。**同时发现初版交接表 6 个提交号不是仓库对象**（凭记忆写的），已按 `git log` 全部更正并在文首留痕；教训记入该文档 §2.5 末段。前端全量当时 1586/1587，唯一失败是并行会话改 `useReaderNotes.ts` 触发的基线哨兵，非本轮引入。
 
+38. **R14 接线到 `planRestore`**（2026-12-11 21:48）：`restorePosition.ts` 增四个可选入参（`savedFingerprint`/`fingerprintIndex`/`paragraphTexts`/`fingerprintWindow`），只在同时给「段落文本 + 指纹」时调用 `reanchorByFingerprint`，`miss` 不改判据；不传时返回对象键不变（老快照逐字节一致）。`product/web/test/ReanchorWiring.test.ts` 4 条：未传文本不消费、段前插入纠正 2→3、miss 保持、exact 保持。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |

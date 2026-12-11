@@ -68,3 +68,29 @@ export function reanchorByFingerprint(input: ReanchorInput): ReanchorResult {
 
   return { index: fallback, hit: 'miss', distance: 0 }
 }
+
+/**
+ * 恢复编排用的薄封装：只在「调用方确实给了当前章段落文本 + 存档指纹」时才纠正段号，
+ * 否则原样返回（含 `null`；`miss` 一律保持原判据）。`planRestore` 等编排层直接调这里，
+ * 免得每个调用点各写一遍「有没有给够料」的判断。
+ */
+export function resolveAnchorFromFingerprint(
+  anchorIndex: number | null,
+  input: {
+    savedFingerprint?: string | null
+    fingerprintIndex?: number | null
+    paragraphTexts?: readonly string[] | null
+    window?: number
+  },
+): number | null {
+  const { savedFingerprint, fingerprintIndex = null, paragraphTexts, window } = input
+  if (anchorIndex === null || !savedFingerprint || !paragraphTexts) return anchorIndex
+  const { index, hit } = reanchorByFingerprint({
+    paragraphs: paragraphTexts,
+    anchorIndex,
+    fingerprint: savedFingerprint,
+    storedIndex: fingerprintIndex ?? anchorIndex,
+    window,
+  })
+  return hit === 'miss' ? anchorIndex : index
+}
