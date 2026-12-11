@@ -80,3 +80,5 @@
 - 文档卫生门禁：本轮后应回到 4/4 PASS；若仍红，先看是不是别的轨新增了未索引文档。
 
 22. **R12 落地并推送**（2026-12-11 15:58，`5260549`）：封面缓存卫生改为两段——`CoverCache.scanOrphans`（只读：悬空登记数、未登记文件数与字节）+ `purgeDanglingRows`（只摘「登记了但文件没了」的行），启动时调用并记日志；`forgetDanglingCoverRows` 与 `forgetCover` 分开（前者不碰书架 `cover_key`）。未登记文件**不删**：目录与正文配图共用，误删会让读者回那章少图。判据 `CoverCacheOrphanTest`（悬空 1、未登记 1、摘完再扫 0、文件不动）；干净 worktree 全量 `:app:test` 绿、定向三测在最终 HEAD 上复跑绿。实施偏离卡面的原因已写回 R12 卡。
+
+23. **R11 落地并推送**（2026-12-11 16:26，`28162bc`）：备份导入清空段落锚点时如实计数并冒到接口（`LibraryImportResult.anchorsReset` / `BackupImportSummary.anchorsReset`），前端 >0 提示「落点回到章首附近」。计数只算「真的会被覆盖」的行（`updated_at <= 备份时间`，与 upsert 的 where 同条件），初版漏这个条件被测试抓住改了。判据 `BackupImportTest` 新增 1 条；后端全量 `:app:test` 绿、前端 1560/0、`tsc -b` 绿；CHANGELOG 新增条目同批提交。
