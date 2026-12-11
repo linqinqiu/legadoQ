@@ -78,3 +78,5 @@
 - `docs/design/**`：7 份文档已补索引，仍全部未提交；工作树里的 22 个改动也未提交。
 - `docs/research/ecosystem/*.csv`：`as_of=2026-12-09`，到期日 2027-01-08；到期需重取或标 `stale`。
 - 文档卫生门禁：本轮后应回到 4/4 PASS；若仍红，先看是不是别的轨新增了未索引文档。
+
+22. **R12 落地并推送**（2026-12-11 15:58，`5260549`）：封面缓存卫生改为两段——`CoverCache.scanOrphans`（只读：悬空登记数、未登记文件数与字节）+ `purgeDanglingRows`（只摘「登记了但文件没了」的行），启动时调用并记日志；`forgetDanglingCoverRows` 与 `forgetCover` 分开（前者不碰书架 `cover_key`）。未登记文件**不删**：目录与正文配图共用，误删会让读者回那章少图。判据 `CoverCacheOrphanTest`（悬空 1、未登记 1、摘完再扫 0、文件不动）；干净 worktree 全量 `:app:test` 绿、定向三测在最终 HEAD 上复跑绿。实施偏离卡面的原因已写回 R12 卡。
