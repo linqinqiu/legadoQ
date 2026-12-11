@@ -88,4 +88,6 @@
 25. **R08 落地并推送**（2026-12-11 17:36，`d9dae95`，`[no-changelog]`）：`RuleUrlSupport.kt` 新增纯函数 `supportsPageSelection(rule)` 与 `PageSelectionSupport`（`{{page}}` 明确 / `@js:`·`<js>` 可能 / `<1,2,3>` 清单），不执行源 JS、暂零调用方。判据 `PagingRuleStaticTest` 7 条。
 
 26. **R05 落地并推送**（2026-12-11 17:58，`cc0e080`）：书源列表（含批量模式）按体检基线给 `needs_webview` 的源打「需渲染JS」徽标，`SourceHealth.kt:107` 文案改成「不是源坏了 + 装浏览器插件/换搜索地址」。只读 `loadBaseline()`，API 契约未动；前端 1562/0、`SourceHealth*` 绿。收窄：没给 DTO 加 `requiresWebView`，未体检的源不显示徽标。
+
+27. **R04 评估后暂缓**（2026-12-11 18:03）：卡内「同站才发」与验收判据「同主域 CDN 不带 Authorization」方向相反，且 `registrableDomain` 为启发式自表、非 PSL；凭据外发属出站安全边界，按 `AGENTS.md §7` 需单独研究。已在 07 卡内写明两问（基准取主机还是二级域 / 二级域相等是否保留），不实施。至此 P1/P2 除 R14（研究卡）外全部有结论：R01(已实施,off)/R02/R03(已具备)/R04(暂缓)/R05/R06/R07/R08/R09(已具备)/R10/R11/R11b(已具备)/R12/R13 均已推送或结案。
    - 顺带核实：`07` 卡写的 `RuleUrlSupportTest` 实际不存在（只有 `RuleUrlScriptsTest`），已在记录里注明，避免下游照卡找文件。
