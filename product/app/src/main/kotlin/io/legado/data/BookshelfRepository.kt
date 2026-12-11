@@ -84,6 +84,15 @@ class BookshelfRepository(
     }
     
     /**
+     * 后台补封面落库：抓取由用例层完成，仓库只负责写这一列。
+     *
+     * 为什么不让用例直接拿 `Database`：那样「书架表有哪些列」会重新散到路由之外的第二处，
+     * 而 `data/` 是唯一允许拼 SQL 的层（`architecture-check.mjs` G2）。
+     */
+    fun backfillCover(sourceId: String, bookUrl: String, cover: CachedCover): Boolean =
+        database.updateBookshelfCover(sourceId, bookUrl, cover.key, cover.contentType)
+
+    /**
      * 从书架移除书籍
      */
     fun removeBook(sourceId: String, bookUrl: String): Boolean {
@@ -251,10 +260,11 @@ class BookshelfRepository(
      */
     fun moveBookToGroup(sourceId: String, bookUrl: String, groupId: Long?): BookshelfItem? {
         validateBookIdentifier(sourceId, bookUrl)
-        return if (groupId != null && !groupExists(groupId)) {
+        // `null` 与 `0` 都表示「未分组」：路由传的是非空 Long（前端用 0 表示移出分组），
+        // 这里必须放行 0，否则「移出分组」会被误判成分组不存在而返回 404（DAO 侧 0 合法）。
+        return if (groupId != null && groupId != 0L && !groupExists(groupId)) {
             null
         } else {
-            // null = 移出所有分组，DAO 以 0 表示未分组
             database.assignBookGroup(sourceId, bookUrl, groupId ?: 0L)
         }
     }

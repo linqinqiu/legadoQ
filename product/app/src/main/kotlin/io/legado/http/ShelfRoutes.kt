@@ -8,20 +8,10 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
-import io.legado.cache.tryCacheCover
-import io.legado.cache.tryFindCachedCover
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import io.legado.data.Database
 import io.legado.data.BookshelfRepository
 // 这几个是 `ShelfDao.kt` 里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
 // （`BookshelfRepository` 内部也调它们，所以两边都得各自 import。）
-import io.legado.data.assignBookGroup
-import io.legado.data.createBookGroup
-import io.legado.data.deleteBookGroup
-import io.legado.data.listBookGroups
-import io.legado.data.listBookshelf
-import io.legado.data.updateBookshelfCover
 import io.legado.model.ApiError
 import io.legado.model.BatchDeleteRequest
 import io.legado.model.BatchMarkReadRequest
@@ -35,6 +25,8 @@ import io.legado.model.BookshelfStatusRequest
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.CachedChapterTextsResponse
 import io.legado.model.CachedChaptersResponse
+import io.legado.shelf.AddBookToShelfOutcome
+import io.legado.shelf.AddBookToShelfUseCase
 import io.legado.model.LocalBookImportItem
 import io.legado.model.LocalBookImportResponse
 import io.legado.model.LocalBookUpload
@@ -54,39 +46,19 @@ fun Route.shelfRoutes(
     val repository = BookshelfRepository(database, bookCache, coverCache, localBooksDirectory)
     
         get("/bookshelf") {
-            call.respond(database.listBookshelf())
+            call.respond(repository.listBooks())
         }
         post("/bookshelf") {
             if (!call.requireSameOriginWrite()) return@post
             val request = call.receive<BookshelfWriteRequest>()
-            if (request.sourceId.isBlank() || request.bookUrl.isBlank() || request.name.isBlank() || request.tocUrl.isBlank()) { 
-                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "书架数据无效"))
-                return@post 
+            // 校验、写库、封面补全策略都在用例层（`io.legado.shelf.AddBookToShelfUseCase`），
+            // 这里只做三件 HTTP 的事：同源写闸、反序列化、把结果映射成响应。
+            val useCase = AddBookToShelfUseCase(repository, coverCache, application)
+            when (val outcome = useCase.execute(request)) {
+                AddBookToShelfOutcome.Invalid ->
+                    call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "书架数据无效"))
+                is AddBookToShelfOutcome.Added -> call.respond(outcome.item)
             }
-            val item = repository.addOrUpdateBook(request)
-            // 封面**异步补**，不阻塞这次写请求。
-            //
-            // 写书架时必须立刻返回：缓存里已有封面就顺手带上（走 `tryFindCachedCover`，纯查缓存），
-            // 没有就先空着，由这里的后台任务去抓 —— 抓图可能几秒，让用户等一次网络 IO
-            // 才能把书加进书架是不可接受的。抓到了再回填。
-            //
-            // 判据：`ApiRoutesHttpTest` 的「returns immediately without blocking and caches
-            // cover asynchronously」与「uses locally cached cover immediately」两条盯着这里。
-            if (tryFindCachedCover(coverCache, request.coverUrl, request.alternateSources) == null &&
-                (!request.coverUrl.isNullOrBlank() || !request.alternateSources.isNullOrEmpty())
-            ) {
-                application.launch(Dispatchers.IO) {
-                    val cached = runCatching {
-                        tryCacheCover(coverCache, request.coverUrl, request.alternateSources, referer = request.sourceId)
-                    }.getOrNull()
-                    if (cached != null) {
-                        runCatching {
-                            database.updateBookshelfCover(request.sourceId, request.bookUrl, cached.key, cached.contentType)
-                        }
-                    }
-                }
-            }
-            call.respond(item)
         }
         post("/bookshelf/import-local") {
             if (!call.requireSameOriginWrite()) return@post
@@ -127,7 +99,7 @@ fun Route.shelfRoutes(
             }
         }
         get("/bookshelf/groups") {
-            call.respond(database.listBookGroups())
+            call.respond(repository.listGroups())
         }
         post("/bookshelf/groups") {
             if (!call.requireSameOriginWrite()) return@post
@@ -135,20 +107,26 @@ fun Route.shelfRoutes(
                 call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request", "请求体不是合法的 JSON"))
                 return@post
             }
-            try { call.respond(database.createBookGroup(request.name)) }
+            // 校验（空白/超 24 字）与写库都在仓储；这里只把 `IllegalArgumentException` 映射成 400。
+            try { call.respond(repository.createGroup(request.name)) }
             catch (error: IllegalArgumentException) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", error.message ?: "分组无效")) }
         }
         delete("/bookshelf/groups/{id}") {
             if (!call.requireSameOriginWrite()) return@delete
             val id = call.parameters["id"]?.toLongOrNull()
                 ?: return@delete call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", "分组标识无效"))
-            if (database.deleteBookGroup(id)) call.respond(HttpStatusCode.NoContent)
-            else call.respond(HttpStatusCode.NotFound, ApiError("not_found", "分组不存在"))
+            // 仓储把 0（未分组）当非法参数抛错；DAO 当年是返回 false → 404，这里先挡掉以保持同一响应。
+            if (id == 0L || !repository.deleteGroup(id)) call.respond(HttpStatusCode.NotFound, ApiError("not_found", "分组不存在"))
+            else call.respond(HttpStatusCode.NoContent)
         }
         put("/bookshelf/group") {
             if (!call.requireSameOriginWrite()) return@put
             val request = call.receive<BookGroupAssignRequest>()
-            val updated = database.assignBookGroup(request.sourceId, request.bookUrl, request.groupId)
+            // 空白标识在白名单校验里会被仓储抛错，而原 DAO 是「更新 0 行 → null」；先挡成同一个 404。
+            if (request.sourceId.isBlank() || request.bookUrl.isBlank()) {
+                return@put call.respond(HttpStatusCode.NotFound, ApiError("not_found", "分组不存在或这本书不在书架上"))
+            }
+            val updated = repository.moveBookToGroup(request.sourceId, request.bookUrl, request.groupId)
                 ?: return@put call.respond(HttpStatusCode.NotFound, ApiError("not_found", "分组不存在或这本书不在书架上"))
             call.respond(updated)
         }

@@ -340,7 +340,7 @@ class ArchitectureBoundaryTest {
          */
         val API_LAYER_CALLERS = listOf(
             "ai", "backup", "cache", "content", "data", "localbook", "model",
-            "ops", "port", "reading", "rules", "source", "subscription", "tts",
+            "ops", "port", "reading", "rules", "shelf", "source", "subscription", "tts",
         )
 
         /** 命中 `import io.legado.http.Xxx`；扫的是剥注释后的行，注释里的示例不误伤。 */
