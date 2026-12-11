@@ -1,12 +1,14 @@
 package io.legado
 
 import io.legado.data.Database
+import io.legado.data.addNote
 import io.legado.data.beginBookCache
 import io.legado.data.cacheBookContent
 import io.legado.data.cachedChapterCount
 import io.legado.data.cachedChaptersStatus
 import io.legado.data.cachedContent
 import io.legado.data.evictBookContentCache
+import io.legado.model.BookNoteWrite
 import io.legado.model.ChapterContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -87,5 +89,26 @@ class ContentCacheEvictionTest {
         assertEquals(0, result.candidates)
         assertEquals(0, result.deleted)
         assertEquals(5, db.cachedChapterCount(source, book))
+    }
+    @Test
+    fun `有笔记的章不被淘汰，哪怕它在保留窗口外`() {
+        val db = freshDb()
+        val source = "https://d.example.com"
+        val book = "book-d"
+        seed(db, source, book, chapters = 30)
+        // 第 1 章在窗口 23..27 之外，但有读者写的划线：回到这章要看得到自己的笔记。
+        db.addNote(
+            BookNoteWrite(
+                sourceId = source, bookUrl = book, chapterUrl = url(book, 1), chapterIndex = 1,
+                startOffset = 0, endOffset = 2, excerpt = "正文1",
+            ),
+        )
+
+        val result = db.evictBookContentCache(source, book, keepChapterIndex = 25, keepWindow = 2, maxChapters = 10, dryRun = false)
+
+        assertEquals(20, result.deleted)
+        assertNotNull("有笔记的章必须留下", db.cachedContent(source, book, url(book, 1)))
+        assertEquals("30 行删 20 行后剩 10 行（被保护的那章在这 10 行里）", 10, db.cachedChapterCount(source, book))
+        assertEquals("进度与库同源", 10, db.cachedChaptersStatus(source, book))
     }
 }

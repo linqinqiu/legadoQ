@@ -594,8 +594,9 @@ data class ContentCacheEviction(val candidates: Int, val deleted: Int)
  * 只是占着库。`book_cache_status.cached_chapters` 是 UI 的进度来源，淘汰后必须同源更新，
  * 否则进度条会显示一个库里已不存在的数字。
  *
- * 保护规则（三条同时成立）：
+ * 保护规则（四条同时成立）：
  * 1. [keepChapterIndex] 前后各 [keepWindow] 章永不淘汰 —— 那是「正在读的附近」；
+ * 1b. 有笔记/划线的章永不淘汰 —— 读者回到那章是要看自己写下的内容的；
  * 2. 只按 `cached_at` 从旧到新删，且最多删到 `count - maxChapters` 条；
  * 3. [dryRun] 为真时只统计、不落 DELETE，也不动 `cached_chapters`。
  *
@@ -623,12 +624,16 @@ fun Database.evictBookContentCache(
         select count(*) from (
             select rowid from book_content_cache
             where source_id=? and book_url=? and (chapter_index < ? or chapter_index > ?)
+              and chapter_index not in (
+                select chapter_index from book_note where source_id=? and book_url=?
+              )
             order by cached_at asc limit ?
         )
     """.trimIndent()
     fun countCandidates(): Int = db.prepareStatement(candidateSql).use { query ->
         query.setString(1, sourceId); query.setString(2, bookUrl)
-        query.setInt(3, low); query.setInt(4, high); query.setInt(5, excess)
+        query.setInt(3, low); query.setInt(4, high)
+        query.setString(5, sourceId); query.setString(6, bookUrl); query.setInt(7, excess)
         query.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
     }
     val candidates = countCandidates()
@@ -638,12 +643,16 @@ fun Database.evictBookContentCache(
         delete from book_content_cache where rowid in (
             select rowid from book_content_cache
             where source_id=? and book_url=? and (chapter_index < ? or chapter_index > ?)
+              and chapter_index not in (
+                select chapter_index from book_note where source_id=? and book_url=?
+              )
             order by cached_at asc limit ?
         )
         """.trimIndent(),
     ).use { statement ->
         statement.setString(1, sourceId); statement.setString(2, bookUrl)
-        statement.setInt(3, low); statement.setInt(4, high); statement.setInt(5, excess)
+        statement.setInt(3, low); statement.setInt(4, high)
+        statement.setString(5, sourceId); statement.setString(6, bookUrl); statement.setInt(7, excess)
         statement.executeUpdate()
     }
     // 进度与库同源：删完重数，别让 UI 显示库里已不存在的数字。
