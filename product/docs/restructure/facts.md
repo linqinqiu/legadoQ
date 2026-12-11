@@ -1102,3 +1102,21 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 - 菜单项按**精确文本**点击：Playwright `hasText` 会把父节点一起算，`复制` 那一项也能匹配「复制为引用」。
 - 单元测试 `product/web/test/Citation.test.ts` 在原 3 条（有章名/无章名/空串）后补 1 条「正文不裁剪」；`tsc -b` 通过。
 - 实测：`LEGADO_ONLY=18` **1/0**；全量探针 **18 pass / 0 fail**；前端全量 **1,517 pass / 0 fail**。
+
+## 38. 2026-12-12 前端工具链大版本迁移（Vite 8 / TypeScript 7 / plugin-react 6 / PWA 2）
+
+> 承接 dependabot 五条大版本 PR（#12–#16），由一次迁移统一落地，不逐条分批。基线 `main` = `6b34d9e`。
+
+| 项 | 结果 | 命令/口径 |
+|---|---|---|
+| 依赖变更 | **5 个大版本 + 7 个次要升级** | `product/web/package.json`：`vite` 6.3.5→**8.4.1**（Rolldown 内核）、`typescript` 5.8.3→**7.0.2**（原生 tsc）、`@vitejs/plugin-react` 4.6.0→**6.3.1**、`vite-plugin-pwa` ^1.3.0→**2.0.0**、`react`/`react-dom` 19.3.1、`@types/react` 19.3.3、`@types/react-dom` 19.3.0、`@types/node` ^26.6.11、`tsx` ^4.23.15、`hls.js` ^1.7.4 |
+| 锁文件 | **按新树重解析** | 旧 `package-lock.json` 里 `@babel/core@7` 与 plugin-react 6 的 optional peer（`@rolldown/plugin-babel`→`@babel/plugin-transform-runtime@8`）冲突、`npm install` 直接 ERESOLVE；删锁重解得干净树（`added 406 packages`），再由 `npm ci --dry-run` 证明可复装 |
+| 唯一源码改动 | **`tsconfig.json` 加 `"types": ["node"]`** | TS 7 不再自动引入 `node_modules/@types` 下全部包，`product/web/src/components/PwaManager.tsx:104` 的 `process.env.NODE_ENV !== 'test'` 判据失去 `process` 声明（TS2591）；显式列出 node 即可，编译语义与改前一致 |
+| 类型检查 | **0 error** | `node node_modules/typescript/bin/tsc -b --pretty false`；TS 7 仍提供 `typescript/bin/tsc` 入口，`product/scripts/build-web.mjs` 第一步无需改 |
+| 前端全量测试 | **1,611 pass / 0 fail**（28.0s） | `npm --prefix product/web test`（tsx 4.23.15；比迁移前的 1,606 多出的 5 条来自并行会话新判据） |
+| 默认构建 | **成功，1.13s** | `npm --prefix product/web run build`；Vite 8 + PWA v2.0.0 `generateSW`，25 precache entries（2,907.95 KiB）；§21 记录的「esbuild 临时文件删除 `Access is denied`」不再复现——Rolldown 不走 esbuild |
+| 备用构建 | **成功** | `npm --prefix product/web run build:fallback`（`--minify terser`），退出码 0；`terser` 仍由依赖树带入，无需新增声明 |
+| dist 完整性 | **11 项通过 / 0 失败** | `node product/tools/verify/dist-check.mjs` |
+| 体积预算 | **6 项通过 / 0 失败** | `node product/tools/verify/bundle-budget-check.mjs`；入口 JS gzip 194,951 B / 上限 200,000 B；全部 JS 618,081 B / 640,000 B（12 chunk）；CSS 44,371 B / 48,000 B |
+| dev server | **可用** | `npx vite --port 5399 --host 127.0.0.1`：`VITE v8.4.1 ready in 3322 ms`，`/` 返回 200（1,205 B），`/src/main.tsx` 经 plugin-react 6 转换并注入 `@vite/client` + react-refresh |
+| 环境要求 | **Node ≥ 20.19** | `product/package.json` 的 `engines.node` 由 `>=20.0.0` 抬到 `>=20.19.0`（Vite 8 硬要求）；CI 各 workflow 为 `node-version: '22'`，`product/.nvmrc`=22，实测本机 v24.18.0 |

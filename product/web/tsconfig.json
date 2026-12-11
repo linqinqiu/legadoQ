@@ -3,7 +3,10 @@
     "target": "ES2022", "useDefineForClassFields": true, "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "allowJs": false, "skipLibCheck": true, "esModuleInterop": true, "allowSyntheticDefaultImports": true,
     "strict": true, "module": "ESNext", "moduleResolution": "Bundler", "resolveJsonModule": true,
-    "isolatedModules": true, "noEmit": true, "jsx": "react-jsx"
+    "isolatedModules": true, "noEmit": true, "jsx": "react-jsx",
+    // TS 7 不再自动引入 node_modules/@types 下的全部包；PwaManager 需要 process.env 判据，
+    // 这里显式列出（只影响类型可见性，产物与运行时行为不变）。
+    "types": ["node"]
   },
   "include": ["src"]
 }

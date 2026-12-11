@@ -12,7 +12,7 @@
 ```mermaid
 flowchart LR
     subgraph CLIENT["客户端"]
-        UI["内置 Web UI<br/>React 19 + Vite 6<br/>构建产物打进 jar"]
+        UI["内置 Web UI<br/>React 19 + Vite 8<br/>构建产物打进 jar"]
         PWA["PWA<br/>安装到桌面<br/>离线壳"]
         CLI["curl / 脚本 / AI Agent<br/>不带 Origin 的客户端"]
     end

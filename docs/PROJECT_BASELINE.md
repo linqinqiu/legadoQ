@@ -41,7 +41,7 @@
 
 | 项 | 实测值 | 复现命令 |
 | --- | --- | --- |
-| 技术栈 | React 19 + Vite 6 + TypeScript | `cat product/web/package.json` |
+| 技术栈 | React 19 + Vite 8 + TypeScript 7 | `cat product/web/package.json` |
 | 顶层目录 | app · components · features · i18n · lib · plugins · ui | `ls product/web/src` |
 | features（6 个） | bookshelf · explore · reader · rss · settings · source-editor | `ls product/web/src/features` |
 | 源码文件 | 220 个（排除 node_modules） | 见 §2 采集命令 |
