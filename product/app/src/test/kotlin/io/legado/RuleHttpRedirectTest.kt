@@ -278,4 +278,15 @@ class RuleHttpRedirectTest {
         runner(client).fetchDetailedImpl("http://8.8.8.8/a", options, null)
         assertEquals("Bearer secret", tracker.requests[1].headers().firstValue("Authorization").orElse(null))
     }
+
+    @Test
+    fun `源声明不跟随重定向时 302 原样返回且不再发下一跳`() {
+        val (tracker, client) = script(mapOf("/a" to (302 to "/b")))
+        val (url, options) = runner(client).splitUrlOptions("http://example.com/a,{'followRedirects': false}")
+        val fetched = runner(client).fetchDetailedImpl(url, options, null)
+        assertEquals(302, fetched.status)
+        assertEquals("http://example.com/a", fetched.url)
+        assertEquals("", fetched.body)
+        assertEquals(listOf("/a"), tracker.requests.map { it.uri().path })
+    }
 }

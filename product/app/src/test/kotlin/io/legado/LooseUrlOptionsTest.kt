@@ -116,4 +116,19 @@ class LooseUrlOptionsTest {
         assertEquals("GET", runner.splitUrlOptions("""https://x.dev/s,{"method":"delete"}""").second?.method)
         assertEquals("HEAD", runner.splitUrlOptions("""https://x.dev/s,{"method":"head"}""").second?.method)
     }
+
+    @Test
+    fun `源声明的 timeout 与 followRedirects 被解析出来`() {
+        val (url, options) = runner.splitUrlOptions("https://x.dev/a,{'timeout': 8000, 'followRedirects': false}")
+        assertEquals("https://x.dev/a", url)
+        assertEquals(8000, options?.timeoutMs)
+        assertEquals(false, options?.followRedirects)
+    }
+
+    @Test
+    fun `没写 timeout 与 followRedirects 时保持 null`() {
+        val (_, options) = runner.splitUrlOptions("https://x.dev/a,{'method':'GET'}")
+        assertNull(options?.timeoutMs)
+        assertNull(options?.followRedirects)
+    }
 }

@@ -72,16 +72,20 @@ internal fun RuleRunner.capToDeadline(
     deadlineMs: Long?,
     url: String,
     sourceId: String?,
+    /** 源在 `,{...}` 里声明的单跳超时（`UrlOption.timeout`），null = 没声明。 */
+    declaredCapMs: Long? = null,
 ): HttpRequest {
-    if (deadlineMs == null) return request
-    val remaining = deadlineMs - System.currentTimeMillis()
-    if (remaining <= 0L) {
+    if (deadlineMs == null && declaredCapMs == null) return request
+    val remaining = deadlineMs?.let { it - System.currentTimeMillis() }
+    if (remaining != null && remaining <= 0L) {
         logNetwork("书源 JS 执行时间已用尽，中止网络请求", networkContext(url, sourceId))
         throw RuleExecutionException("书源 JS 执行时间已用尽，已中止本次网络请求")
     }
+    // 三者取最小：整趟剩余预算、源声明的单跳超时、默认单跳上限。
+    val limit = listOfNotNull(remaining, declaredCapMs, PER_HOP_TIMEOUT_MS).min()
     // `HttpRequest` 是不可变的，改超时只能重建；headerFilter 恒 true 表示原样保留全部请求头。
     return HttpRequest.newBuilder(request, java.util.function.BiPredicate<String, String> { _, _ -> true })
-        .timeout(Duration.ofMillis(remaining.coerceAtMost(PER_HOP_TIMEOUT_MS)))
+        .timeout(Duration.ofMillis(limit))
         .build()
 }
 
@@ -323,7 +327,13 @@ internal fun RuleRunner.fetchDetailedImpl(
         RuleIoCancellation.ensureActive()
         // 每一跳都重新算一次剩余预算：这样「4 跳各 20 秒」不会叠乘成 80 秒，
         // 整个抓取被整体约束在调用方给的截止时刻之内。
-        val hopRequest = capToDeadline(request, deadlineMs, url, sourceId)
+        val hopRequest = capToDeadline(
+            request,
+            deadlineMs,
+            url,
+            sourceId,
+            declaredCapMs = options?.timeoutMs?.toLong(),
+        )
         val response = try {
             sendHop(hopRequest)
         } catch (error: java.io.IOException) {
@@ -384,6 +394,19 @@ internal fun RuleRunner.fetchDetailedImpl(
             )
         }
         runCatching { response.body().close() }
+        if (options?.followRedirects == false) {
+            // 源显式写了 `followRedirects: false`：把 3xx 原样交回去，由脚本自己读 location。
+            // 不在这里抛错 —— 有的接口用 302 里的 Set-Cookie 作登录结果，跟随反而会把会话用错地址。
+            return RuleRunner.Fetched(
+                url = request.uri().toString(),
+                body = "",
+                status = response.statusCode(),
+                headers = response.headers().map().mapNotNull { (name, values) ->
+                    values.firstOrNull()?.let { name.lowercase() to it }
+                }.toMap(),
+                setCookies = cookieJarTrace.toList(),
+            )
+        }
         val location = response.headers().firstValue("location").orElseThrow { 
             logNetwork("重定向缺少 Location", networkContext(url, sourceId))
             RuleExecutionException("重定向缺少 Location") 

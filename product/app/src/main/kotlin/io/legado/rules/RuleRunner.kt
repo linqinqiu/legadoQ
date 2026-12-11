@@ -1385,6 +1385,16 @@ class RuleRunner(
         val charset: Charset? = null,
         /** 上游 `UrlOption.useWebView()`：非 false/空即视为要用 WebView 取渲染后的 HTML。服务端抓不到，但要如实标出来。 */
         val webView: Boolean = false,
+        /**
+         * 上游 `UrlOption.timeout`：本次请求的单跳超时（毫秒）。null = 沿用默认（20s/跳、整趟受 deadline 约束）。
+         * 源里写 `timeout` 的意图通常是"这个站很慢，别 20 秒就掐"，所以这里是上限而不是下限。
+         */
+        val timeoutMs: Int? = null,
+        /**
+         * 上游 `UrlOption.followRedirects`：false = 第一跳 3xx 原样返回，不自动跟随。
+         * null/true = 保持现状（逐跳跟随，301/302/303 降级 POST 为 GET）。默认 null 时行为逐字节不变。
+         */
+        val followRedirects: Boolean? = null,
     )
 
     /**
@@ -1425,6 +1435,12 @@ class RuleRunner(
                 null, JsonNull -> false
                 is JsonPrimitive -> raw.contentOrNull?.trim()?.lowercase()?.let { it.isNotEmpty() && it != "false" } ?: false
                 else -> true
+            },
+            timeoutMs = (options["timeout"] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()?.takeIf { it > 0 },
+            followRedirects = when (val raw = options["followRedirects"]) {
+                null, JsonNull -> null
+                is JsonPrimitive -> raw.contentOrNull?.trim()?.lowercase()?.let { it.isNotEmpty() && it != "false" }
+                else -> null
             },
         )
     }
