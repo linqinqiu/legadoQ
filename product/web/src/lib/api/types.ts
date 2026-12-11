@@ -154,6 +154,8 @@ export type ReadingProgress = {
   positionVersion?: number
   /** 保存时刻章节内容校验值。 */
   positionChecksum?: string | null
+  /** 写入版本号（G1-03）：每次成功写入 +1；客户端用 If-Match 做乐观锁。 */
+  positionEpoch?: number
 }
 
 /** 阅读记录（PROPOSAL-019 D）：粒度「一天 · 一本书」一行，秒数只累加。`day` 是本地日 YYYY-MM-DD。 */

@@ -16,7 +16,13 @@ const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const MUTATION_BUSY_SOURCE = 'api-mutation'
 
 export class ApiRequestError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    /** 非 2xx 的 JSON 体（如 409 的 ProgressConflict），供调用方读 current。 */
+    readonly details?: unknown,
+  ) {
     super(message)
     this.name = 'ApiRequestError'
   }
@@ -56,7 +62,7 @@ async function requestResponse(
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: response.statusText })) as { message?: string; code?: string }
-    throw new ApiRequestError(body.message ?? '请求失败', response.status, body.code)
+    throw new ApiRequestError(body.message ?? '请求失败', response.status, body.code, body)
   }
   return response
 }

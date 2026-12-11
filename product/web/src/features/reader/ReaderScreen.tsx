@@ -38,7 +38,9 @@ import { buildWindow } from './core/flow'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
 import { caretOffsetWithin, checksumText, offsetToParagraph, paragraphAnchor, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
-import { findViewportAnchor, type ParagraphBox } from './core/viewportAnchor'
+import { effectiveScrollPosition, hasRestorableBody, planRestore } from './content/restorePosition'
+import { shouldSuppressProgressWrite } from './content/progressWriteGuard'
+import { findViewportAnchor, gradeScrollLanding, type ParagraphBox, type ScrollLanding } from './core/viewportAnchor'
 import { cleanAuthor, cleanTitle } from '../../lib/searchFilters'
 import { toast } from '../../components/Toast'
 import { useReaderCacheStatus } from './useReaderCacheStatus'
@@ -66,6 +68,29 @@ import { ITtsEngine, WebSpeechEngine, HttpAudioTtsEngine, TtsSpeakMode, isPlayIn
 import { isTypingTarget, normalizeKey, READER_SHORTCUTS, shortcutFor } from './interaction/shortcuts'
 import { warmContentImages } from './content/contentImages'
 import { splitParagraphs } from './content/paragraphs'
+import { contentHashOf, encodeIdentity, positionMatches, transformHashOf, type PositionIdentity } from './content/contentIdentity'
+import { ALGORITHM_VERSION, ENGINE_VERSION, VOCABULARY_REVISION } from './dict/openccRevision'
+
+/**
+ * 落库用的校验值：有双指纹就写 v2（读侧可判精确/降级），没有就退回旧 8 位。
+ * 这一段在 P3 之后是**唯一**的写入口，别在别处再拼 `positionChecksum`。
+ */
+function persistChecksum(meta: { checksum: string; identity?: PositionIdentity | null }): string {
+  return meta.identity ? encodeIdentity(meta.identity.contentHash, meta.identity.transformHash) : meta.checksum
+}
+
+/** 当前口径的双指纹：content 只算一次（splitParagraphs 结果复用），transform 按四字段。 */
+function identityOf(lines: readonly string[], scriptMode: string): PositionIdentity {
+  return {
+    contentHash: contentHashOf(lines),
+    transformHash: transformHashOf({
+      engineVersion: ENGINE_VERSION,
+      algorithmVersion: ALGORITHM_VERSION,
+      scriptMode,
+      vocabularyRevision: VOCABULARY_REVISION,
+    }),
+  }
+}
 import { CHUNK_SIZE, ensureLimit, growLimit, shouldChunk } from './content/chunkedRender'
 import { citationOf } from './notes/citation'
 import { mangaFraction, mangaIndexAtOffset, mangaNextStart, mangaPageLabel, mangaPages, mangaPrevStart, mangaSpreadPages, mangaSpreadSize, mangaSpreadStart } from './content/mangaPages'
@@ -245,6 +270,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   const currentRef = useRef<{ chapter: Chapter; position: number } | null>(null)
   const restoredRef = useRef(false)
+  // S4：取样被压掉时只记一次，避免逐帧刷屏。
+  const writeSkipLoggedRef = useRef(false)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const lastScrollYRef = useRef(0)
   /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
@@ -309,7 +336,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * （续接推进标记、首屏恢复锚点、当前章 ref）。回调放在 hook 的 ref 里，所以它每次渲染
    * 换身份不会让加载 effect 重跑。
    */
-  const handleChapterLoaded = useCallback((nextContent: string, _nextMediaUrl: string | null, loadedChapter: Chapter) => {
+  const handleChapterLoaded = useCallback((nextContent: string, nextMediaUrl: string | null, loadedChapter: Chapter) => {
     chapterBaseContentRef.current = nextContent
     // 「当获取到内容的时候」就把这一章的字数记进表里：服务端这一刻同时把正文写进了缓存
     // （ReadingRoutes 的 cacheBookContent），但界面不该等下一轮同步才显示出眼前这一章的字数。
@@ -330,22 +357,55 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 于是"跨章"不再伴随任何 scrollTo —— 这正是"不是一体的吗"要的答案。
     const advancing = flowAdvanceRef.current
     flowAdvanceRef.current = false
-    const position = advancing ? null
-      : (!restoredRef.current && loadedChapter.index === startIndex ? currentBook.progress?.scrollPosition ?? 0 : 0)
-    const saved = currentBook.progress
-    initialLogicalPositionRef.current = !advancing && !restoredRef.current && loadedChapter.index === startIndex
-      && saved?.charOffset != null && !!saved.positionChecksum
-      ? {
-          chapterIndex: loadedChapter.index,
-          charOffset: saved.charOffset,
-          paragraphAnchor: saved.paragraphAnchor ?? '',
-          positionChecksum: saved.positionChecksum,
-        }
+    // 「逻辑位置优先、滚动比例退路」的优先级收在 content/restorePosition 的纯函数里，
+    // 这里只负责把四个事实喂进去（A5-1：恢复策略从 2300 行组件里搬出来）。
+    // 当前口径必须从**这一章刚到的正文**现算：`content` state 此刻可能还是上一章。
+    const nextLines = splitParagraphs(nextContent)
+    const nextChecksum = nextContent.length > 0 ? checksumText(`${settings.scriptMode}\n${nextLines.join('\n')}`) : ''
+    const nextIdentity = nextContent.length > 0 ? identityOf(nextLines, settings.scriptMode) : null
+    const plan = planRestore({
+      advancing,
+      alreadyRestored: restoredRef.current,
+      isStartChapter: loadedChapter.index === startIndex,
+      saved: currentBook.progress,
+      currentChecksum: nextChecksum || null,
+      paragraphCount: nextLines.length,
+      currentIdentity: nextIdentity,
+      // S3：换源/正文重写时按段落号降级（B 侧默认仍按比例，见 restorePosition 的类型注释）。
+      anchorOnContentChange: true,
+    })
+    const position = effectiveScrollPosition(plan, advancing)
+    // 口径变了（简繁/换源/正文改写）而锚点可用：落到同一段的段首。
+    // 合成一个"checksum 就等于当前口径"的逻辑位置，让两条消费路径（滚动/分页）
+    // 既有的 `positionChecksum === 当前` 守卫原样生效，不改它们的判据。
+    let logical = plan.logical
+    if (plan.anchorIndex != null) {
+      // 只带段号：旧口径的 charOffset 不可信，消费端会用当前排版的 starts 解析成字符位置。
+      // `-1` 是「没有可用字符偏移」的显式占位，不是合法位置。
+        logical = {
+        charOffset: -1,
+        paragraphAnchor: paragraphAnchor(plan.anchorIndex),
+        positionChecksum: nextChecksum,
+        ...(nextIdentity ?? {}),
+      }
+    }
+    initialLogicalPositionRef.current = logical
+      ? { chapterIndex: loadedChapter.index, ...logical }
       : null
+    // 正文没到（离线失败 / 源失效 / 204 / 章节被清空）：这一章只是空壳。
+    // 不置 `restoredRef` —— 否则用户重试成功后已经「恢复过」，不会再按存档落点，
+    // 位置就被永久钉在章首。空壳也不预置首帧位置，避免把 0 当成存下来的比例。
+    if (!hasRestorableBody(nextContent, nextMediaUrl)) {
+      restoredRef.current = false
+      initialLogicalPositionRef.current = null
+      initialPagePositionRef.current = null
+      currentRef.current = { chapter: loadedChapter, position: position ?? 0 }
+      return
+    }
     restoredRef.current = true
     currentRef.current = { chapter: loadedChapter, position: position ?? 0 }
     initialPagePositionRef.current = position
-  }, [currentBook.details.sourceId, currentBook.progress, setCachedChapterUrls, setChapterWordCounts, startIndex])
+  }, [currentBook.details.sourceId, currentBook.progress, setCachedChapterUrls, setChapterWordCounts, settings.scriptMode, startIndex])
 
   const {
     content,
@@ -541,17 +601,23 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 简繁模式也计入：切换字形后同一 charOffset 指向的字会变，宁可退回 scrollPosition。
    * 不把换算后的正文拼进来——词表是异步加载的，等它到位会把首屏恢复拖到第二帧。
    */
-  const positionChecksum = useMemo(
-    () => (content ? checksumText(`${settings.scriptMode}\n${splitParagraphs(content).join('\n')}`) : ''),
-    [content, settings.scriptMode],
-  )
-  // persist / 首屏恢复都是长期闭包：经 ref 读当前章的段起点与校验值，避免把 persist 的依赖搅乱。
-  const logicalMetaRef = useRef({ starts: paragraphStarts, checksum: positionChecksum })
-  logicalMetaRef.current = { starts: paragraphStarts, checksum: positionChecksum }
+  const contentMeta = useMemo(() => {
+    if (!content) return { checksum: '', identity: null as PositionIdentity | null }
+    const lines = splitParagraphs(content)
+    return { checksum: checksumText(`${settings.scriptMode}\n${lines.join('\n')}`), identity: identityOf(lines, settings.scriptMode) }
+  }, [content, settings.scriptMode])
+  const positionChecksum = contentMeta.checksum
+  // persist / 首屏恢复都是长期闭包：经 ref 读当前章的段起点、校验值与双指纹，避免搅乱 persist 依赖。
+  const logicalMetaRef = useRef({ starts: paragraphStarts, checksum: positionChecksum, identity: contentMeta.identity })
+  logicalMetaRef.current = { starts: paragraphStarts, checksum: positionChecksum, identity: contentMeta.identity }
 
   // 笔记状态与增删改收进 hook；toggleBookmark 已抽到 useReaderBookmark（位置算法由本组件传入），
   // renderNoteHighlights/jumpToNote 仍留在渲染路径与导航原语旁，通过 notesApi 复用状态。
-  const notesApi = useReaderNotes({ currentBook, bookName, chapter, content, paragraphStarts, positionChecksum, chapterIndex })
+  const notesApi = useReaderNotes({
+    currentBook, bookName, chapter, content, paragraphStarts, positionChecksum, chapterIndex,
+    // 转换/净化开着时正文是转写后的文字，段内偏移与 paragraphStarts 不同空间（AUD-07）。
+    offsetTrusted: settings.scriptMode === 'off',
+  })
 
   // 分页测量：DOM 排成几栏、每章占哪几页、页码落在哪，全在 hook 里；这里只消费结果。
   const {
@@ -779,27 +845,36 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
   }, [settings.pageMode, isMangaMode])
 
-  /** 把逻辑位置滚回视口。返回 false 表示 DOM 里找不到这一章/这一段，交给 fraction 兜底。 */
-  const scrollToLogicalPosition = useCallback((position: LogicalPosition & { chapterIndex: number }): boolean => {
+  /**
+   * 把逻辑位置滚回视口，返回**落点等级**而不是布尔：
+   * `none` = DOM 里找不到这一章/这一段；`anchor` = 找到了、滚了，但目标盒没进视口
+   * （隐藏盒 / 零高占位 / 滚到文档尽头被夹住）；`exact` = 目标盒落在容差带内。
+   *
+   * 只回布尔会把 `anchor` 当成成功 —— 上一级「假成功」一挡，下面的比例兜底就永远不可达。
+   */
+  const scrollToLogicalPosition = useCallback((position: LogicalPosition & { chapterIndex: number }): ScrollLanding => {
     const meta = logicalMetaRef.current
-    if (!meta.starts.length) return false
+    if (!meta.starts.length) return 'none'
     const scope = document.querySelector<HTMLElement>('.reading-content')
     const section = scope?.querySelector<HTMLElement>(`[data-chapter-index="${position.chapterIndex}"]`)
-    if (!section) return false
+    if (!section) return 'none'
+    const gradeOf = (el: HTMLElement): ScrollLanding => {
+      const rect = el.getBoundingClientRect()
+      return gradeScrollLanding({ top: rect.top, height: rect.height }, window.innerHeight)
+    }
     // 段落标识优先：分页与滚动是两套 `starts`，同一个 charOffset 在两边指的不是同一段。
     const anchored = /^p(\d+)$/.exec(position.paragraphAnchor ?? '')
     if (anchored) {
       const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)
-      const all = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]')).map(n => n.dataset.paragraphIndex)
       if (el) {
         const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 8)
         lastScrollYRef.current = top
         window.scrollTo({ top, behavior: 'auto' })
-        return true
+        return gradeOf(el)
       }
     }
     const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
-    if (!els.length) return false
+    if (!els.length) return 'none'
     const { index, within } = offsetToParagraph(meta.starts, position.charOffset)
     let target = els.find(el => Number(el.dataset.paragraphIndex ?? 0) === index)
     if (!target) {
@@ -811,7 +886,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const top = Math.max(0, rect.top + window.scrollY - 8)
     lastScrollYRef.current = top
     window.scrollTo({ top, behavior: 'auto' })
-    return true
+    return gradeOf(target)
   }, [])
 
 
@@ -831,18 +906,40 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       在 loading 里连存了几次（page=0、charOffset 672/1349），把第 3 页的准确位置覆盖掉，
       于是回来落在第 2 页。等加载完成、分页量完，effect 会再 schedule 一次稳定状态。
     */
-    if (loading) return null
+    const judgement = shouldSuppressProgressWrite({
+      restored: restoredRef.current,
+      loading,
+      chapterLoaded: loadedChapterUrl === current.chapter.url,
+    })
+    if (judgement.suppress) {
+      if (!writeSkipLoggedRef.current) {
+        writeSkipLoggedRef.current = true
+        console.info(`reader-write-skip ${JSON.stringify({ reason: judgement.reason, chapterIndex: current.chapter.index })}`)
+      }
+      return null
+    }
+    const position = readLogicalPosition(current.chapter)
+    // A-lite 的段首合成位置带 `charOffset=-1`：它是内存里的降级占位，绝不能进存档。
+    const safePosition = position && Number.isSafeInteger(position.charOffset) && position.charOffset >= 0
+      // 只在这一刻把内存里的旧校验值换成 v2：其它在内存里传递的位置
+      //（切模式落点、书签）仍按 FNV 比较，P3 不改它们的判据。
+      ? { ...position, positionChecksum: persistChecksum(logicalMetaRef.current) }
+      : undefined
     return {
       chapterUrl: current.chapter.url,
       chapterIndex: current.chapter.index,
       scrollPosition: clampScrollPosition(current.position),
-      position: readLogicalPosition(current.chapter) ?? undefined,
+      position: safePosition,
     }
-  }, [loading, readLogicalPosition])
+  }, [loading, loadedChapterUrl, readLogicalPosition])
   const { persist, schedule: scheduleProgress, state: progressSave } = useReaderProgress({
     sourceId: currentBook.details.sourceId,
     bookUrl: currentBook.bookUrl,
     readSnapshot: readProgressSnapshot,
+    readEpoch: () => currentBook.progress?.positionEpoch,
+    onSaved: saved => setCurrentBook(book => book.progress
+      ? { ...book, progress: { ...book.progress, positionEpoch: saved.positionEpoch } }
+      : book),
   })
 
   // 切模式落点还原（记本页首段 / 离开分页时存落点 / 切到滚动后连帧重试 + 续挂）。
@@ -1349,12 +1446,20 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     const targetMode = targetInitialPageRef.current
     const initialPos = initialPagePositionRef.current
-    const initialLogical = initialLogicalPositionRef.current
+    // A-lite 的段落降级只给段号、不给字符偏移（存的是旧口径的偏移，不可信）：
+    // 消费端拿到段号后，用**当前排版的** paragraphStarts 把段号解析成字符位置，
+    // 再沿用既有的「按字符位置落段」逻辑。这样滚动/分页两条路径的守卫与吸附都不变。
+    const rawLogical = initialLogicalPositionRef.current
+    const anchorMatch = rawLogical && rawLogical.charOffset < 0 ? /^p(\d+)$/.exec(rawLogical.paragraphAnchor) : null
+    const anchorIndex = anchorMatch ? Number(anchorMatch[1]) : Number.NaN
+    const initialLogical = rawLogical && Number.isInteger(anchorIndex) && logicalMetaRef.current.starts[anchorIndex] != null
+      ? { ...rawLogical, charOffset: logicalMetaRef.current.starts[anchorIndex] }
+      : rawLogical
     /*
       分块章节的首屏恢复：目标段还在后面没挂出来时，先补块再交给 pending 的 effect 精确滚 ——
       直接按 fraction 兜底会落到估出来的高度上，差得远。
     */
-    if (initialLogical && chunked && initialLogical.positionChecksum === positionChecksum && logicalMetaRef.current.starts.length) {
+    if (initialLogical && chunked && positionMatches(initialLogical, contentMeta.identity, positionChecksum) && logicalMetaRef.current.starts.length) {
       const { index } = offsetToParagraph(logicalMetaRef.current.starts, initialLogical.charOffset)
       if (index >= renderLimit) {
         initialLogicalPositionRef.current = null
@@ -1371,13 +1476,60 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 从分页切过来时，「切模式落点」优先于进度存档：存档被 1.2s 节流落在上一页，
     // 用它会把滚动位置拉回页首的前一段。
     const pendingMode = pendingModePositionRef.current
+    // 「恢复完成」不等于「最后一笔位置定了」：这一拍之后还有一次 120ms 的校正。
+    // 真实用户输入要能立刻作废它 —— 用户滚轮/触摸/按键/翻页之后，旧恢复不许再把位置拽回去。
+    // 布局重排也会改 scrollY，但不派发这些事件，所以不会误取消正当的校正。
+    let correctionTimer: number | null = null
+    const dropCorrection = () => {
+      if (correctionTimer !== null) {
+        window.clearTimeout(correctionTimer)
+        correctionTimer = null
+      }
+    }
+    window.addEventListener('wheel', dropCorrection, { passive: true })
+    window.addEventListener('touchstart', dropCorrection, { passive: true })
+    window.addEventListener('pointerdown', dropCorrection, { passive: true })
+    window.addEventListener('keydown', dropCorrection)
     const scrollToTarget = () => {
-      if (!targetMode && pendingMode && scrollToLogicalPosition(pendingMode)) {
+      const startedAt = performance.now()
+      let last: ScrollLanding = 'none'
+      const report = (grade: ScrollLanding | 'proportion') => {
+        // S5 观测：`reader-progress-check` 靠这一行断言「真到位 / 假成功 / 兜底」。
+        // 用单个字符串参数（前缀 + JSON）：对象的 console 文本在各 Chromium 版本里不稳定，探针没法解析。
+        console.info('reader-restore ' + JSON.stringify({
+          grade,
+          chapterIndex: currentRef.current?.chapter.index ?? null,
+          top: Math.round(window.scrollY),
+          ms: Math.round(performance.now() - startedAt),
+        }))
+      }
+      const land = (position: LogicalPosition & { chapterIndex: number }): ScrollLanding => {
+        const grade = scrollToLogicalPosition(position)
+        last = grade
+        if (grade === 'exact' && correctionTimer === null) {
+          // 首屏恢复发生在正文/字体/章节标题还没全部落版的那一帧：量到的段顶会偏，
+          // 等一拍再按同一逻辑位置校正一次（只补一次，不跟踪用户后续滚动）。
+          // 立即调用与 rAF 补刀都会走到这里，所以用 timer 本身去重，别登记两个校正。
+          correctionTimer = window.setTimeout(() => {
+            correctionTimer = null
+            scrollToLogicalPosition(position)
+          }, 120)
+        }
+        return grade
+      }
+      // 从分页切过来时，「切模式落点」优先于进度存档：存档被 1.2s 节流落在上一页，用它会把滚动位置拉回页首的前一段。
+      // 两级都要求 `exact` 才收工：`anchor`（滚了但目标段不在视口）算假成功，必须继续往下回退，
+      // 否则「节点存在」会挡掉比例兜底 —— 审计 AUD-05 / F14。
+      if (!targetMode && pendingMode && land(pendingMode) === 'exact') {
         pendingModePositionRef.current = null
+        report('exact')
         return
       }
-      if (!targetMode && initialLogical && initialLogical.positionChecksum === positionChecksum
-        && scrollToLogicalPosition(initialLogical)) return
+      if (!targetMode && initialLogical && positionMatches(initialLogical, contentMeta.identity, positionChecksum)
+        && land(initialLogical) === 'exact') {
+        report('exact')
+        return
+      }
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
       let targetScroll = 0
       if (targetMode === 'last') {
@@ -1387,15 +1539,25 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       } else if (initialPos !== null) {
         targetScroll = Math.round(maxScroll * initialPos)
       } else {
+        report(last)
         return
       }
       lastScrollYRef.current = targetScroll
       window.scrollTo({ top: targetScroll, behavior: 'auto' })
+      report('proportion')
     }
 
     scrollToTarget()
     const rafId = window.requestAnimationFrame(scrollToTarget)
-    return () => window.cancelAnimationFrame(rafId)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      // 卸载/换章/重排时待执行的校正必须一起撤掉：120ms 后它还会去动滚动位置。
+      dropCorrection()
+      window.removeEventListener('wheel', dropCorrection)
+      window.removeEventListener('touchstart', dropCorrection)
+      window.removeEventListener('pointerdown', dropCorrection)
+      window.removeEventListener('keydown', dropCorrection)
+    }
   }, [content, loading, positionChecksum, scrollToLogicalPosition, settings.pageMode])
 
   /**

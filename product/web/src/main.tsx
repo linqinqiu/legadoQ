@@ -10,6 +10,7 @@ const ReaderScreen = lazy(() => import('./features/reader/ReaderScreen').then(m 
 import type { OpenBook } from './lib/openBook'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { activeSkin, isDarkSkin, loadReaderSettings, ReaderSettings, saveReaderSettings, themeClassNames } from './features/reader/settingsPanel/readerSettings'
+import { resolveResumeIndex } from './features/reader/content/chapterIdentity'
 import { applyDynamicTheme, applySpringVars, isSeedWorthApplying, removeDynamicTheme } from './ui/theme/apply'
 import { clearDynamicTheme, getDynamicTheme, setDynamicTheme, subscribeDynamicTheme } from './ui/theme/store'
 import { seedFromImageUrl } from './ui/color/seed.dom'
@@ -361,8 +362,14 @@ function App() {
 
   useEffect(() => {
     const handleOnline = () => {      void flushOfflineProgress(async (item) => {
-        const position = item.charOffset != null || item.paragraphAnchor != null || item.positionChecksum != null
-          ? { charOffset: item.charOffset, paragraphAnchor: item.paragraphAnchor, positionChecksum: item.positionChecksum }
+        // 旧队列里可能留着 A-lite 之前的 `charOffset=-1` 占位：它不是可落库坐标，
+        // 与 progressSaver.sanitize 同口径丢弃，避免从这条旁路写坏存档。
+        const offset = typeof item.charOffset === 'number'
+          && Number.isSafeInteger(item.charOffset) && item.charOffset >= 0
+          ? item.charOffset
+          : undefined
+        const position = offset != null || item.paragraphAnchor != null || item.positionChecksum != null
+          ? { charOffset: offset, paragraphAnchor: item.paragraphAnchor, positionChecksum: item.positionChecksum }
           : undefined
         await api.saveProgress(item.sourceId, item.bookUrl, item.chapterUrl, item.chapterIndex, item.scrollPosition, position)
       })
@@ -592,7 +599,9 @@ function App() {
         api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
         api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
       ])
-      const resumeIdx = progress?.chapterIndex ?? item.chapterIndex ?? 0
+      // 续读落点：目录重排后 chapterIndex 会漂移，章节 URL 才是稳定身份（G1-02 审计 S1）。
+      // 注意这里必须用「当前目录」重新求下标，不能把持久化里的旧序号直接当起点。
+      const resumeIdx = resolveResumeIndex(chapters, progress, item.chapterIndex).index
       openReader({
         details: safeDetails,
         bookUrl: item.bookUrl,

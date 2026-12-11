@@ -6297,7 +6297,7 @@ body:has(.reader-drawer.open) .ai-fab:not(.ai-fab-open) {
 .reader-note-input:focus { border-color: var(--accent); }
 .reader-note-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* 标记快捷条（MD3 MarkingSelectionMenu 形态）：选中正文先摆这一条，点「笔记」才展开编辑器。 */
-.reader-marking-menu { position: fixed; transform: translate(-50%, calc(-100% - 10px)); z-index: 41; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-2, 12px); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
+.reader-marking-menu { position: fixed; z-index: 41; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-2, 12px); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
 .reader-marking-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-1, 8px); background: transparent; color: var(--ink); cursor: pointer; }
 .reader-marking-btn svg { width: 20px; height: 20px; }
 .reader-marking-btn:hover { background: var(--accent-soft); color: var(--accent-ink); }

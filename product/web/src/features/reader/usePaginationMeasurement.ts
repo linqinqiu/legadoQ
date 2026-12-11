@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type Dispatch, type RefObject, type SetS
 import { calculatePaginationLayout } from './interaction/readerInteractions'
 import { pageAlignmentPads, pageAlignmentStarts, resolveMeasuredPage } from './content/readerFlow'
 import { offsetToParagraph, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
+import { positionMatches, type PositionIdentity } from './content/contentIdentity'
 import { performanceMonitor } from '../../lib/performance'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
 
@@ -18,7 +19,7 @@ export interface PaginationMeasurementOptions {
   initialPagePositionRef: RefObject<number | null>
   /** 语义位置恢复（比 fraction 稳）；校验不过才退回页码。 */
   initialLogicalPositionRef: RefObject<(LogicalPosition & { chapterIndex: number }) | null>
-  logicalMetaRef: RefObject<{ starts: number[]; checksum: string }>
+  logicalMetaRef: RefObject<{ starts: number[]; checksum: string; identity?: PositionIdentity | null }>
   /** 每页首段的章内字符偏移（页号 → 位置）。切到滚动模式时直接用，不再事后采样视口。 */
   pageStartsRef: RefObject<Map<number, { chapterIndex: number; charOffset: number }>>
   /** 当前页号。窗口宽度变化时用它取「旧排版这一页的首段」当锚点。 */
@@ -168,15 +169,23 @@ export function usePaginationMeasurement({
         return
       }
       // 首屏恢复优先用语义位置：fraction 的分母是整个多章窗口，窗口一挂上前后章就会偏。
-      const pendingLogical = initialLogicalPositionRef.current
+      const rawPendingLogical = initialLogicalPositionRef.current
       initialLogicalPositionRef.current = null
+      // 同滚动的 A-lite 解析：段号 → 当前排版的字符位置（旧偏移在新口径下不可信）。
+      const pendingAnchor = rawPendingLogical && rawPendingLogical.charOffset < 0
+        ? /^p(\d+)$/.exec(rawPendingLogical.paragraphAnchor) : null
+      const pendingIndex = pendingAnchor ? Number(pendingAnchor[1]) : Number.NaN
+      const pendingLogical = rawPendingLogical && Number.isInteger(pendingIndex)
+        && logicalMetaRef.current.starts[pendingIndex] != null
+        ? { ...rawPendingLogical, charOffset: logicalMetaRef.current.starts[pendingIndex] }
+        : rawPendingLogical
       // 宽度变化时拿「改之前那一页的首段」当锚点：pageStartsRef 此刻还是旧排版的表。
       // 语义与首屏恢复、A4-2 字号锚定同一条：按章内字符位置落页，整页吸附。
       const resizeAnchor = pendingLogical ? null : previousPageStarts.get(pageIndexRef.current)
       const logicalTarget = pendingLogical ?? (widthChanged && resizeAnchor
-        ? { ...resizeAnchor, positionChecksum: logicalMetaRef.current.checksum }
+        ? { ...resizeAnchor, positionChecksum: logicalMetaRef.current.checksum, ...(logicalMetaRef.current.identity ?? {}) }
         : null)
-      if (logicalTarget && logicalTarget.positionChecksum === logicalMetaRef.current.checksum) {
+      if (logicalTarget && positionMatches(logicalTarget, logicalMetaRef.current.identity, logicalMetaRef.current.checksum)) {
         const section = sections.find(node => Number(node.dataset.chapterIndex ?? -1) === logicalTarget.chapterIndex)
         const els = section ? Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]')) : []
         if (els.length) {

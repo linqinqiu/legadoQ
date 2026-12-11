@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { offsetToParagraph, paragraphAnchor, type LogicalPosition } from '../content/logicalPosition'
+import type { ScrollLanding } from '../core/viewportAnchor'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
 type PageStart = { chapterIndex: number; charOffset: number }
@@ -17,7 +18,7 @@ type Options = {
   initialLogicalPositionRef: { current: FramePosition | null }
   logicalMetaRef: { current: { starts: number[]; checksum: string } }
   readViewportPosition: () => FramePosition | null
-  scrollToLogicalPosition: (position: FramePosition) => boolean
+  scrollToLogicalPosition: (position: FramePosition) => ScrollLanding
   setTailTarget: (updater: (target: number) => number) => void
 }
 

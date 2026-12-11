@@ -2,6 +2,7 @@ import { useCallback, useEffect, type RefObject } from 'react'
 import type { BookNote, BookSearchHit, Chapter } from '../../lib/api'
 import { offsetToParagraph, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
 import { placeJump } from './content/jumpTarget'
+import type { ScrollLanding } from './core/viewportAnchor'
 import type { PositionIdentity } from './content/contentIdentity'
 
 /**
@@ -25,7 +26,7 @@ interface PositionJumpParams {
   changeChapter: (index: number, mode: 'first' | 'last' | 'auto') => void
   pendingNoteJumpRef: RefObject<NoteTarget | null>
   pageMode: string
-  scrollToLogicalPosition: (position: NoteTarget) => boolean
+  scrollToLogicalPosition: (position: NoteTarget) => ScrollLanding
   stride: number
   pageCount: number
   chunked: boolean
@@ -81,7 +82,7 @@ export function useReaderPositionJump(params: PositionJumpParams) {
           return false
         }
       }
-      return scrollToLogicalPosition(position)
+      return scrollToLogicalPosition(position) !== 'none'
     }
     const meta = logicalMetaRef.current
     const body = bodyRef.current

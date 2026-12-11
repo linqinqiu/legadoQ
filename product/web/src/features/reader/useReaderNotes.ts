@@ -6,6 +6,7 @@ import type { OpenBook } from '../../lib/openBook'
 import type { NoteDraft } from './notes/NoteToolbar'
 import { bookmarkPayload, findBookmarkAt } from './notes/bookmark'
 import { reanchorNotes } from './notes/reanchor'
+import { buildSelectionDraft as buildSelectionDraftFromRange } from './content/selectionDraft'
 
 /**
  * 笔记 / 划线的状态与增删改（PROPOSAL-019 E）。
@@ -30,9 +31,14 @@ export interface UseReaderNotesDeps {
   paragraphStarts: number[]
   positionChecksum: string
   chapterIndex: number
+  /**
+   * 段内偏移是否与 `paragraphStarts` 同空间（`scriptMode === 'off'` 时为真）。
+   * 转换/净化开着时，只按段首存偏移，段内交给摘录指纹 —— 见 `content/selectionDraft.ts`。
+   */
+  offsetTrusted?: boolean
 }
 
-export function useReaderNotes({ currentBook, bookName, chapter, content, paragraphStarts, positionChecksum, chapterIndex }: UseReaderNotesDeps) {
+export function useReaderNotes({ currentBook, bookName, chapter, content, paragraphStarts, positionChecksum, chapterIndex, offsetTrusted }: UseReaderNotesDeps) {
   const [notes, setNotes] = useState<BookNote[]>([])
   useEffect(() => {
     let alive = true
@@ -88,31 +94,28 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
     if (startIndex < 0 || endIndex < startIndex) return null
     const excerpt = selection.toString().trim()
     if (!excerpt) return null
-    const startOffset = (paragraphStarts[startIndex] ?? 0) + offsetWithin(startP, range.startContainer, range.startOffset)
-    const endOffset = (paragraphStarts[endIndex] ?? 0) + offsetWithin(endP, range.endContainer, range.endOffset)
     // 选中的那一段属于**哪一章**：续接上来的下一章也在同一个容器里，不能一律按锚点章记
     const ownerIndex = Number(startP.closest<HTMLElement>('[data-chapter-index]')?.dataset.chapterIndex ?? chapterIndex)
     const rect = range.getBoundingClientRect()
-    const chapterUrl = currentBook.chapters[ownerIndex]?.url ?? ''
-    const draft: NoteDraft = {
-      id: null, chapterIndex: ownerIndex, chapterUrl,
-      startOffset, endOffset: Math.max(endOffset, startOffset + excerpt.length), excerpt, text: '',
-      x: rect.left + rect.width / 2, y: rect.top,
-    }
-    const sel = {
+    // 偏移与归属章的算术在 `content/selectionDraft.ts`（纯函数，可单测）；这里只负责从 DOM 量数。
+    return buildSelectionDraftFromRange({
+      startParagraph: startIndex,
+      endParagraph: endIndex,
+      startOffsetInParagraph: offsetWithin(startP, range.startContainer, range.startOffset),
+      endOffsetInParagraph: offsetWithin(endP, range.endContainer, range.endOffset),
       excerpt,
-      chapterIndex: ownerIndex,
-      chapterUrl,
-      startOffset,
-      endOffset: Math.max(endOffset, startOffset + excerpt.length),
+      x: rect.left + rect.width / 2,
+      y: rect.top,
+      ownerIndex,
+    }, {
+      paragraphStarts,
+      chapterIndex,
+      chapters: currentBook.chapters,
       sourceId: currentBook.details.sourceId,
       bookUrl: currentBook.bookUrl,
       bookName,
-      chapterTitle: currentBook.chapters[ownerIndex]?.title,
-      x: rect.left + rect.width / 2,
-      y: rect.top,
-    }
-    return { draft, selection: sel }
+      offsetTrusted,
+    })
   }
 
   /** 松手时看有没有选中正文；选中了就摆出浮层（划线 / 写备注都在那一层里）。 */

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { LogicalPosition } from '../content/logicalPosition'
 import type { ReaderSettings } from '../settingsPanel/readerSettings'
+import type { ScrollLanding } from '../core/viewportAnchor'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
 
@@ -11,7 +12,7 @@ type Options = {
   loading: boolean
   settings: ReaderSettings
   readViewportPosition: () => FramePosition | null
-  scrollToLogicalPosition: (position: FramePosition) => boolean
+  scrollToLogicalPosition: (position: FramePosition) => ScrollLanding
   /** 分页测量的语义位置入口（与首屏恢复同一条路）。 */
   initialLogicalPositionRef: { current: FramePosition | null }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { LogicalPosition } from '../content/logicalPosition'
 import type { ReaderSettings } from '../settingsPanel/readerSettings'
+import type { ScrollLanding } from '../core/viewportAnchor'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
 
@@ -11,7 +12,7 @@ type Options = {
   /** 换一章要重新采一次：段起点表是按章给的。 */
   content: string
   readViewportPosition: () => FramePosition | null
-  scrollToLogicalPosition: (position: FramePosition) => boolean
+  scrollToLogicalPosition: (position: FramePosition) => ScrollLanding
 }
 
 /** 滚动停下多久算「停稳了」，采一次锚点。 */

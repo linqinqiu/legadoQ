@@ -12,6 +12,21 @@ export type ProgressSaveState = {
   failed: boolean
 }
 
+/**
+ * 存档前最后一道守卫：`charOffset<0` 是 A-lite 的「没有可用偏移」占位，只许在内存里
+ * 用于段首降级，不许落到服务端；非安全整数同理。这是第二道（第一道在 ReaderScreen
+ * 的 readProgressSnapshot），防未来新增调用点绕过组件。
+ */
+function sanitize(snapshot: ProgressSnapshot): ProgressSnapshot {
+  const position = snapshot.position
+  if (!position) return snapshot
+  if (!Number.isSafeInteger(position.charOffset) || position.charOffset < 0) {
+    const { position: _dropped, ...rest } = snapshot
+    return rest
+  }
+  return snapshot
+}
+
 export function createProgressSaver(save: (snapshot: ProgressSnapshot) => Promise<unknown>) {
   let pending: ProgressSnapshot | (() => ProgressSnapshot | null) | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -33,9 +48,10 @@ export function createProgressSaver(save: (snapshot: ProgressSnapshot) => Promis
     updateState({ saving: true, failed: state.failed })
     while (pending !== null) {
       cancelTimer()
-      const snapshot = typeof pending === 'function' ? pending() : pending
+      const raw = typeof pending === 'function' ? pending() : pending
       pending = null
-      if (snapshot === null) continue
+      if (raw === null) continue
+      const snapshot = sanitize(raw)
       try {
         await save(snapshot)
       } catch {

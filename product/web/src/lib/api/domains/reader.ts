@@ -1,5 +1,5 @@
 /** 阅读器、书架、笔记、缓存、分章规则、封面、本地书相关 API。 */
-import { request, requestBlob } from '../client'
+import { ApiRequestError, request, requestBlob } from '../client'
 import type {
   BackupImportSummary,
   BookshelfItem,
@@ -147,6 +147,33 @@ export const bookshelfGroups = {
 }
 
 /** 阅读进度。 */
+
+/**
+ * G1-02 · S4 观测：409 之后仍以本端为准重写，等于「覆盖别人刚写的进度」。
+ * 这里只把两边的差记下来，**不改判据** —— 先看这种覆盖到底多久发生一次、是不是真的
+ * 每次都往「旧」的方向覆盖，再决定要不要让重试放弃写入（dry-run → on）。
+ */
+export type OverwriteSample = {
+  /** 同一章才是「覆盖进度」，换章属于正常跳章。 */
+  scope: 'same-chapter' | 'other-chapter'
+  /** 同一章内：本端更大=forward（正常续读），更小=backward（可疑：旧写覆盖新写）。 */
+  direction: 'forward' | 'backward' | 'same' | 'other-chapter'
+  /** 同一章内 scrollPosition 差（负数代表本端更靠前）。 */
+  delta: number
+}
+
+export function describeOverwrite(
+  incoming: { chapterIndex: number; scrollPosition: number },
+  server: { chapterIndex: number; scrollPosition: number },
+): OverwriteSample {
+  const delta = Number((incoming.scrollPosition - server.scrollPosition).toFixed(4))
+  if (incoming.chapterIndex !== server.chapterIndex) {
+    return { scope: 'other-chapter', direction: 'other-chapter', delta }
+  }
+  const direction = delta > 0.001 ? 'forward' : delta < -0.001 ? 'backward' : 'same'
+  return { scope: 'same-chapter', direction, delta }
+}
+
 export const progress = {
   get: (sourceId: string, bookUrl: string, signal?: AbortSignal) =>
     request<ReadingProgress | undefined>(
@@ -164,6 +191,8 @@ export const progress = {
       paragraphAnchor?: string | null
       positionChecksum?: string | null
     },
+    /** G1-03：写前读到的版本号；带上即发 If-Match 乐观锁。 */
+    epoch?: number,
   ) => {
     const progressItem = {
       sourceId,
@@ -181,11 +210,27 @@ export const progress = {
         : {}),
       updatedAt: Date.now(),
     }
-    return request<ReadingProgress>('/api/reading-progress', {
-      method: 'PUT',
-      body: JSON.stringify(progressItem),
-      keepalive: true,
-    })
+    const put = (expected?: number) =>
+      request<ReadingProgress>('/api/reading-progress', {
+        method: 'PUT',
+        body: JSON.stringify(progressItem),
+        keepalive: true,
+        headers: expected == null ? undefined : { 'If-Match': `"${expected}"` },
+      })
+
+    try {
+      return await put(epoch)
+    } catch (err) {
+      // 活动会话以本端为准：409 说明别人先写过，带服务端当前版本重试一次；再冲突则抛给上层。
+      if (!(err instanceof ApiRequestError) || err.status !== 409) throw err
+      const current = (err.details as { current?: ReadingProgress } | undefined)?.current
+      if (!current || typeof current.positionEpoch !== 'number') throw err
+      // 观测一条：本次 409 冲突长什么样（换章 / 往前 / 往回）。
+      // console.info 只传一个字符串：对象文本的格式各 Chromium 版本不一，探针只解析我们自己拼的串。
+      const sample = describeOverwrite(progressItem, current)
+      console.info(`progress-conflict-overwrite ${JSON.stringify({ ...sample, serverEpoch: current.positionEpoch })}`)
+      return await put(current.positionEpoch)
+    }
   },
 }
 

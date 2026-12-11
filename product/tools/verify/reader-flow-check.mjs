@@ -212,7 +212,17 @@ try {
   await page.waitForFunction(name => !!document.querySelector(`[aria-label="继续阅读 ${name}"]`), { timeout: 45000 }, bookName)
   await page.evaluate(name => document.querySelector(`[aria-label="继续阅读 ${name}"]`)?.click(), bookName)
   await page.waitForSelector('.reading-content .reader-flow-chapter', { timeout: 45000 })
-  await sleep(1500)
+  // 骨架屏（`.reader-loading-container`）还在的时候，锚点只有 564px、一个 `<p>` 都没有 ——
+  // 原来固定 sleep(1500) 量到的就是它，「每章确实超过一屏」当场不成立，下游几条全是空判
+  // （实测 T+0s/T+1s 都是 0 个段落）。等到正文真的挂上再量。
+  await page.waitForFunction(() => {
+    const anchor = document.querySelector('.reading-content .reader-flow-chapter')
+    return !!anchor && !anchor.querySelector('.reader-loading-container') && anchor.querySelectorAll('p').length > 0
+  }, { timeout: 45000 })
+  // 续接窗口是正文挂上之后才去取后面那 1~2 章的（`flowTail` 的 effect 依赖 content）：
+  // 给它上限 5 秒等它挂上，超时照样让下面那条判据红 —— 判据没放宽，只是别再量骨架屏。
+  await page.waitForFunction(() => document.querySelectorAll('.reading-content .reader-flow-chapter').length > 1,
+    { timeout: 5000 }).catch(() => {})
 
   const start = await readScreen(page)
   check('进得去这本探针书，而且第一章还是第一章', start.sections >= 1 && /^第一章/.test(start.anchorTitle),
@@ -358,6 +368,11 @@ try {
   await page.waitForFunction(name => !!document.querySelector(`[aria-label="继续阅读 ${name}"]`), { timeout: 45000 }, bookName)
   await page.evaluate(name => document.querySelector(`[aria-label="继续阅读 ${name}"]`)?.click(), bookName)
   await page.waitForSelector('.reading-content .reader-flow-chapter', { timeout: 45000 })
+  // 同样先等正文挂上（别量骨架屏），再留原来的 2500ms 让被拦掉的续接请求落成章末提示条。
+  await page.waitForFunction(() => {
+    const anchor = document.querySelector('.reading-content .reader-flow-chapter')
+    return !!anchor && !anchor.querySelector('.reader-loading-container') && anchor.querySelectorAll('p').length > 0
+  }, { timeout: 45000 })
   await sleep(2500)
   const fallback = await readScreen(page)
   await page.setRequestInterception(false)

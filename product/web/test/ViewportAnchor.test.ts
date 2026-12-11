@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findViewportAnchor, type ParagraphBox } from '../src/features/reader/core/viewportAnchor.ts'
+import { findViewportAnchor, gradeScrollLanding, type ParagraphBox } from '../src/features/reader/core/viewportAnchor.ts'
 
 const box = (chapterIndex: number, paragraphIndex: number, rect: Partial<ParagraphBox['rect']>): ParagraphBox => ({
   chapterIndex,
@@ -34,4 +34,23 @@ test('跨章时按 DOM 顺序返回第一个命中的段，章号原样带回', 
     box(3, 0, { top: 130, bottom: 240 }),
   ]
   assert.equal(findViewportAnchor(boxes, viewport, 'scroll')?.chapterIndex, 2)
+})
+
+test('落点判定：容差带内算 exact，带外算 anchor，找不到算 none', () => {
+  assert.equal(gradeScrollLanding({ top: 0, height: 40 }, 800), 'exact')
+  assert.equal(gradeScrollLanding({ top: -16, height: 40 }, 800), 'exact')
+  assert.equal(gradeScrollLanding({ top: 48, height: 40 }, 800), 'exact')
+  assert.equal(gradeScrollLanding({ top: 49, height: 40 }, 800), 'anchor')
+  assert.equal(gradeScrollLanding({ top: -17, height: 40 }, 800), 'anchor')
+  assert.equal(gradeScrollLanding(null, 800), 'none')
+})
+
+test('零高（隐藏盒 / content-visibility 折叠）算 anchor 而不是 exact', () => {
+  // 隐藏盒的 rect 常把 top 报成 0：只看 top 会误判成「刚好在视口顶」—— 这正是假成功。
+  assert.equal(gradeScrollLanding({ top: 0, height: 0 }, 800), 'anchor')
+})
+
+test('视口高度很矮时上限跟着视口收，不会把屏外判成 exact', () => {
+  assert.equal(gradeScrollLanding({ top: 38, height: 20 }, 40), 'exact')
+  assert.equal(gradeScrollLanding({ top: 40, height: 20 }, 40), 'anchor')
 })

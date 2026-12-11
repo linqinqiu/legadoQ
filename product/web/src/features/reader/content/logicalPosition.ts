@@ -12,6 +12,9 @@ export type LogicalPosition = {
   charOffset: number
   paragraphAnchor: string
   positionChecksum: string
+  /** 保存时正文的双指纹（P2）。缺省 = 旧位置，只有 positionChecksum 可判。 */
+  contentHash?: string
+  transformHash?: string
 }
 
 /**

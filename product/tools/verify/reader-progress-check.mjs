@@ -12,6 +12,8 @@ const SHOTS = path.resolve(process.env.SHOTS || DEFAULT_SHOTS)
 const FIXTURE_PATH = '/__reader-progress-check'
 const THROTTLE = 1200
 const TIMEOUT = 10000
+/** 只跑名字以该前缀开头的场景（如 `LEGADO_ONLY=16`），调试单条时省掉整轮 4 分钟。 */
+const ONLY = process.env.LEGADO_ONLY || ''
 const SOURCE = 'reader-progress-check-source'
 const BOOK = 'https://reader-progress-check.invalid/book'
 const START = 1 // Nonzero chapter index catches accidental/default chapter-zero saves.
@@ -79,7 +81,7 @@ function assertPosition(row, snapshot) {
     `不是最新 DOM 位置：saved=${row.body.scrollPosition}, visible=${snapshot.fraction}`)
 }
 
-function fixtureModule(mode) {
+function fixtureModule(mode, progress) {
   return `const policy = document.createElement('meta');
 policy.httpEquiv = 'Content-Security-Policy';
 policy.content = "worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
@@ -101,25 +103,41 @@ const { ReaderScreen } = await import('/src/features/reader/ReaderScreen.tsx');
 const { defaultReaderSettings } = await import('/src/features/reader/settingsPanel/readerSettings.ts');
 const { default: React } = await import('/node_modules/.vite/deps/react.js');
 const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
+// 右键菜单层必须与 ReaderScreen 内部 import 到的是**同一个模块实例**（Vite 可能带 ?t= 时间戳，
+// 直接 import '/src/components/ContextMenu.tsx' 会拿到第二份、publish 永远指向空函数）。
+const contextMenuUrl = performance.getEntriesByType('resource')
+  .map(entry => entry.name)
+  .find(name => /\\/src\\/components\\/ContextMenu\\.tsx/.test(name)) || '/src/components/ContextMenu.tsx';
+const { ContextMenuLayer } = await import(contextMenuUrl);
 await import('/src/styles.css');
 await import('/src/ui/material/glass.css');
-const book = ${JSON.stringify({ ...openBook, details: { ...details, sourceType: mode === 'manga' ? 2 : 0 } })};
+const initialBook = ${JSON.stringify({ ...openBook, details: { ...details, sourceType: mode === 'manga' ? 2 : 0 } })};
+if (window.__injectProgress) initialBook.progress = window.__injectProgress;
 function Fixture() {
+  const [book, setBook] = React.useState(initialBook);
   const [open, setOpen] = React.useState(true);
   const [settings, setSettings] = React.useState({ ...defaultReaderSettings,
     pageMode: ${JSON.stringify(mode === 'manga' ? 'scroll' : mode)}, pageAnim: 'none', columnMode: 'single',
     mangaSinglePage: true, mangaSpread: false, ttsEngine: 'webSpeech', scriptMode: 'off' });
   React.useLayoutEffect(() => {
     window.__readerProgressCheck = {
-      pageMode: settings.pageMode, fontSize: settings.fontSize, isOpen: open,
+      pageMode: settings.pageMode, fontSize: settings.fontSize, scriptMode: settings.scriptMode, isOpen: open,
       setPageMode: pageMode => setSettings(previous => ({ ...previous, pageMode })),
       setFontSize: fontSize => setSettings(previous => ({ ...previous, fontSize })),
+      setScriptMode: scriptMode => setSettings(previous => ({ ...previous, scriptMode })),
       close: () => setOpen(false),
+      /** 关掉再开（不整页 reload）：验证"重新打开阅读器"时的首屏恢复，避开浏览器滚动还原的干扰。 */
+      reopen: progress => {
+        setOpen(false);
+        setTimeout(() => { setBook(previous => ({ ...previous, progress })); setOpen(true); }, 60);
+      },
     };
-  }, [open, settings.pageMode, settings.fontSize]);
-  return open ? React.createElement(ReaderScreen, { openBook: book, startIndex: ${START}, settings,
-    onSettingsChange: setSettings, onClose: () => setOpen(false), sources: [] })
-    : React.createElement('p', { id: 'reader-closed' }, '阅读器已关闭');
+  }, [open, settings.pageMode, settings.fontSize, settings.scriptMode]);
+  return React.createElement(React.Fragment, null,
+    React.createElement(ContextMenuLayer),
+    open ? React.createElement(ReaderScreen, { openBook: book, startIndex: ${START}, settings,
+      onSettingsChange: setSettings, onClose: () => setOpen(false), sources: [] })
+      : React.createElement('p', { id: 'reader-closed' }, '阅读器已关闭'));
 }
 ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(Fixture));`
 }
@@ -138,7 +156,15 @@ class FixtureBrowser {
     this.violations = []
     this.errors = []
     this.consoleErrors = []
+    /** 恢复落点日志（`reader-restore {json}`），场景 19 用它断言「真到位」而不是只看段号。 */
+    this.restoreLogs = []
     this.contentRequests = new Set()
+    /** 下一次挂载要用的进度（null = 从章首开）。场景 19 用它注入"口径变了的存档"。 */
+    this.progress = null
+    /** 服务端写入版本号（模拟 position_epoch）；场景 22 用它验证 409 重试。 */
+    this.epoch = 0
+    this.conflicts = 0
+    this.nextConflict = false
   }
 
   holdNext() {
@@ -160,6 +186,9 @@ class FixtureBrowser {
       if (message.type() === 'error') this.consoleErrors.push({
         text: message.text(), url: message.location().url, args: message.args().length, at: Date.now(),
       })
+      if (message.type() === 'info' && message.text().startsWith('reader-restore ')) {
+        this.restoreLogs.push(message.text().slice('reader-restore '.length))
+      }
     })
     const finish = req => {
       const row = this.active.get(req)
@@ -200,7 +229,7 @@ class FixtureBrowser {
     // Keep Vite's real document response so local-network classification and React refresh stay intact.
     if (pathname === FIXTURE_PATH && method === 'GET') return req.continue()
     if (pathname === '/src/main.tsx' && method === 'GET') return req.respond({
-      status: 200, contentType: 'application/javascript; charset=utf-8', body: fixtureModule(this.mode),
+      status: 200, contentType: 'application/javascript; charset=utf-8', body: fixtureModule(this.mode, this.progress),
       headers: { 'Cache-Control': 'no-store' },
     })
     if (['/favicon.ico', '/favicon-32.png', '/favicon-48.png', '/apple-touch-icon.png'].includes(pathname)
@@ -211,9 +240,18 @@ class FixtureBrowser {
     if (pathname === '/api/auth/status' && method === 'GET') return json({ authenticated: true, csrfToken: 'fixture-only' })
     if (pathname === '/api/reading-progress' && method === 'PUT') {
       validateProgress(body)
+      const ifMatch = req.headers()['if-match'] ?? null
+      if (this.nextConflict) {
+        this.nextConflict = false
+        this.conflicts += 1
+        ;(this.conflictTimes ??= []).push(Date.now())
+        const current = { ...(this.progress ?? body), positionEpoch: this.epoch }
+        return json({ code: 'progress_conflict', message: 'fixture: simulated conflict', current }, 409)
+      }
+      body.positionEpoch = (this.epoch = (this.epoch ?? 0) + 1)
       const gate = this.nextGate
       this.nextGate = null
-      const row = { body, status: this.replyStatus, at: Date.now(), url: req.url(), replyAt: null, finishedAt: null }
+      const row = { body, status: this.replyStatus, at: Date.now(), url: req.url(), ifMatch, replyAt: null, finishedAt: null }
       this.saves.push(row)
       this.active.set(req, row)
       this.peak = Math.max(this.peak, this.active.size)
@@ -227,7 +265,9 @@ class FixtureBrowser {
     }
     if (pathname === '/api/reading-progress' && method === 'GET') {
       queryIdentity()
-      return json(this.saves.findLast(row => row.status === 200 && row.replyAt)?.body ?? null)
+      // GET 也要回注入口径变了的存档：ReaderScreen 会再用这个响应刷新一次 currentBook.progress，
+      // 只改挂载入参而 GET 仍回旧值，会被这次刷新覆盖回"口径一致"。
+      return json(this.progress ?? this.saves.findLast(row => row.status === 200 && row.replyAt)?.body ?? null)
     }
     if (pathname === '/api/books/content' && method === 'POST') {
       validateIdentity(body)
@@ -412,11 +452,17 @@ class FixtureBrowser {
 
   async turnPage() {
     const before = await this.pageNumber()
-    const transform = await this.page.$eval('.reader-paginated-track', el => el.style.transform)
+    // 页码位移自 2026-12-08 的「连续自动翻页」起由 CSS 变量表达
+    // （`--reader-page`/`--reader-stride`/`--reader-auto-offset`，见 styles.css 的
+    // `.reader-paginated-track`），不再写内联 `style.transform`。原来拿 `el.style.transform`
+    // 比对，翻页后它永远是空串，于是一条翻页都认不出来 —— 判据 3/6/11/12/14 全 10s 超时，
+    // 红的是探针读数，不是产品。这里改读**计算样式**，两种写法都跟得上。
+    const transform = await this.page.$eval('.reader-paginated-track', el => getComputedStyle(el).transform)
     await this.page.keyboard.press('PageDown')
     await this.page.waitForFunction(({ before, transform }) => {
       const current = Number(document.querySelector('.reader-paginated-pagecount')?.textContent.match(/\d+/)?.[0])
-      return current === before + 1 && document.querySelector('.reader-paginated-track')?.style.transform !== transform
+      const track = document.querySelector('.reader-paginated-track')
+      return current === before + 1 && !!track && getComputedStyle(track).transform !== transform
     }, {}, { before, transform })
     return before + 1
   }
@@ -493,12 +539,18 @@ class FixtureBrowser {
     // Permit exactly one exact 503 message per deliberately failed PUT, at its exact URL and
     // response time. No blanket filtering of console errors or unrelated HTTP failures.
     const available = this.saves.filter(row => row.status === 503 && row.replyAt)
+    const conflicts = [...(this.conflictTimes ?? [])]
     const unexpected = []
     for (const error of this.consoleErrors) {
       const index = available.findIndex(row => error.args === 0 && error.url === row.url
         && error.text === 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)'
         && error.at >= row.replyAt && error.at - row.replyAt < 3000)
-      if (index >= 0) available.splice(index, 1)
+      if (index >= 0) { available.splice(index, 1); continue }
+      // 场景 22 故意制造一次 409，浏览器会为这个失败响应记一条资源错误；只放行这一条。
+      const conflictIndex = conflicts.findIndex(at => error.args === 0
+        && error.text === 'Failed to load resource: the server responded with a status of 409 (Conflict)'
+        && error.at >= at && error.at - at < 3000)
+      if (conflictIndex >= 0) conflicts.splice(conflictIndex, 1)
       else unexpected.push(`${error.url || '(console)'} ${error.text}`)
     }
     assert.deepEqual(this.violations, [], '网络白名单或拦截器错误')
@@ -529,6 +581,7 @@ let browser
 let failures = 0
 let passed = 0
 async function scenario(name, run, { mode = 'scroll', width = 1100 } = {}) {
+  if (ONLY && !name.startsWith(ONLY)) return
   let context
   let harness
   const errors = []
@@ -559,6 +612,19 @@ async function scenario(name, run, { mode = 'scroll', width = 1100 } = {}) {
     passed += 1
     console.log(`PASS ${name}`)
   }
+}
+
+/**
+ * 取某章**最后一条** reader-restore 落点日志。
+ * 首屏第一次跑恢复 effect 时正文段落还没挂出来，会先记一条 proportion；真正定住位置的是后面那次，
+ * 所以断言一律看最后一条（与 landed 断言同一时刻）。只看第一条会把正常的早退当失败。
+ */
+function lastRestore(harness, chapterIndex) {
+  return harness.restoreLogs
+    .map(line => { try { return JSON.parse(line) } catch { return null } })
+    .filter(Boolean)
+    .filter(entry => entry.chapterIndex === chapterIndex)
+    .at(-1)
 }
 
 try {
@@ -818,6 +884,375 @@ try {
     const drift = Math.abs(after - before)
     console.log(`  · 滚动改窗口首段漂移 ${drift} 段（${before} -> ${after}）`)
     assert.ok(drift <= 1, `改窗口后首段漂了 ${drift} 段（${before} -> ${after}）`)
+  })
+
+  await scenario('16 划词：松手弹快捷条、点笔记换编辑器、取消后全部收起', async h => {
+    const page = h.page
+    // 先动一下位置，让本场景也带上一条进度请求（夹具对每个场景都要求有真实进度落库）。
+    const snapshot = await h.scroll(0.3)
+    await h.savedAfter(0, snapshot)
+    // 真选一段正文（由 DOM 选区驱动，不是直接调组件）：左键松手才该出现快捷条。
+    const picked = await page.evaluate(() => {
+      // 只挑视口内的段落：真实划词不会发生在屏外，屏外段落的 rect 会把浮层带到视口上方。
+      const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top > 120 && rect.bottom < window.innerHeight - 120
+      })
+      const walker = paragraph ? document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT) : null
+      const first = walker?.nextNode()
+      if (!first || !first.textContent || !first.textContent.trim()) return null
+      const range = document.createRange()
+      range.setStart(first, 0)
+      range.setEnd(first, Math.min(8, first.textContent.length))
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      document.querySelector('.reader-main')?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+      return { excerpt: selection.toString().trim(), rectTop: range.getBoundingClientRect().top }
+    })
+    assert.ok(picked?.excerpt, '正文要有可选中的文字，才能验证划词浮层')
+
+    const menu = await page.waitForSelector('.reader-marking-menu', { visible: true })
+    const labels = await page.$$eval('.reader-marking-btn', buttons => buttons.map(button => button.getAttribute('aria-label')))
+    assert.deepEqual(labels, ['划线', '笔记', '复制', '复制为引用', '段评', '关闭'], '快捷条动作清单被改动')
+
+    // 快捷条不许露在视口外（placeMarkingMenu 的夹取必须生效）。
+    const box = await menu.boundingBox()
+    const viewport = page.viewport()
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+      `快捷条越出视口：${JSON.stringify(box)} vs ${JSON.stringify(viewport)}`)
+    // 快捷条的 left/top 就是自身左上角（placeMarkingMenu 的契约）：不许再被 CSS 平移半个身位，
+    // 否则收了边距也还是露在视口外（6c288c0 起 CSS 的 translate(-50%,-100%-10px) 与夹取重复偏移）。
+    assert.ok(Math.abs(box.y - (picked.rectTop - box.height - 8)) <= 1.5,
+      `快捷条应贴在选区上方 8px：top=${box.y}，选区 top=${picked.rectTop}，高=${box.height}`)
+
+    await page.click('.reader-marking-btn[aria-label="笔记"]')
+    await page.waitForSelector('.reader-note-toolbar', { visible: true })
+    assert.equal(await page.$('.reader-marking-menu'), null, '打开笔记编辑器后快捷条应让位')
+
+    await page.click('.reader-note-toolbar .subtle-button:not(.is-danger)')
+    await eventually(async () => {
+      const toolbar = await page.$('.reader-note-toolbar')
+      const marking = await page.$('.reader-marking-menu')
+      return toolbar === null && marking === null
+    }, '取消后笔记编辑器与快捷条都应消失')
+  })
+
+  await scenario('17 右键：无选区只给目录，有选区先给选段动作', async h => {
+    const page = h.page
+    const snapshot = await h.scroll(0.3)
+    await h.savedAfter(0, snapshot)
+
+    const labelsOf = selector => page.$$eval(selector, nodes => nodes.map(node => node.textContent.trim()))
+    const fireContextMenu = () => page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top > 120 && rect.bottom < window.innerHeight - 120
+      })
+      if (!paragraph) return { dispatched: false, paragraphs: document.querySelectorAll('.reader-paragraph').length }
+      paragraph.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 220 }))
+      return { dispatched: true, paragraphs: document.querySelectorAll('.reader-paragraph').length }
+    })
+    const drawerOpen = async () => (await page.$('.reader-drawer.open')) !== null
+
+    // 一：手上没选字 → 菜单只该有「章节目录」（上游长按菜单在没有选区时的退化形态）。
+    await page.evaluate(() => window.getSelection()?.removeAllRanges())
+    const fired = await fireContextMenu()
+    assert.ok(fired.dispatched, `视口内要有段落可右键（共 ${fired.paragraphs} 个）`)
+    await page.waitForSelector('.context-menu[role="menu"]', { visible: true })
+    assert.deepEqual(await labelsOf('.context-menu [role="menuitem"]'), ['章节目录'], '无选区时菜单不该有选段动作')
+
+    // 点它应真的打开目录抽屉，菜单自己收起。
+    await page.click('.context-menu [role="menuitem"]')
+    await eventually(drawerOpen, '点「章节目录」应打开目录抽屉')
+    assert.equal(await page.$('.context-menu'), null, '选完菜单项后菜单应收起')
+    await page.keyboard.press('Escape')
+    await eventually(async () => !(await drawerOpen()), 'Esc 应关掉目录抽屉')
+
+    // 二：手上选着字 → 先给选段动作（复制/引用/划线/笔记/段评），目录排最后。
+    const picked = await page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top > 120 && rect.bottom < window.innerHeight - 120
+      })
+      const walker = paragraph ? document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT) : null
+      const first = walker?.nextNode()
+      if (!first || !first.textContent) return null
+      const range = document.createRange()
+      range.setStart(first, 0)
+      range.setEnd(first, Math.min(8, first.textContent.length))
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return selection.toString().trim()
+    })
+    assert.ok(picked, '正文要有可选中的文字，才能验证右键菜单的选段分支')
+    await fireContextMenu()
+    await page.waitForSelector('.context-menu[role="menu"]', { visible: true })
+    assert.deepEqual(await labelsOf('.context-menu [role="menuitem"]'),
+      ['复制', '复制为引用', '划线', '笔记', '段评', '章节目录'], '有选区时的右键动作清单被改动')
+
+    await page.keyboard.press('Escape')
+    await eventually(async () => (await page.$('.context-menu')) === null, 'Esc 应收起右键菜单')
+  })
+
+  await scenario('19 简繁/口径变化：checksum 不匹配时恢复到同一段的段首', async h => {
+    const count = h.saves.length
+    const snapshot = await h.scroll(0.45)
+    assert.equal(snapshot.chapterIndex, START)
+    const row = await h.savedAfter(count, snapshot)
+    const anchor = row.body.paragraphAnchor
+    const index = Number(String(anchor).replace(/^p/, ''))
+    assert.ok(Number.isInteger(index) && index > 4 && index < 60, `锚点必须落在章节中段：${anchor}`)
+    assert.match(String(row.body.positionChecksum), /^v2:sha256-128:[0-9a-f]{32}:[0-9a-f]{32}$/,
+      `P3 起存档应写 v2 双指纹：${row.body.positionChecksum}`)
+
+    // 等价于简繁切换：content 指纹不变，只把 transform 指纹换成另一枚（模拟换词表/模式）。
+    const stale = {
+      ...row.body,
+      positionChecksum: String(row.body.positionChecksum).replace(/:([0-9a-f]{32})$/, `:${'0'.repeat(32)}`),
+    }
+    h.progress = stale
+    // 新导航 = 「带着存档重新打开这本书」：文档从 0 开始，不触发 reload/返回时的浏览器滚动还原。
+    await h.page.evaluateOnNewDocument(progress => {
+      window.__injectProgress = progress
+      history.scrollRestoration = 'manual'
+    }, stale)
+    await h.page.goto(new URL(FIXTURE_PATH, BASE).href, { waitUntil: 'domcontentloaded' })
+    // 导航会中断上一个文档里在飞的 PUT：夹具的 active 计数不会自己清，quiet() 会永远等下去。
+    h.active.clear()
+    await h.page.waitForFunction(() => {
+      const root = document.querySelector('.reading-content')
+      return window.__readerProgressCheck?.isOpen && root?.querySelectorAll('p').length >= 30
+        && !document.querySelector('.reader-error')
+    }, { timeout: 45000 })
+    // 落点在 layout effect：等两帧 + 一拍，别把恢复前的首帧当结果。
+    await h.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await pause(400)
+
+
+    const landed = await h.page.evaluate(target => {
+      const section = document.querySelector(`.reading-content section[data-chapter-index="${target.chapter}"]`)
+      const el = section?.querySelector(`[data-paragraph-index="${target.index}"]`)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { top: Math.round(rect.top), scrollY: Math.round(window.scrollY) }
+    }, { chapter: row.body.chapterIndex, index })
+    assert.ok(landed, `重新打开后第 ${row.body.chapterIndex} 章应有第 ${index} 段`)
+    assert.ok(Math.abs(landed.top) <= 80, `目标段应贴视口上沿（top=${landed.top}px）`)
+    assert.ok(landed.scrollY > 200, '不允许停在章首附近')
+    // S3b/S5：恢复要自己声明「真到位」。段号对上但 grade 是 anchor/none，就是报告里说的假成功 ——
+    // 只看 DOM 位置会把「滚到章首也算落点」放过，所以两种证据都要。
+    const restore = lastRestore(h, row.body.chapterIndex)
+    assert.ok(restore, `应有 reader-restore 落点日志：${JSON.stringify(h.restoreLogs)}`)
+    assert.equal(restore.grade, 'exact', `落点等级应为 exact：${JSON.stringify(restore)}`)
+  })
+
+  await scenario('20 简繁往返：字形换算变了也只认同一段', async h => {
+    const count = h.saves.length
+    const snapshot = await h.scroll(0.45)
+    const row = await h.savedAfter(count, snapshot)
+    const index = Number(String(row.body.paragraphAnchor).replace(/^p/, ''))
+    assert.ok(Number.isInteger(index) && index > 4, `锚点应落在中段：${row.body.paragraphAnchor}`)
+    assert.match(String(row.body.positionChecksum), /^v2:/, '新写存档必须是 v2 双指纹')
+    h.progress = row.body
+
+    const land = async mode => {
+      await h.page.evaluate(m => window.__readerProgressCheck.setScriptMode(m), mode)
+      await h.page.evaluate(progress => window.__readerProgressCheck.reopen(progress), row.body)
+      await h.page.waitForFunction(() => {
+        const root = document.querySelector('.reading-content')
+        return window.__readerProgressCheck?.isOpen && root?.querySelectorAll('p').length >= 30
+          && !document.querySelector('.reader-error')
+      }, { timeout: 45000 })
+      await pause(500)
+      return h.page.evaluate(({ chapter, index }) => {
+        const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
+        const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
+        return el ? { top: Math.round(el.getBoundingClientRect().top), scrollY: Math.round(window.scrollY) } : null
+      }, { chapter: row.body.chapterIndex, index })
+    }
+
+    for (const mode of ['s2t', 't2s', 'off']) {
+      const landed = await land(mode)
+      assert.ok(landed, `${mode} 后第 ${row.body.chapterIndex} 章第 ${index} 段应存在`)
+      assert.ok(Math.abs(landed.top) <= 80, `${mode} 后应贴回第 ${index} 段段首（top=${landed.top}px）`)
+      assert.ok(landed.scrollY > 200, `${mode} 后不允许停在章首附近`)
+      const grade = lastRestore(h, row.body.chapterIndex)
+      assert.ok(grade, `${mode} 后应有落点日志：${JSON.stringify(h.restoreLogs)}`)
+      assert.equal(grade.grade, 'exact', `${mode} 后应是精确落点，不许靠比例蒙对：${JSON.stringify(grade)}`)
+    }
+  })
+
+  await scenario('21 旧客户端后写 legacy：不崩、按比例、不回写 -1', async h => {
+    const count = h.saves.length
+    const snapshot = await h.scroll(0.5)
+    const row = await h.savedAfter(count, snapshot)
+    assert.match(String(row.body.positionChecksum), /^v2:/)
+
+    // 老客户端不认识 v2，用 legacy 行覆盖同一本书（字段都在，只是没有双指纹）。
+    const legacy = {
+      chapterUrl: row.body.chapterUrl,
+      chapterIndex: row.body.chapterIndex,
+      scrollPosition: 0.25,
+      charOffset: 12000,
+      paragraphAnchor: null,
+      positionVersion: 1,
+      positionChecksum: 'a1b2c3d4',
+    }
+    h.progress = legacy
+    await h.page.evaluateOnNewDocument(progress => {
+      window.__injectProgress = progress
+      history.scrollRestoration = 'manual'
+    }, legacy)
+    await h.page.goto(new URL(FIXTURE_PATH, BASE).href, { waitUntil: 'domcontentloaded' })
+    h.active.clear()
+    await h.page.waitForFunction(() => {
+      const root = document.querySelector('.reading-content')
+      return window.__readerProgressCheck?.isOpen && root?.querySelectorAll('p').length >= 30
+        && !document.querySelector('.reader-error')
+    }, { timeout: 45000 })
+    // 比例是按**恢复那一刻**的容量算的；随后续载把文档拉长，比例会显得偏小，
+    // 所以拿刚打开时的 max 作分母，而不是 700ms 后的。
+    const early = await h.page.evaluate(() => ({
+      y: Math.round(window.scrollY),
+      max: Math.round(document.documentElement.scrollHeight - window.innerHeight),
+    }))
+    await pause(700)
+
+    const view = await h.page.evaluate(() => ({
+      y: Math.round(window.scrollY),
+      max: Math.round(document.documentElement.scrollHeight - window.innerHeight),
+    }))
+    assert.ok(view.max > 1000 && early.max > 1000, '夹具正文应足够长')
+    assert.ok(Math.abs(view.y - early.max * 0.25) <= early.max * 0.1,
+      `legacy 行应按 scrollPosition=0.25 落点（y=${view.y}, earlyMax=${early.max}, lateMax=${view.max}）`)
+    assert.ok(view.y > 200, '不能停在章首')
+    // legacy 行没有双指纹，恢复链只能走比例：等级必须是 proportion，而不是假装 exact。
+    const grade = lastRestore(h, row.body.chapterIndex)
+    assert.ok(grade, `legacy 恢复应有落点日志：${JSON.stringify(h.restoreLogs)}`)
+    assert.equal(grade.grade, 'proportion', `legacy 行只能按比例落点：${JSON.stringify(grade)}`)
+
+    await pause(900)
+    for (const saved of h.saves) {
+      const offset = saved.body?.charOffset
+      if (typeof offset === 'number') {
+        assert.ok(Number.isSafeInteger(offset) && offset >= 0, `存档不许出现 charOffset=${offset}`)
+      }
+    }
+  })
+
+  await scenario('22 旧快照写入遇 409：带服务端 epoch 重试一次并成功', async h => {
+    const first = await h.scroll(0.2)
+    await h.savedAfter(0, first)
+    const before = h.epoch
+    h.nextConflict = true
+    const count = h.saves.length
+    const snapshot = await h.scroll(0.7)
+    const row = await h.savedAfter(count, snapshot)
+    assert.equal(h.conflicts, 1, '应只冲突一次')
+    assert.equal(row.ifMatch, `"${before}"`, '重试必须带服务端当前 epoch')
+    assert.equal(row.body.positionEpoch, before + 1, '重试成功后版本推进')
+    assert.equal(await h.page.$('.reader-progress-save'), null, '不得出现保存失败')
+  })
+
+  await scenario('18 复制为引用：正文 + 一行《书名》·章节名', async h => {
+    const page = h.page
+    const snapshot = await h.scroll(0.3)
+    await h.savedAfter(0, snapshot)
+
+    // 剪贴板不可用于断言，换成能记下来的桩：写入什么，就断言什么。
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async text => { window.__copiedText = text; (window.__copiedAll = window.__copiedAll || []).push(text) } },
+      })
+    })
+
+    const picked = await page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top > 120 && rect.bottom < window.innerHeight - 120
+      })
+      const walker = paragraph ? document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT) : null
+      const first = walker?.nextNode()
+      if (!first || !first.textContent) return null
+      const range = document.createRange()
+      range.setStart(first, 0)
+      range.setEnd(first, Math.min(8, first.textContent.length))
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return {
+        excerpt: selection.toString().trim(),
+        chapterIndex: paragraph.closest('[data-chapter-index]')?.dataset.chapterIndex ?? null,
+      }
+    })
+    assert.ok(picked?.excerpt && picked.chapterIndex != null, '正文要有可选中文字，且段落要带章节号')
+
+    await page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.top > 120 && rect.bottom < window.innerHeight - 120
+      })
+      paragraph.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 160, clientY: 220 }))
+    })
+    await page.waitForSelector('.context-menu[role="menu"]', { visible: true })
+    // Playwright 的 hasText 会连父节点一起算，`复制` 那一项也能匹配到「复制为引用」；按精确文本点。
+    await page.evaluate(() => {
+      const item = [...document.querySelectorAll('.context-menu [role="menuitem"]')]
+        .find(node => node.textContent.trim() === '复制为引用')
+      if (!item) throw new Error('菜单里没有「复制为引用」')
+      item.click()
+    })
+    await eventually(async () => typeof (await page.evaluate(() => window.__copiedText)) === 'string',
+      '点「复制为引用」应真的写入剪贴板')
+
+    const copied = await page.evaluate(() => window.__copiedText)
+    // 连续滚动时视口里的段落可能已经属于第 2 章，章节号从段落容器上取（data-chapter-index）。
+    const expected = `${picked.excerpt}\n—— 《阅读进度测试夹具》 · ${chapters[Number(picked.chapterIndex)].title}`
+    assert.equal(copied, expected, `引用格式/入参不对：${JSON.stringify(await page.evaluate(() => window.__copiedAll))}`)
+  })
+
+  await scenario('23 深段 + 指纹过期：靠段落锚点落到 exact，不靠比例', async h => {
+    // 场景 19 的段落在中段、指纹只坏一半。这一条把手感最差的一类存档钉住：两枚指纹都对不上
+    // （换源/重排），只剩段落锚点可用；同时 scrollPosition 给个会明显跑偏的比例 0.6。
+    // 判据是段落锚点 p40 —— 回退链一旦坏掉，grade 会降级成 proportion/anchor 而不是 exact。
+    // 注意夹具 reopen 始终从 START 章开，所以这里只换章内深度，不换章。
+    const count = h.saves.length
+    const snapshot = await h.scroll(0.2)
+    const base = (await h.savedAfter(count, snapshot)).body
+    const chapter = base.chapterIndex
+    const target = 40
+    const seed = {
+      ...base,
+      scrollPosition: 0.6,
+      charOffset: -1,
+      paragraphAnchor: `p${target}`,
+      positionChecksum: 'v2:sha256-128:00000000000000000000000000000000:11111111111111111111111111111111',
+    }
+    await h.page.evaluate(progress => window.__readerProgressCheck.reopen(progress), seed)
+    // puppeteer 的 waitForFunction 是 (fn, options, ...args)，选项在参数前面；
+    // 写成 (fn, arg, options) 会静默退化成默认 10s 超时。
+    await h.page.waitForFunction(index => document.querySelector(
+      `.reading-content section[data-chapter-index="${index.chapter}"] [data-paragraph-index="${index.target}"]`),
+    { timeout: 45000 }, { chapter, target })
+    // 落点在 layout effect：等两帧 + 一拍，别把恢复前的首帧当结果。
+    await h.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await pause(500)
+
+    const landed = await h.page.evaluate(index => {
+      const el = document.querySelector(`.reading-content section[data-chapter-index="${index.chapter}"] [data-paragraph-index="${index.target}"]`)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { top: Math.round(rect.top), y: Math.round(window.scrollY) }
+    }, { chapter, target })
+    assert.ok(landed, `第 ${chapter} 章应有第 ${target} 段`)
+    assert.ok(Math.abs(landed.top) <= 80, `段落锚点应贴视口上沿（top=${landed.top}px）`)
+    assert.ok(landed.y > 200, '不允许停在章首附近')
+    const grade = lastRestore(h, chapter)
+    assert.ok(grade, `深段恢复应有落点日志：${JSON.stringify(h.restoreLogs)}`)
+    assert.equal(grade.grade, 'exact', `深段落点等级应为 exact：${JSON.stringify(grade)}`)
   })
 
 } catch (error) {

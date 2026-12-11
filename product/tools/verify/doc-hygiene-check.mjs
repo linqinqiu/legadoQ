@@ -145,10 +145,22 @@ const INDEX_BLOB = INDEX_FILES.map(read).join('\n')
   const rootFiles = fs.readdirSync(REPO_ROOT).filter(name => {
     try { return fs.statSync(path.join(REPO_ROOT, name)).isFile() && !name.startsWith('.') } catch { return false }
   })
+  // 已登记的历史日志（2026-12-11 用户批准）：只认确切路径，不移动/不删除/不用通配。
+  // 它们不是当前构建产物；后续 G0 文档卫生专项再决定归档或清理。
+  const HISTORICAL_LOGS = new Set([
+    'build-bk-full.log', 'build-bk1.log',
+    'build-ds1.log', 'build-ds2.log', 'build-ds3.log',
+    'build-full-wal.log', 'nohup.out',
+  ])
   const junk = rootFiles.filter(name => /\.(log|tmp|bak|jsonl)$/i.test(name)).sort()
   const uncommittedRoot = untracked.filter(f => !f.includes('/')).sort()
-  const messy = [...new Set([...junk, ...uncommittedRoot])]
-  check('③b 根目录没有散落的 log/临时/未提交文件（只报不计红）', messy.length === 0, messy.length ? `${messy.length} 个：${messy.join(' ')} —— 建议移入 product/logs/、仓库外，或该入库的就登记进本门禁白名单` : '干净', true)
+  const registered = junk.filter(name => HISTORICAL_LOGS.has(name))
+  const messy = [...new Set([...junk, ...uncommittedRoot])].filter(name => !HISTORICAL_LOGS.has(name))
+  const detail = [
+    registered.length ? `已登记历史日志 ${registered.length} 个：${registered.join(' ')}` : '',
+    messy.length ? `${messy.length} 个：${messy.join(' ')} —— 建议移入 product/logs/、仓库外，或该入库的就登记进本门禁白名单` : '',
+  ].filter(Boolean).join('；')
+  check('③b 根目录没有散落的 log/临时/未提交文件（只报不计红）', messy.length === 0, detail || '干净', true)
 }
 
 // ④ 相对链接可达：非快照区的 md，正文里指向仓库文件的相对链接必须存在。

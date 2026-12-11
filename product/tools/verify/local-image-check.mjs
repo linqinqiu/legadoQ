@@ -116,16 +116,21 @@ try {
     String(pngRes.headers.get('x-content-type-options')))
 
   // ─────────────────────── ③ 安全边界 ───────────────────────
+  // 这几条的地址是从占位行里拆出来的：占位行一旦没取到（bookId / svgLine 是空串），
+  // 请求打的是 `bookId=&path=…`，服务端当然回 404 —— 判据会假绿。空判一律判红。
   const svgLine = assetLines.find(line => decodeURIComponent(line).endsWith('evil.svg')) ?? ''
   const svgRes = await fetch(`${BASE}${svgLine}`)
-  check('③同源 svg 一律不回（它能带脚本，而这是同源地址）', svgRes.status === 404, `HTTP ${svgRes.status}`)
+  check('③同源 svg 一律不回（它能带脚本，而这是同源地址）', svgLine !== '' && svgRes.status === 404,
+    svgLine === '' ? '没取到 svg 占位行，这条是空判' : `HTTP ${svgRes.status}`)
   const bookId = decodeURIComponent(pngLine).match(/bookId=([^&]+)/)?.[1] ?? ''
   const traversal = await fetch(`${BASE}/api/books/local/asset?bookId=${bookId}&path=${encodeURIComponent('../../server.log')}`)
-  check('③`..` 穿越取不到包外文件', traversal.status === 404, `HTTP ${traversal.status}`)
+  check('③`..` 穿越取不到包外文件', bookId !== '' && traversal.status === 404,
+    bookId === '' ? '没从占位行里拆出 bookId，这条是空判' : `HTTP ${traversal.status}`)
   const badId = await fetch(`${BASE}/api/books/local/asset?bookId=../../config&path=${encodeURIComponent('OEBPS/images/p1.png')}`)
   check('③bookId 形状不对直接拒（它同时是磁盘上的文件名）', badId.status === 404, `HTTP ${badId.status}`)
   const missing = await fetch(`${BASE}/api/books/local/asset?bookId=${bookId}&path=${encodeURIComponent('OEBPS/images/nope.png')}`)
-  check('③包里不存在的名字 404（不做前缀匹配，也不去猜相近的文件）', missing.status === 404, `HTTP ${missing.status}`)
+  check('③包里不存在的名字 404（不做前缀匹配，也不去猜相近的文件）', bookId !== '' && missing.status === 404,
+    bookId === '' ? '没从占位行里拆出 bookId，这条是空判' : `HTTP ${missing.status}`)
   const otherBook = await fetch(`${BASE}/api/books/local/asset?bookId=${'0'.repeat(32)}&path=${encodeURIComponent('OEBPS/images/p1.png')}`)
   check('③拿别人的 bookId 取不到这本的图（id 与文件是一对一的）', otherBook.status === 404, `HTTP ${otherBook.status}`)
 
