@@ -82,3 +82,8 @@
 22. **R12 落地并推送**（2026-12-11 15:58，`5260549`）：封面缓存卫生改为两段——`CoverCache.scanOrphans`（只读：悬空登记数、未登记文件数与字节）+ `purgeDanglingRows`（只摘「登记了但文件没了」的行），启动时调用并记日志；`forgetDanglingCoverRows` 与 `forgetCover` 分开（前者不碰书架 `cover_key`）。未登记文件**不删**：目录与正文配图共用，误删会让读者回那章少图。判据 `CoverCacheOrphanTest`（悬空 1、未登记 1、摘完再扫 0、文件不动）；干净 worktree 全量 `:app:test` 绿、定向三测在最终 HEAD 上复跑绿。实施偏离卡面的原因已写回 R12 卡。
 
 23. **R11 落地并推送**（2026-12-11 16:26，`28162bc`）：备份导入清空段落锚点时如实计数并冒到接口（`LibraryImportResult.anchorsReset` / `BackupImportSummary.anchorsReset`），前端 >0 提示「落点回到章首附近」。计数只算「真的会被覆盖」的行（`updated_at <= 备份时间`，与 upsert 的 where 同条件），初版漏这个条件被测试抓住改了。判据 `BackupImportTest` 新增 1 条；后端全量 `:app:test` 绿、前端 1560/0、`tsc -b` 绿；CHANGELOG 新增条目同批提交。
+
+24. **R10 落地并推送**（2026-12-11 17:36，`cc1715b`）：`UrlOptions` 增 `timeoutMs`/`followRedirects`（缺省 `null` = 旧行为）；`capToDeadline` 取「整趟剩余 / 源声明 / 默认 20s」最小；`followRedirects:false` 时 3xx 原样返回 `Fetched`。判据 `LooseUrlOptionsTest` +2、`RuleHttpRedirectTest` +1；全量 1355/0。收窄：`dnsIp`/`proxy` 未做。
+
+25. **R08 落地并推送**（2026-12-11 17:36，`d9dae95`，`[no-changelog]`）：`RuleUrlSupport.kt` 新增纯函数 `supportsPageSelection(rule)` 与 `PageSelectionSupport`（`{{page}}` 明确 / `@js:`·`<js>` 可能 / `<1,2,3>` 清单），不执行源 JS、暂零调用方。判据 `PagingRuleStaticTest` 7 条。
+   - 顺带核实：`07` 卡写的 `RuleUrlSupportTest` 实际不存在（只有 `RuleUrlScriptsTest`），已在记录里注明，避免下游照卡找文件。
