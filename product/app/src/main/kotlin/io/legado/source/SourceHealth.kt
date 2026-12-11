@@ -104,7 +104,7 @@ class SourceHealth(private val runner: RuleRunner) {
                 category = category,
                 statusCode = 200,
                 error = when (category) {
-                    "needs_webview" -> "搜索地址要求 webView（要渲染 JS 才有结果），服务端代理只能拿到静态 HTML。"
+                    "needs_webview" -> "搜索地址要求 webView（要渲染 JS 才有结果）。本服务端没有浏览器内核，只能拿到静态 HTML：这不是源坏了，装浏览器插件或在桌面端用，或者在书源里换一条不需要渲染的搜索地址。"
                     "needs_login" -> "请求成功但零条结果，且书源配了 loginUrl：多半要先登录。"
                     else -> "请求成功但一条都没解析出来：bookList 规则没匹配上，或站点回的是拦截页/空列表。"
                 },

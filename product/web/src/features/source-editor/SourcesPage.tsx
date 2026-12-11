@@ -16,7 +16,7 @@ import { decodeImportText, fetchImportText } from '../../lib/importFromUrl'
 import { showContextMenu } from '../../components/ContextMenu'
 import { toast } from '../../components/Toast'
 import { useDragSort } from '../../lib/dragSort'
-import { useHealthRun } from './sourceHealthRun'
+import { loadBaseline, useHealthRun } from './sourceHealthRun'
 import { useSearchStore } from '../../lib/searchStore'
 import { splitSourceGroups } from '../../lib/sourceGrouping'
 import { sourceCatalog } from '../../lib/sourceCatalog'
@@ -59,6 +59,15 @@ export function SourcesPage({ selected, onSelect }: {
   const [showHealthModal, setShowHealthModal] = useState(false)
   // 体检跑在组件之外（见 sourceHealthRun.ts）：这一栏只是订阅者，窗口关了也继续显示进度
   const healthRun = useHealthRun()
+  // 最近一次体检的 id→档位基线（跨会话留在 localStorage）。只读它来标「需渲染JS」，
+  // 不改任何判定：这一档的源在本服务端本来就跑不通（没有 Android WebView），标出来是为了别让用户以为是源坏了。
+  const webviewIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const [id, tier] of Object.entries(loadBaseline())) {
+      if (tier === 'needs_webview') ids.add(id)
+    }
+    return ids
+  }, [healthRun.checked])
   const [showGroupModal, setShowGroupModal] = useState(false)
   const [busyBatch, setBusyBatch] = useState(false)
   const [debugModalSource, setDebugModalSource] = useState<SourceSummary | null>(null)
@@ -717,6 +726,7 @@ export function SourcesPage({ selected, onSelect }: {
                       {!source.enabled && <span className="source-disabled-badge">已停用</span>}
                       {source.hasLogin && <span className="source-login-badge" title="支持登录鉴权">登录</span>}
                       {source.hasRules === false && <span className="source-norules-badge" title="只有元数据、没有任何规则：搜不到书，也取不到目录与正文">无规则</span>}
+                      {webviewIds.has(source.id) && <span className="source-webview-badge" title="源要求渲染 JS：服务端代理只能拿到静态 HTML，搜书/取正文会失败，需要浏览器插件">需渲染JS</span>}
                     </div>
                     <small>{splitSourceGroups(source.group).join(' · ') || '未分组'}</small>
                   </div>
@@ -750,6 +760,7 @@ export function SourcesPage({ selected, onSelect }: {
                   {!source.enabled && <span className="source-disabled-badge">已停用</span>}
                   {source.hasLogin && <span className="source-login-badge" title="支持登录鉴权">登录</span>}
                   {source.hasRules === false && <span className="source-norules-badge" title="只有元数据、没有任何规则：搜不到书，也取不到目录与正文">无规则</span>}
+                  {webviewIds.has(source.id) && <span className="source-webview-badge" title="源要求渲染 JS：服务端代理只能拿到静态 HTML，搜书/取正文会失败，需要浏览器插件">需渲染JS</span>}
                 </div>
                 <small>{splitSourceGroups(source.group).join(' · ') || '未分组'}</small>
                 <span
