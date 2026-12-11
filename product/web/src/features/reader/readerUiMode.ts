@@ -10,18 +10,55 @@
 
 export type ReaderUiMode = 'v3' | 'v4'
 
+export type ReaderDensity = 'comfortable' | 'compact'
+
 export const READER_UI_STORAGE_KEY = 'legado.readerUi'
+
+export const READER_DENSITY_STORAGE_KEY = 'legado.readerDensity'
 
 /** 纯函数：给定存储值判断界面代号；未知值一律回落到 `v3`。 */
 export function resolveReaderUiMode(raw: string | null | undefined): ReaderUiMode {
   return raw === 'v4' ? 'v4' : 'v3'
 }
 
-/** 读一次 localStorage；读不到（隐私模式、未定义）就按 `v3`。 */
+/** 纯函数：只有精确的 `compact` 才是紧凑档，其余（含未知值）都是舒适档。 */
+export function resolveReaderDensity(raw: string | null | undefined): ReaderDensity {
+  return raw === 'compact' ? 'compact' : 'comfortable'
+}
+
+/**
+ * 纯函数：URL 参数优先于存储。
+ *
+ * `?readerUi=v4` 是「临时看一眼原型、不改用户设置」的入口，所以只对本次加载生效、不落库；
+ * 非法值不覆盖存储，避免手抖把用户的选择打回默认。
+ */
+export function resolveReaderUiModeFromSearch(
+  search: string | null | undefined,
+  stored: string | null | undefined,
+): ReaderUiMode {
+  const fromUrl = new URLSearchParams(search ?? '').get('readerUi')
+  if (fromUrl === 'v4' || fromUrl === 'v3') return fromUrl
+  return resolveReaderUiMode(stored)
+}
+
+/** 读一次开关：URL → localStorage → `v3`（隐私模式等异常也回落 `v3`）。 */
 export function readReaderUiMode(): ReaderUiMode {
   try {
-    return resolveReaderUiMode(window.localStorage.getItem(READER_UI_STORAGE_KEY))
+    return resolveReaderUiModeFromSearch(
+      window.location.search,
+      window.localStorage.getItem(READER_UI_STORAGE_KEY),
+    )
   } catch {
     return 'v3'
   }
 }
+
+/** 读一次密度：只有 v4 会消费它，读不到按舒适档。 */
+export function readReaderDensity(): ReaderDensity {
+  try {
+    return resolveReaderDensity(window.localStorage.getItem(READER_DENSITY_STORAGE_KEY))
+  } catch {
+    return 'comfortable'
+  }
+}
+
