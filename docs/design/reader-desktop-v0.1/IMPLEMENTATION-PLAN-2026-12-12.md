@@ -70,8 +70,10 @@
 | --- | --- | --- | --- |
 | B1 令牌 | 映射到产品令牌 + 新增局部 `--reader-density` + 阅读器根 `.reader-desktop`（默认不加） | 切类前后 **DOM 结构字符串一致**（快照比对），仅 `getComputedStyle` 的字体/圆角/间距变化；`tsc -b` 零错 | `npm --prefix product/web run check` && `npm --prefix product/web test` |
 | B1 状态 | **已落地**：`aa6972d`（令牌层 + 开关 + 2 测）· `9fad297`（补 `data-reader-density` 下发与 `?readerUi=v4\|v3` 覆盖，+2 测）；实测 `tsc` 0 错、`npm test` 1616/1616 | — | — |
-| B2 外壳 | 顶栏/底栏对齐原型，复用 `md3-*` | 三个量在 1280/1024 两档读到与原型一致的**数**：底栏 `border-radius=16px`、`bottom=8px+safe`、`padding=6px`；胶囊 `min-height` 与 `--ctl` 一致 | `node product/tools/verify/reader-flow-check.mjs` + `node product/tools/verify/overlay-tier-check.mjs` |
+| B2 外壳 | **顶栏**对齐原型 `.wtop`（底栏原型里不存在：桌面外壳只有 `.stagebar` / `.extbar` / `.ttsbar` / `.mangabar`，没有底部动作条，见 §3.4） | 顶栏 `gap=12px`、高 `52px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)`；动作排分隔线不挤压标题 | `node product/tools/verify/reader-flow-check.mjs` + `node product/tools/verify/overlay-tier-check.mjs` |
+| B2 状态 | **半落地**：`e1c4e78` 做了顶栏排版（书名为主/作者·章节为辅/目录并入动作排），但有三处与原型的实测偏差待拍板（§3.4） | — | — |
 | B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `product/tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
+| B3 状态 | **核心已落地**：`0461937` 抽出 `interaction/readerPanelState.ts`（`resolveReaderLayout` / `clampPanelWidth` / `fitPanelWidth` / `togglePanel` / `planPanelEscape`）+ 5 组判据；**接线未做**（等 B2 偏差拍板，避免同时改外壳与抽屉） | — | — |
 | B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
 
 回滚：统一开关 `data-reader-ui="v4"` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v4` → `localStorage['legado.readerUi']` → 默认关）。关掉即回到当前 v3 观感，**不需要回滚代码**；B1 之前零风险。
@@ -96,6 +98,25 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 - 只断言「数」：宽度 clamp 边界、Escape 回退值、窄窗列数、底栏圆角/内距；
 - 默认 `LEGADO_ONLY` 可单场景单跑，退出码即结论。
 
+
+## 3.4 原型外壳实测 vs 产品 v4（B2 对账，2026-12-12）
+
+原型 `prototype-v0.4.html` 的外壳**没有底栏**，只有四条：
+
+| 原型 | 实测值 | 产品 v4 现状 | 判定 |
+| --- | --- | --- | --- |
+| `.wtop` | `flex:0 0 52px`、`gap:12px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)` | `e1c4e78`：`gap: var(--reader-gap)`（8px）、动作排 `border-left:1px var(--line)`；仍是浮动胶囊、无 52px 定高 | ⚠️ 三处偏差，见下 |
+| `.stagebar` | `padding:14px 26px 12px`、`gap:14px`、`border-bottom:1px rgba(255,255,255,.05)` | 无对应（产品无「舞台条」概念） | 不要求 |
+| `.extbar` | `width:52px`、`padding:10px 0`、`gap:4px`，仅 `data-layout="expanded"` 显示 | 无 | 归 B3/B4 |
+| `.ttsbar` / `.mangabar` | 悬浮小条 | 已有独立实现 | 不要求 |
+
+**三处偏差（需要拍板，不拍就保持现状）：**
+
+1. **顶栏高度**：原型是 52px 平顶带（与左侧栏同高、贴边），产品是浮动胶囊。改成平顶要动 `.md3-topbar` 的定位与 `toolbars-*` 动效，属于「换外壳」而非「调样式」。
+2. **间距**：原型 `gap:12px`，产品用 `--reader-gap`（8px，紧凑档 6px）。改成 12 会让动作排在 1024 宽下挤掉书名尾字 —— 建议**保留 8**，并把这条写进「已知偏差」而不是改原型值。
+3. **分隔线颜色**：原型是 `color-mix(var(--ink) 9%, transparent)`（随主题走的发丝线），产品 `border-left:1px var(--line)`。两者在浅色下几乎同色，深色下 `--line` 偏亮、略跳。
+
+建议：**偏差 1 保留**（胶囊是 v3 的视觉资产，平顶要等 B3 抽屉定高后再一起做）；**偏差 2 保留 8px**；**偏差 3 改成 `color-mix`** —— 只动一条声明，判据是深色主题下对比度差 ≤ 1 档。
 
 ## 4. 待拍板三项（每项都给了默认值，不拍就按默认走）
 
