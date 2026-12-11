@@ -2709,7 +2709,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   display: flex;
   align-items: center;
   gap: 4px;
-  border-left: 1px solid var(--line);
+  /* 原型用随主题走的发丝线；--line 在深色下偏亮 */
+  border-left: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
   padding-left: 8px;
 }
 
@@ -6976,8 +6977,10 @@ html.theme-dynamic body {
   opacity: 0.72;
 }
 
+/* 分隔线用随主题走的发丝线（原型 `.wtop` 的 `color-mix(var(--ink) 9%, transparent)`）：
+ * `--line` 在深色主题下偏亮，动作排左侧会跳出来一条硬边。 */
 .reader-desktop .md3-topbar-actions {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
   padding-left: 10px;
   margin-left: 4px;
 }
