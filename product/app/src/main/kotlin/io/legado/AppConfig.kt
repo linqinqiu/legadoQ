@@ -312,6 +312,13 @@ object AppConfig {
     val contentCacheEviction: String
         get() = triState("LEGADO_CONTENT_CACHE_EVICTION", "dry-run")
 
+    /**
+     * 阅读进度写入三态（G1-03）：`off` 忽略 `If-Match`；`dry-run` 只记 would-conflict 仍写；
+     * `on` 冲突返回 409。默认 dry-run，观察后再开。
+     */
+    val progressWriteMode: String
+        get() = triState("LEGADO_PROGRESS_EPOCH", "dry-run")
+
     /** 三态解析；非法值回落到 [default]，账本记的是归一后的值（`off`/`dry-run`/`on`）。 */
     private fun triState(key: String, default: String): String {
         val value = when (env[key]?.trim()?.lowercase()) {

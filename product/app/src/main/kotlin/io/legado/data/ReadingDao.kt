@@ -12,43 +12,89 @@ import io.legado.model.ReadingProgress
  * 写成同包扩展函数：调用点 `database.foo()` 与成员写法逐字一致；连接、`connect`/`write`（internal）、
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
-fun Database.saveProgress(progress: ReadingProgress): ReadingProgress = write { db ->
+/** G1-03 写入结果：`Saved` 带新 epoch；`Conflict` 只在 on 模式且 `If-Match` 落后时出现。 */
+sealed interface ProgressSaveResult {
+    data class Saved(val progress: ReadingProgress) : ProgressSaveResult
+    data class Conflict(val current: ReadingProgress) : ProgressSaveResult
+}
+
+/** 兼容旧调用点（无条件写）。新调用点用 [saveProgressChecked]。 */
+fun Database.saveProgress(progress: ReadingProgress): ReadingProgress =
+    (saveProgressChecked(progress, null, "off") as ProgressSaveResult.Saved).progress
+
+/**
+ * 写入阅读进度并推进 `position_epoch`（G1-03）。
+ *
+ * - `expectedEpoch == null`：旧客户端/旧标签页，无条件写（行为与改造前一致）。
+ * - `mode == "on"` 且 epoch 不匹配：不写，返回 [ProgressSaveResult.Conflict]。
+ * - `mode == "dry-run"` 且不匹配：记一行 would-conflict，仍写（观察期）。
+ */
+fun Database.saveProgressChecked(
+    progress: ReadingProgress,
+    expectedEpoch: Int?,
+    mode: String,
+): ProgressSaveResult = write { db ->
+    val current = readProgress(db, progress.sourceId, progress.bookUrl)
+    val conflict = expectedEpoch != null && current != null && expectedEpoch != current.positionEpoch
+    if (conflict && mode == "on") return@write ProgressSaveResult.Conflict(current!!)
+    if (conflict) {
+        System.err.println(
+            "progress-conflict would-overwrite source=${progress.sourceId} book=${progress.bookUrl} " +
+                "expected=$expectedEpoch current=${current?.positionEpoch} " +
+                "chapter=${current?.chapterIndex}->${progress.chapterIndex}",
+        )
+    }
     val now = System.currentTimeMillis()
+    val nextEpoch = (current?.positionEpoch ?: 0) + 1
     val charOffset = progress.charOffset
     if (charOffset == null) {
         // 本次没提交逻辑位置（旧标签页/旧客户端）：只更新阅读位置，position 列一个都不碰。
         // 不能把 null 写进 char_offset —— 它是 not null default 0，旧库也没有可空迁移。
-        val changed = db.prepareStatement("""update reading_progress set chapter_url=?,chapter_index=?,scroll_position=?,updated_at=? where source_id=? and book_url=?""").use {
-            it.setString(1, progress.chapterUrl); it.setInt(2, progress.chapterIndex); it.setDouble(3, progress.scrollPosition); it.setLong(4, now)
-            it.setString(5, progress.sourceId); it.setString(6, progress.bookUrl)
+        // 但换了章就必须清掉旧 position：否则旧章的 charOffset+checksum 会被当成新章的逻辑位置恢复。
+        // SQLite 的 SET 右侧读的是更新前的行，所以 case 比较的是旧 chapter_index。
+        val changed = db.prepareStatement("""update reading_progress set
+            char_offset=case when chapter_index=? then char_offset else 0 end,
+            paragraph_anchor=case when chapter_index=? then paragraph_anchor else null end,
+            position_version=case when chapter_index=? then position_version else 1 end,
+            position_checksum=case when chapter_index=? then position_checksum else null end,
+            position_epoch=?,chapter_url=?,chapter_index=?,scroll_position=?,updated_at=? where source_id=? and book_url=?""").use {
+            for (i in 1..4) it.setInt(i, progress.chapterIndex)
+            it.setInt(5, nextEpoch)
+            it.setString(6, progress.chapterUrl); it.setInt(7, progress.chapterIndex); it.setDouble(8, progress.scrollPosition); it.setLong(9, now)
+            it.setString(10, progress.sourceId); it.setString(11, progress.bookUrl)
             it.executeUpdate()
         }
         if (changed == 0) {
-            // 新书第一次落库：position 列走表默认值（0 / null / 1 / null）。
-            db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at) values(?,?,?,?,?,?)""").use {
+            // 新书第一次落库：position 列走表默认值（0 / null / 1 / null），epoch 从 1 起。
+            db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at,position_epoch) values(?,?,?,?,?,?,?)""").use {
                 it.setString(1, progress.sourceId); it.setString(2, progress.bookUrl); it.setString(3, progress.chapterUrl)
-                it.setInt(4, progress.chapterIndex); it.setDouble(5, progress.scrollPosition); it.setLong(6, now)
+                it.setInt(4, progress.chapterIndex); it.setDouble(5, progress.scrollPosition); it.setLong(6, now); it.setInt(7, nextEpoch)
                 it.executeUpdate()
             }
         }
     } else {
         // 显式提交逻辑位置：整组覆盖。charOffset=0 是有效值（章首），不能被当成“没传”。
-        db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,updated_at) values(?,?,?,?,?,?,?,?,?,?)
-        on conflict(source_id,book_url) do update set chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,scroll_position=excluded.scroll_position,char_offset=excluded.char_offset,paragraph_anchor=excluded.paragraph_anchor,position_version=excluded.position_version,position_checksum=excluded.position_checksum,updated_at=excluded.updated_at""").use {
+        db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,updated_at,position_epoch) values(?,?,?,?,?,?,?,?,?,?,?)
+        on conflict(source_id,book_url) do update set chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,scroll_position=excluded.scroll_position,char_offset=excluded.char_offset,paragraph_anchor=excluded.paragraph_anchor,position_version=excluded.position_version,position_checksum=excluded.position_checksum,updated_at=excluded.updated_at,position_epoch=excluded.position_epoch""").use {
             it.setString(1, progress.sourceId); it.setString(2, progress.bookUrl); it.setString(3, progress.chapterUrl); it.setInt(4, progress.chapterIndex); it.setDouble(5, progress.scrollPosition)
-            it.setInt(6, charOffset); it.setString(7, progress.paragraphAnchor); it.setInt(8, progress.positionVersion); it.setString(9, progress.positionChecksum); it.setLong(10, now)
+            it.setInt(6, charOffset); it.setString(7, progress.paragraphAnchor); it.setInt(8, progress.positionVersion); it.setString(9, progress.positionChecksum); it.setLong(10, now); it.setInt(11, nextEpoch)
             it.executeUpdate()
         }
     }
     db.prepareStatement("update book_shelf set last_read_at=? where source_id=? and book_url=?").use {
         it.setLong(1, now); it.setString(2, progress.sourceId); it.setString(3, progress.bookUrl); it.executeUpdate()
     }
-    progress.copy(updatedAt = now)
+    ProgressSaveResult.Saved(progress.copy(updatedAt = now, positionEpoch = nextEpoch))
 }
 
-fun Database.getProgress(sourceId: String, bookUrl: String): ReadingProgress? = connect { db -> db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,updated_at from reading_progress where source_id=? and book_url=?").use {
-    it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getInt(6), rs.getString(7), rs.getInt(8), rs.getString(9), rs.getLong(10)) else null }
-} }
+private fun readProgress(db: java.sql.Connection, sourceId: String, bookUrl: String): ReadingProgress? =
+    db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,position_epoch,updated_at from reading_progress where source_id=? and book_url=?").use {
+        it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs ->
+            if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getInt(6), rs.getString(7), rs.getInt(8), rs.getString(9), rs.getInt(10), rs.getLong(11)) else null
+        }
+    }
+
+fun Database.getProgress(sourceId: String, bookUrl: String): ReadingProgress? = connect { db -> readProgress(db, sourceId, bookUrl) }
 
 /**
  * 阅读记录（PROPOSAL-019 D）：把一段停留累加进「今天 · 这本书」那一行。

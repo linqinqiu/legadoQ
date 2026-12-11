@@ -905,6 +905,54 @@ class ApiRoutesHttpTest {
             runCatching { tempDir.toFile().deleteRecursively() }
         }
     }
+    @Test
+    fun `reading progress epoch guard routes`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-epoch", ".sqlite").toString()
+        val covers = Files.createTempDirectory("legado-routes-epoch-covers")
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath,
+                coverCacheDirectory = covers, allowExternalBind = true
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
+            }
+            val body = """{"sourceId":"https://epoch.com","bookUrl":"https://epoch.com/book/1","chapterUrl":"https://epoch.com/book/1/c/0","chapterIndex":0,"scrollPosition":0.1}"""
+
+            val bad = client.put("/api/reading-progress") {
+                contentType(ContentType.Application.Json)
+                header("If-Match", "abc")
+                setBody(body)
+            }
+            assertEquals(HttpStatusCode.BadRequest, bad.status)
+            assertTrue(bad.bodyAsText().contains("invalid_epoch"))
+
+            val first = client.put("/api/reading-progress") {
+                contentType(ContentType.Application.Json)
+                header("If-Match", "\"0\"")
+                setBody(body)
+            }
+            assertEquals(HttpStatusCode.OK, first.status)
+            assertTrue(first.bodyAsText().contains("\"positionEpoch\":1"))
+
+            val stale = client.put("/api/reading-progress") {
+                contentType(ContentType.Application.Json)
+                header("If-Match", "\"99\"")
+                setBody(body)
+            }
+            assertEquals(HttpStatusCode.OK, stale.status)
+            assertTrue(stale.bodyAsText().contains("\"positionEpoch\":2"))
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { covers.toFile().deleteRecursively() }
+        }
+    }
 }
 
 /** 只服务这条判据的回包形状；产品模型里没有它们（写入/删除走的是 Map 回包）。 */

@@ -96,8 +96,16 @@ import kotlinx.serialization.Serializable
     val positionVersion: Int = 1,
     /** 保存时刻的章节内容校验值（前端提供，如内容哈希）。内容漂移时用于判断 charOffset 是否失效。 */
     val positionChecksum: String? = null,
+    /** 服务端写入版本号（G1-03）：每次成功写入 +1；`If-Match` 用它做乐观锁。 */
+    val positionEpoch: Int = 0,
     val updatedAt: Long = 0,
 )
+/** 阅读进度写入冲突（409）：`current` 是服务端当前行，客户端据此决定重试或采纳。 */
+@Serializable data class ProgressConflict(
+    val code: String = "progress_conflict",
+    val current: ReadingProgress,
+)
+
 /**
  * 阅读记录（PROPOSAL-019 D）。粒度「一天 · 一本书」一行，秒数只累加 ——
  * 不是为了留审计流水，而是为了「今天读了多久 / 这本书累计读了多久」这类时间轴。

@@ -38,7 +38,15 @@ fun Route.readerRoutes(
             if (!call.requireSameOriginWrite()) return@put
             val progress = call.receive<ReadingProgress>()
             if (progress.sourceId.isBlank() || progress.bookUrl.isBlank() || progress.chapterUrl.isBlank() || !ChapterIndexPolicy.canLoad(progress.chapterIndex, 0) || (progress.charOffset ?: 0) < 0 || !progress.scrollPosition.isFinite() || progress.scrollPosition !in 0.0..1.0) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_progress", "阅读进度无效")); return@put }
-            call.respond(repo.saveProgress(progress))
+            val ifMatchRaw = call.request.headers["If-Match"]?.trim()
+            val expectedEpoch = if (ifMatchRaw == null) null else ifMatchRaw.removeSurrounding("\"").toIntOrNull()
+                ?: run {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("invalid_epoch", "If-Match 必须是整数版本号")); return@put
+                }
+            when (val result = repo.saveProgressChecked(progress, expectedEpoch, io.legado.AppConfig.progressWriteMode)) {
+                is io.legado.data.ProgressSaveResult.Saved -> call.respond(result.progress)
+                is io.legado.data.ProgressSaveResult.Conflict -> call.respond(HttpStatusCode.Conflict, io.legado.model.ProgressConflict(current = result.current))
+            }
         }
         // 阅读记录（PROPOSAL-019 D）。只增不改：POST 累加、GET 读，没有编辑/删除单条的入口。
         get("/reading-log") {

@@ -39,6 +39,7 @@ class AppConfigEnvWiringTest {
         Binding("LEGADO_AI_MAX_PROMPT_CHARS") { AppConfig.aiMaxPromptChars.toString() },
         Binding("LEGADO_CACHE_CONCURRENCY") { AppConfig.cacheConcurrency.toString() },
         Binding("LEGADO_CONTENT_CACHE_EVICTION") { AppConfig.contentCacheEviction },
+        Binding("LEGADO_PROGRESS_EPOCH") { AppConfig.progressWriteMode },
         Binding("LEGADO_DB_POOL_SIZE") { AppConfig.dbPoolSize.toString() },
         Binding("LEGADO_DB_SNAPSHOT_KEEP") { AppConfig.dbSnapshotKeep.toString() },
         Binding("LEGADO_DB_SNAPSHOT_MIN_INTERVAL_MS") { AppConfig.dbSnapshotMinIntervalMs.toString() },

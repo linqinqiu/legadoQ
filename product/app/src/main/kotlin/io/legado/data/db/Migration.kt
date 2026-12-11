@@ -76,6 +76,9 @@ object Migration {
         if ("position_checksum" !in columns) {
             db.createStatement().use { it.executeUpdate("alter table reading_progress add column position_checksum text") }
         }
+        if ("position_epoch" !in columns) {
+            db.createStatement().use { it.executeUpdate("alter table reading_progress add column position_epoch integer not null default 0") }
+        }
     }
 
     /** 补 `book_shelf` 缺失列。 */

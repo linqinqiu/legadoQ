@@ -9,7 +9,9 @@ import io.legado.data.deleteNote
 import io.legado.data.getProgress
 import io.legado.data.listNotes
 import io.legado.data.listReadingLog
+import io.legado.data.ProgressSaveResult
 import io.legado.data.saveProgress
+import io.legado.data.saveProgressChecked
 import io.legado.data.searchBookContent
 import io.legado.data.tocChapters
 import io.legado.data.updateNote
@@ -40,6 +42,13 @@ class ReadingRepository(private val database: Database) {
 
     fun saveProgress(progress: ReadingProgress): ReadingProgress =
         database.saveProgress(progress)
+
+    /** G1-03：带 `If-Match` 版本条件的写入；结果可能是 [ProgressSaveResult.Conflict]。 */
+    fun saveProgressChecked(
+        progress: ReadingProgress,
+        expectedEpoch: Int?,
+        mode: String,
+    ): ProgressSaveResult = database.saveProgressChecked(progress, expectedEpoch, mode)
 
     // —— 阅读记录（按天累加停留秒数，只增不改）——
     fun addReadingLog(request: ReadingLogRequest): ReadingLogEntry =

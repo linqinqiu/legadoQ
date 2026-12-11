@@ -43,6 +43,7 @@ internal object Schema {
                 create table if not exists reading_progress (
                   source_id text not null, book_url text not null, chapter_url text not null,
                   chapter_index integer not null, updated_at integer not null,
+                  position_epoch integer not null default 0,
                   primary key (source_id, book_url)
                 );
 
