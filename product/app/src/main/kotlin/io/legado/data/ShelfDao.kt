@@ -77,11 +77,12 @@ fun Database.shelfBook(sourceId: String, bookUrl: String): BookshelfItem? = conn
  * 读到第 900 章的书被切成 12 章时，进度不能留在 900 —— 那既进不去也不该被悄悄清零。
  */
 fun Database.clampShelfProgress(sourceId: String, bookUrl: String, chapterCount: Int): Int = write { db ->
+    val last = ChapterIndexPolicy.clamp(chapterCount - 1, chapterCount)
     db.prepareStatement("update reading_progress set chapter_index = ? where source_id = ? and book_url = ? and chapter_index > ?").use {
-        it.setInt(1, (chapterCount - 1).coerceAtLeast(0))
+        it.setInt(1, last)
         it.setString(2, sourceId)
         it.setString(3, bookUrl)
-        it.setInt(4, (chapterCount - 1).coerceAtLeast(0))
+        it.setInt(4, last)
         it.executeUpdate()
     }
 }

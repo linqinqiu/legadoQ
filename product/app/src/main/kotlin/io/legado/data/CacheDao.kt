@@ -613,8 +613,11 @@ fun Database.evictBookContentCache(
     val total = countContentRows(db, sourceId, bookUrl)
     val excess = total - maxChapters
     if (excess <= 0) return@write ContentCacheEviction(0, 0)
-    val low = keepChapterIndex - keepWindow
-    val high = keepChapterIndex + keepWindow
+    // 窗口边界与 `ChapterIndexPolicy` 同源：进度夹取与淘汰窗口各算一套时，
+    // 会出现「进度在第 900 章、缓存却认为第 899 章在窗口外」的错位。
+    val window = ChapterIndexPolicy.keepWindow(keepChapterIndex, keepWindow)
+    val low = window.first
+    val high = window.last
     // 候选 = 窗口外、按 cached_at 最旧的那一批，最多 excess 条。
     val candidateSql = """
         select count(*) from (
