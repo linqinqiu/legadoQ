@@ -84,6 +84,8 @@
 
 39. **R14 备份口径二阶问题 + K-10 注释纠错**（2026-12-11 23:27）：`附-段落指纹-v2-schema评审` 增 §9——① 两列语义不对称（指纹跨设备可比、段号不可比）；② 三向兼容矩阵，已用 `Application.kt:218` 的 `ignoreUnknownKeys = true` 证实「旧读新」只丢精度不报错；③ 关键结论「导入侧不对位、恢复侧才消费」（导入时本机通常无正文）；④ 与 R11 `anchorsReset` 的口径冲突（进备份后需拆「带指纹/旧格式」两个维度）；⑤ 建议保留 §4「首版不进备份」但先建列。同时修 K-10：`ReaderScreen.tsx:865` 注释原称「分页与滚动是两套 starts」，与实现不符（`paragraphStarts` 只由正文算出、两模式共用），改为「charOffset 只在内容校验对得上时有意义，段号是两模式共用坐标」。
 
+40. **护栏↔存档器接缝判据**（2026-12-11 23:42）：新增 `product/web/test/ProgressWriteGuardE2E.test.ts` 5 条，按 `ReaderScreen` 实际链路（取样 → `shouldSuppressProgressWrite` → 放行才 `persist`）搭夹具：`loading` / `chapterLoaded=false` / `restored=false` 三种状态一次都不落库；三者可信时恰好一条且位置原样；放行后 `charOffset=-1` 仍被 `progressSaver` 的 `sanitize` 清掉位置（两道防线各自独立生效）。全量 1611/1611 绿。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
