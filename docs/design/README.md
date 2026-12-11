@@ -25,6 +25,7 @@
 | [`g1-reading-state/reference/`](g1-reading-state/reference/contentIdentity.ts) | G1-02-B 参考实现（非产品代码）：同步 `sha256_128`、身份编码/解析/决策矩阵 + 8 条 node:test | 参考，未提交 |
 | [`reader-desktop-v0.1/README.md`](reader-desktop-v0.1/README.md) | 桌面端阅读器视觉原型 v0.4.1：16 场景 / 11 皮肤 / 4 材质 / 4 档窗口；可运行 `prototype-v0.4.html`，评审包 `reader-v0.4-review.html` | 原型 |
 | [`reader-desktop-v0.1/BASELINE.md`](reader-desktop-v0.1/BASELINE.md) | 桌面端重构现状基线（阶段 0）：`@142598a` 的工作区状态与不可覆盖清单 | 基线 |
+| [`reader-desktop-v0.1/IMPLEMENTATION-PLAN-2026-12-12.md`](reader-desktop-v0.1/IMPLEMENTATION-PLAN-2026-12-12.md) | 原型→产品落地计划：令牌 12→12 映射、组件落点、四刀（令牌/外壳/抽屉/面板）与回滚开关 | 计划 |
 | [`reader-desktop-v0.1/AUDIT-R1-reader-desktop-2026-12-10.md`](reader-desktop-v0.1/AUDIT-R1-reader-desktop-2026-12-10.md) | 阅读器桌面化 R1 审计 | 审计 |
 | [`reader-desktop-v0.1/RESEARCH-themes-2026-12-10.md`](reader-desktop-v0.1/RESEARCH-themes-2026-12-10.md) | 主题体系外部参考研究（Koodo / Readest 等） | 研究 |
 | [`UI-V4.md`](UI-V4.md) | UI v4 规格 | 规格 |
