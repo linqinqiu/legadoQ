@@ -75,6 +75,9 @@
 33. **R14 落库方案评审**（2026-12-11 21:05）：新增 `07-legadoq/附-段落指纹-v2-schema评审-2026-12-11.md`。结论：v2 最小落点是方案 B（`reading_progress` 加 `paragraph_fingerprint` + `paragraph_index` 两列），备份首版**不带**（与 `ImportDao.kt:183-196` 现有口径一致），三态开关 `dry-run` 起步；`on` 的验收用现有 T 矩阵（段前插/删、段被改写、重复段、旧行 NULL）。开放问题 4 条（算在哪端/带不带版本前缀/与 epoch 正交/图片章恒 NULL）。
 34. **R03 切 on 判据**（2026-12-11 21:10）：新增 `07-legadoq/附-R03-切on判据-2026-12-11.md`。只读复核确认护栏已按「`If-Match` → `position_epoch` + `AppConfig.progressWriteMode`（环境变量 `LEGADO_PROGRESS_EPOCH`，默认 `dry-run`）」接线；本文定切换判据（7 天、≥10 次 would-conflict、单书 ≤30%、投诉 0、旧客户端 ≤20%）、观测口径（`server.log` grep 行 `progress-conflict would-overwrite`）、回滚（改回环境变量即恢复）。**实现归并行会话，本仓不改其文件。**
 
+35. **R14 滑动匹配落地**（2026-12-11 21:26）：新增 `product/web/src/features/reader/content/reanchor.ts`（`reanchorByFingerprint`）与 `product/web/test/Reanchor.test.ts`（9 条）。行为：存储段命中 → `exact`；`±window`（默认 3）由近及远 → `moved` + 距离；找不到 → `miss` 退回夹取段号（旧数据路径不变）。**未接线 `planRestore`**：`reading_progress` 还没有指纹列，等协议 v2 落库再消费。单跑 9/9 green；全量 `npm test` 1586/1587，唯一失败是 `SourceTextReads.test.ts` 的基线哨兵（`useReaderNotes.ts` 引用 1→0），来自并行会话未提交改动，非本轮引入。
+36. **R03 观测汇总脚本**（2026-12-11 21:29）：新增 `scripts/progress-conflict-report.mjs`（只读 grep `server.log`，无依赖）：输出 would-conflict 次数、涉及书数、章差分布、跨 ≥2 章次数，并按 `附-R03-切on判据` §3 的五个阈值给 ✔/✘/?。合成日志实跑通过（4 次/3 本/50% 集中 → 正确判「未达标」）。
+
 ## 4. 待裁决
 
 | 编号 | 事项 | 选项 | 建议 |
