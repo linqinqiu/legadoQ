@@ -632,6 +632,8 @@ export type BackupImportSummary = {
   /** 备份里有、但用户在本机删过而被跳过（不复活）的书数 */
   booksSkippedDeleted?: number
   progress: number
+  /** 导入时被清空的段落锚点数：备份不带锚点，落点会降级到章行首附近 */
+  anchorsReset?: number
   /** 从包内 cookies.json 恢复并合并进书源的登录凭据条数 */
   cookies?: number
   /** 为什么没恢复成（缺密码 / 密码不对 / 域名匹配不到书源） */

@@ -179,7 +179,21 @@ internal fun Database.importLibraryOn(db: java.sql.Connection, entries: List<Bac
         }
     }
     val progressed = entries.filter { it.chapterIndex > 0 && (it.sourceId to it.bookUrl) !in tombstoned }
+    var anchorsReset = 0
     if (progressed.isNotEmpty()) {
+        // 备份不带段落锚点与校验值，导入时这两个本机字段会被清空。**先数清楚清掉了几条**：
+        // 以前这一步是静默的，用户只知道「进度导入了」，不知道落点被降级成章行首了。
+        db.prepareStatement(
+            "select count(*) from reading_progress where source_id=? and book_url=? and paragraph_anchor is not null and updated_at <= ?",
+        ).use { count ->
+            progressed.forEach { entry ->
+                count.setString(1, entry.sourceId); count.setString(2, entry.bookUrl)
+                // 只数「这次真的会被覆盖」的行：老备份不覆盖新进度（下面 where 子句），
+                // 那种情况下锚点根本不会被清，数进去等于谎报。
+                count.setLong(3, if (entry.readAt > 0) entry.readAt else now)
+                count.executeQuery().use { rs -> if (rs.next()) anchorsReset += rs.getInt(1) }
+            }
+        }
         // 备份只带章序号 + 章内字符偏移（durChapterPos），不带段落锚点与内容校验值。
         // 备份进度更新时把这两个本机字段清空：留着旧锚点会指向旧内容，恢复后反而落错行。
         db.prepareStatement("""
@@ -200,5 +214,5 @@ internal fun Database.importLibraryOn(db: java.sql.Connection, entries: List<Bac
             progressApplied = stmt.executeBatch().sum()
         }
     }
-    return LibraryImportResult(imported, updated, progressApplied, skippedDeleted)
+    return LibraryImportResult(imported, updated, progressApplied, skippedDeleted, anchorsReset = anchorsReset)
 }

@@ -464,6 +464,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             booksUpdated = library.updated,
             booksSkippedDeleted = library.skippedDeleted,
             progress = library.progress,
+            anchorsReset = library.anchorsReset,
             libraryDiff = library.diff,
             cookies = cookieOutcome.applied,
             cookiesNote = cookieOutcome.note,

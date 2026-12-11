@@ -825,6 +825,49 @@ class BackupImportTest {
         }
     }
 
+    /**
+     * 备份只带章序号与字符偏移，段落锚点/校验值是本机字段。导入会把它们清空 —— 以前是静默的，
+     * 这里钉住两件事：真的清掉了，且清掉几条要能从导入结果里读到（否则用户只看到「进度导入了」，
+     * 不知道落点已从段落降级到章行首附近）。
+     */
+    @Test
+    fun `导入备份清空本机段落锚点并如实计数`() {
+        val directory = Files.createTempDirectory("legado-backup-anchor-reset")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            database.saveProgress(
+                io.legado.model.ReadingProgress(
+                    sourceId = "https://keep.example",
+                    bookUrl = "https://keep.example/book/9",
+                    chapterUrl = "",
+                    chapterIndex = 3,
+                    charOffset = 1234,
+                    paragraphAnchor = "p12",
+                ),
+            )
+            val archive = directory.resolve("backup.zip")
+            // 备份时间必须比本机进度新，否则「老备份不覆盖新进度」的 where 子句会拦住这次覆盖。
+            val backupTime = System.currentTimeMillis() + 60_000
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookshelf.json" to
+                        """[{"name":"有锚点的书","bookUrl":"https://keep.example/book/9","origin":"https://keep.example","tocUrl":"https://keep.example/book/9","durChapterIndex":3,"durChapterPos":1200,"durChapterTime":$backupTime}]""",
+                ),
+            )
+            val summary = BackupImporter(database).import(archive)
+
+            assertEquals("被清掉的锚点条数必须报出来", 1, summary.anchorsReset)
+            val progress = database.getProgress("https://keep.example", "https://keep.example/book/9")
+            assertNull("旧锚点会指向旧内容，导入后必须清掉", progress!!.paragraphAnchor)
+            assertEquals(1200, progress.charOffset)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun `只装个性化条目的备份包也算合法备份（手机上只勾了 TXT 分章规则导出的那种）`() {
         val directory = Files.createTempDirectory("legado-backup-kept-only")

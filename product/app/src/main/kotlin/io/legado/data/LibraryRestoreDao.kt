@@ -118,5 +118,5 @@ internal fun applyLibraryRestore(db: Connection, plan: LibraryRestorePlan): Libr
         }
         update.executeBatch()
     }
-    return plan.diff.let { LibraryImportResult(it.booksAdded, it.booksUpdated, it.progressApplied, it.skippedDeleted, it) }
+    return plan.diff.let { LibraryImportResult(it.booksAdded, it.booksUpdated, it.progressApplied, it.skippedDeleted, diff = it) }
 }

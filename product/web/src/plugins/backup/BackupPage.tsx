@@ -69,6 +69,10 @@ export function reportImportSummary(summary: BackupImportSummary) {
   if (summary.booksSkippedDeleted) {
     toast.info(`备份里另有 ${summary.booksSkippedDeleted} 本你已从书架删除，按删除保留、没有恢复`)
   }
+  // 备份只带章序号与字符偏移，段落锚点会被清空 —— 这一步以前是静默的，用户只知道「进度导入了」
+  if (summary.anchorsReset) {
+    toast.info(`另有 ${summary.anchorsReset} 本书的段落锚点随备份降级：进度仍按章节与字符偏移恢复，落点回到章首附近`)
+  }
   if (summary.libraryDiff) {
     const diff = summary.libraryDiff
     toast.info(`按策略保留书架信息 ${diff.booksKept} 本、跳过备份进度 ${diff.progressKept} 条；包内缺少有效进度时间 ${diff.progressUnknownTime} 条，重复书籍 ${diff.duplicates} 条（取最后一条）`)

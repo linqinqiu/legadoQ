@@ -54,6 +54,11 @@ data class BackupImportSummary(
     /** 备份里有、但用户在本机删过而跳过的书数：导入是合并，不把删除决定盖掉。 */
     val booksSkippedDeleted: Int = 0,
     val progress: Int,
+    /**
+     * 备份只带「章序号 + 字符偏移」，本机的段落锚点与内容校验值导入时会被清空。
+     * 这是实际被清掉的条数：让「落点从段落降级到章行首」这件事在导入结果里可见。
+     */
+    val anchorsReset: Int = 0,
     /** 从包内 `cookies.json` 恢复并合并进书源的凭据条数（按 书源×域名 计）。 */
     val cookies: Int = 0,
     /** 为什么没恢复成（缺密码 / 密码不对 / 域名匹配不到书源），如实回报不静默。 */
@@ -121,6 +126,12 @@ data class BackupShelfEntry(
  */
 data class LibraryImportResult(
     val imported: Int, val updated: Int, val progress: Int, val skippedDeleted: Int = 0,
+    /**
+     * 备份里的进度只带「章序号 + 章内字符偏移」，段落锚点与内容校验值是本机字段。
+     * 导入会把这批书的这两个字段清空（留着旧锚点会指向旧内容），[anchorsReset] 是实际
+     * 被清掉的条数 —— 让「落点被降级」可见，而不是只看得到「进度导入了」。
+     */
+    val anchorsReset: Int = 0,
     val diff: BackupLibraryDiff? = null,
 )
 
