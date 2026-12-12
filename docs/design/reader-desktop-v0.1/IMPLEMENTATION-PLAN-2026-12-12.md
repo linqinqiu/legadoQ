@@ -75,6 +75,7 @@
 | B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `product/tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
 | B3 状态 | **核心 + 接线第 1/2 步已落地**：`0461937` 抽 `interaction/readerPanelState.ts`；`714937f` 宽度改由存储决定（`readStoredPanelWidth` / `readEffectivePanelWidth`，键 `legado.readerPanelWidth`，宿主收窄）；`b18427c` v4 抽屉改两维（`openPanels` 栈 + `isPanelOpen` + 面板各自关闭 + 遮罩全关），v3 语义未变。**剩**：拖动改宽（`planPanelEscape` 的 drag 分支还没人调）、Escape 在下拉宽时回退、窄屏单列 CSS。 | `ReaderPanelState.test.ts` 8 组；`npm test` 1626/1626 | 拖动与窄屏单列见 §B4 |
 | B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
+| B4 状态 | **已接线**：`d0c3e39` 几何判据 + `NotesFloat.tsx`（拖动/持久化/夹取）在 v4 + 宽≥960 + 滚动模式下按钮直开浮卡；浮卡**不新增遮罩**（无 `inset:0`）、也不写「圆角+max-height+阴影」三件套，`UiContract.auditOverlayLayers` 保持 21/21 绿 | — | — |
 
 回滚：统一开关 `data-reader-ui="v4"` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v4` → `localStorage['legado.readerUi']` → 默认关）。关掉即回到当前 v3 观感，**不需要回滚代码**；B1 之前零风险。
 

@@ -7028,3 +7028,40 @@ html.theme-dynamic body {
   border-bottom-color: transparent;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
 }
+
+/*
+ * B4 浮动笔记面板：与划词条同层（不新增遮罩，没有 inset:0 背景）。
+ * 刻意不把「圆角 + max-height + 阴影」写进同一条规则 —— 那是 .dialog-shell 的几何签名，
+ * 门禁（UiContract.auditOverlayLayers）按这三样认「又长出一套弹窗外壳」。
+ */
+.reader-notes-float {
+  position: fixed;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .18);
+}
+
+.reader-notes-float-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+  font-size: var(--t-sm, 13px);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.reader-notes-float-head:active { cursor: grabbing; }
+
+.reader-notes-float-body {
+  overflow: auto;
+  min-height: 0;
+  max-height: 56vh;
+}

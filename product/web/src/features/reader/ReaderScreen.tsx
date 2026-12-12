@@ -30,6 +30,8 @@ import { ReaderBody } from './ReaderBody'
 import { reportProgress } from './content/readerProgress'
 import { ReaderChrome } from './ReaderChrome'
 import { ReaderOverlays } from './ReaderOverlays'
+import { NotesFloat } from './notes/NotesFloat'
+import { shouldFloatNotes } from './notes/floatPlacement'
 import { clampScrollPosition, effectiveReaderFontFamily, isBuiltinSkinHidden, readerBackgroundVars, ReaderSettings, resolveTheme, scrollPosition, themeClassNames, ttsSessionKey, TtsEngineType, BUILTIN_SKINS } from './settingsPanel/readerSettings'
 import { stepFontSize } from './content/fontSizeControl'
 import { ReaderMenuAction } from './interaction/readerMenu'
@@ -233,6 +235,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const [openPanels, setOpenPanels] = useState<ReaderPanelId[]>([])
   const [activeDrawerV3, setActiveDrawerV3] = useState<ReaderPanelId | null>(null)
   const readerUiMode = useMemo(() => readReaderUiMode(), [])
+
+  /** v4 浮动笔记：状态放在这里而不是笔记 hook 里 —— 它只是「显示形态」，不影响笔记数据。 */
+  const [notesFloatOpen, setNotesFloatOpen] = useState(false)
   const activeDrawer = readerUiMode === 'v4'
     ? (openPanels[openPanels.length - 1] ?? null)
     : activeDrawerV3
@@ -2392,7 +2397,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onToggleFullscreen: toggleFullscreen,
         onToggleTts: toggleTts,
         onBookSearch: () => setBookSearchOpen(true),
-        onToggleNotes: () => { setActiveDrawer('toc'); notesApi.setNotesPanel(true) },
+        onToggleNotes: () => {
+        if (readerUiMode === 'v4' && shouldFloatNotes('v4', { width: window.innerWidth, height: window.innerHeight }, settings.pageMode)) {
+          setNotesFloatOpen(open => !open)
+          return
+        }
+        setActiveDrawer('toc')
+        notesApi.setNotesPanel(true)
+      },
         onToggleBookmark: () => void toggleBookmark(),
         onPrevChapter: goPrevChapter,
         onNextChapter: goNextChapter,
@@ -2462,6 +2474,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onExit: onClose,
       }}
     >
+      {readerUiMode === 'v4' && notesFloatOpen && (
+        <NotesFloat
+          notes={notesApi.notes}
+          onJump={jumpToNote}
+          meta={{ bookName, author: currentBook.details.author ?? '', sourceId: currentBook.details.sourceId }}
+          onClose={() => setNotesFloatOpen(false)}
+        />
+      )}
       {progressSave.failed && <div className="reader-progress-save" role="status">
         <span>阅读进度未保存</span>
         <button type="button" disabled={progressSave.saving} onClick={persist}>
