@@ -57,8 +57,8 @@ test('Escape：拖拽中先收手（回退到拖动前宽度），否则关最�
     { type: 'revert-width', width: 300 },
   )
   assert.deepEqual(
-    planPanelEscape({ dragging: false, widthAtDragStart: 300, panels: ['toc', 'notes'] }),
-    { type: 'close-panel', panel: 'notes' },
+    planPanelEscape({ dragging: false, widthAtDragStart: 300, panels: ['toc', 'settings'] }),
+    { type: 'close-panel', panel: 'settings' },
   )
   assert.deepEqual(
     planPanelEscape({ dragging: false, widthAtDragStart: 300, panels: [] }),
