@@ -314,7 +314,11 @@ class SchemaVersionTest {
 
             assertEquals(SchemaVersion.DEVHUB, version)
             assertEquals("v4 不该动既有数据", 1L, db.countOf("bookshelf"))
-            listOf("devhub_event", "devhub_task").forEach { table ->
+            listOf(
+                "devhub_project", "devhub_task", "devhub_phase", "devhub_workstream",
+                "devhub_task_dependency", "devhub_deliverable", "devhub_evidence", "devhub_risk",
+                "devhub_decision", "devhub_event",
+            ).forEach { table ->
                 assertTrue("v4 应建出 $table", table in db.tables())
             }
             assertTrue("devhub_task 至少要能放开标题", "title" in db.columns("devhub_task"))

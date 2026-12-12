@@ -1,7 +1,7 @@
 package io.legado.data
 
 import io.legado.data.devhub.DevHubDao
-import io.legado.model.DevHubHealth
+import io.legado.model.*
 import io.legado.model.DevHubTask
 import io.legado.model.DevHubTaskList
 import io.legado.model.DevHubTaskWriteRequest
@@ -19,6 +19,16 @@ class DevHubRepository(private val db: Database) {
     companion object {
         val PRIORITIES = setOf("P0", "P1", "P2", "P3")
         val OWNER_KINDS = setOf("HUMAN", "AGENT")
+        val EXEC_STATES = setOf("TODO", "DOING", "PAUSED", "BLOCKED", "DONE")
+        val DELIVERABLE_STATES = setOf("NONE", "PARTIAL", "DONE")
+        val QUALITY_STATES = setOf("UNTESTED", "TESTED", "VERIFIED")
+        val DELIVERABLE_KINDS = setOf("DOC", "CODE", "BUILD", "DATA", "REPORT", "OTHER")
+        val EVIDENCE_KINDS = setOf("COMMAND", "FILE", "URL", "SCREENSHOT", "REPORT")
+        val EVIDENCE_STRENGTHS = setOf("A", "B", "C", "D")
+        val RISK_SEVERITIES = setOf("LOW", "MEDIUM", "HIGH", "CRITICAL")
+        val RISK_STATUSES = setOf("OPEN", "MITIGATED", "CLOSED", "ACCEPTED")
+        val DECISION_STATUSES = setOf("PROPOSED", "ACCEPTED", "REJECTED", "SUPERSEDED")
+        val DELIVERABLE_STATUSES = setOf("PLANNED", "IN_PROGRESS", "DONE", "CANCELLED")
     }
 
     /** 健康探针：库版本 + 任务数 + 库路径。**不**暴露任何用户内容。 */
@@ -84,5 +94,245 @@ class DevHubRepository(private val db: Database) {
             )
         }
         return task
+    }
+
+    // ==================== D3：核心管理功能 ====================
+
+    private fun now(): Long = System.currentTimeMillis()
+
+    private fun requireText(value: String, field: String, max: Int = 200): String {
+        val trimmed = value.trim()
+        require(trimmed.isNotEmpty()) { "$field 不能为空" }
+        require(trimmed.length <= max) { "$field 不能超过 $max 字" }
+        return trimmed
+    }
+
+    fun phases(): List<DevHubPhase> = db.connect { DevHubDao.listPhases(it) }
+
+    fun createPhase(request: DevHubPhaseWriteRequest): DevHubPhase {
+        val name = requireText(request.name, "阶段名")
+        val now = now()
+        val phase = DevHubPhase(
+            id = UUID.randomUUID().toString(),
+            projectId = DevHubDao.DEFAULT_PROJECT_ID,
+            name = name,
+            seq = request.seq,
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.write { connection ->
+            DevHubDao.ensureProject(connection, now)
+            DevHubDao.insertPhase(connection, phase)
+            DevHubDao.insertEvent(connection, phase.projectId, "phase", phase.id, "created", "human", now)
+        }
+        return phase
+    }
+
+    fun workstreams(phaseId: String?): List<DevHubWorkstream> = db.connect { DevHubDao.listWorkstreams(it, phaseId) }
+
+    fun createWorkstream(request: DevHubWorkstreamWriteRequest): DevHubWorkstream {
+        val name = requireText(request.name, "流水线名")
+        val now = now()
+        val ws = DevHubWorkstream(
+            id = UUID.randomUUID().toString(),
+            projectId = DevHubDao.DEFAULT_PROJECT_ID,
+            phaseId = request.phaseId?.takeIf { it.isNotBlank() },
+            name = name,
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.write { connection ->
+            DevHubDao.ensureProject(connection, now)
+            DevHubDao.insertWorkstream(connection, ws)
+            DevHubDao.insertEvent(connection, ws.projectId, "workstream", ws.id, "created", "human", now)
+        }
+        return ws
+    }
+
+    fun deliverables(taskId: String?): List<DevHubDeliverable> = db.connect { DevHubDao.listDeliverables(it, taskId) }
+
+    fun createDeliverable(request: DevHubDeliverableWriteRequest): DevHubDeliverable {
+        val kind = requireText(request.kind, "成果类型", 40).uppercase()
+        require(kind in DELIVERABLE_KINDS) { "成果类型只能是 ${DELIVERABLE_KINDS.joinToString("/")}" }
+        val now = now()
+        val item = DevHubDeliverable(
+            id = UUID.randomUUID().toString(),
+            projectId = DevHubDao.DEFAULT_PROJECT_ID,
+            taskId = requireText(request.taskId, "taskId"),
+            kind = kind,
+            path = request.path.trim(),
+            description = request.description.trim(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.write { connection ->
+            requireNotNull(DevHubDao.findTask(connection, item.taskId)) { "任务不存在或已删除：${item.taskId}" }
+            DevHubDao.insertDeliverable(connection, item)
+            DevHubDao.insertEvent(connection, item.projectId, "deliverable", item.id, "created", "human", now)
+        }
+        return item
+    }
+
+    fun setDeliverableStatus(id: String, status: String): Boolean {
+        val next = requireText(status, "status", 40).uppercase()
+        require(next in DELIVERABLE_STATUSES) { "成果状态只能是 ${DELIVERABLE_STATUSES.joinToString("/")}" }
+        val now = now()
+        return db.write { connection ->
+            val ok = DevHubDao.setDeliverableStatus(connection, id, next, now)
+            if (ok) DevHubDao.insertEvent(connection, DevHubDao.DEFAULT_PROJECT_ID, "deliverable", id, "status:$next", "human", now)
+            ok
+        }
+    }
+
+    fun evidence(taskId: String?): List<DevHubEvidence> = db.connect { DevHubDao.listEvidence(it, taskId) }
+
+    fun createEvidence(request: DevHubEvidenceWriteRequest): DevHubEvidence {
+        val kind = requireText(request.kind, "证据类型", 40).uppercase()
+        require(kind in EVIDENCE_KINDS) { "证据类型只能是 ${EVIDENCE_KINDS.joinToString("/")}" }
+        val strength = requireText(request.strength, "证据强度", 4).uppercase()
+        require(strength in EVIDENCE_STRENGTHS) { "证据强度只能是 ${EVIDENCE_STRENGTHS.joinToString("/")}" }
+        val now = now()
+        val item = DevHubEvidence(
+            id = UUID.randomUUID().toString(),
+            projectId = DevHubDao.DEFAULT_PROJECT_ID,
+            taskId = requireText(request.taskId, "taskId"),
+            kind = kind,
+            strength = strength,
+            summary = requireText(request.summary, "证据摘要", 500),
+            sourcePath = request.sourcePath.trim(),
+            sourceCommand = request.sourceCommand.trim(),
+            sourceUrl = request.sourceUrl.trim(),
+            capturedAt = now,
+            createdAt = now,
+        )
+        db.write { connection ->
+            requireNotNull(DevHubDao.findTask(connection, item.taskId)) { "任务不存在或已删除：${item.taskId}" }
+            DevHubDao.insertEvidence(connection, item)
+            DevHubDao.insertEvent(connection, item.projectId, "evidence", item.id, "captured", "human", now)
+        }
+        return item
+    }
+
+    fun risks(status: String?): List<DevHubRisk> = db.connect { DevHubDao.listRisks(it, status) }
+
+    fun createRisk(request: DevHubRiskWriteRequest): DevHubRisk {
+        val title = requireText(request.title, "风险标题")
+        val severity = requireText(request.severity, "严重度", 16).uppercase()
+        require(severity in RISK_SEVERITIES) { "严重度只能是 ${RISK_SEVERITIES.joinToString("/")}" }
+        val now = now()
+        val item = DevHubRisk(
+            id = UUID.randomUUID().toString(),
+            projectId = DevHubDao.DEFAULT_PROJECT_ID,
+            title = title,
+            severity = severity,
+            detail = request.detail.trim(),
+            mitigation = request.mitigation.trim(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.write { connection ->
+            DevHubDao.ensureProject(connection, now)
+            DevHubDao.insertRisk(connection, item)
+            DevHubDao.insertEvent(connection, item.projectId, "risk", item.id, "raised", "human", now)
+        }
+        return item
+    }
+
+    fun setRiskStatus(id: String, status: String): Boolean {
+        val next = requireText(status, "status", 16).uppercase()
+        require(next in RISK_STATUSES) { "风险状态只能是 ${RISK_STATUSES.joinToString("/")}" }
+        val now = now()
+        return db.write { connection ->
+            val ok = DevHubDao.setRiskStatus(connection, id, next, now)
+            if (ok) DevHubDao.insertEvent(connection, DevHubDao.DEFAULT_PROJECT_ID, "risk", id, "status:$next", "human", now)
+            ok
+        }
+    }
+
+    fun decisions(status: String?): List<DevHubDecision> = db.connect { DevHubDao.listDecisions(it, status) }
+
+    fun createDecision(request: DevHubDecisionWriteRequest): DevHubDecision {
+        val title = requireText(request.title, "决策标题")
+        val now = now()
+        val item = DevHubDecision(
+            id = UUID.randomUUID().toString(),
+            projectId = DevHubDao.DEFAULT_PROJECT_ID,
+            title = title,
+            rationale = request.rationale.trim(),
+            alternatives = request.alternatives.trim(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.write { connection ->
+            DevHubDao.ensureProject(connection, now)
+            DevHubDao.insertDecision(connection, item)
+            DevHubDao.insertEvent(connection, item.projectId, "decision", item.id, "proposed", "human", now)
+        }
+        return item
+    }
+
+    fun setDecisionStatus(id: String, status: String): Boolean {
+        val next = requireText(status, "status", 16).uppercase()
+        require(next in DECISION_STATUSES) { "决策状态只能是 ${DECISION_STATUSES.joinToString("/")}" }
+        val now = now()
+        return db.write { connection ->
+            val ok = DevHubDao.setDecisionStatus(connection, id, next, now)
+            if (ok) DevHubDao.insertEvent(connection, DevHubDao.DEFAULT_PROJECT_ID, "decision", id, "status:$next", "human", now)
+            ok
+        }
+    }
+
+    /** 就地改任务三轴：校验各轴取值；`blockedReason` 只有 BLOCKED 时保留。返回更新后的任务，null = 不存在。 */
+    fun updateTaskState(id: String, request: DevHubTaskStateRequest): DevHubTask? {
+        request.execState?.let { require(it in EXEC_STATES) { "execState 只能是 ${EXEC_STATES.joinToString("/")}" } }
+        request.deliverableState?.let { require(it in DELIVERABLE_STATES) { "deliverableState 只能是 ${DELIVERABLE_STATES.joinToString("/")}" } }
+        request.qualityState?.let { require(it in QUALITY_STATES) { "qualityState 只能是 ${QUALITY_STATES.joinToString("/")}" } }
+        val now = now()
+        return db.write { connection ->
+            val ok = DevHubDao.updateTaskState(
+                connection, id, request.execState, request.deliverableState,
+                request.qualityState, request.blockedReason, now,
+            )
+            if (!ok) return@write null
+            DevHubDao.insertEvent(connection, DevHubDao.DEFAULT_PROJECT_ID, "task", id, "state", "human", now)
+            DevHubDao.findTask(connection, id)
+        }
+    }
+
+    fun events(after: Long?, limit: Int): DevHubEventList = db.connect { connection ->
+        DevHubEventList(
+            events = DevHubDao.listEvents(connection, after, limit.coerceIn(1, 500)),
+            total = DevHubDao.countEvents(connection),
+        )
+    }
+
+    fun dependencies(taskId: String): DevHubDependencyList =
+        db.connect { DevHubDependencyList(DevHubDao.listDependencies(it, taskId)) }
+
+    fun addDependency(taskId: String, request: DevHubDependencyRequest): Boolean {
+        val dependsOn = requireText(request.dependsOnTaskId, "dependsOnTaskId")
+        val now = now()
+        return db.write { connection ->
+            requireNotNull(DevHubDao.findTask(connection, taskId)) { "任务不存在或已删除：$taskId" }
+            requireNotNull(DevHubDao.findTask(connection, dependsOn)) { "依赖任务不存在或已删除：$dependsOn" }
+            require(taskId != dependsOn) { "任务不能依赖自己" }
+            DevHubDao.insertDependency(connection, taskId, dependsOn, request.kind, now)
+            DevHubDao.insertEvent(connection, DevHubDao.DEFAULT_PROJECT_ID, "task", taskId, "dependency:add", "human", now)
+            true
+        }
+    }
+
+    fun search(query: String): DevHubSearchResult {
+        val q = query.trim()
+        require(q.isNotEmpty()) { "搜索词不能为空" }
+        return db.connect { DevHubSearchResult(q, DevHubDao.search(it, q, 50)) }
+    }
+
+    fun intentCounts(): Map<String, Int> = db.connect { connection ->
+        mapOf(
+            "tasks" to DevHubDao.countTasks(connection),
+            "events" to DevHubDao.countEvents(connection),
+            "deliverables" to DevHubDao.countDeliverables(connection),
+        )
     }
 }

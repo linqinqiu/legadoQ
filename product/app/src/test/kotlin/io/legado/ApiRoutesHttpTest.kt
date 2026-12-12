@@ -144,6 +144,88 @@ class ApiRoutesHttpTest {
     }
 
     @Test
+    fun `devhub D3 management endpoints round-trip with events`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-devhub-d3", ".sqlite").toString()
+        val tempDir = Files.createTempDirectory("legado-routes-devhub-d3-covers")
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
+                coverCacheDirectory = tempDir
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                    runCatching { tempDir.toFile().deleteRecursively() }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+            suspend fun post(path: String, body: Any) = client.post(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+
+            val task = post("/api/devhub/tasks", io.legado.model.DevHubTaskWriteRequest(title = "D3 链路"))
+                .body<io.legado.model.DevHubTask>()
+            val taskId = task.id
+
+            val doing = post("/api/devhub/tasks/$taskId/state", io.legado.model.DevHubTaskStateRequest(execState = "DOING"))
+            assertEquals(HttpStatusCode.OK, doing.status)
+            assertEquals("DOING", doing.body<io.legado.model.DevHubTask>().execState)
+            assertEquals(HttpStatusCode.BadRequest, post("/api/devhub/tasks/$taskId/state", io.legado.model.DevHubTaskStateRequest(execState = "NOPE")).status)
+            assertEquals(io.ktor.http.HttpStatusCode.NotFound, post("/api/devhub/tasks/missing/state", io.legado.model.DevHubTaskStateRequest(execState = "DOING")).status)
+
+            val phase = post("/api/devhub/phases", io.legado.model.DevHubPhaseWriteRequest(name = "D3", seq = 3))
+                .body<io.legado.model.DevHubPhase>()
+            val ws = post("/api/devhub/workstreams", io.legado.model.DevHubWorkstreamWriteRequest(name = "核心管理", phaseId = phase.id))
+                .body<io.legado.model.DevHubWorkstream>()
+            assertEquals(1, client.get("/api/devhub/phases").body<io.legado.model.DevHubPhaseList>().phases.size)
+            assertEquals(1, client.get("/api/devhub/workstreams?phaseId=${phase.id}").body<io.legado.model.DevHubWorkstreamList>().workstreams.size)
+
+            val deliverable = post(
+                "/api/devhub/deliverables",
+                io.legado.model.DevHubDeliverableWriteRequest(taskId = taskId, kind = "CODE", path = "product/app/src/main/kotlin/io/legado/data/DevHubRepository.kt"),
+            ).body<io.legado.model.DevHubDeliverable>()
+            assertEquals(HttpStatusCode.OK, post("/api/devhub/deliverables/${deliverable.id}/status", io.legado.model.DevHubStatusRequest("DONE")).status)
+
+            val evidence = post(
+                "/api/devhub/evidence",
+                io.legado.model.DevHubEvidenceWriteRequest(taskId = taskId, kind = "COMMAND", strength = "A", summary = "gradlew :app:test 通过"),
+            ).body<io.legado.model.DevHubEvidence>()
+            assertEquals("A", evidence.strength)
+            assertEquals(HttpStatusCode.BadRequest, post("/api/devhub/evidence", io.legado.model.DevHubEvidenceWriteRequest(taskId = "missing", kind = "COMMAND", summary = "x")).status)
+
+            val risk = post("/api/devhub/risks", io.legado.model.DevHubRiskWriteRequest(title = "联调风险", severity = "HIGH")).body<io.legado.model.DevHubRisk>()
+            assertEquals(HttpStatusCode.OK, post("/api/devhub/risks/${risk.id}/status", io.legado.model.DevHubStatusRequest("CLOSED")).status)
+            assertEquals(HttpStatusCode.NotFound, post("/api/devhub/risks/missing/status", io.legado.model.DevHubStatusRequest("CLOSED")).status)
+
+            val decision = post("/api/devhub/decisions", io.legado.model.DevHubDecisionWriteRequest(title = "用独立表存关联")).body<io.legado.model.DevHubDecision>()
+            val accepted = post("/api/devhub/decisions/${decision.id}/status", io.legado.model.DevHubStatusRequest("ACCEPTED"))
+            assertEquals(HttpStatusCode.OK, accepted.status)
+
+            val second = post("/api/devhub/tasks", io.legado.model.DevHubTaskWriteRequest(title = "被依赖任务")).body<io.legado.model.DevHubTask>()
+            post("/api/devhub/tasks/$taskId/dependencies", io.legado.model.DevHubDependencyRequest(dependsOnTaskId = second.id))
+            val deps = client.get("/api/devhub/tasks/$taskId/dependencies").body<io.legado.model.DevHubDependencyList>()
+            assertEquals(second.id, deps.dependencies.single().dependsOnTaskId)
+
+            val usedWs = ws.id.isNotBlank()
+            assertTrue(usedWs)
+
+            val hits = client.get("/api/devhub/search?q=D3").body<io.legado.model.DevHubSearchResult>().hits
+            assertTrue(hits.any { it.entityType == "task" && it.id == taskId })
+
+            val events = client.get("/api/devhub/events").body<io.legado.model.DevHubEventList>()
+            assertTrue("每次写操作都应落事件，实际 ${events.total}", events.total >= 10)
+            assertTrue(events.events.all { it.entityType in setOf("task", "phase", "workstream", "deliverable", "evidence", "risk", "decision") })
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
+    @Test
     fun `source management endpoints full crud, validate, export and import`() = testApplication {
         val dbPath = Files.createTempFile("legado-routes-sources", ".sqlite").toString()
         val tempDir = Files.createTempDirectory("legado-routes-covers")

@@ -43,6 +43,102 @@ export type DevHubTaskWriteRequest = {
   ownerRef?: string
 }
 
+export type DevHubTaskStateRequest = {
+  execState?: string
+  deliverableState?: string
+  qualityState?: string
+  blockedReason?: string | null
+}
+
+export type DevHubPhase = {
+  id: string
+  projectId: string
+  name: string
+  status: string
+  seq: number
+  createdAt: number
+  updatedAt: number
+}
+
+export type DevHubWorkstream = {
+  id: string
+  projectId: string
+  phaseId?: string | null
+  name: string
+  status: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type DevHubDeliverable = {
+  id: string
+  projectId: string
+  taskId: string
+  kind: string
+  status: string
+  path: string
+  description: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type DevHubEvidence = {
+  id: string
+  projectId: string
+  taskId: string
+  kind: string
+  strength: string
+  summary: string
+  sourcePath: string
+  sourceCommand: string
+  sourceUrl: string
+  capturedAt?: number | null
+  createdAt: number
+}
+
+export type DevHubRisk = {
+  id: string
+  projectId: string
+  title: string
+  severity: string
+  status: string
+  detail: string
+  mitigation: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type DevHubDecision = {
+  id: string
+  projectId: string
+  title: string
+  rationale: string
+  alternatives: string
+  status: string
+  decidedAt?: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type DevHubEvent = {
+  id: string
+  projectId: string
+  entityType: string
+  entityId: string
+  kind: string
+  actor: string
+  payloadJson: string
+  createdAt: number
+}
+
+export type DevHubSearchHit = {
+  entityType: string
+  id: string
+  title: string
+  snippet: string
+  state: string
+}
+
 export const devhub = {
   health: () => request<DevHubHealth>(`${BASE}/health`),
   tasks: (query: { phaseId?: string; workstreamId?: string; execState?: string; limit?: number } = {}) => {
@@ -56,4 +152,74 @@ export const devhub = {
   },
   createTask: (body: DevHubTaskWriteRequest) =>
     request<DevHubTask>(`${BASE}/tasks`, { method: 'POST', body: JSON.stringify(body) }),
+  updateTaskState: (id: string, body: DevHubTaskStateRequest) =>
+    request<DevHubTask>(`${BASE}/tasks/${encodeURIComponent(id)}/state`, { method: 'POST', body: JSON.stringify(body) }),
+
+  phases: () => request<{ phases: DevHubPhase[] }>(`${BASE}/phases`),
+  createPhase: (body: { name: string; seq?: number }) =>
+    request<DevHubPhase>(`${BASE}/phases`, { method: 'POST', body: JSON.stringify(body) }),
+
+  workstreams: (phaseId?: string) =>
+    request<{ workstreams: DevHubWorkstream[] }>(
+      `${BASE}/workstreams${phaseId ? `?phaseId=${encodeURIComponent(phaseId)}` : ''}`,
+    ),
+  createWorkstream: (body: { name: string; phaseId?: string | null }) =>
+    request<DevHubWorkstream>(`${BASE}/workstreams`, { method: 'POST', body: JSON.stringify(body) }),
+
+  deliverables: (taskId?: string) =>
+    request<{ deliverables: DevHubDeliverable[] }>(
+      `${BASE}/deliverables${taskId ? `?taskId=${encodeURIComponent(taskId)}` : ''}`,
+    ),
+  createDeliverable: (body: { taskId: string; kind: string; path?: string; description?: string }) =>
+    request<DevHubDeliverable>(`${BASE}/deliverables`, { method: 'POST', body: JSON.stringify(body) }),
+  setDeliverableStatus: (id: string, status: string) =>
+    request<{ ok: boolean }>(`${BASE}/deliverables/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  evidence: (taskId?: string) =>
+    request<{ evidence: DevHubEvidence[] }>(
+      `${BASE}/evidence${taskId ? `?taskId=${encodeURIComponent(taskId)}` : ''}`,
+    ),
+  createEvidence: (body: {
+    taskId: string
+    kind: string
+    strength?: string
+    summary: string
+    sourcePath?: string
+    sourceCommand?: string
+    sourceUrl?: string
+  }) => request<DevHubEvidence>(`${BASE}/evidence`, { method: 'POST', body: JSON.stringify(body) }),
+
+  risks: (status?: string) =>
+    request<{ risks: DevHubRisk[] }>(`${BASE}/risks${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  createRisk: (body: { title: string; severity?: string; detail?: string; mitigation?: string }) =>
+    request<DevHubRisk>(`${BASE}/risks`, { method: 'POST', body: JSON.stringify(body) }),
+  setRiskStatus: (id: string, status: string) =>
+    request<{ ok: boolean }>(`${BASE}/risks/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  decisions: (status?: string) =>
+    request<{ decisions: DevHubDecision[] }>(
+      `${BASE}/decisions${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+    ),
+  createDecision: (body: { title: string; rationale?: string; alternatives?: string }) =>
+    request<DevHubDecision>(`${BASE}/decisions`, { method: 'POST', body: JSON.stringify(body) }),
+  setDecisionStatus: (id: string, status: string) =>
+    request<{ ok: boolean }>(`${BASE}/decisions/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  events: (after?: number, limit = 100) => {
+    const params = new URLSearchParams()
+    if (after) params.set('after', String(after))
+    params.set('limit', String(limit))
+    return request<{ events: DevHubEvent[]; total: number }>(`${BASE}/events?${params}`)
+  },
+  search: (q: string) =>
+    request<{ query: string; hits: DevHubSearchHit[] }>(`${BASE}/search?q=${encodeURIComponent(q)}`),
 }

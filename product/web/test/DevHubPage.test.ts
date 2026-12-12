@@ -26,11 +26,14 @@ test('DevHubPage 走按域客户端，不绕过 lib/api 直连 fetch', () => {
   assert.doesNotMatch(SOURCE, /fetch\(/)
 })
 
-test('DevHubPage 八个分区齐备，未接线的分区如实标未接入', () => {
+test('DevHubPage 八个分区齐备，D3 管理面已接真接口、D4 仍如实留位', () => {
   for (const key of ['overview', 'phases', 'workstreams', 'tasks', 'deliverables', 'evidence', 'risks', 'decisions']) {
     assert.ok(SOURCE.includes(`key: '${key}'`), `缺分区 ${key}`)
   }
-  assert.match(SOURCE, /D3\/D4 接入/, '未接线分区必须说明是占位，不做假控件')
+  assert.match(SOURCE, /devhub\.createPhase\(/, '阶段分区必须真调建表接口')
+  assert.match(SOURCE, /devhub\.createRisk\(/, '风险分区必须真调接口')
+  assert.match(SOURCE, /devhub\.updateTaskState\(/, '任务分区必须能改状态')
+  assert.match(SOURCE, /D4 的自动化数据接入/, 'D4 未接线部分必须注明，不做假控件')
 })
 
 test('DevHubPage 不碰阅读主链路：不 import 阅读器、不读写阅读设置', () => {

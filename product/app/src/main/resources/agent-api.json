@@ -1821,7 +1821,167 @@
         "ownerRef": "可选，认领人标识"
       },
       "response": "201 + 完整任务对象；标题空/优先级或 ownerKind 不认识 → 400 invalid_devhub_task"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/search",
+      "write": false,
+      "group": "研发",
+      "purpose": "全库搜索：一个 q 覆盖任务（标题/说明）、交付物（描述/路径）、证据（摘要/路径），各回最多 50 条并带 entityType 便于前端分组",
+      "response": "{query, hits:[{entityType,id,title,snippet,state}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/tasks/{id}/state",
+      "write": true,
+      "group": "研发",
+      "purpose": "就地改任务三轴（执行/交付/质量）：只更新传了值的轴，三轴分列存储不合并；返回更新后的任务，任务不存在 → 404",
+      "response": "{execState?,deliverableState?,qualityState?,blockedReason?} → 完整任务对象；非法取值 → 400 invalid_devhub_payload"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/tasks/{id}/dependencies",
+      "write": false,
+      "group": "研发",
+      "purpose": "任务依赖列表：该任务依赖谁、依赖类型（默认 BLOCKS）",
+      "response": "{dependencies:[{taskId,dependsOnTaskId,kind}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/tasks/{id}/dependencies",
+      "write": true,
+      "group": "研发",
+      "purpose": "登记任务依赖：两端任务都必须未删、不能依赖自己；同一对重复登记即覆盖 kind",
+      "response": "201 + {dependencies:[...]}；任务不存在 → 400 invalid_devhub_payload"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/phases",
+      "write": false,
+      "group": "研发",
+      "purpose": "阶段列表：按 seq 排序，服务于看板「阶段」分区",
+      "response": "{phases:[{id,projectId,name,status,seq,createdAt,updatedAt}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/phases",
+      "write": true,
+      "group": "研发",
+      "purpose": "新建阶段：名非空、seq 缺省 0，写 phase + created 事件",
+      "response": "201 + 阶段对象"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/workstreams",
+      "write": false,
+      "group": "研发",
+      "purpose": "流水线列表：可按 phaseId 过滤，服务于看板「流水线」分区",
+      "response": "{workstreams:[{id,projectId,phaseId,name,status,createdAt,updatedAt}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/workstreams",
+      "write": true,
+      "group": "研发",
+      "purpose": "新建流水线：名非空、可挂阶段，写 workstream + created 事件",
+      "response": "201 + 流水线对象"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/deliverables",
+      "write": false,
+      "group": "研发",
+      "purpose": "交付物列表：可按 taskId 过滤，含类型、路径、状态",
+      "response": "{deliverables:[{id,projectId,taskId,kind,status,path,description,createdAt,updatedAt}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/deliverables",
+      "write": true,
+      "group": "研发",
+      "purpose": "登记交付物：任务必须存在，kind 限 DOC/CODE/BUILD/DATA/REPORT/OTHER；写 deliverable + created 事件",
+      "response": "201 + 交付物对象；任务不存在或 kind 非法 → 400 invalid_devhub_payload"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/deliverables/{id}/status",
+      "write": true,
+      "group": "研发",
+      "purpose": "交付物状态收口：PLANNED/IN_PROGRESS/DONE/CANCELLED（这些表没有 deleted_at 列，取消用状态表达）",
+      "response": "{status} → {ok}; 未命中 → 404 deliverable_not_found"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/evidence",
+      "write": false,
+      "group": "研发",
+      "purpose": "证据列表：可按 taskId 过滤，每条带 kind/strength/摘要/来源路径与命令",
+      "response": "{evidence:[{id,projectId,taskId,kind,strength,summary,sourcePath,sourceCommand,sourceUrl,capturedAt,createdAt}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/evidence",
+      "write": true,
+      "group": "研发",
+      "purpose": "挂证据：任务必须存在，strength 限 A/B/C/D、kind 限 COMMAND/FILE/URL/SCREENSHOT/REPORT；写 evidence + captured 事件",
+      "response": "201 + 证据对象；非法输入 → 400 invalid_devhub_payload"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/risks",
+      "write": false,
+      "group": "研发",
+      "purpose": "风险列表：可按 status 过滤，服务于看板「风险」分区",
+      "response": "{risks:[{id,projectId,title,severity,status,detail,mitigation,createdAt,updatedAt}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/risks",
+      "write": true,
+      "group": "研发",
+      "purpose": "记风险：标题非空、severity 限 LOW/MEDIUM/HIGH/CRITICAL；写 risk + raised 事件",
+      "response": "201 + 风险对象"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/risks/{id}/status",
+      "write": true,
+      "group": "研发",
+      "purpose": "风险状态收口：OPEN/MITIGATED/CLOSED/ACCEPTED；写 status 事件",
+      "response": "{status} → {ok}; 未命中 → 404 risk_not_found"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/decisions",
+      "write": false,
+      "group": "研发",
+      "purpose": "决策列表：可按 status 过滤，服务于看板「决策」分区",
+      "response": "{decisions:[{id,projectId,title,rationale,alternatives,status,decidedAt,createdAt,updatedAt}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/decisions",
+      "write": true,
+      "group": "研发",
+      "purpose": "记决策：标题非空、理由与备选可空；写 decision + proposed 事件",
+      "response": "201 + 决策对象"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/decisions/{id}/status",
+      "write": true,
+      "group": "研发",
+      "purpose": "决策状态收口：PROPOSED/ACCEPTED/REJECTED/SUPERSEDED；ACCEPTED 时记 decidedAt",
+      "response": "{status} → {ok}; 未命中 → 404 decision_not_found"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/events",
+      "write": false,
+      "group": "研发",
+      "purpose": "事件流：append-only，按 created_at 升序，after 传游标（上次最大 created_at）增量拉取，limit 默认 100 上限 500",
+      "response": "{events:[{id,projectId,entityType,entityId,kind,actor,payloadJson,createdAt}], total}"
     }
   ],
-  "count": 160
+  "count": 180
 }

@@ -49,7 +49,20 @@ import { brand } from './domains/brand'
 import { system } from './domains/system'
 import { feedback } from './domains/feedback'
 import { devhub } from './domains/devhub'
-export type { DevHubHealth, DevHubTask, DevHubTaskWriteRequest } from './domains/devhub'
+export type {
+  DevHubHealth,
+  DevHubTask,
+  DevHubTaskWriteRequest,
+  DevHubTaskStateRequest,
+  DevHubPhase,
+  DevHubWorkstream,
+  DevHubDeliverable,
+  DevHubEvidence,
+  DevHubRisk,
+  DevHubDecision,
+  DevHubEvent,
+  DevHubSearchHit,
+} from './domains/devhub'
 
 import type { SearchStreamEvent } from './types'
 
