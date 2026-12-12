@@ -1120,3 +1120,14 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 体积预算 | **6 项通过 / 0 失败** | `node product/tools/verify/bundle-budget-check.mjs`；入口 JS gzip 194,951 B / 上限 200,000 B；全部 JS 618,081 B / 640,000 B（12 chunk）；CSS 44,371 B / 48,000 B |
 | dev server | **可用** | `npx vite --port 5399 --host 127.0.0.1`：`VITE v8.4.1 ready in 3322 ms`，`/` 返回 200（1,205 B），`/src/main.tsx` 经 plugin-react 6 转换并注入 `@vite/client` + react-refresh |
 | 环境要求 | **Node ≥ 20.19** | `product/package.json` 的 `engines.node` 由 `>=20.0.0` 抬到 `>=20.19.0`（Vite 8 硬要求）；CI 各 workflow 为 `node-version: '22'`，`product/.nvmrc`=22，实测本机 v24.18.0 |
+## DevHub（研发管理台）D1–D5 实测（2026-12-13）
+
+| 项 | 数字 | 口径/命令 |
+|---|---|---|
+| 后端测试 | 1396 tests / 187 classes / 0 失败 | `cd product && ./gradlew :app:test --no-daemon` |
+| 前端测试 | 1640 tests / 0 失败 | `npm --prefix product/web test` |
+| 端点 | 187 条 / 20 组 | `agent-api.json` 的 `count`；`npm --prefix product run docs:api` |
+| 迁移 | v4（D1–D3）→ v5（D4 `devhub_agent_run`） | `product/app/src/main/kotlin/io/legado/data/SchemaVersion.kt` |
+| devhub 表 | 13 张（`devhub_*`） | `SchemaVersionTest` 建表断言 |
+| 导出/恢复 | 同版本才恢复；版本不符 400 | `ApiRoutesHttpTest` D5 用例 |
+| manifest | 同路径跳过；一律待核验（deliverable=PLANNED、evidence=C） | `devhub D5 export import ...` 用例 |
