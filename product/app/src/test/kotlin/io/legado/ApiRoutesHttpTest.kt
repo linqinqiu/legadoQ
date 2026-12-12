@@ -30,6 +30,7 @@ import io.legado.model.ContentRequest
 import io.legado.model.CachedChaptersResponse
 import io.legado.model.CachedChapterTextsResponse
 import io.legado.data.Database
+import io.legado.data.SchemaVersion
 import io.legado.data.cacheBookContent
 import io.legado.data.saveBookshelf
 import io.legado.data.saveTocCache
@@ -86,6 +87,56 @@ class ApiRoutesHttpTest {
             val about = client.get("/api/about").body<AboutInfo>()
             assertEquals(BuildInfo.version, about.version)
             assertEquals(BuildInfo.buildNumber, about.build)
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun `devhub health and tasks endpoints`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-devhub", ".sqlite").toString()
+        val tempDir = Files.createTempDirectory("legado-routes-devhub-covers")
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
+                coverCacheDirectory = tempDir
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                    runCatching { tempDir.toFile().deleteRecursively() }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+
+            val healthResp = client.get("/api/devhub/health")
+            assertEquals(HttpStatusCode.OK, healthResp.status)
+            val health = healthResp.body<io.legado.model.DevHubHealth>()
+            assertEquals(SchemaVersion.TARGET, health.schemaVersion)
+            assertEquals(SchemaVersion.DEVHUB, health.devhubVersion)
+            assertEquals(0, health.tasks)
+
+            val createdResp = client.post("/api/devhub/tasks") {
+                contentType(ContentType.Application.Json)
+                setBody(io.legado.model.DevHubTaskWriteRequest(title = "接线验证", priority = "P1"))
+            }
+            assertEquals(HttpStatusCode.Created, createdResp.status)
+            val created = createdResp.body<io.legado.model.DevHubTask>()
+            assertEquals("接线验证", created.title)
+
+            val list = client.get("/api/devhub/tasks").body<io.legado.model.DevHubTaskList>()
+            assertEquals(1, list.total)
+            assertEquals(1, list.tasks.size)
+
+            val bad = client.post("/api/devhub/tasks") {
+                contentType(ContentType.Application.Json)
+                setBody(io.legado.model.DevHubTaskWriteRequest(title = "  "))
+            }
+            assertEquals(HttpStatusCode.BadRequest, bad.status)
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }

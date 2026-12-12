@@ -48,6 +48,8 @@ import { backup } from './domains/backup'
 import { brand } from './domains/brand'
 import { system } from './domains/system'
 import { feedback } from './domains/feedback'
+import { devhub } from './domains/devhub'
+export type { DevHubHealth, DevHubTask, DevHubTaskWriteRequest } from './domains/devhub'
 
 import type { SearchStreamEvent } from './types'
 
@@ -84,6 +86,7 @@ export {
   brand,
   system,
   feedback,
+  devhub,
 }
 
 /** 流式搜索：WebSocket 推事件。保持旧签名（keyword, sourceIds, onEvent, onError, onClose）。

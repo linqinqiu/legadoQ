@@ -4,6 +4,7 @@ import io.legado.backup.BackupStore
 import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
 import io.legado.data.Database
+import io.legado.data.DevHubRepository
 import io.legado.data.MentionsWarmer
 import io.legado.data.deleteExpiredScriptCache
 import io.legado.data.getCookieForUrl
@@ -35,6 +36,8 @@ class AppContainer private constructor(
     val externalLogin: ExternalBrowserLogin,
     val debugger: SourceDebugger,
     val feedbackService: FeedbackService,
+    /** DevHub 研发管理独立域（D2 起）：只经 HTTP 层使用，不参与阅读/书源任何路径。 */
+    val devHub: DevHubRepository,
     private val log: (String) -> Unit,
 ) {
     private val started = AtomicBoolean(false)
@@ -119,6 +122,7 @@ class AppContainer private constructor(
                     externalLogin = externalLogin,
                     debugger = debugger,
                     feedbackService = feedbackService,
+                    devHub = DevHubRepository(db),
                     log = log,
                 )
             } catch (error: Throwable) {

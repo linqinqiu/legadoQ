@@ -300,4 +300,33 @@ class SchemaVersionTest {
             fixture.close()
         }
     }
+
+    @Test
+    fun `v3 升到 v4 只建 DevHub 表，阅读数据原样保留`() {
+        val fixture = fixture("legado-schema-devhub")
+        try {
+            val db = fixture.connection
+            db.exec("create table bookshelf(title text)")
+            db.exec("insert into bookshelf(title) values('旧书')")
+            db.exec("pragma user_version = ${SchemaVersion.IDENTITY_REPAIR}")
+
+            val version = db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.DEVHUB) }
+
+            assertEquals(SchemaVersion.DEVHUB, version)
+            assertEquals("v4 不该动既有数据", 1L, db.countOf("bookshelf"))
+            listOf("devhub_event", "devhub_task").forEach { table ->
+                assertTrue("v4 应建出 $table", table in db.tables())
+            }
+            assertTrue("devhub_task 至少要能放开标题", "title" in db.columns("devhub_task"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    private fun Connection.tables(): Set<String> =
+        createStatement().use { st ->
+            st.executeQuery("select name from sqlite_master where type = 'table'").use { rs ->
+                buildSet { while (rs.next()) add(rs.getString(1)) }
+            }
+        }
 }

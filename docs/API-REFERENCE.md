@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：157 · 生成时间：2026-12-05
+> 版本：0.5.0 · 端点数：160 · 生成时间：2026-12-12
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -34,7 +34,8 @@
 | 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| **合计** | **157** |
+| 研发 | 3 |
+| **合计** | **160** |
 
 ## 目录（1）
 
@@ -287,4 +288,12 @@
 |---|---|---|---|
 | POST | `/api/feedback` | 是 | 匿名提交一条建议；Ktor 中转到 Supabase，不落本地库。未配置中转时回 409，界面回退 GitHub Issue；请求体：category=bug / feature / general / question，content=1–2000 字，contact=可选，最多 200 字，仅用于回复此条建议，tokenHash=前端本地随机 token 的 SHA-256，64 位小写十六进制 |
 | GET | `/api/feedback/mine` | 否 | 按请求头 x-feedback-token（64 位小写十六进制）查回自己提交的建议；Supabase RLS 只放行 token 匹配的行 |
+
+## 研发（3）
+
+| 方法 | 路径 | 写门 | 说明 |
+|---|---|---|---|
+| GET | `/api/devhub/health` | 否 | DevHub 健康探针：库版本、DevHub 数据形状版本、库文件路径与未删除任务数。界面首屏用它区分「表没建成」与「还没有任务」 |
+| GET | `/api/devhub/tasks` | 否 | 研发任务列表：按 phaseId / workstreamId / execState 过滤、按更新时间倒序，limit 默认 200 上限 500；只回未软删的任务 |
+| POST | `/api/devhub/tasks` | 是 | 新建一条研发任务：校验标题/优先级/归属方后，在同一个写事务里落 task + created 事件；项目行不存在时自动补默认项目；请求体：title=必填，非空、不超过 200 字，detail=可选，任务说明，priority=P0 / P1 / P2 / P3，默认 P2，phaseId=可选，所属阶段，workstreamId=可选，所属工作流，ownerKind=HUMAN / AGENT，默认 HUMAN，ownerRef=可选，认领人标识 |
 

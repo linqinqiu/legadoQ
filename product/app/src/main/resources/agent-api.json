@@ -1,7 +1,7 @@
 {
   "service": "legadoQ",
   "version": "0.5.0",
-  "scope": "全量：这台服务对外暴露的每一条端点都在这里（书源管理 / 发现页 / 搜索 / 登录与凭据 / 内置浏览器 / 阅读 / 书架 / 离线缓存 / 分章规则 / 净化规则 / 图片与媒体 / 进度与笔记 / 朗读 / RSS / 书源订阅 / 备份 / 系统 / 反馈）。每条按 group 归类。",
+  "scope": "全量：这台服务对外暴露的每一条端点都在这里（书源管理 / 发现页 / 搜索 / 登录与凭据 / 内置浏览器 / 阅读 / 书架 / 离线缓存 / 分章规则 / 净化规则 / 图片与媒体 / 进度与笔记 / 朗读 / RSS / 书源订阅 / 备份 / 系统 / 反馈 / 研发看板）。每条按 group 归类。",
   "howToConnect": {
     "baseUrl": "http://127.0.0.1:1234",
     "auth": "默认不设身份；显式设置 LEGADO_ACCESS_TOKEN 后，非回环来源必须带 Authorization: Bearer <token> 或 ?token=<token>。写操作（write=true）从浏览器发起必须带与 Host 同源的 Origin 头；本机脚本或 AI 客户端不带 Origin 时放行。唯一反向例外是 WebSocket：那条把「没有 Origin」当作跨站拒掉。把 LEGADO_HOST 改成 0.0.0.0 等于把整个库的写权限交给局域网。",
@@ -1788,7 +1788,40 @@
       "group": "反馈",
       "purpose": "按请求头 x-feedback-token（64 位小写十六进制）查回自己提交的建议；Supabase RLS 只放行 token 匹配的行",
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/health",
+      "write": false,
+      "group": "研发",
+      "purpose": "DevHub 健康探针：库版本、DevHub 数据形状版本、库文件路径与未删除任务数。界面首屏用它区分「表没建成」与「还没有任务」",
+      "response": "{schemaVersion, devhubVersion, dbPath, tasks}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/tasks",
+      "write": false,
+      "group": "研发",
+      "purpose": "研发任务列表：按 phaseId / workstreamId / execState 过滤、按更新时间倒序，limit 默认 200 上限 500；只回未软删的任务",
+      "response": "{tasks:[{id,projectId,phaseId,workstreamId,title,detail,priority,ownerKind,ownerRef,execState,deliverableState,qualityState,blockedReason,deletedAt,createdAt,updatedAt}], total}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/tasks",
+      "write": true,
+      "group": "研发",
+      "purpose": "新建一条研发任务：校验标题/优先级/归属方后，在同一个写事务里落 task + created 事件；项目行不存在时自动补默认项目",
+      "body": {
+        "title": "必填，非空、不超过 200 字",
+        "detail": "可选，任务说明",
+        "priority": "P0 / P1 / P2 / P3，默认 P2",
+        "phaseId": "可选，所属阶段",
+        "workstreamId": "可选，所属工作流",
+        "ownerKind": "HUMAN / AGENT，默认 HUMAN",
+        "ownerRef": "可选，认领人标识"
+      },
+      "response": "201 + 完整任务对象；标题空/优先级或 ownerKind 不认识 → 400 invalid_devhub_task"
     }
   ],
-  "count": 157
+  "count": 160
 }

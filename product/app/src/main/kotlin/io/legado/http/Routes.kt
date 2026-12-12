@@ -65,6 +65,7 @@ fun Route.apiRoutes(container: AppContainer) {
         readerRoutes(container.database)
         ttsRoutes(container.edgeTts, container.ttsSessions)
         feedbackRoutes(container.feedbackService)
+        devHubRoutes(container.devHub)
     }
 }
 

@@ -15,7 +15,7 @@ import { PAGES, PRIMARY_PAGES, pageFromHash } from '../src/lib/pageMeta.ts'
 test('页面表覆盖全部一级目的地，顺序就是顶栏顺序', () => {
   assert.deepEqual(
     PAGES.map(item => item.key),
-    ['library', 'shelf', 'sources', 'explore', 'subscriptions', 'settings', 'reader'],
+    ['library', 'shelf', 'sources', 'explore', 'subscriptions', 'settings', 'devhub', 'reader'],
   )
   assert.equal(new Set(PAGES.map(item => item.key)).size, PAGES.length, 'key 不能重复')
 })

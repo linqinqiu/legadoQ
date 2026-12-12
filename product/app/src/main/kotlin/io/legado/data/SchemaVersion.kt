@@ -35,8 +35,11 @@ object SchemaVersion {
     /** 修正 v2 按书名/作者自动归并：多内容作品拆回独立作品。 */
     const val IDENTITY_REPAIR = 3
 
+    /** DevHub 研发管理独立域：11 张实体表 + 1 张关系表（只建表，不碰既有表）。 */
+    const val DEVHUB = 4
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = IDENTITY_REPAIR
+    const val TARGET = DEVHUB
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -47,6 +50,7 @@ object SchemaVersion {
         BASELINE to ::baseline,
         UNIFIED_IDENTITY to ContentIdentityMigration::migrate,
         IDENTITY_REPAIR to ContentIdentityMigration::repairAutomaticMerges,
+        DEVHUB to DevHubMigration::createAll,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */

@@ -1,0 +1,189 @@
+/* 研发看板（DevHub）。独立域样式：只作用于 .devhub-*，不覆盖任何现有页面选择器。 */
+
+.devhub-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+
+.devhub-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.devhub-head h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+}
+
+.devhub-sub {
+  margin: 0;
+  color: var(--muted, #8b8b8b);
+  font-size: 0.9rem;
+}
+
+.devhub-refresh {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #3a3a3a);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.devhub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border, #333);
+  padding-bottom: 10px;
+}
+
+.devhub-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.devhub-tab.active {
+  background: var(--accent-soft, rgba(120, 160, 255, 0.16));
+  opacity: 1;
+}
+
+.devhub-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(220, 80, 80, 0.14);
+  color: #f0a0a0;
+  font-size: 0.9rem;
+}
+
+.devhub-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.devhub-card {
+  padding: 16px;
+  border: 1px solid var(--border, #333);
+  border-radius: 12px;
+}
+
+.devhub-card h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.devhub-kv {
+  margin: 10px 0 0;
+  display: grid;
+  gap: 6px;
+}
+
+.devhub-kv div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+
+.devhub-kv dt { color: var(--muted, #999); }
+.devhub-kv dd { margin: 0; }
+
+.devhub-ok { color: #6ad48a; }
+.devhub-bad { color: #e07a7a; }
+.devhub-path { word-break: break-all; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.devhub-hint { color: var(--muted, #999); font-size: 0.85rem; }
+
+.devhub-tasks {
+  margin-top: 4px;
+}
+
+.devhub-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.devhub-create input {
+  flex: 1 1 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #3a3a3a);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+
+.devhub-create select,
+.devhub-create button {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #3a3a3a);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.devhub-create button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.devhub-empty,
+.devhub-placeholder {
+  color: var(--muted, #999);
+}
+
+.devhub-task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.devhub-task {
+  padding: 12px 14px;
+  border: 1px solid var(--border, #333);
+  border-radius: 10px;
+}
+
+.devhub-task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.devhub-priority {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: rgba(120, 160, 255, 0.16);
+}
+
+.devhub-priority.p-P0 { background: rgba(220, 80, 80, 0.2); }
+.devhub-priority.p-P1 { background: rgba(230, 150, 60, 0.2); }
+
+.devhub-task-meta {
+  margin-top: 6px;
+  display: flex;
+  gap: 14px;
+  color: var(--muted, #999);
+  font-size: 0.82rem;
+}
+
+.devhub-task-detail {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}

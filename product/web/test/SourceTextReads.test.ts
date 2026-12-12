@@ -73,6 +73,9 @@ const BASELINE: Record<string, number> = {
   'src/features/bookshelf/LibraryPage.tsx': 2,
   'src/features/bookshelf/ShelfPage.tsx': 7,
   'src/features/explore/ExplorePage.tsx': 2,
+  // 2026-12-13：研发看板上线（DevHub D2），源码契约 2 处（页面 + 样式表），页面不引入 jsdom 依赖。
+  'src/features/devhub/DevHubPage.tsx': 1,
+  'src/features/devhub/devhub.css': 1,
   'src/features/reader/dialogs/BookSearchDialog.tsx': 3,
   'src/features/reader/dialogs/RefreshChaptersModal.tsx': 1,
   'src/features/reader/dialogs/TocDrawerHeader.tsx': 2,

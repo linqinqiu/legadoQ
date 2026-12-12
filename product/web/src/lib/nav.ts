@@ -1,6 +1,6 @@
 // 顶层导航的共享类型（0.8.2 结构重排从 main.tsx 挪出）
 
-export type Page = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'explore' | 'reader' | 'settings'
+export type Page = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'explore' | 'reader' | 'settings' | 'devhub'
 /** 不占导航栏、也不占整页的目的地。0.8.3 起只剩「替换净化规则」。 */
 export type PageDialogKind = 'rules'
 /**
