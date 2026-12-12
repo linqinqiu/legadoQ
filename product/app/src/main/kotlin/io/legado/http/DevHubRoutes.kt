@@ -8,6 +8,8 @@ import io.ktor.server.routing.*
 import io.legado.data.DevHubRepository
 import io.legado.model.ApiError
 import io.legado.model.DevHubAgentRunWriteRequest
+import io.legado.model.DevHubImportManifestRequest
+import io.legado.model.DevHubImportRequest
 import io.legado.model.DevHubDecisionWriteRequest
 import io.legado.model.DevHubDeliverableWriteRequest
 import io.legado.model.DevHubDependencyRequest
@@ -196,4 +198,21 @@ fun Route.devHubRoutes(repository: DevHubRepository) {
             ),
         )
     }
+    // ---------- D5：历史导入 / 导出恢复 ----------
+    get("/devhub/export") {
+        call.respond(repository.exportData())
+    }
+    post("/devhub/import") {
+        if (!call.requireSameOriginWrite()) return@post
+        call.invalid {
+            call.respond(repository.importData(call.receive<DevHubImportRequest>()))
+        }
+    }
+    post("/devhub/import-manifest") {
+        if (!call.requireSameOriginWrite()) return@post
+        call.invalid {
+            call.respond(HttpStatusCode.Created, repository.importManifest(call.receive<DevHubImportManifestRequest>()))
+        }
+    }
+
 }

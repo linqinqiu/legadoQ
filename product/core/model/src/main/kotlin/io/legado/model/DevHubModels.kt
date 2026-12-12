@@ -360,3 +360,54 @@ data class DevHubAutomation(
     val sync: DevHubSyncStatus,
     val at: Long,
 )
+
+// ==================== D5：历史导入 / 导出恢复 ====================
+
+/** 扫描脚本产出的一条历史成果（manifest 的一次确认）。 */
+@Serializable
+data class DevHubManifestItem(
+    val path: String,
+    val size: Long = 0,
+    val sha256: String = "",
+    val kind: String = "DOC",
+    val specialty: String = "ENG",
+    val firstCommit: String? = null,
+    val lastCommit: String? = null,
+    val lastDate: String? = null,
+)
+
+/** 只接受「人工确认过的 manifest」：脚本产出 → 人删改 → 提交这里。 */
+@Serializable
+data class DevHubImportManifestRequest(
+    val items: List<DevHubManifestItem> = emptyList(),
+)
+
+@Serializable
+data class DevHubImportManifestReceipt(
+    val created: Int,
+    val skipped: Int,
+    val taskId: String,
+)
+
+/**
+ * 全库导出：`schemaVersion` 必须与目标库当前版本一致才允许导入。
+ * `tables` 用 `JsonObject` 保留列类型（Long/Double/String/null 原样往返）。
+ */
+@Serializable
+data class DevHubExport(
+    val schemaVersion: Int,
+    val exportedAt: Long,
+    val tables: Map<String, List<kotlinx.serialization.json.JsonObject>>,
+)
+
+@Serializable
+data class DevHubImportRequest(
+    val schemaVersion: Int,
+    val exportedAt: Long = 0,
+    val tables: Map<String, List<kotlinx.serialization.json.JsonObject>> = emptyMap(),
+)
+
+@Serializable
+data class DevHubImportReceipt(
+    val imported: Map<String, Int>,
+)

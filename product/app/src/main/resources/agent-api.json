@@ -2013,7 +2013,31 @@
       "group": "研发",
       "purpose": "Agent 自报一条执行记录：写 devhub_agent_run + 事件，任务仅从 TODO/PAUSED/BLOCKED 推进到 DOING，绝不自动 DONE；commit 缺省时回执「已执行，未验收」",
       "response": "201 {run:{...}, verificationState, taskState}；400 invalid_devhub_payload"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/export",
+      "write": false,
+      "group": "研发",
+      "purpose": "导出全部 devhub_* 表为单个 JSON（schemaVersion=库当前版本，导出行按列名键存放，Long/字符串/null 原样往返）",
+      "response": "{schemaVersion,exportedAt,tables:{<表名>:[{<列>:值}]}}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/import",
+      "write": true,
+      "group": "研发",
+      "purpose": "整批替换导入导出的 JSON；schemaVersion 与当前库不一致时 400，禁止跨版本猜",
+      "response": "{imported:{<表名>:行数}}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/import-manifest",
+      "write": true,
+      "group": "研发",
+      "purpose": "导入人工确认过的历史成果 manifest（只写「待核验」，同路径跳过；不写「已验证」）",
+      "response": "{created,skipped,taskId}"
     }
   ],
-  "count": 184
+  "count": 187
 }

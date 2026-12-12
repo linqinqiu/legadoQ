@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：184 · 生成时间：2026-12-12
+> 版本：0.5.0 · 端点数：187 · 生成时间：2026-12-12
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -34,8 +34,8 @@
 | 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| 研发 | 27 |
-| **合计** | **184** |
+| 研发 | 30 |
+| **合计** | **187** |
 
 ## 目录（1）
 
@@ -289,7 +289,7 @@
 | POST | `/api/feedback` | 是 | 匿名提交一条建议；Ktor 中转到 Supabase，不落本地库。未配置中转时回 409，界面回退 GitHub Issue；请求体：category=bug / feature / general / question，content=1–2000 字，contact=可选，最多 200 字，仅用于回复此条建议，tokenHash=前端本地随机 token 的 SHA-256，64 位小写十六进制 |
 | GET | `/api/feedback/mine` | 否 | 按请求头 x-feedback-token（64 位小写十六进制）查回自己提交的建议；Supabase RLS 只放行 token 匹配的行 |
 
-## 研发（27）
+## 研发（30）
 
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
@@ -320,4 +320,7 @@
 | GET | `/api/devhub/sync-status` | 否 | 各数据源同步状态：GIT/TESTS/AGENT_RUN 三源，state 取 ok\|stale\|unavailable，失败只标该源不整页报错；前端 15–30s 轮询 |
 | GET | `/api/devhub/agent-runs` | 否 | Agent 执行记录（只追加、可信度 B），按 endedAt 倒序，limit 默认 50 上限 200 |
 | POST | `/api/devhub/agent-runs` | 是 | Agent 自报一条执行记录：写 devhub_agent_run + 事件，任务仅从 TODO/PAUSED/BLOCKED 推进到 DOING，绝不自动 DONE；commit 缺省时回执「已执行，未验收」 |
+| GET | `/api/devhub/export` | 否 | 导出全部 devhub_* 表为单个 JSON（schemaVersion=库当前版本，导出行按列名键存放，Long/字符串/null 原样往返） |
+| POST | `/api/devhub/import` | 是 | 整批替换导入导出的 JSON；schemaVersion 与当前库不一致时 400，禁止跨版本猜 |
+| POST | `/api/devhub/import-manifest` | 是 | 导入人工确认过的历史成果 manifest（只写「待核验」，同路径跳过；不写「已验证」） |
 

@@ -26,6 +26,8 @@ import io.legado.model.BookshelfItem
 import io.legado.model.BookshelfSourceSwitchRequest
 import io.legado.model.BookshelfStatusRequest
 import io.legado.model.BookshelfWriteRequest
+import io.legado.model.DevHubImportManifestReceipt
+import io.legado.model.DevHubImportReceipt
 import io.legado.model.ContentRequest
 import io.legado.model.CachedChaptersResponse
 import io.legado.model.CachedChapterTextsResponse
@@ -1184,6 +1186,76 @@ class ApiRoutesHttpTest {
             runCatching { covers.toFile().deleteRecursively() }
         }
     }
+    @Test
+    fun `devhub D5 export import preserves rows and manifest writes pending review only`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-devhub-d5", ".sqlite").toString()
+        val tempDir = Files.createTempDirectory("legado-routes-devhub-d5-covers")
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
+                coverCacheDirectory = tempDir
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                    runCatching { tempDir.toFile().deleteRecursively() }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+            suspend fun postJson(path: String, text: String) = client.post(path) {
+                contentType(ContentType.Application.Json)
+                setBody(text)
+            }
+
+            val task = client.post("/api/devhub/tasks") {
+                contentType(ContentType.Application.Json)
+                setBody(io.legado.model.DevHubTaskWriteRequest(title = "D5 导出样本"))
+            }.body<io.legado.model.DevHubTask>()
+
+            // 1. 导出：带 schemaVersion 与全表，任务行在
+            val exported = client.get("/api/devhub/export")
+            assertEquals(HttpStatusCode.OK, exported.status)
+            val exportText = exported.bodyAsText()
+            assertTrue(exportText.contains("\"schemaVersion\":${io.legado.data.SchemaVersion.TARGET}"))
+            assertTrue(exportText.contains("devhub_task"))
+            assertTrue(exportText.contains(task.id))
+
+            // 2. 同版本再导入：整批替换后数据仍在
+            val imported = postJson("/api/devhub/import", exportText)
+            assertEquals(HttpStatusCode.OK, imported.status)
+            val importedReceipt = imported.body<io.legado.model.DevHubImportReceipt>()
+            assertEquals(1, importedReceipt.imported["devhub_task"])
+            val reexported = client.get("/api/devhub/export").bodyAsText()
+            assertTrue("任务行必须原样回来", reexported.contains(task.id))
+
+            // 3. 版本不一致：拒绝跨版本猜
+            val mismatch = postJson("/api/devhub/import", """{"schemaVersion":1,"tables":{}}""")
+            assertEquals(HttpStatusCode.BadRequest, mismatch.status)
+
+            // 4. manifest：首轮建、二轮同路径跳过；状态为待核验
+            val manifest = """{"items":[
+                {"path":"docs/research/研究-示例-2026-12-01.md","sha256":"abcdef123456","kind":"DOC","specialty":"ENG","lastCommit":"abc1234"},
+                {"path":"docs/research/研究-示例-2026-12-01.md","sha256":"abcdef123456","kind":"DOC","specialty":"ENG"}
+            ]}"""
+            val first = postJson("/api/devhub/import-manifest", manifest)
+            assertEquals(HttpStatusCode.Created, first.status)
+            val receipt = first.body<io.legado.model.DevHubImportManifestReceipt>()
+            assertEquals(1, receipt.created)
+            assertEquals(1, receipt.skipped)
+            assertEquals("task-hist-import", receipt.taskId)
+            val second = postJson("/api/devhub/import-manifest", manifest)
+            val secondReceipt = second.body<io.legado.model.DevHubImportManifestReceipt>()
+            assertEquals(0, secondReceipt.created)
+            assertEquals(2, secondReceipt.skipped)
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
 }
 
 /** 只服务这条判据的回包形状；产品模型里没有它们（写入/删除走的是 Map 回包）。 */

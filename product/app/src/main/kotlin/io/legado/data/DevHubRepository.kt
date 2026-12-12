@@ -11,8 +11,29 @@ import io.legado.devhub.JUnitReportParser
 import io.legado.model.*
 import io.legado.model.DevHubTask
 import io.legado.model.DevHubTaskList
+import io.legado.model.DevHubExport
+import io.legado.model.DevHubImportReceipt
+import io.legado.model.DevHubImportRequest
+import io.legado.model.DevHubImportManifestReceipt
+import io.legado.model.DevHubImportManifestRequest
+import io.legado.model.DevHubManifestItem
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import io.legado.model.DevHubTaskWriteRequest
 import java.util.UUID
+
+/** D5 导出/导入涉及的表（父表在前）。 */
+private object D5Tables {
+    const val HIST_TASK_ID = "task-hist-import"
+    val EXPORT_TABLES = listOf(
+        "devhub_project", "devhub_phase", "devhub_workstream", "devhub_task",
+        "devhub_deliverable", "devhub_evidence", "devhub_risk", "devhub_decision",
+        "devhub_snapshot", "devhub_attachment", "devhub_task_dependency",
+        "devhub_agent_run", "devhub_event",
+    )
+}
 
 /**
  * DevHub 领域服务：事务边界、事件写入、入参校验都在这里，HTTP 层只做解析与回包。
@@ -468,4 +489,165 @@ class DevHubRepository(
             at = now,
         )
     }
+    // ==================== D5：历史导入 / 导出恢复 ====================
+
+    /** 导出全部 devhub_* 行；`schemaVersion` 取库当前版本，导入时据此拒绝跨版本猜。 */
+    fun exportData(now: Long = System.currentTimeMillis()): DevHubExport = db.connect { connection ->
+        val tables = D5Tables.EXPORT_TABLES.associateWith { table ->
+            connection.createStatement().use { st ->
+                st.executeQuery("select * from $table").use { rs ->
+                    val meta = rs.metaData
+                    val columns = (1..meta.columnCount).map { meta.getColumnLabel(it) }
+                    buildList {
+                        while (rs.next()) {
+                            add(JsonObject(columns.associateWith { col -> rs.jsonValue(col) }))
+                        }
+                    }
+                }
+            }
+        }
+        DevHubExport(schemaVersion = SchemaVersion.current(connection), exportedAt = now, tables = tables)
+    }
+
+    /** 导入：版本必须与当前库一致；整批替换，失败由 `Database.write` 回滚。 */
+    fun importData(request: DevHubImportRequest): DevHubImportReceipt = db.write { connection ->
+        val current = SchemaVersion.current(connection)
+        require(request.schemaVersion == current) {
+            "导出文件 schemaVersion=${request.schemaVersion} 与当前库 $current 不一致，拒绝跨版本导入"
+        }
+        D5Tables.EXPORT_TABLES.asReversed().forEach { table ->
+            connection.createStatement().use { it.executeUpdate("delete from $table") }
+        }
+        val counts = LinkedHashMap<String, Int>()
+        for (table in D5Tables.EXPORT_TABLES) {
+            val rows = request.tables[table].orEmpty()
+            if (rows.isEmpty()) {
+                counts[table] = 0
+                continue
+            }
+            val columns = rows.first().keys.toList()
+            require(rows.all { it.keys.size == columns.size }) { "表 $table 的行列数不一致" }
+            val sql = "insert into $table (${columns.joinToString(",")}) values (${columns.joinToString(",") { "?" }})"
+            connection.prepareStatement(sql).use { st ->
+                for (row in rows) {
+                    columns.forEachIndexed { index, column -> bindJson(st, index + 1, row[column]) }
+                    st.addBatch()
+                }
+                st.executeBatch()
+            }
+            counts[table] = rows.size
+        }
+        DevHubImportReceipt(imported = counts)
+    }
+
+    /**
+     * 历史成果导入：只接受人工确认过的 manifest；一律写成「待核验」，**绝不写「已验证」**。
+     * 同路径重复导入直接跳过（sha256 不参与去重，路径就是身份）。
+     */
+    fun importManifest(request: DevHubImportManifestRequest): DevHubImportManifestReceipt {
+        val now = now()
+        val items = request.items
+        require(items.isNotEmpty()) { "manifest 为空，无可导入内容" }
+        items.forEach { item ->
+            val path = item.path.trim()
+            require(path.isNotEmpty()) { "manifest 条目 path 不能为空" }
+            require(!path.startsWith("/") && !path.contains("..")) { "manifest 条目路径必须是仓库相对路径：$path" }
+            require(item.kind.uppercase() in DELIVERABLE_KINDS) { "manifest 条目 kind 只能是 ${DELIVERABLE_KINDS.joinToString("/")}：$path" }
+        }
+        return db.write { connection ->
+            DevHubDao.ensureProject(connection, now)
+            val histTask = DevHubDao.findTask(connection, D5Tables.HIST_TASK_ID) ?: DevHubTask(
+                id = D5Tables.HIST_TASK_ID,
+                projectId = DevHubDao.DEFAULT_PROJECT_ID,
+                phaseId = null,
+                workstreamId = null,
+                title = "历史成果（自动导入，待核验）",
+                detail = "由 product/scripts/devhub-scan.mjs 生成的 manifest 导入；每条成果的核验状态一律为待核验。",
+                priority = "P2",
+                ownerKind = "HUMAN",
+                ownerRef = "devhub-scan",
+                createdAt = now,
+                updatedAt = now,
+            ).also {
+                DevHubDao.insertTask(connection, it)
+                DevHubDao.insertEvent(connection, it.projectId, "task", it.id, "created", "devhub-scan", now)
+            }
+            val seen = connection.createStatement().use { st ->
+                st.executeQuery("select source_path from devhub_evidence where task_id = '${D5Tables.HIST_TASK_ID}'").use { rs ->
+                    buildSet { while (rs.next()) add(rs.getString(1)) }
+                }
+            }.toMutableSet()
+            var created = 0
+            var skipped = 0
+            for (item in items) {
+                val path = item.path.trim()
+                if (!seen.add(path)) {
+                    skipped++
+                    continue
+                }
+                val id = UUID.randomUUID().toString()
+                val deliverable = DevHubDeliverable(
+                    id = id,
+                    projectId = DevHubDao.DEFAULT_PROJECT_ID,
+                    taskId = D5Tables.HIST_TASK_ID,
+                    kind = item.kind.uppercase(),
+                    status = "PLANNED",
+                    path = path,
+                    description = "历史成果（待核验）：${item.specialty} · ${item.lastDate ?: "时间未知"} · sha256=${item.sha256.take(12)}",
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                DevHubDao.insertDeliverable(connection, deliverable)
+                DevHubDao.insertEvidence(
+                    connection,
+                    DevHubEvidence(
+                        id = UUID.randomUUID().toString(),
+                        projectId = DevHubDao.DEFAULT_PROJECT_ID,
+                        taskId = D5Tables.HIST_TASK_ID,
+                        kind = "FILE",
+                        strength = "C",
+                        summary = "历史文档：${path.substringAfterLast('/')}（导入时未复核，核验列默认空）",
+                        sourcePath = path,
+                        sourceCommand = item.lastCommit?.let { "git show $it" } ?: "",
+                        sourceUrl = "",
+                        capturedAt = now,
+                        createdAt = now,
+                    ),
+                )
+                created++
+            }
+            DevHubDao.insertEvent(connection, DevHubDao.DEFAULT_PROJECT_ID, "task", D5Tables.HIST_TASK_ID, "import:$created", "devhub-scan", now)
+            DevHubImportManifestReceipt(created = created, skipped = skipped, taskId = D5Tables.HIST_TASK_ID)
+        }
+    }
+
+    private fun java.sql.ResultSet.jsonValue(column: String): JsonElement = when (val value = getObject(column)) {
+        null -> JsonNull
+        is Long -> JsonPrimitive(value)
+        is Int -> JsonPrimitive(value)
+        is Short -> JsonPrimitive(value)
+        is Double -> JsonPrimitive(value)
+        is Float -> JsonPrimitive(value.toDouble())
+        is Boolean -> JsonPrimitive(value)
+        else -> JsonPrimitive(value.toString())
+    }
+
+    private fun bindJson(st: java.sql.PreparedStatement, index: Int, element: JsonElement?) {
+        when {
+            element == null || element is JsonNull -> st.setObject(index, null)
+            element is JsonPrimitive && element.isString -> st.setString(index, element.content)
+            element is JsonPrimitive -> {
+                val text = element.content
+                val asLong = text.toLongOrNull()
+                val asDouble = text.toDoubleOrNull()
+                when {
+                    asLong != null -> st.setLong(index, asLong)
+                    asDouble != null -> st.setDouble(index, asDouble)
+                    else -> st.setString(index, text)
+                }
+            }
+            else -> st.setString(index, element.toString())
+        }
+    }
+
 }
