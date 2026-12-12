@@ -201,3 +201,18 @@
 .devhub-event-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; display: grid; gap: 4px; }
 .devhub-event-list time { color: var(--ink-3, #777); margin-right: 6px; }
 .devhub-task-meta select, .devhub-list select { padding: 2px 4px; border-radius: 4px; }
+
+/* ==================== D4 自动化面板 ==================== */
+
+.devhub-automation { display: grid; gap: 12px; }
+.devhub-sync-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.devhub-sync { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line, #e3ded4); background: var(--surface, #fffdf8); font-size: 12px; }
+.devhub-sync time { color: var(--ink-3, #777); }
+.devhub-sync-ok { border-color: #2f7d4f; color: #2f7d4f; }
+.devhub-sync-stale { border-color: #a8641a; color: #a8641a; }
+.devhub-sync-off { border-style: dashed; color: var(--ink-3, #777); }
+.devhub-auto-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.devhub-auto-card { border: 1px solid var(--line, #e3ded4); border-radius: 12px; padding: 12px 14px; background: var(--surface, #fffdf8); }
+.devhub-auto-card h2 { margin: 0 0 8px; font-size: 15px; }
+.devhub-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, #e3ded4); font-size: 12px; color: var(--ink-3, #777); }
+.devhub-badge-warn { border-color: #a8641a; color: #a8641a; }

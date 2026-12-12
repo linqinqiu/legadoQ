@@ -327,6 +327,30 @@ class SchemaVersionTest {
         }
     }
 
+    @Test
+    fun `v4 升到 v5 只建 Agent 执行表，人管理的 DevHub 表原样保留`() {
+        val fixture = fixture("legado-schema-agent-run")
+        try {
+            val db = fixture.connection
+            // 真实旧库底子：基线表在、后续补的列还没有（与「万级数据量」那棵树同形）
+            db.createLegacyShape()
+            db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.DEVHUB) }
+            db.exec("insert into devhub_project(id,name,goal,created_at,updated_at) values('legadoq','LegadoQ','',1,1)")
+
+            val version = db.inTransaction { SchemaVersion.migrate(db, target = SchemaVersion.AGENT_RUN) }
+
+            assertEquals(SchemaVersion.AGENT_RUN, version)
+            assertTrue("v5 应建出 devhub_agent_run", "devhub_agent_run" in db.tables())
+            assertEquals("v5 不该动 DevHub 业务数据", 1L, db.countOf("devhub_project"))
+            listOf(
+                "id", "agent_id", "task_id", "files_json", "commit_ref", "tests_json",
+                "incomplete_json", "risks_json", "confidence", "started_at", "ended_at",
+            ).forEach { column -> assertTrue("devhub_agent_run 缺列 $column", column in db.columns("devhub_agent_run")) }
+        } finally {
+            fixture.close()
+        }
+    }
+
     private fun Connection.tables(): Set<String> =
         createStatement().use { st ->
             st.executeQuery("select name from sqlite_master where type = 'table'").use { rs ->

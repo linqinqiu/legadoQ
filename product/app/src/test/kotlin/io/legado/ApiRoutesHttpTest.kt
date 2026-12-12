@@ -117,7 +117,7 @@ class ApiRoutesHttpTest {
             assertEquals(HttpStatusCode.OK, healthResp.status)
             val health = healthResp.body<io.legado.model.DevHubHealth>()
             assertEquals(SchemaVersion.TARGET, health.schemaVersion)
-            assertEquals(SchemaVersion.DEVHUB, health.devhubVersion)
+            assertEquals(SchemaVersion.TARGET, health.devhubVersion)
             assertEquals(0, health.tasks)
 
             val createdResp = client.post("/api/devhub/tasks") {
@@ -219,6 +219,104 @@ class ApiRoutesHttpTest {
             val events = client.get("/api/devhub/events").body<io.legado.model.DevHubEventList>()
             assertTrue("每次写操作都应落事件，实际 ${events.total}", events.total >= 10)
             assertTrue(events.events.all { it.entityType in setOf("task", "phase", "workstream", "deliverable", "evidence", "risk", "decision") })
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun `devhub D4 automation endpoints：Agent 上报只推进到 DOING，状态三源可读`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-devhub-d4", ".sqlite").toString()
+        val tempDir = Files.createTempDirectory("legado-routes-devhub-d4-covers")
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
+                coverCacheDirectory = tempDir
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                    runCatching { tempDir.toFile().deleteRecursively() }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+            suspend fun post(path: String, body: Any) = client.post(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            val now = System.currentTimeMillis()
+
+            val task = post("/api/devhub/tasks", io.legado.model.DevHubTaskWriteRequest(title = "D4 上报")).body<io.legado.model.DevHubTask>()
+
+            // 1. 不带 commit 的上报：只推进任务到 DOING，回执显式「已执行，未验收」
+            val reported = post(
+                "/api/devhub/agent-runs",
+                io.legado.model.DevHubAgentRunWriteRequest(
+                    agentId = "cli-agent",
+                    taskId = task.id,
+                    goal = "完成 D4 探针",
+                    summary = "Git/JUnit 两路接入并跑通",
+                    files = listOf("GitProbe.kt"),
+                    startedAt = now - 60_000,
+                    endedAt = now,
+                ),
+            )
+            assertEquals(HttpStatusCode.Created, reported.status)
+            val receipt = reported.body<io.legado.model.DevHubAgentRunReceipt>()
+            assertEquals("已执行，未验收", receipt.verificationState)
+            assertEquals("B", receipt.run.confidence)
+            assertEquals("DOING", receipt.taskState)
+
+            // 2. 任务三轴没被自动收口；记录可列出
+            val state = client.get("/api/devhub/tasks").body<io.legado.model.DevHubTaskList>().tasks.single()
+            assertEquals("DOING", state.execState)
+            assertEquals("NONE", state.deliverableState)
+            val runs = client.get("/api/devhub/agent-runs").body<io.legado.model.DevHubAgentRunList>()
+            assertEquals(1, runs.total)
+            assertEquals(null, runs.runs.single().commit)
+
+            // 3. 带 commit 的上报：回执变「已执行，附提交」，但任务仍不自动 DONE
+            val withCommit = post(
+                "/api/devhub/agent-runs",
+                io.legado.model.DevHubAgentRunWriteRequest(
+                    agentId = "cli-agent", taskId = task.id, commit = "abc1234",
+                    startedAt = now, endedAt = now + 1_000,
+                ),
+            ).body<io.legado.model.DevHubAgentRunReceipt>()
+            assertEquals("已执行，附提交", withCommit.verificationState)
+
+            // 4. 自动化面板：三块结构齐全；sync-status 三源各带 state
+            val automationResp = client.get("/api/devhub/automation")
+            assertEquals(HttpStatusCode.OK, automationResp.status)
+            val automation = automationResp.body<io.legado.model.DevHubAutomation>()
+            assertTrue("git/tests 必须给出 available 字段而不是整页失败", automation.git.available || automation.git.error != null)
+            assertEquals(2, automation.agentRuns.total)
+            assertEquals(3, automation.sync.sources.size)
+            val sync = client.get("/api/devhub/sync-status").body<io.legado.model.DevHubSyncStatus>()
+            assertEquals(setOf("GIT", "TESTS", "AGENT_RUN"), sync.sources.map { it.source }.toSet())
+            assertTrue(sync.sources.all { it.state in setOf("ok", "stale", "unavailable") })
+
+            // 5. 坏输入：空 agentId / 指向不存在任务
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                post("/api/devhub/agent-runs", io.legado.model.DevHubAgentRunWriteRequest(agentId = "  ")).status,
+            )
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                post("/api/devhub/agent-runs", io.legado.model.DevHubAgentRunWriteRequest(agentId = "x", taskId = "missing")).status,
+            )
+            // endedAt 早于 startedAt 也是调用方写错
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                post(
+                    "/api/devhub/agent-runs",
+                    io.legado.model.DevHubAgentRunWriteRequest(agentId = "x", startedAt = now, endedAt = now - 1),
+                ).status,
+            )
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }

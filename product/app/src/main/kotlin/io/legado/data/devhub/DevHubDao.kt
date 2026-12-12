@@ -515,3 +515,91 @@ internal object DevHubDao {
         return hits
     }
 }
+
+// ==================== D4：Agent 执行记录（流水，只追加） ====================
+
+private fun encodeList(values: List<String>): String =
+    kotlinx.serialization.json.JsonArray(values.map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
+
+private fun decodeList(raw: String?): List<String> {
+    if (raw.isNullOrBlank() || raw == "[]") return emptyList()
+    val element = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(raw) }.getOrNull() ?: return emptyList()
+    return (element as? kotlinx.serialization.json.JsonArray)
+        ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        ?: emptyList()
+}
+
+private const val AGENT_RUN_COLUMNS =
+    "id, project_id, agent_id, task_id, goal, summary, files_json, commit_ref, tests_json, deliverables_json, " +
+        "incomplete_json, risks_json, confidence, started_at, ended_at, created_at"
+
+private fun ResultSet.toAgentRun(): io.legado.model.DevHubAgentRun = io.legado.model.DevHubAgentRun(
+    id = getString("id"),
+    agentId = getString("agent_id"),
+    taskId = getString("task_id"),
+    goal = getString("goal") ?: "",
+    summary = getString("summary") ?: "",
+    files = decodeList(getString("files_json")),
+    commit = getString("commit_ref"),
+    tests = decodeList(getString("tests_json")),
+    deliverables = decodeList(getString("deliverables_json")),
+    incomplete = decodeList(getString("incomplete_json")),
+    risks = decodeList(getString("risks_json")),
+    confidence = getString("confidence") ?: "B",
+    startedAt = getLong("started_at"),
+    endedAt = getLong("ended_at"),
+    createdAt = getLong("created_at"),
+)
+
+fun insertAgentRun(db: Connection, run: io.legado.model.DevHubAgentRun) {
+    db.prepareStatement(
+        "insert into devhub_agent_run($AGENT_RUN_COLUMNS) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    ).use { st ->
+        st.setString(1, run.id)
+        st.setString(2, DevHubDao.DEFAULT_PROJECT_ID)
+        st.setString(3, run.agentId)
+        st.setString(4, run.taskId)
+        st.setString(5, run.goal)
+        st.setString(6, run.summary)
+        st.setString(7, encodeList(run.files))
+        st.setString(8, run.commit)
+        st.setString(9, encodeList(run.tests))
+        st.setString(10, encodeList(run.deliverables))
+        st.setString(11, encodeList(run.incomplete))
+        st.setString(12, encodeList(run.risks))
+        st.setString(13, run.confidence)
+        st.setLong(14, run.startedAt)
+        st.setLong(15, run.endedAt)
+        st.setLong(16, run.createdAt)
+        st.executeUpdate()
+    }
+}
+
+fun listAgentRuns(db: Connection, limit: Int): List<io.legado.model.DevHubAgentRun> =
+    db.prepareStatement("select $AGENT_RUN_COLUMNS from devhub_agent_run order by ended_at desc, created_at desc limit ?").use { st ->
+        st.setInt(1, limit)
+        st.executeQuery().use { rs ->
+            buildList { while (rs.next()) add(rs.toAgentRun()) }
+        }
+    }
+
+fun countAgentRuns(db: Connection): Int =
+    db.createStatement().use { st ->
+        st.executeQuery("select count(*) from devhub_agent_run").use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+    }
+
+/** Agent 上报一条执行记录时，把仍处于 TODO/PAUSED/BLOCKED 的任务推进到 DOING；不动 DONE。 */
+fun markTaskExecuting(db: Connection, taskId: String, now: Long): Boolean =
+    db.prepareStatement(
+        "update devhub_task set exec_state = 'DOING', updated_at = ? where id = ? and deleted_at is null and exec_state in ('TODO','PAUSED','BLOCKED')",
+    ).use { st ->
+        st.setLong(1, now)
+        st.setString(2, taskId)
+        st.executeUpdate() > 0
+    }
+
+fun taskExecState(db: Connection, taskId: String): String? =
+    db.prepareStatement("select exec_state from devhub_task where id = ? and deleted_at is null").use { st ->
+        st.setString(1, taskId)
+        st.executeQuery().use { rs -> if (rs.next()) rs.getString("exec_state") else null }
+    }

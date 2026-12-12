@@ -9,6 +9,8 @@ import {
   type DevHubPhase,
   type DevHubRisk,
   type DevHubSearchHit,
+  type DevHubAgentRun,
+  type DevHubAutomation,
   type DevHubTask,
   type DevHubWorkstream,
 } from '../../lib/api'
@@ -19,7 +21,8 @@ import './devhub.css'
  *
  * D3 接核心管理面：阶段/流水线/任务/交付物/证据/风险/决策七类记录可建、可改状态、
  * 变更落 `devhub_event`；总览显示最近事件与全库搜索。
- * D4 的自动化数据接入（Git/测试/Agent 运行）仍如实留位 —— 仓库纪律：说谎控件比没有更糟。
+ * D4 接自动化面板：Git/测试报告/Agent 自报执行三块真数据 + 三源同步状态，20s 轮询（页面隐藏时暂停）。
+ * 取不到的数据一律显式「未接入」，不拿假数字充数 —— 仓库纪律：说谎控件比没有更糟。
  *
  * 这一页不碰阅读器任何状态：不 import ReaderScreen、不读 localStorage 的阅读设置，
  * 所以即使后端 DevHub 表没建成，进入/退出它也影响不到阅读主链路。
@@ -33,6 +36,7 @@ const TABS = [
   { key: 'evidence', label: '证据' },
   { key: 'risks', label: '风险' },
   { key: 'decisions', label: '决策' },
+  { key: 'automation', label: '自动化' },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
@@ -52,6 +56,33 @@ function message(reason: unknown, fallback: string): string {
   return reason instanceof Error ? reason.message : fallback
 }
 
+
+function formatAt(ms?: number | null): string {
+  if (!ms) return '—'
+  try {
+    return new Date(ms).toLocaleString('zh-CN', { hour12: false })
+  } catch {
+    return '—'
+  }
+}
+
+const SYNC_LABEL: Record<string, { text: string; className: string }> = {
+  ok: { text: '已同步', className: 'devhub-sync-ok' },
+  stale: { text: '可能过期', className: 'devhub-sync-stale' },
+  unavailable: { text: '未接入', className: 'devhub-sync-off' },
+}
+
+function SyncBadge({ source, state, lastAt }: { source: string; state: string; lastAt?: number | null }) {
+  const badge = SYNC_LABEL[state] ?? { text: state, className: 'devhub-sync-off' }
+  return (
+    <li className={`devhub-sync ${badge.className}`}>
+      <strong>{source}</strong>
+      <span>{badge.text}</span>
+      <time>{formatAt(lastAt)}</time>
+    </li>
+  )
+}
+
 export function DevHubPage() {
   const [tab, setTab] = useState<TabKey>('overview')
   const [health, setHealth] = useState<DevHubHealth | null>(null)
@@ -68,6 +99,7 @@ export function DevHubPage() {
   const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<DevHubSearchHit[] | null>(null)
+  const [automation, setAutomation] = useState<DevHubAutomation | null>(null)
 
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState('P2')
@@ -97,6 +129,7 @@ export function DevHubPage() {
       devhub.risks(),
       devhub.decisions(),
       devhub.events(undefined, 20),
+      devhub.automation(),
     ])
     if (results[0].status === 'fulfilled') setHealth(results[0].value)
     else setError(message(results[0].reason, '健康检查失败'))
@@ -108,6 +141,7 @@ export function DevHubPage() {
     if (results[6].status === 'fulfilled') setRisks(results[6].value.risks)
     if (results[7].status === 'fulfilled') setDecisions(results[7].value.decisions)
     if (results[8].status === 'fulfilled') setEvents(results[8].value.events)
+    if (results[9].status === 'fulfilled') setAutomation(results[9].value)
     setLoading(false)
   }, [])
 
@@ -127,6 +161,16 @@ export function DevHubPage() {
       setCreating(false)
     }
   }
+
+
+  // 20s 轮询只刷自动化面板；页面隐藏时跳过（后台标签页不该一直打后端）。
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void devhub.automation().then(setAutomation).catch(() => undefined)
+    }, 20_000)
+    return () => clearInterval(timer)
+  }, [])
 
   async function changeTaskState(task: DevHubTask, execState: string) {
     try {
@@ -446,6 +490,91 @@ export function DevHubPage() {
             ))}
           </ul>
           {decisions.length === 0 && !loading && <p className="devhub-empty">还没有决策。</p>}
+        </section>
+      )}
+
+      {tab === 'automation' && (
+        <section className="devhub-collection devhub-automation">
+          <ul className="devhub-sync-list" aria-label="数据源同步状态">
+            {(automation?.sync.sources ?? []).map(source => (
+              <SyncBadge key={source.source} source={source.source} state={source.state} lastAt={source.lastAt} />
+            ))}
+            {!automation && !loading && <li className="devhub-sync devhub-sync-off">尚未加载</li>}
+          </ul>
+          <div className="devhub-auto-cards">
+            <article className="devhub-auto-card">
+              <h2>Git</h2>
+              {automation?.git.available ? (
+                <>
+                  <p>
+                    <code>{automation.git.head?.slice(0, 12) ?? '—'}</code>{' '}
+                    {automation.git.dirty
+                      ? <span className="devhub-badge devhub-badge-warn">工作树有改动</span>
+                      : <span className="devhub-badge">干净</span>}
+                  </p>
+                  <p className="devhub-muted">
+                    {automation.git.lastCommitAuthor ?? '—'} ·{' '}
+                    {formatAt(automation.git.lastCommitAt ? Date.parse(automation.git.lastCommitAt) : null)}
+                  </p>
+                  {automation.git.changedFiles.length > 0 && (
+                    <ul className="devhub-list">
+                      {automation.git.changedFiles.slice(0, 8).map(file => (
+                        <li key={file}><code>{file}</code></li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : (
+                <p className="devhub-empty">Git 未接入：{automation?.git.error ?? '尚未探测'}</p>
+              )}
+            </article>
+            <article className="devhub-auto-card">
+              <h2>测试报告</h2>
+              {automation?.tests.available ? (
+                <>
+                  <p>
+                    共 {automation.tests.tests} 项 · 失败 {automation.tests.failures} · 错误 {automation.tests.errors}
+                    {automation.tests.stale && <span className="devhub-badge devhub-badge-warn">可能过期</span>}
+                  </p>
+                  <p className="devhub-muted">
+                    最近一次：{formatAt(automation.tests.lastRunAt)} ·{' '}
+                    <code>{automation.tests.sourcePath?.split('/').slice(-1)[0] ?? '—'}</code>
+                  </p>
+                  {automation.tests.failureSamples.length > 0 && (
+                    <ul className="devhub-list">
+                      {automation.tests.failureSamples.map(failure => (
+                        <li key={failure.reportPath + failure.name}>
+                          <strong>{failure.className}.{failure.name}</strong>
+                          <p className="devhub-task-detail">{failure.message}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : (
+                <p className="devhub-empty">测试报告未接入：{automation?.tests.error ?? '尚未解析'}</p>
+              )}
+            </article>
+            <article className="devhub-auto-card">
+              <h2>Agent 执行</h2>
+              {automation && automation.agentRuns.runs.length > 0 ? (
+                <ul className="devhub-list">
+                  {automation.agentRuns.runs.map((run: DevHubAgentRun) => (
+                    <li key={run.id}>
+                      <strong>{run.agentId}</strong>{' '}
+                      <span className="devhub-muted">
+                        {run.commit ? `已执行，附提交 ${run.commit.slice(0, 8)}` : '已执行，未验收'}
+                      </span>
+                      {run.summary && <p className="devhub-task-detail">{run.summary}</p>}
+                      <time className="devhub-muted">{formatAt(run.endedAt)}</time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="devhub-empty">Agent 尚未上报执行记录（上报即出现在这里，可信度 B）。</p>
+              )}
+            </article>
+          </div>
         </section>
       )}
     </main>

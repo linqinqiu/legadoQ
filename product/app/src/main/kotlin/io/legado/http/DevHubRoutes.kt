@@ -7,6 +7,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.legado.data.DevHubRepository
 import io.legado.model.ApiError
+import io.legado.model.DevHubAgentRunWriteRequest
 import io.legado.model.DevHubDecisionWriteRequest
 import io.legado.model.DevHubDeliverableWriteRequest
 import io.legado.model.DevHubDependencyRequest
@@ -166,6 +167,23 @@ fun Route.devHubRoutes(repository: DevHubRepository) {
         call.invalid {
             val ok = repository.setDecisionStatus(id, call.receive<DevHubStatusRequest>().status)
             if (ok) call.respond(io.legado.model.DevHubOk()) else call.respond(HttpStatusCode.NotFound, ApiError("decision_not_found", "决策不存在"))
+        }
+    }
+
+    // ---------- D4：自动接入（Git / 测试报告 / Agent 自报执行） ----------
+    get("/devhub/automation") {
+        call.respond(repository.automation())
+    }
+    get("/devhub/sync-status") {
+        call.respond(repository.syncStatus())
+    }
+    get("/devhub/agent-runs") {
+        call.respond(repository.agentRuns(call.request.queryParameters["limit"]?.toIntOrNull() ?: 50))
+    }
+    post("/devhub/agent-runs") {
+        if (!call.requireSameOriginWrite()) return@post
+        call.invalid {
+            call.respond(HttpStatusCode.Created, repository.recordAgentRun(call.receive<DevHubAgentRunWriteRequest>()))
         }
     }
 

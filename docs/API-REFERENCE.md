@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：180 · 生成时间：2026-12-12
+> 版本：0.5.0 · 端点数：184 · 生成时间：2026-12-12
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -34,8 +34,8 @@
 | 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| 研发 | 23 |
-| **合计** | **180** |
+| 研发 | 27 |
+| **合计** | **184** |
 
 ## 目录（1）
 
@@ -289,7 +289,7 @@
 | POST | `/api/feedback` | 是 | 匿名提交一条建议；Ktor 中转到 Supabase，不落本地库。未配置中转时回 409，界面回退 GitHub Issue；请求体：category=bug / feature / general / question，content=1–2000 字，contact=可选，最多 200 字，仅用于回复此条建议，tokenHash=前端本地随机 token 的 SHA-256，64 位小写十六进制 |
 | GET | `/api/feedback/mine` | 否 | 按请求头 x-feedback-token（64 位小写十六进制）查回自己提交的建议；Supabase RLS 只放行 token 匹配的行 |
 
-## 研发（23）
+## 研发（27）
 
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
@@ -316,4 +316,8 @@
 | POST | `/api/devhub/decisions` | 是 | 记决策：标题非空、理由与备选可空；写 decision + proposed 事件 |
 | POST | `/api/devhub/decisions/{id}/status` | 是 | 决策状态收口：PROPOSED/ACCEPTED/REJECTED/SUPERSEDED；ACCEPTED 时记 decidedAt |
 | GET | `/api/devhub/events` | 否 | 事件流：append-only，按 created_at 升序，after 传游标（上次最大 created_at）增量拉取，limit 默认 100 上限 500 |
+| GET | `/api/devhub/automation` | 否 | 自动化面板一次拉齐：Git 状态（只读探测，60s 缓存）、JUnit 报告汇总（含最近一次时间/失败样例）、最近 20 条 Agent 执行记录、各源同步状态 |
+| GET | `/api/devhub/sync-status` | 否 | 各数据源同步状态：GIT/TESTS/AGENT_RUN 三源，state 取 ok\|stale\|unavailable，失败只标该源不整页报错；前端 15–30s 轮询 |
+| GET | `/api/devhub/agent-runs` | 否 | Agent 执行记录（只追加、可信度 B），按 endedAt 倒序，limit 默认 50 上限 200 |
+| POST | `/api/devhub/agent-runs` | 是 | Agent 自报一条执行记录：写 devhub_agent_run + 事件，任务仅从 TODO/PAUSED/BLOCKED 推进到 DOING，绝不自动 DONE；commit 缺省时回执「已执行，未验收」 |
 

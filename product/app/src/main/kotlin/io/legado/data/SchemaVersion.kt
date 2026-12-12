@@ -38,8 +38,11 @@ object SchemaVersion {
     /** DevHub 研发管理独立域：11 张实体表 + 1 张关系表（只建表，不碰既有表）。 */
     const val DEVHUB = 4
 
+    /** Agent 执行记录：DevHub 自动接入的流水表（只追加，可信度 B）。 */
+    const val AGENT_RUN = 5
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = DEVHUB
+    const val TARGET = AGENT_RUN
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -51,6 +54,7 @@ object SchemaVersion {
         UNIFIED_IDENTITY to ContentIdentityMigration::migrate,
         IDENTITY_REPAIR to ContentIdentityMigration::repairAutomaticMerges,
         DEVHUB to DevHubMigration::createAll,
+        AGENT_RUN to AgentRunMigration::createAll,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */

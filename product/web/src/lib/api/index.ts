@@ -62,6 +62,12 @@ export type {
   DevHubDecision,
   DevHubEvent,
   DevHubSearchHit,
+  DevHubAgentRun,
+  DevHubAutomation,
+  DevHubSyncStatus,
+  DevHubGitStatus,
+  DevHubTestReport,
+  DevHubSourceStatus,
 } from './domains/devhub'
 
 import type { SearchStreamEvent } from './types'

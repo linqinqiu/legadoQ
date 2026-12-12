@@ -1981,7 +1981,39 @@
       "group": "研发",
       "purpose": "事件流：append-only，按 created_at 升序，after 传游标（上次最大 created_at）增量拉取，limit 默认 100 上限 500",
       "response": "{events:[{id,projectId,entityType,entityId,kind,actor,payloadJson,createdAt}], total}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/automation",
+      "write": false,
+      "group": "研发",
+      "purpose": "自动化面板一次拉齐：Git 状态（只读探测，60s 缓存）、JUnit 报告汇总（含最近一次时间/失败样例）、最近 20 条 Agent 执行记录、各源同步状态",
+      "response": "{git:{available,head,lastCommitAuthor,lastCommitAt,dirty,changedFiles,error}, tests:{available,stale,tests,failures,errors,skipped,lastRunAt,sourcePath,failureSamples,error}, agentRuns:{runs,total}, sync:{sources:[{source,state,lastAt,error}],at}, at}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/sync-status",
+      "write": false,
+      "group": "研发",
+      "purpose": "各数据源同步状态：GIT/TESTS/AGENT_RUN 三源，state 取 ok|stale|unavailable，失败只标该源不整页报错；前端 15–30s 轮询",
+      "response": "{sources:[{source,state,lastAt,error}], at}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/devhub/agent-runs",
+      "write": false,
+      "group": "研发",
+      "purpose": "Agent 执行记录（只追加、可信度 B），按 endedAt 倒序，limit 默认 50 上限 200",
+      "response": "{runs:[{id,agentId,taskId,goal,summary,files,commit,tests,deliverables,incomplete,risks,confidence,startedAt,endedAt,createdAt}], total}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/devhub/agent-runs",
+      "write": true,
+      "group": "研发",
+      "purpose": "Agent 自报一条执行记录：写 devhub_agent_run + 事件，任务仅从 TODO/PAUSED/BLOCKED 推进到 DOING，绝不自动 DONE；commit 缺省时回执「已执行，未验收」",
+      "response": "201 {run:{...}, verificationState, taskState}；400 invalid_devhub_payload"
     }
   ],
-  "count": 180
+  "count": 184
 }

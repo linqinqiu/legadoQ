@@ -7,6 +7,68 @@ import { request } from '../client'
 
 const BASE = '/api/devhub'
 
+// ==================== D4 自动化接入 ====================
+
+export type DevHubSourceStatus = {
+  source: string
+  state: 'ok' | 'stale' | 'unavailable' | string
+  lastAt?: number | null
+  error?: string | null
+}
+
+export type DevHubSyncStatus = { sources: DevHubSourceStatus[]; at: number }
+
+export type DevHubGitStatus = {
+  available: boolean
+  head?: string | null
+  lastCommitAuthor?: string | null
+  lastCommitAt?: string | null
+  dirty: boolean
+  changedFiles: string[]
+  error?: string | null
+}
+
+export type DevHubTestFailure = { className: string; name: string; message: string; reportPath: string }
+
+export type DevHubTestReport = {
+  available: boolean
+  stale: boolean
+  tests: number
+  failures: number
+  errors: number
+  skipped: number
+  lastRunAt?: number | null
+  sourcePath?: string | null
+  failureSamples: DevHubTestFailure[]
+  error?: string | null
+}
+
+export type DevHubAgentRun = {
+  id: string
+  agentId: string
+  taskId?: string | null
+  goal: string
+  summary: string
+  files: string[]
+  commit?: string | null
+  tests: string[]
+  deliverables: string[]
+  incomplete: string[]
+  risks: string[]
+  confidence: string
+  startedAt: number
+  endedAt: number
+  createdAt: number
+}
+
+export type DevHubAutomation = {
+  git: DevHubGitStatus
+  tests: DevHubTestReport
+  agentRuns: { runs: DevHubAgentRun[]; total: number }
+  sync: DevHubSyncStatus
+  at: number
+}
+
 export type DevHubHealth = {
   schemaVersion: number
   devhubVersion: number
@@ -222,4 +284,25 @@ export const devhub = {
   },
   search: (q: string) =>
     request<{ query: string; hits: DevHubSearchHit[] }>(`${BASE}/search?q=${encodeURIComponent(q)}`),
+
+  automation: () => request<DevHubAutomation>(`${BASE}/automation`),
+  syncStatus: () => request<DevHubSyncStatus>(`${BASE}/sync-status`),
+  agentRuns: (limit = 50) => request<{ runs: DevHubAgentRun[]; total: number }>(`${BASE}/agent-runs?limit=${limit}`),
+  recordAgentRun: (body: {
+    agentId: string
+    taskId?: string | null
+    goal?: string
+    summary?: string
+    files?: string[]
+    commit?: string | null
+    tests?: string[]
+    deliverables?: string[]
+    incomplete?: string[]
+    risks?: string[]
+    startedAt?: number
+    endedAt?: number
+  }) => request<{ run: DevHubAgentRun; verificationState: string; taskState?: string | null }>(`${BASE}/agent-runs`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }),
 }

@@ -256,3 +256,107 @@ data class DevHubSearchResult(val query: String, val hits: List<DevHubSearchHit>
 /** 简单写回执：状态收口这类「改一个布尔」的端点用。 */
 @Serializable
 data class DevHubOk(val ok: Boolean = true)
+
+// ==================== D4 自动化接入 ====================
+
+/** Agent 自报一条执行记录（`POST /api/devhub/agent-runs`）。可信度恒为 B，不进「已验证」。 */
+@Serializable
+data class DevHubAgentRunWriteRequest(
+    val agentId: String = "",
+    val taskId: String? = null,
+    val goal: String = "",
+    val summary: String = "",
+    val files: List<String> = emptyList(),
+    val commit: String? = null,
+    val tests: List<String> = emptyList(),
+    val deliverables: List<String> = emptyList(),
+    val incomplete: List<String> = emptyList(),
+    val risks: List<String> = emptyList(),
+    val startedAt: Long = 0,
+    val endedAt: Long = 0,
+)
+
+@Serializable
+data class DevHubAgentRun(
+    val id: String,
+    val agentId: String,
+    val taskId: String? = null,
+    val goal: String = "",
+    val summary: String = "",
+    val files: List<String> = emptyList(),
+    val commit: String? = null,
+    val tests: List<String> = emptyList(),
+    val deliverables: List<String> = emptyList(),
+    val incomplete: List<String> = emptyList(),
+    val risks: List<String> = emptyList(),
+    val confidence: String = "B",
+    val startedAt: Long,
+    val endedAt: Long,
+    val createdAt: Long,
+)
+
+@Serializable
+data class DevHubAgentRunList(val runs: List<DevHubAgentRun>, val total: Int)
+
+/** 上报回执：不带 commit 时只算「已执行，未验收」，绝不替任务收口。 */
+@Serializable
+data class DevHubAgentRunReceipt(
+    val run: DevHubAgentRun,
+    val verificationState: String,
+    val taskState: String? = null,
+)
+
+/** 单个数据源的同步状态；`state` 三值，页面按源显示而不是整页报错。 */
+@Serializable
+data class DevHubSourceStatus(
+    val source: String,
+    val state: String,
+    val lastAt: Long? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class DevHubSyncStatus(val sources: List<DevHubSourceStatus>, val at: Long)
+
+@Serializable
+data class DevHubGitStatus(
+    val available: Boolean,
+    val head: String? = null,
+    val lastCommitAuthor: String? = null,
+    val lastCommitAt: String? = null,
+    val dirty: Boolean = false,
+    val changedFiles: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+@Serializable
+data class DevHubTestFailure(
+    val className: String,
+    val name: String,
+    val message: String,
+    val reportPath: String,
+)
+
+@Serializable
+data class DevHubTestReport(
+    val available: Boolean,
+    val stale: Boolean = false,
+    val tests: Int = 0,
+    val failures: Int = 0,
+    val errors: Int = 0,
+    val skipped: Int = 0,
+    val lastRunAt: Long? = null,
+    val sourcePath: String? = null,
+    val failureSamples: List<DevHubTestFailure> = emptyList(),
+    val error: String? = null,
+)
+
+/** 自动化区块一次拉齐：Git + 测试 + 最近 Agent 执行 + 各源同步状态。 */
+@Serializable
+data class DevHubAutomation(
+    val git: DevHubGitStatus,
+    val tests: DevHubTestReport,
+    val agentRuns: DevHubAgentRunList,
+    val sync: DevHubSyncStatus,
+    val at: Long,
+)

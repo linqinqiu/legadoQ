@@ -197,8 +197,8 @@ test('目录里每一条都真存在，代码里的端点一条不漏', () => {
   // 2026-12-05：笔记导出 /api/notes/export（进度与笔记组，GET 但过同源写门，二进制下载）→ 156。
   // 2026-12-05：阅读统计清除 DELETE /api/reading-log（进度与笔记组，写门，只删阅读记录）→ 157。
   // 2026-12-13：DevHub 研发看板首个可用面 health / tasks GET / tasks POST（新「研发」组）→ 157 → 160，分组 19 → 20。
-  // 2026-12-13（D3）：管理面 20 条 → 160 → 180（分组仍 20）。
-  assert.equal(catalog.endpoints.length, 180, `端点总数必须为 180，现在是 ${catalog.endpoints.length}（重排时同步改此断言并说明）`)
+  // 2026-12-13（D3）：管理面 20 条 → 160 → 180（分组仍 20）；D4：自动化 4 条 → 184。
+  assert.equal(catalog.endpoints.length, 184, `端点总数必须为 184，现在是 ${catalog.endpoints.length}（重排时同步改此断言并说明）`)
   // 2026-11-17：AI 那组随代码挪走后 19 → 18；2026-11-24 反馈组加入 → 19；2026-12-13 研发组加入 → 20。
   assert.equal(new Set(catalog.endpoints.map((e: { group: string }) => e.group)).size, 20, '分组数应为 20')
   const systemGroup = catalog.endpoints.filter((e: { group: string }) => e.group === '系统')

@@ -1,6 +1,13 @@
 package io.legado.data
 
 import io.legado.data.devhub.DevHubDao
+import io.legado.data.devhub.countAgentRuns
+import io.legado.data.devhub.insertAgentRun
+import io.legado.data.devhub.listAgentRuns
+import io.legado.data.devhub.markTaskExecuting
+import io.legado.data.devhub.taskExecState
+import io.legado.devhub.GitProbe
+import io.legado.devhub.JUnitReportParser
 import io.legado.model.*
 import io.legado.model.DevHubTask
 import io.legado.model.DevHubTaskList
@@ -14,7 +21,11 @@ import java.util.UUID
  * **一次业务动作只开一层 `write{}`**——里面再调 `write{}` 会把内层 autoCommit 复位，
  * 外层提交必炸（见 `Database.write` 注释）。
  */
-class DevHubRepository(private val db: Database) {
+class DevHubRepository(
+    private val db: Database,
+    /** 探测根目录（Git / 测试报告都在它下面找）；生产不传 = 进程工作目录。 */
+    private val probeRoot: java.nio.file.Path? = null,
+) {
 
     companion object {
         val PRIORITIES = setOf("P0", "P1", "P2", "P3")
@@ -31,11 +42,14 @@ class DevHubRepository(private val db: Database) {
         val DELIVERABLE_STATUSES = setOf("PLANNED", "IN_PROGRESS", "DONE", "CANCELLED")
     }
 
+    private val root: java.nio.file.Path
+        get() = probeRoot ?: java.nio.file.Paths.get("").toAbsolutePath()
+
     /** 健康探针：库版本 + 任务数 + 库路径。**不**暴露任何用户内容。 */
     fun health(): DevHubHealth = db.connect { connection ->
         DevHubHealth(
             schemaVersion = SchemaVersion.current(connection),
-            devhubVersion = SchemaVersion.DEVHUB,
+            devhubVersion = SchemaVersion.TARGET,
             dbPath = db.dbPath,
             tasks = DevHubDao.countTasks(connection),
         )
@@ -333,6 +347,125 @@ class DevHubRepository(private val db: Database) {
             "tasks" to DevHubDao.countTasks(connection),
             "events" to DevHubDao.countEvents(connection),
             "deliverables" to DevHubDao.countDeliverables(connection),
+        )
+    }
+
+// ==================== D4：Agent 执行与看板同步状态 ====================
+
+    /**
+     * 接收 Agent 自报的一条执行记录。
+     *
+     * 可信度恒 B：这是「执行方自述」，不是「验收方证据」；所以只把任务从 TODO/PAUSED/BLOCKED
+     * 推进到 DOING，绝不自动置 DONE、绝不写 quality_state/已验证。
+     * `commit` 缺省时回执 `已执行，未验收`，把「没提交」这件事显式化给看板。
+     */
+    fun recordAgentRun(request: DevHubAgentRunWriteRequest): DevHubAgentRunReceipt {
+        val agentId = request.agentId.trim()
+        require(agentId.isNotEmpty()) { "agentId 不能为空" }
+        require(agentId.length <= 100) { "agentId 不能超过 100 字" }
+        require(request.goal.length <= 500) { "goal 不能超过 500 字" }
+        require(request.summary.length <= 4000) { "summary 不能超过 4000 字" }
+        val taskId = request.taskId?.trim()?.takeIf { it.isNotEmpty() }
+        val now = System.currentTimeMillis()
+        val startedAt = request.startedAt.takeIf { it > 0 } ?: now
+        val endedAt = request.endedAt.takeIf { it > 0 } ?: now
+        require(endedAt >= startedAt) { "endedAt 不能早于 startedAt" }
+
+        val run = DevHubAgentRun(
+            id = UUID.randomUUID().toString(),
+            agentId = agentId,
+            taskId = taskId,
+            goal = request.goal,
+            summary = request.summary,
+            files = request.files.filter { it.isNotBlank() }.take(500),
+            commit = request.commit?.trim()?.takeIf { it.isNotEmpty() },
+            tests = request.tests.filter { it.isNotBlank() }.take(200),
+            deliverables = request.deliverables.filter { it.isNotBlank() }.take(200),
+            incomplete = request.incomplete.filter { it.isNotBlank() }.take(200),
+            risks = request.risks.filter { it.isNotBlank() }.take(200),
+            confidence = "B",
+            startedAt = startedAt,
+            endedAt = endedAt,
+            createdAt = now,
+        )
+
+        val taskState = db.write { connection ->
+            if (taskId != null) {
+                require(taskExecState(connection, taskId) != null) { "taskId 指向的任务不存在或已删除" }
+            }
+            insertAgentRun(connection, run)
+            if (taskId != null) markTaskExecuting(connection, taskId, now)
+            DevHubDao.insertEvent(
+                db = connection,
+                projectId = DevHubDao.DEFAULT_PROJECT_ID,
+                entityType = "AGENT_RUN",
+                entityId = run.id,
+                kind = "AGENT_RUN_RECORDED",
+                actor = agentId,
+                now = now,
+            )
+            taskId?.let { taskExecState(connection, it) }
+        }
+
+        return DevHubAgentRunReceipt(
+            run = run,
+            verificationState = if (run.commit == null) "已执行，未验收" else "已执行，附提交",
+            taskState = taskState,
+        )
+    }
+
+    fun agentRuns(limit: Int = 50): DevHubAgentRunList = db.connect { connection ->
+        DevHubAgentRunList(
+            runs = listAgentRuns(connection, limit.coerceIn(1, 200)),
+            total = countAgentRuns(connection),
+        )
+    }
+
+    /** 各源同步状态：一个源失败只把那个源标成 unavailable，其余照常。 */
+    fun syncStatus(now: Long = System.currentTimeMillis()): DevHubSyncStatus {
+        val git = GitProbe.probe(root, now)
+        val tests = JUnitReportParser.parse(root, now)
+        val agents = agentRuns(1)
+        return DevHubSyncStatus(
+            sources = listOf(
+                DevHubSourceStatus(
+                    source = "GIT",
+                    state = if (!git.available) "unavailable" else "ok",
+                    lastAt = null,
+                    error = git.error,
+                ),
+                DevHubSourceStatus(
+                    source = "TESTS",
+                    state = when {
+                        !tests.available -> "unavailable"
+                        tests.stale -> "stale"
+                        else -> "ok"
+                    },
+                    lastAt = tests.lastRunAt,
+                    error = tests.error,
+                ),
+                DevHubSourceStatus(
+                    source = "AGENT_RUN",
+                    state = if (agents.total > 0) "ok" else "unavailable",
+                    lastAt = agents.runs.firstOrNull()?.endedAt,
+                    error = if (agents.total == 0) "Agent 尚未上报执行记录" else null,
+                ),
+            ),
+            at = now,
+        )
+    }
+
+    /** 自动化面板一次拉齐：Git、测试、最近 Agent 记录、源状态。 */
+    fun automation(now: Long = System.currentTimeMillis()): DevHubAutomation {
+        val git = GitProbe.probe(root, now)
+        val tests = JUnitReportParser.parse(root, now)
+        val agents = agentRuns(20)
+        return DevHubAutomation(
+            git = git,
+            tests = tests,
+            agentRuns = agents,
+            sync = syncStatus(now),
+            at = now,
         )
     }
 }
