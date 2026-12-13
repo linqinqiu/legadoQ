@@ -2402,6 +2402,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   /** 密度由阅读设置承载（Q2）：设置面板里一切换，根节点的 data-reader-density 立刻跟着变。 */
   const readerDensity = settings.uiDensity
+  /** 材质同密度：只叠外壳呈现（描边/圆角/模糊/阴影），皮肤色板仍由 theme 决定（Q1）。 */
+  const readerMaterial = settings.uiMaterial
   const cachePercent = Math.min(100, Math.round((cacheStatus.cached / Math.max(1, cacheStatus.total || currentBook.chapters.length)) * 100))
 
   /**
@@ -2410,7 +2412,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   return (
     <TtsContext.Provider value={ttsCtx}>
-  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''} ${readerUiMode === 'v4' ? 'reader-desktop' : ''}`} data-session-index={sessionMirror.currentIndex} data-reader-ui={readerUiMode} data-reader-density={readerDensity} data-note-style={settings.highlightStyle} style={readerStyle}>
+  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''} ${readerUiMode === 'v4' ? 'reader-desktop' : ''}`} data-session-index={sessionMirror.currentIndex} data-reader-ui={readerUiMode} data-reader-density={readerDensity} data-reader-material={readerMaterial} data-note-style={settings.highlightStyle} style={readerStyle}>
     <ReaderChrome
       uiV2={uiV2}
       readerUiMode={readerUiMode}

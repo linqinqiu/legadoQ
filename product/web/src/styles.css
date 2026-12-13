@@ -7093,6 +7093,63 @@ html.theme-dynamic body {
   min-height: 24px;
 }
 
+/* ── 材质叠加层（Q1：纸面 / 实色 / MD3 / 毛玻璃）─────────────────────────
+ * 只叠在 v4 外壳上（根节点 `.reader-desktop[data-reader-material]`），
+ * 不替换皮肤色板：纸面=现状，实色去描边，MD3 换圆角与段选，毛玻璃只透外壳。
+ * 毛玻璃刻意不动正文本体：正文一旦半透明，文字对比度会掉到 2:1 以下（原型同此取舍）。 */
+.reader-desktop[data-reader-material="solid"] {
+  --line: color-mix(in srgb, var(--ink) 9%, var(--canvas));
+}
+
+.reader-desktop[data-reader-material="solid"] .md3-topbar,
+.reader-desktop[data-reader-material="solid"] .reader-drawer {
+  border-color: transparent;
+}
+
+.reader-desktop[data-reader-material="solid"] .md3-topbar-actions {
+  border-left-color: transparent;
+}
+
+.reader-desktop[data-reader-material="md3"] .settings-tabs,
+.reader-desktop[data-reader-material="md3"] .reader-marking-menu {
+  border-radius: 999px;
+}
+
+.reader-desktop[data-reader-material="md3"] .settings-tab,
+.reader-desktop[data-reader-material="md3"] .reader-marking-menu button {
+  border-radius: 999px;
+}
+
+.reader-desktop[data-reader-material="md3"] .settings-tab.selected {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .14);
+}
+
+/* MD3 状态层：图标按钮常态填 surface-muted（原型 .btn），不再只靠 hover 才显形。 */
+.reader-desktop[data-reader-material="md3"] .md3-icon-btn {
+  background: var(--surface-muted);
+  border-radius: 12px;
+}
+
+.reader-desktop[data-reader-material="glass"] .md3-topbar,
+.reader-desktop[data-reader-material="glass"] .reader-drawer {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.reader-desktop[data-reader-material="glass"] .reader-drawer-backdrop {
+  backdrop-filter: blur(6px);
+}
+
+/* 不支持 backdrop-filter 时退回不透明面：可读性优先于材质（与 ui/material/glass.css 同一取舍）。 */
+@supports not (backdrop-filter: blur(1px)) {
+  .reader-desktop[data-reader-material="glass"] .md3-topbar,
+  .reader-desktop[data-reader-material="glass"] .reader-drawer {
+    background: var(--surface);
+  }
+}
+
 /*
  * B4 浮动笔记面板：与划词条同层（不新增遮罩，没有 inset:0 背景）。
  * 刻意不把「圆角 + max-height + 阴影」写进同一条规则 —— 那是 .dialog-shell 的几何签名，

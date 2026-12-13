@@ -106,6 +106,9 @@ export const READER_SCALAR_SPECS = [
   // 界面密度（原型 v0.4 的「紧凑 / 舒适」）：只乘阅读器外壳的间距与控件高，
   // 不动正文字号/行距；v3 不消费它，所以只声明在 desktop 外壳上。
   { key: 'uiDensity', kind: 'enum', default: 'comfortable', values: ['comfortable', 'compact'], appliesTo: ['desktop'] },
+  // 界面材质（原型 v0.2 的四档：「纸面 / 实色 / MD3 / 毛玻璃」）：按 Q1 决策做成**叠加层**——
+  // 只改 --surface 的呈现方式（描边/圆角/模糊）与阴影，不替换 7 套皮肤色板。
+  { key: 'uiMaterial', kind: 'enum', default: 'paper', values: ['paper', 'solid', 'md3', 'glass'], appliesTo: ['desktop'] },
 ] as const satisfies readonly ReaderScalarSpec[]
 
 /**

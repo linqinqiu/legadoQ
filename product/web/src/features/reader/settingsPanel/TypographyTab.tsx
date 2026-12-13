@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../../icons'
 import { stepFontSize } from '../content/fontSizeControl'
-import { defaultReaderSettings, type ReaderDensity, type ReaderSettings } from './readerSettings'
+import { defaultReaderSettings, type ReaderDensity, type ReaderMaterial, type ReaderSettings } from './readerSettings'
 import {
   fontNameFromFile,
   fontNameFromUrl,
@@ -180,6 +180,19 @@ export function TypographyTab({ settings, onChange }: { settings: ReaderSettings
         options={[{ value: 'comfortable' as ReaderDensity, label: '舒适' }, { value: 'compact' as ReaderDensity, label: '紧凑' }]}
         onChange={uiDensity => update({ uiDensity })}
         hint="「紧凑」把外壳间距与控件高度收一档，正文不动。"
+      />
+      {/* 材质是叠加层（Q1）：只换外壳的描边/圆角/模糊与阴影，7 套皮肤的色板仍归「界面」的主题。 */}
+      <SettingChoices
+        label="界面材质"
+        value={settings.uiMaterial}
+        options={[
+          { value: 'paper' as ReaderMaterial, label: '纸面' },
+          { value: 'solid' as ReaderMaterial, label: '实色' },
+          { value: 'md3' as ReaderMaterial, label: 'MD3' },
+          { value: 'glass' as ReaderMaterial, label: '毛玻璃' },
+        ]}
+        onChange={uiMaterial => update({ uiMaterial })}
+        hint="纸面=现状；实色去描边；MD3 收圆角与段选；毛玻璃只透外壳、正文保持纸面。"
       />
     </SettingGroup>
     <button className="reset-settings" onClick={() => onChange({ ...defaultReaderSettings, theme: settings.theme, customSkins: settings.customSkins, builtinSkinOverrides: settings.builtinSkinOverrides, hiddenBuiltinSkins: settings.hiddenBuiltinSkins })}>恢复默认设置</button>

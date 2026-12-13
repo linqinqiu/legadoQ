@@ -54,6 +54,13 @@ export type TtsEngineType = 'webSpeech' | 'edge' | 'custom'
  * 正文可读性的真源是 fontSize / lineHeight / paragraphSpacing 那几项。
  */
 export type ReaderDensity = 'comfortable' | 'compact'
+/**
+ * 界面材质（原型 v0.2 的四档：纸面 / 实色 / MD3 / 毛玻璃）。
+ *
+ * 是**叠加层**而不是皮肤：只改外壳的描边、圆角、模糊与阴影（`--surface` 的呈现方式），
+ * 皮肤色板仍然由 `theme` 决定。默认 `paper` 即现状，不改变已上线的观感。
+ */
+export type ReaderMaterial = 'paper' | 'solid' | 'md3' | 'glass'
 
 /**
  * 一套自定义皮肤（用户可存许多套，见 `customSkins`）。
@@ -126,6 +133,8 @@ export type ReaderSettings = {
   font: ReaderFont
   /** 界面密度：`comfortable`（默认）/ `compact`。只影响 v4 外壳，见 `ReaderDensity`。 */
   uiDensity: ReaderDensity
+  /** 界面材质：`paper`（默认）/ `solid` / `md3` / `glass`。只叠 v4 外壳，见 `ReaderMaterial`。 */
+  uiMaterial: ReaderMaterial
   /** 自动翻页间隔（秒）；0 = 关。见 `content/autoTurn.ts`。 */
   autoPageTurnSeconds: number
   /** 自动翻页方式：`page` 每 N 秒整页/整屏，`continuous` 按秒速连续推进。 */

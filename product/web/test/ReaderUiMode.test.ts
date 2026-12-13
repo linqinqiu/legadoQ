@@ -42,6 +42,16 @@ test('界面密度已收进设置：两档，未知值回落舒适', () => {
   assert.equal(readScalarSetting(spec, 'Compact'), 'comfortable')
 })
 
+test('界面材质已收进设置：四档，默认纸面、未知值回落纸面', () => {
+  const spec = getScalarSpec('uiMaterial')
+  assert.equal(spec.default, 'paper')
+  assert.deepEqual([...spec.values], ['paper', 'solid', 'md3', 'glass'])
+  assert.equal(readScalarSetting(spec, 'glass'), 'glass')
+  assert.equal(readScalarSetting(spec, null), 'paper')
+  assert.equal(readScalarSetting(spec, ''), 'paper')
+  assert.equal(readScalarSetting(spec, 'Glass'), 'paper')
+})
+
 test('URL 参数优先于存储与默认档，非法值不覆盖存储', () => {
   assert.equal(resolveReaderUiModeFromSearch('?readerUi=v4', null), 'v4')
   assert.equal(resolveReaderUiModeFromSearch('?readerUi=v3', 'v4'), 'v3')
