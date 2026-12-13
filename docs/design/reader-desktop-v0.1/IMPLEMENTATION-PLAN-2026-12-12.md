@@ -1,4 +1,4 @@
-# 桌面端阅读器 v0.4.1 原型 → 产品界面 落地计划
+﻿# 桌面端阅读器 v0.4.1 原型 → 产品界面 落地计划
 
 > 口径：2026-12-12。原文写于 `b0612d1`；**§3 一致性核对与 §3.1–§3.3 于 `32f6611` 实测补齐**（本节是唯一随 HEAD 变化的部分）。
 > 原型：`prototype-v0.4.html`（1,626 行，v0.4.1，16/16 场景自测通过）。
@@ -77,7 +77,8 @@
 | B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
 | B4 状态 | **已接线**：`d0c3e39` 几何判据 + `NotesFloat.tsx`（拖动/持久化/夹取）在 v4 + 宽≥960 + 滚动模式下按钮直开浮卡；浮卡**不新增遮罩**（无 `inset:0`）、也不写「圆角+max-height+阴影」三件套，`UiContract.auditOverlayLayers` 保持 21/21 绿 | — | — |
 | B5 密度/默认 | 密度开关进设置 + 桌面默认启用 v4 | `uiDensity` 是 registry 标量（舒适/紧凑），排版页「界面」组可切，根节点 `data-reader-density` 即时换档；默认档按宿主宽度（≥960 v4、窄屏 v3），URL/localStorage 仍可强制 | `reader-shell-v4-check.mjs` + 自测探针（默认档/密度/回退/窄屏 12/12） |
-| B5 状态 | **已落地**：`ba82e8e` 密度进设置（紧凑档把抽屉头/设置行距/tab 高度一起收一档）、桌面默认 v4、顶栏 52px；`npm --prefix product/web run check` 0 错、`npm test` 1635/1635、`reader-typography-check` 17/17 | — | — |
+| B5 材质 | 四档材质叠加层（Q1） | `uiMaterial` 是 registry 标量（纸面/实色/MD3/毛玻璃），排版页「界面」组可切；根节点 `data-reader-material` 驱动 CSS 叠加层，只改外壳描边/圆角/模糊/阴影，皮肤色板不动 | 自测探针（材质四档/回退/窄屏）+ `ReaderUiMode.test.ts` 材质判据 |
+| B5 状态 | **已落地**：`ba82e8e` 密度进设置（紧凑档把抽屉头/设置行距/tab 高度一起收一档）、桌面默认 v4、顶栏 52px；`aa6b2bf` 材质四档叠加层（纸面=现状 / 实色去描边 / MD3 收圆角与段选 / 毛玻璃只透外壳，正文保持纸面）；材质判据 `npm test` 1644 项全过（`ReaderUiMode` 加 4 条材质断言），当次全量 10 项红全部来自并行会话的正文缓存重构（`useReaderChapterContent` / `ChapterContentCache` / `OfflineStorage`），与本刀文件无交集 | — | — |
 
 回滚：统一开关 `data-reader-ui` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v3|v4` → `localStorage['legado.readerUi']` → 按宿主宽度取默认：桌面 v4、窄屏 v3）。`?readerUi=v3` 即回到旧观感，**不需要回滚代码**。
 
@@ -127,7 +128,7 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 
 | # | 问题 | 建议默认 | 代价 / 若选另一支 |
 | --- | --- | --- | --- |
-| Q1 | 7 套皮肤 vs 原型四材质（纸面/实色/MD3/毛玻璃） | **保留 7 套皮肤，材质「叠加」**：材质只改 `--surface`/背景层与阴影，不替换皮肤色板 | 叠加只需一个 `.reader-desktop[data-material]` 选择器；替换则要改 `lib/theme` 的皮肤解析，风险高、也违背「不新增平行体系」 |
+| Q1 | 7 套皮肤 vs 原型四材质（纸面/实色/MD3/毛玻璃） | **已落地（`aa6b2bf`）**：保留 7 套皮肤，材质「叠加」——`uiMaterial` 进 `readerConfigRegistry`（纸面/实色/MD3/毛玻璃），排版页「界面」组可切，根节点 `data-reader-material` 驱动；材质只改外壳描边/圆角/模糊/阴影，不替换皮肤色板，默认纸面=现状 | 叠加只需一个 `.reader-desktop[data-reader-material]` 选择器；替换则要改 `lib/theme` 的皮肤解析，风险高、也违背「不新增平行体系」 |
 | Q2 | 密度两档是否给用户可见开关 | **已落地（`ba82e8e`）**：`uiDensity` 进 `readerConfigRegistry`（舒适/紧凑），排版页「界面」组可切；随设置一起持久化（localStorage + 服务端 uiPrefs 回填） | 只多一个设置项；紧凑档把外壳间距与控件高各收一档，正文不动 |
 | Q3 | 移动端是否本轮一起改 | **不动**：原型是 1280/1024 桌面两档，移动端断点在 `styles.css` 的 `max-width: 960px`，两套断点同改会把 B2 的判据搞成不可判 | 动则 B2 判据要×2、探针要×2，建议单列下一刀（B5） |
 
@@ -148,3 +149,5 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 | B2 收尾 | `ba82e8e` | v4 顶栏 52px 平顶带 + 分页页首 56px 让位（§3.4 偏差 1 收尾） |
 | B5 密度 | `ba82e8e` | `uiDensity` 进 registry/settings，排版页「界面」组开关；紧凑档收抽屉头/设置行距/tab 高度 |
 | B5 默认 | `ba82e8e` | 桌面（≥960）默认 v4、窄屏仍 v3；URL/localStorage 可强制回退 |
+| B5 材质 | `aa6b2bf` | `uiMaterial` 四档进 registry/settings，排版页「界面」组开关；实色去描边、MD3 圆角与段选、毛玻璃只透外壳（正文纸面），不支持 `backdrop-filter` 回落不透明 |
+| B5 材质验证 | — | 静态验证台（styles.css + 桌面壳静态 DOM）13/13：纸面不透明、实色 --line 混合 9% 且顶栏/抽屉去描边、MD3 段选 999px + 图标钮填色 12px、毛玻璃 62% surface + lur(20px) + 饱和提升、根壳不透明；截图四档见 	mp/material-*.png。浏览器端 E2E 待后端与前端同批构建后再补 |
