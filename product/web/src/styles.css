@@ -166,6 +166,24 @@ svg { width: 18px; height: 18px; flex: none; }
   .app-main .shelf-page { padding-top: 24px; }
   .app-main .shelf-bar { justify-content: flex-end; }
   .app-main .shelf-bar > h1 { display: none; }
+  /*
+    「继续阅读」在桌面放大一档：窄屏那条 44px 封面的横条，在 1048px 宽的工作区里
+    像一行状态栏，读者一眼扫过去会当成标题的一部分。桌面给到 72×96 封面 + 19px 书名 +
+    一条能吃满信息列的进度轨，它才立得住「上次读到哪」这件事。
+    只动 ≥960：窄屏仍是原来那套（5145 行附近还有一版两行布局）。
+  */
+  .app-main .shelf-resume {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: 20px;
+    padding: 18px 20px;
+    border-radius: var(--ui4-r-card, 12px);
+  }
+  .app-main .shelf-resume-cover { width: 72px; height: 96px; border-radius: var(--ui4-r-ctl, 8px); }
+  .app-main .shelf-resume-info { gap: 6px; }
+  .app-main .shelf-resume-info strong { font-family: Georgia, "Noto Serif SC", serif; font-size: 19px; }
+  .app-main .shelf-resume-info small { font-size: 13px; }
+  .app-main .shelf-resume-track { height: 4px; margin-top: 8px; max-width: 460px; }
+  .app-main .shelf-resume .primary-button { height: 32px; min-height: 32px; padding-inline: 16px; }
 }
 
 /* 960–1119px：rail 收成图标条，把横向空间让给正文（照 v2 原型 1024 那一档）。 */

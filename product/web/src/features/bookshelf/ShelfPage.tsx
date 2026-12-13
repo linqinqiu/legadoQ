@@ -647,6 +647,28 @@ export function ShelfPage({
         </div>
       </header>
 
+      {/*
+        「继续阅读」放在分组/页签之前：它是这一页最上面的一件事（原型图2 的位置）。
+        原来夹在分组表单和书列表之间 —— 读者要先滑过分组条才看得到"上次读到哪"。
+      */}
+      {resume && (
+        <section className="shelf-resume" aria-label="继续阅读">
+          <span className="shelf-resume-cover" onClick={() => onOpen(resume)} role="button" tabIndex={0} aria-label={`继续阅读 ${resume.name}`}>
+            <BookCover coverKey={resume.coverKey} name={resume.name} author={resume.author} compact />
+          </span>
+          <div className="shelf-resume-info">
+            <strong title={resume.name}>{resume.name}</strong>
+            <small>
+              {resume.completed ? '已读完' : `上次读到第 ${(resume.chapterIndex ?? 0) + 1} 章${resume.totalChapters ? ` / 共 ${resume.totalChapters} 章` : ''}`}
+              {' · '}
+              {new Date(resume.lastReadAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+            </small>
+            <span className="shelf-resume-track" aria-hidden="true"><i style={{ width: `${resumePercent}%` }} /></span>
+          </div>
+          <button type="button" className="primary-button" onClick={() => onOpen(resume)}>继续阅读</button>
+        </section>
+      )}
+
       <nav className="shelf-tabs" aria-label="书架分组">
         {([['reading', '正在阅读'], ['completed', '已读完'], ['all', '全部']] as const).map(([key, label]) => (
           <button key={key} className={view === key ? 'active' : ''} onClick={() => setView(key)}>
@@ -706,24 +728,6 @@ export function ShelfPage({
           <button type="submit" className="primary-button" disabled={busyGroup}>建组</button>
           <button type="button" className="subtle-button" onClick={() => setAddingGroup(false)}>取消</button>
         </form>
-      )}
-
-      {resume && (
-        <section className="shelf-resume" aria-label="继续阅读">
-          <span className="shelf-resume-cover" onClick={() => onOpen(resume)} role="button" tabIndex={0} aria-label={`继续阅读 ${resume.name}`}>
-            <BookCover coverKey={resume.coverKey} name={resume.name} author={resume.author} compact />
-          </span>
-          <div className="shelf-resume-info">
-            <strong title={resume.name}>{resume.name}</strong>
-            <small>
-              {resume.completed ? '已读完' : `上次读到第 ${(resume.chapterIndex ?? 0) + 1} 章${resume.totalChapters ? ` / 共 ${resume.totalChapters} 章` : ''}`}
-              {' · '}
-              {new Date(resume.lastReadAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-            </small>
-            <span className="shelf-resume-track" aria-hidden="true"><i style={{ width: `${resumePercent}%` }} /></span>
-          </div>
-          <button type="button" className="primary-button" onClick={() => onOpen(resume)}>继续阅读</button>
-        </section>
       )}
 
       {message && <p className="form-error">{message}</p>}
@@ -972,4 +976,3 @@ export function ShelfPage({
     </main>
   )
 }
-
