@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from '../icons'
-import { PRIMARY_PAGES } from '../lib/pageMeta'
+import { PAGES, PRIMARY_PAGES } from '../lib/pageMeta'
 import type { Page } from '../lib/nav'
 import { getBrand, subscribeBrand } from '../lib/brandStore'
 import { getUpdateHint, subscribeUpdateHint } from '../lib/updateHint'
@@ -145,6 +145,11 @@ export function AppHeader({
 
   return (
     <header className="app-page-header">
+      {/*
+        ≥960px 时顶栏左边的品牌与横向导航交给左侧 rail，这里换成「当前页名」，
+        免得工作区顶栏只剩一颗「我的」按钮。窄屏隐藏（CSS），窄屏仍以导航高亮表意。
+      */}
+      <h1 className="app-page-title">{PAGES.find(item => item.key === page)?.nav ?? ''}</h1>
       <div className="app-brand-group">
         <button
           type="button"

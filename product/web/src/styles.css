@@ -99,7 +99,7 @@ svg { width: 18px; height: 18px; flex: none; }
    工作区类名用 app-main 而不是 app-workspace —— 后者已经被页面级的
    「侧栏 + 内容」网格占用了（styles.css 靠后那条 260px + 1fr）。 */
 .app-frame, .app-frame-body, .app-main { display: contents; }
-.app-titlebar, .app-rail { display: none; }
+.app-titlebar, .app-rail, .app-page-title { display: none; }
 
 @media (min-width: 960px) {
   .app-frame { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
@@ -139,10 +139,11 @@ svg { width: 18px; height: 18px; flex: none; }
   .app-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
   /* 工作区顶栏：品牌与横向导航交给 rail，「我的」菜单留在右上 */
   .app-main .app-page-header {
-    height: 48px; padding: 0 16px; justify-content: flex-end;
+    height: 48px; padding: 0 16px; justify-content: space-between;
     border-bottom: 1px solid var(--line); background: transparent;
     backdrop-filter: none; -webkit-backdrop-filter: none;
   }
+  .app-main .app-page-title { display: block; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
   .app-main .app-page-header .app-brand-group,
   .app-main .app-page-header > nav { display: none; }
 }

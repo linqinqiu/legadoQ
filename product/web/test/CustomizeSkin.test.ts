@@ -487,7 +487,7 @@ test('应用只有一套外壳（v4：标题条 + rail 都只在组合根挂一�
     assert.ok(!css.includes(dead), `样式里不该再留 v2 的 ${dead}（留着会有"看着没删干净"的歧义）`)
   }
   // 新外壳默认关着：<960px 用 display:contents 摊平，观感与改动前一致。
-  assert.match(css, /\.app-titlebar, \.app-rail \{ display: none; \}/, 'rail/标题条要默认不显示（窄屏交给顶栏）')
+  assert.match(css, /\.app-titlebar, \.app-rail, \.app-page-title \{ display: none; \}/, 'rail/标题条/页名要默认不显示（窄屏交给顶栏导航）')
 })
 
 /** 标题栏颜色取的是算出来的 --canvas，写死的三档色表对自定义皮肤一律失真。 */
