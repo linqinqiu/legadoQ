@@ -54,15 +54,25 @@ export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
   }, [results])
   useEffect(() => {
     if (!debounced) { setResults([]); setDone(false); setLoading(false); return }
+    // 输入变了就把上一发的搜索中止掉：旧结果晚到不能盖回新词（之前的注释说了竞态守卫，代码却没做）。
+    const controller = new AbortController()
     const handle = window.setTimeout(async () => {
       setLoading(true)
-      const hits = await api.bookSearch(sourceId, bookUrl, debounced).catch(() => [])
-      // 仅当这次的结果对应最新一次输入时才落状态（避免竞态把旧结果盖回新词）。
-      setResults(hits)
-      setDone(true)
-      setLoading(false)
+      try {
+        const hits = await api.bookSearch(sourceId, bookUrl, debounced, controller.signal)
+        // 仅当这次的结果对应最新一次输入时才落状态（避免竞态把旧结果盖回新词）。
+        if (controller.signal.aborted) return
+        setResults(hits)
+        setDone(true)
+      } catch {
+        if (controller.signal.aborted) return
+        setResults([])
+        setDone(true)
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
     }, 300)
-    return () => window.clearTimeout(handle)
+    return () => { window.clearTimeout(handle); controller.abort() }
   }, [debounced, sourceId, bookUrl])
 
   return (
