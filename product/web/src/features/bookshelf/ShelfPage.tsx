@@ -478,6 +478,17 @@ export function ShelfPage({
     >
       <header className="shelf-bar">
         <h1>书架<small>{counts.all} 本</small></h1>
+        {/*
+          页签从「单独一行」挪进工具栏：原来标题、页签、分组、排序四行叠着，
+          内容被推到首屏之外。现在是「左页签 / 右操作」一行，标题在桌面由顶栏承担。
+        */}
+        <nav className="shelf-tabs" aria-label="书架分组">
+          {([['reading', '正在阅读'], ['completed', '已读完'], ['all', '全部']] as const).map(([key, label]) => (
+            <button key={key} className={view === key ? 'active' : ''} onClick={() => setView(key)}>
+              {label}<small>{counts[key]}</small>
+            </button>
+          ))}
+        </nav>
         <div className="shelf-header-actions">
           <input
             ref={fileInputRef}
@@ -669,14 +680,6 @@ export function ShelfPage({
           <button type="button" className="primary-button" onClick={() => onOpen(resume)}>继续阅读</button>
         </section>
       )}
-
-      <nav className="shelf-tabs" aria-label="书架分组">
-        {([['reading', '正在阅读'], ['completed', '已读完'], ['all', '全部']] as const).map(([key, label]) => (
-          <button key={key} className={view === key ? 'active' : ''} onClick={() => setView(key)}>
-            {label}<small>{counts[key]}</small>
-          </button>
-        ))}
-      </nav>
 
       {groups.length > 0 && (
         /*

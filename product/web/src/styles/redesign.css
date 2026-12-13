@@ -259,7 +259,121 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   box-shadow: none;
 }
 
-/* ---------- 6. 细节 ---------- */
+/* ---------- 6. 版式结构：每页「页名 → 工具行 → 内容」一条竖线 ---------- */
+
+/* 书架：页签与操作合成一条工具行（DOM 已把 .shelf-tabs 挪进 .shelf-bar）。 */
+.shelf-bar {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.shelf-header-actions {
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 860px) {
+  /* styles.css:186 的 `.app-main .shelf-bar{justify-content:flex-end}` 特异性更高，
+     这里必须带同样的 `.app-main` 前缀才压得住（它原本是给「只有按钮」的旧版页头用的）。 */
+  .app-main .shelf-bar { flex-wrap: nowrap; min-height: 36px; justify-content: space-between; }
+  /* 顶栏已经有页名，工具栏里不再重复「书架 N 本」——计数在页签里各带一个。 */
+  .shelf-bar > h1 { display: none; }
+  .shelf-tabs { margin: 0; }
+  .shelf-header-actions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .shelf-header-actions > * { flex: 0 0 auto; }
+  /* 工具行右侧控件统一 36 高，避免「按钮 30、下拉 34、输入 38」参差。 */
+  .shelf-header-actions button,
+  .shelf-header-actions select { min-height: 36px; }
+}
+
+/* 书库：把「标题 + 搜索 + 范围」收成一条居中的搜索轴，宽度 760。 */
+.library-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 760px;
+  margin: 8px auto 0;
+  padding: 0;
+  text-align: center;
+  border: 0;
+  background: transparent;
+}
+.library-hero h1 { margin: 0; }
+.library-search,
+.library-hero form,
+.library-hero input[type='search'] { width: 100%; }
+.library-hero input[type='search'],
+.library-hero form input {
+  height: 52px;
+  border-radius: 14px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+.library-history,
+.library-scope {
+  width: 100%;
+  max-width: 760px;
+  margin: 4px auto 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.library-scope { margin-top: 2px; }
+.library-history { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.library-history-chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rd-hairline);
+  background: var(--surface);
+  font-size: 12px;
+}
+.library-history-chip:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+
+/* 快速入口：三列描边卡，等高等宽（原来三块各自成篇）。 */
+.library-idle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-width: var(--rd-content-max);
+  margin: 20px auto 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.library-idle > a {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--rd-hairline);
+  border-radius: var(--rd-r-card);
+  background: var(--surface);
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.library-idle > a:hover {
+  border-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  transform: translateY(-2px);
+  box-shadow: var(--rd-elev-1);
+}
+@media (max-width: 900px) {
+  .library-idle { grid-template-columns: 1fr; }
+}
+
+/* 结果工具行：吸顶在页内，翻结果不丢排序/筛选。 */
+.library-results > header {
+  position: sticky;
+  top: var(--rd-topbar-h);
+  z-index: 10;
+  padding: 10px 0;
+  background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+/* ---------- 7. 细节 ---------- */
 
 /* 滚动条：细、灰、悬停才明显（Windows 默认那条宽得像边框）。 */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
