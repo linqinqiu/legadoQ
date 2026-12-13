@@ -39,9 +39,17 @@ test('单章也走批量接口（一批一章），content 接口保留 force �
   assert.match(api, /if \(!force && bookUrl\)/, 'force 失败不能拿本地旧正文冒充成功')
 
   const modal = read('features', 'reader', 'dialogs', 'RefreshChaptersModal.tsx')
+  assert.match(modal, /api\.refreshChapters\(sourceId, bookUrl, chunk, controller\.signal\)/,
+    '批刷请求要带中止信号，停止/关弹层才能真中止')
+  assert.match(modal, /if \(controller\.signal\.aborted\) break/,
+    '主动停止不是刷新失败，不能把这批章节记进失败清单')
+  assert.match(modal, /stoppedRef\.current = true; abortRef\.current\?\.abort\(\)/,
+    '点「停止」要同时中止在飞请求')
+  assert.match(modal, /useEffect\(\(\) => \(\) => abortRef\.current\?\.abort\(\), \[\]\)/,
+    '关弹层要中止在飞请求')
   assert.match(modal, /const CHUNK_SIZE = 5/, '每批 5 章')
   assert.match(modal, /for \(let offset = 0; offset < urls\.length; offset \+= CHUNK_SIZE\)/, '分批循环')
-  assert.match(modal, /api\.refreshChapters\(sourceId, bookUrl, chunk\)/, '批量请求按批发出')
+  assert.match(modal, /api\.refreshChapters\(sourceId, bookUrl, chunk/, '批量请求按批发出')
   assert.match(modal, /if \(stoppedRef\.current\) break/, '停止只拦住后续批次')
   assert.match(modal, /refreshed\.push\(\.\.\.result\.refreshed\)/, '成功章节如实累积')
   assert.match(modal, /failed\.push\(\.\.\.result\.failed\.map\(item => \(\{ url: item\.chapterUrl, message: item\.message \}\)\)\)/, '失败章节带原因')

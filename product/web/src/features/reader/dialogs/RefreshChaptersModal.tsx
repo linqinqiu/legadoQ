@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { zh } from '../../../i18n/zh'
 import { Icon } from '../../../icons'
 import type { Chapter } from '../../../lib/api'
@@ -54,8 +54,11 @@ export function RefreshChaptersModal({ sourceId, bookUrl, chapters, currentIndex
   const [retryUrls, setRetryUrls] = useState<string[] | null>(null)
   const stoppedRef = useRef(false)
   const runningRef = useRef(false)
+  /** 批刷中途点「停止」或关弹层时，把在飞的那一批请求真中止（R3 取消语义）。 */
+  const abortRef = useRef<AbortController | null>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   useFocusTrap(shellRef)
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const selection = useMemo((): Chapter[] => {
     if (retryUrls) return retryUrls.map(url => list.find(chapter => chapter.url === url)).filter((chapter): chapter is Chapter => !!chapter)
@@ -91,16 +94,21 @@ export function RefreshChaptersModal({ sourceId, bookUrl, chapters, currentIndex
     setSuccessCount(0)
     setRetryUrls(null)
     setProgress({ done: 0, total: urls.length })
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     const refreshed: string[] = []
     const failed: Array<{ url: string; message: string }> = []
     for (let offset = 0; offset < urls.length; offset += CHUNK_SIZE) {
       if (stoppedRef.current) break
       const chunk = urls.slice(offset, offset + CHUNK_SIZE)
       try {
-        const result = await api.refreshChapters(sourceId, bookUrl, chunk)
+        const result = await api.refreshChapters(sourceId, bookUrl, chunk, controller.signal)
         refreshed.push(...result.refreshed)
         failed.push(...result.failed.map(item => ({ url: item.chapterUrl, message: item.message })))
       } catch (error) {
+        // 用户主动停止不是「这一批章节刷新失败」，不能把它们记进失败清单。
+        if (controller.signal.aborted) break
         const message = error instanceof Error ? error.message : '刷新失败'
         chunk.forEach(url => failed.push({ url, message }))
       }
@@ -109,6 +117,7 @@ export function RefreshChaptersModal({ sourceId, bookUrl, chapters, currentIndex
       setProgress({ done: Math.min(offset + CHUNK_SIZE, urls.length), total: urls.length })
     }
     runningRef.current = false
+    if (abortRef.current === controller) abortRef.current = null
     setRunning(false)
     setFinished(true)
     if (refreshed.length > 0) onRefreshed(refreshed)
@@ -248,7 +257,7 @@ export function RefreshChaptersModal({ sourceId, bookUrl, chapters, currentIndex
             <button type="button" className="subtle-button" onClick={retry}>重试失败章节</button>
           )}
           {running
-            ? <button type="button" className="danger-button" onClick={() => { stoppedRef.current = true }}>停止</button>
+            ? <button type="button" className="danger-button" onClick={() => { stoppedRef.current = true; abortRef.current?.abort() }}>停止</button>
             : finished
               ? <button type="button" className="primary-button" onClick={onClose}>完成</button>
               : <button type="button" className="primary-button" disabled={selection.length === 0} onClick={() => void run()}>开始刷新</button>}
