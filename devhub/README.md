@@ -1,7 +1,7 @@
 # DevHub（独立研发管理工具）
 
 从 legadoQ 迁出的研发管理看板，**不是 legadoQ 的一部分**：独立构建、独立数据、独立端口（1235）。
-原 legadoQ 侧的实现已在提交历史中移除（`e7e2232..24f48b6` 区间），迁出原因见设计文档。
+原 legadoQ 侧的实现已在提交历史中移除（`e7e2232..24f48b6` 区间）。迁出原因：它是研发流程工具，不属于阅读器产品，也不该随 legadoQ 一起打包。
 
 ## 结构
 
@@ -32,7 +32,7 @@ devhub\start.bat
 
 ```bash
 cd devhub
-../product/gradlew --offline installDist      # 首次或改动后端后
+./gradlew.bat --offline installDist              # 首次或改动后端后（Linux/macOS 用 ./gradlew）
 cd web && npm install && npx vite build        # 首次或改动前端后
 cd ..
 java -cp "build/install/devhub/lib/*" io.legado.devhub.MainKt
