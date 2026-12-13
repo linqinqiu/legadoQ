@@ -163,6 +163,9 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
   const [libraryPolicy, setLibraryPolicy] = useState<BackupLibraryPolicy>({ metadata: 'keep_local', progress: 'newer' })
   const [previewStale, setPreviewStale] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const exportAbortRef = useRef<AbortController | null>(null)
+  // 离开备份页就中止还在打的包：没人等地那一次下载不该继续占服务端。
+  useEffect(() => () => exportAbortRef.current?.abort(), [])
   const [lastExport, setLastExport] = useState<{ at: number; bytes: number } | null>(null)
   useEffect(() => {
     try {
@@ -309,8 +312,15 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
   const handleExport = useCallback(async (recovery = false) => {
     if (exporting) return
     setExporting(true)
+    // 导出可能打很久（大书源/留档）：用户点「取消导出」或离开这一页时真中止请求，
+    // 不再让一个没人等的下载继续占着服务端打包。
+    const controller = new AbortController()
+    exportAbortRef.current = controller
     try {
-      const blob = await requestBlob(recovery ? '/api/backup/export?domain=recovery' : '/api/backup/export')
+      const blob = await requestBlob(
+        recovery ? '/api/backup/export?domain=recovery' : '/api/backup/export',
+        { signal: controller.signal },
+      )
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
@@ -326,8 +336,13 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
       try { localStorage.setItem(LAST_EXPORT_KEY, JSON.stringify(record)) } catch { /* 存不下不影响导出 */ }
       toast.success(`备份已导出：${formatSize(blob.size)}`)
     } catch (error) {
+      if (controller.signal.aborted) {
+        toast.info('已取消导出')
+        return
+      }
       toast.error(error instanceof Error ? `导出失败：${error.message}` : '导出失败')
     } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null
       setExporting(false)
     }
   }, [exporting])
@@ -363,6 +378,11 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
           <button type="button" className="primary-button" onClick={() => void handleExport()} disabled={exporting || busy}>
             <span>{exporting ? '导出中…' : '导出备份包'}</span>
           </button>
+          {exporting && (
+            <button type="button" className="subtle-button" onClick={() => exportAbortRef.current?.abort()}>
+              取消导出
+            </button>
+          )}
           <button type="button" className="subtle-button" onClick={() => void handleExport(true)} disabled={exporting || busy}>
             导出含留档的迁移包
           </button>

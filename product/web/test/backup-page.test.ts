@@ -364,3 +364,10 @@ test('手动 WebDAV 只在备份域接入 不恢复旧独立设置页', () => {
   assert.ok(!/localStorage\s*\.|sessionStorage\s*\./.test(stripComments(panel)), 'WebDAV 凭据不进入持久存储')
   assert.ok(!fs.existsSync(path.join(SRC, 'WebDavSettingsPage.tsx')), '旧的那一页必须删干净')
 })
+
+test('导出备份可中途取消：请求带 signal、离开页面会中止', () => {
+  const source = fs.readFileSync(path.join(SRC, 'plugins/backup/BackupPage.tsx'), 'utf8')
+  assert.match(source, /\{ signal: controller\.signal \}/, '导出必须把 AbortController.signal 交给 requestBlob')
+  assert.match(source, /exportAbortRef\.current\?\.abort\(\)/, '取消按钮与卸载清理要真 abort')
+  assert.match(source, /controller\.signal\.aborted[\s\S]{0,120}已取消导出/, '中止分支先于错误提示，取消不算失败')
+})
