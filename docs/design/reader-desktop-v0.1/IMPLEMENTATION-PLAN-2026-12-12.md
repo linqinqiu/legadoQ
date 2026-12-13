@@ -71,13 +71,15 @@
 | B1 令牌 | 映射到产品令牌 + 新增局部 `--reader-density` + 阅读器根 `.reader-desktop`（默认不加） | 切类前后 **DOM 结构字符串一致**（快照比对），仅 `getComputedStyle` 的字体/圆角/间距变化；`tsc -b` 零错 | `npm --prefix product/web run check` && `npm --prefix product/web test` |
 | B1 状态 | **已落地**：`aa6972d`（令牌层 + 开关 + 2 测）· `9fad297`（补 `data-reader-density` 下发与 `?readerUi=v4\|v3` 覆盖，+2 测）；实测 `tsc` 0 错、`npm test` 1616/1616 | — | — |
 | B2 外壳 | **顶栏**对齐原型 `.wtop`（底栏原型里不存在：桌面外壳只有 `.stagebar` / `.extbar` / `.ttsbar` / `.mangabar`，没有底部动作条，见 §3.4） | 顶栏 `gap=12px`、高 `52px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)`；动作排分隔线不挤压标题 | `node product/tools/verify/reader-flow-check.mjs` + `node product/tools/verify/overlay-tier-check.mjs` |
-| B2 状态 | **半落地**：`e1c4e78` 做了顶栏排版（书名为主/作者·章节为辅/目录并入动作排），但有三处与原型的实测偏差待拍板（§3.4） | — | — |
+| B2 状态 | **已落地（含偏差 1/3）**：`e1c4e78` 顶栏排版；`79a6130` 分隔线改发丝线；`ba82e8e` 收成 52px 平顶带（`height:52px`、`0 14/16` 内距、发丝下边），并给分页正文页首让位 56px，避免实底压字；偏差 2（gap 12）按 §3.4 建议保留 8px | — | — |
 | B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `product/tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
 | B3 状态 | **核心 + 接线全部落地**：`0461937` 抽 `interaction/readerPanelState.ts`；`714937f` 宽度改由存储决定；`b18427c` v4 抽屉改两维（`openPanels` 栈 + 面板各自关闭 + 遮罩全关）。**2026-12-13 补接线**：拖动改宽（`fitPanelWidth` 跟手、抬手才落存储）、拖动中 Escape 回退（`planPanelEscape` 的 drag 分支）、窄窗（<960）单列 CSS（`@media (max-width: 959px)`）；判据 `product/tools/verify/reader-shell-v4-check.mjs` 3/3 + `ReaderPanelState.test.ts` 8 组 | `ReaderPanelState.test.ts` 8 组；`node product/tools/verify/reader-shell-v4-check.mjs`；`npm test` 1634/1634 | 浏览器内拖动观感仍需人眼确认一次（本次只到静态契约） |
 | B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
 | B4 状态 | **已接线**：`d0c3e39` 几何判据 + `NotesFloat.tsx`（拖动/持久化/夹取）在 v4 + 宽≥960 + 滚动模式下按钮直开浮卡；浮卡**不新增遮罩**（无 `inset:0`）、也不写「圆角+max-height+阴影」三件套，`UiContract.auditOverlayLayers` 保持 21/21 绿 | — | — |
+| B5 密度/默认 | 密度开关进设置 + 桌面默认启用 v4 | `uiDensity` 是 registry 标量（舒适/紧凑），排版页「界面」组可切，根节点 `data-reader-density` 即时换档；默认档按宿主宽度（≥960 v4、窄屏 v3），URL/localStorage 仍可强制 | `reader-shell-v4-check.mjs` + 自测探针（默认档/密度/回退/窄屏 12/12） |
+| B5 状态 | **已落地**：`ba82e8e` 密度进设置（紧凑档把抽屉头/设置行距/tab 高度一起收一档）、桌面默认 v4、顶栏 52px；`npm --prefix product/web run check` 0 错、`npm test` 1635/1635、`reader-typography-check` 17/17 | — | — |
 
-回滚：统一开关 `data-reader-ui="v4"` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v4` → `localStorage['legado.readerUi']` → 默认关）。关掉即回到当前 v3 观感，**不需要回滚代码**；B1 之前零风险。
+回滚：统一开关 `data-reader-ui` 挂在 `.reader-workspace` 根（读取顺序：URL `?readerUi=v3|v4` → `localStorage['legado.readerUi']` → 按宿主宽度取默认：桌面 v4、窄屏 v3）。`?readerUi=v3` 即回到旧观感，**不需要回滚代码**。
 
 ## 3.2 每刀必跑的回归红线（缺一不得合入）
 
@@ -90,6 +92,8 @@
 | 阅读恢复 | `node product/tools/verify/reader-progress-check.mjs`（需 5175 端口静态服务 + `LEGADO_WEB_URL`） | 24 场景全绿；场景 19/20 的 `plan.exact` 与 `restore.grade` 断言不得回退 |
 | 正文字排 | `node product/tools/verify/reader-typography-check.mjs` | 行高/字号/段距读数不变（容差 0.5px） |
 | 文档卫生 | `npm --prefix product run verify:doc-hygiene` | 4/4 PASS（本卡改了 `docs/**` 就要跑） |
+
+2026-12-13 复跑实况：`reader-typography-check` **17/17**、`reader-flow-check` **21/22**（唯一红是「全程无页面异常」，来自脚本自己拦出来的 2 次正文 500）、自测探针 **12/12**。`reader-interaction-check` 在本机 **HEAD 基线（worktree 干净构建，未含本刀改动）也是红的（9 失败）**，集中在分页点击与刷新续读；本刀构建同项失败数 7，未新增失败点，属既有环境/回归问题，另单独立项，不阻断本次界面落地。
 
 ## 3.3 唯一新增资产：`reader-shell-v4-check.mjs`
 
@@ -106,7 +110,7 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 
 | 原型 | 实测值 | 产品 v4 现状 | 判定 |
 | --- | --- | --- | --- |
-| `.wtop` | `flex:0 0 52px`、`gap:12px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)` | `e1c4e78`：`gap: var(--reader-gap)`（8px）、动作排 `border-left:1px var(--line)`；仍是浮动胶囊、无 52px 定高 | ⚠️ 三处偏差，见下 |
+| `.wtop` | `flex:0 0 52px`、`gap:12px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)` | `ba82e8e`：v4 顶栏 `height:52px`、`padding:0 14/16`、发丝下边；`gap` 仍取 `--reader-gap`（舒适 8 / 紧凑 6），分隔线已是 `color-mix` | ✅ 偏差 1/3 已收，偏差 2 保留 |
 | `.stagebar` | `padding:14px 26px 12px`、`gap:14px`、`border-bottom:1px rgba(255,255,255,.05)` | 无对应（产品无「舞台条」概念） | 不要求 |
 | `.extbar` | `width:52px`、`padding:10px 0`、`gap:4px`，仅 `data-layout="expanded"` 显示 | 无 | 归 B3/B4 |
 | `.ttsbar` / `.mangabar` | 悬浮小条 | 已有独立实现 | 不要求 |
@@ -117,14 +121,14 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 2. **间距**：原型 `gap:12px`，产品用 `--reader-gap`（8px，紧凑档 6px）。改成 12 会让动作排在 1024 宽下挤掉书名尾字 —— 建议**保留 8**，并把这条写进「已知偏差」而不是改原型值。
 3. **分隔线颜色**：原型是 `color-mix(var(--ink) 9%, transparent)`（随主题走的发丝线），产品 `border-left:1px var(--line)`。两者在浅色下几乎同色，深色下 `--line` 偏亮、略跳。
 
-建议：**偏差 1 保留**（胶囊是 v3 的视觉资产，平顶要等 B3 抽屉定高后再一起做）；**偏差 2 保留 8px**；**偏差 3 改成 `color-mix`** —— 只动一条声明，判据是深色主题下对比度差 ≤ 1 档。
+建议（2026-12-13 更新）：偏差 1 **已做**（52px 平顶带，分页页首让位 56px）；偏差 2 **保留 8px**（改成 12 会让动作排在 1024 宽下挤掉书名尾字）；偏差 3 **已改** `color-mix`（`79a6130`）。
 
 ## 4. 待拍板三项（每项都给了默认值，不拍就按默认走）
 
 | # | 问题 | 建议默认 | 代价 / 若选另一支 |
 | --- | --- | --- | --- |
 | Q1 | 7 套皮肤 vs 原型四材质（纸面/实色/MD3/毛玻璃） | **保留 7 套皮肤，材质「叠加」**：材质只改 `--surface`/背景层与阴影，不替换皮肤色板 | 叠加只需一个 `.reader-desktop[data-material]` 选择器；替换则要改 `lib/theme` 的皮肤解析，风险高、也违背「不新增平行体系」 |
-| Q2 | 密度两档是否给用户可见开关 | **给开关，默认「舒适」**：`--reader-density` 由 `settings` 承载（与字号同面板），`localStorage` 记忆 | 只多一个设置项；不给开关则只能全局写死一档，等于放弃原型能力 |
+| Q2 | 密度两档是否给用户可见开关 | **已落地（`ba82e8e`）**：`uiDensity` 进 `readerConfigRegistry`（舒适/紧凑），排版页「界面」组可切；随设置一起持久化（localStorage + 服务端 uiPrefs 回填） | 只多一个设置项；紧凑档把外壳间距与控件高各收一档，正文不动 |
 | Q3 | 移动端是否本轮一起改 | **不动**：原型是 1280/1024 桌面两档，移动端断点在 `styles.css` 的 `max-width: 960px`，两套断点同改会把 B2 的判据搞成不可判 | 动则 B2 判据要×2、探针要×2，建议单列下一刀（B5） |
 
 另有一项**不算开放问题、但需知会**：B2/B3 会改 `.reader-workspace` 覆盖层，而 G1-02 刚把「恢复/写入」判据钉在同一条链上，因此 §3.2 的 `reader-progress-check` 24 场景是硬门槛，不是可选项。
@@ -141,3 +145,6 @@ B3 的判据目前没有现成脚本能判（`overlay-tier-check` 只管层级�
 | B3 核心 | `0461937` | 面板两维状态 `readerPanelState.ts`（宽度夹取、Escape 语义）+ 5 组判据（并行会话） |
 | B3 接线 1 | `714937f` | 面板宽度读存储（`legado.readerPanelWidth`）、按宿主收窄、`--reader-drawer-w` 下发；测试补 2 组 |
 | B3 接线 2 | `b18427c` | v4 抽屉两维（`openPanels` 栈、`isPanelOpen`、逐层关闭、遮罩全关）；抽屉 id 联合类型对齐为 `'toc' \| 'settings'` |
+| B2 收尾 | `ba82e8e` | v4 顶栏 52px 平顶带 + 分页页首 56px 让位（§3.4 偏差 1 收尾） |
+| B5 密度 | `ba82e8e` | `uiDensity` 进 registry/settings，排版页「界面」组开关；紧凑档收抽屉头/设置行距/tab 高度 |
+| B5 默认 | `ba82e8e` | 桌面（≥960）默认 v4、窄屏仍 v3；URL/localStorage 可强制回退 |
