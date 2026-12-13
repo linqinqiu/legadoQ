@@ -143,7 +143,18 @@ svg { width: 18px; height: 18px; flex: none; }
     border-bottom: 1px solid var(--line); background: transparent;
     backdrop-filter: none; -webkit-backdrop-filter: none;
   }
-  .app-main .app-page-title { display: block; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+  .app-main .app-page-title {
+    display: block;
+    margin: 0;
+    /* 页名是桌面工作区的「我是谁」：衬线 + 19px，与 UI-v4 的页面标题同一族，
+       但不吃 clamp 上限 —— 它坐在 48px 的顶栏里，不是正文大标题。 */
+    font-family: Georgia, "Noto Serif SC", serif;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+  /* 顶栏右侧只剩「我的」一颗按钮：按 UI-v4 控件尺度收到 32×32。 */
+  .app-main .header-actions .header-menu-btn { width: 32px; height: 32px; min-height: 32px; border-radius: 8px; }
   .app-main .app-page-header .app-brand-group,
   .app-main .app-page-header > nav { display: none; }
 }
