@@ -25,9 +25,16 @@ object JUnitReportParser {
     private const val STALE_AFTER_MS = 24L * 60 * 60 * 1000
     private const val MAX_FAILURE_SAMPLES = 10
 
+    /**
+     * 两种启动 cwd 都要认：从仓库根起（CI/脚本）是 `product/...`；
+     * 从 `product/` 起（`npm start` 拉起服务、`gradlew` 在模块目录）则是 `app/...`。
+     * 只做目录存在性判断，不猜版本。
+     */
     private val REPORT_DIRS = listOf(
         "product/app/build/test-results/test",
         "product/app/build/test-results/testCoverage",
+        "app/build/test-results/test",
+        "app/build/test-results/testCoverage",
     )
 
     fun parse(

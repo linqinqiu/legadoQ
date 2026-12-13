@@ -64,6 +64,24 @@ class DevHubProbesTest {
     }
 
     @Test
+    fun `从 product 目录启动时也能认出 app-build 报告`() {
+        // `npm start` / `gradlew` 的 cwd 是 product/ 而不是仓库根：两种布局都要能认。
+        val root = Files.createTempDirectory("devhub-junit-product-cwd")
+        try {
+            val directory = root.resolve("app/build/test-results/test")
+            Files.createDirectories(directory)
+            Files.writeString(directory.resolve("TEST-FromProduct.xml"), xml(tests = 2, failures = 0, errors = 0, skipped = 0))
+
+            val report = JUnitReportParser.parse(root, now = System.currentTimeMillis())
+
+            assertTrue("cwd=product 时也必须 available", report.available)
+            assertEquals(2, report.tests)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `报告超过 24 小时标 stale，但数字照给`() {
         val root = Files.createTempDirectory("devhub-junit-stale")
         try {
