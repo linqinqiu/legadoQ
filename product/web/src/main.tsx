@@ -54,6 +54,9 @@ import './styles.css'
 // 外壳统一层（页头/控件/卡片/空状态）：覆盖式规则，必须排在 styles.css 之后。
 // 来源与规则见 docs/design/UI-V4.md。
 import './styles/ui-v4.css'
+// 重设计层：整窗外壳、页头、卡片、控件的一次性覆写（2026-12-14）。
+// 必须排在 ui-v4.css 之后；它只改观感，不改 DOM 与数据流。
+import './styles/redesign.css'
 import './ui/material/glass.css'
 // 阅读器 v3 外观层：只覆盖阅读器外壳与它的弹层，选择器全部挂在 .reader-workspace 下。
 // 与 backup.css 同理放全局入口 —— ReaderChrome 被 node:test 直接 import，tsx 不认 .css。
