@@ -92,6 +92,60 @@ svg { width: 18px; height: 18px; flex: none; }
 .theme-meigui { --canvas: #fbf4f4; --surface: #ffffff; --surface-muted: #f8eeee; --ink: #332427; --muted: #7a656a; --line: #f0dfe1; --accent: #b5546b; --accent-soft: #f8e7eb; --accent-ink: #93405a; --accent-solid: #a44a60; --accent-solid-hover: #8d3d52; --on-accent: #ffffff; --danger: #bf4a43; --danger-solid: #b0433c; --on-danger: #ffffff; --shadow: 0 12px 30px rgba(60, 24, 32, .08); color-scheme: light; }
 .theme-shimo { --canvas: #191b1e; --surface: #212429; --surface-muted: #1c1f23; --ink: #e8eaee; --muted: #9aa1ab; --line: #33383f; --accent: #8ab4c8; --accent-soft: #2b333a; --accent-ink: #b3d3e4; --accent-solid: #8ab4c8; --accent-solid-hover: #a3c5d6; --on-accent: #10202b; --danger: #f29384; --danger-solid: #f29384; --on-danger: #2b110d; --shadow: 0 12px 30px rgba(0, 0, 0, .3); color-scheme: dark; }
 .app-shell { min-height: 100vh; min-height: 100dvh; background: var(--canvas); color: var(--ink); }
+
+/* ===== 桌面外壳骨架（v4）=====
+   ≥960px：上方标题条 + 左侧 rail + 工作区；<960px 三个包裹层摊平成
+   display:contents，DOM 多套一层但不改旧版「只有顶栏」的观感与布局。
+   工作区类名用 app-main 而不是 app-workspace —— 后者已经被页面级的
+   「侧栏 + 内容」网格占用了（styles.css 靠后那条 260px + 1fr）。 */
+.app-frame, .app-frame-body, .app-main { display: contents; }
+.app-titlebar, .app-rail { display: none; }
+
+@media (min-width: 960px) {
+  .app-frame { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  .app-titlebar {
+    flex: 0 0 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+    background: var(--surface-muted); color: var(--muted); font-size: 11px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .app-tdots { display: inline-flex; gap: 5px; }
+  .app-tdots i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+  .app-titlebar-name { flex: 1; min-width: 0; text-align: center; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-frame-body { display: flex; flex: 1; min-height: 0; align-items: flex-start; }
+  .app-rail {
+    display: flex; flex-direction: column; width: 232px; flex: 0 0 232px;
+    min-height: calc(100vh - 34px); min-height: calc(100dvh - 34px);
+    padding: 14px 12px; background: var(--surface);
+    border-right: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  .rail-brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 18px; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; }
+  .rail-brand-mark {
+    width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px;
+    background: var(--accent-solid); color: var(--on-accent);
+    display: grid; place-items: center; font: 600 13px/1 "Songti SC", serif;
+  }
+  .rail-brand-text b { display: block; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+  .rail-brand-text small { display: block; margin-top: 1px; font-size: 10px; color: var(--muted); letter-spacing: .04em; }
+  .rail-nav, .rail-foot { display: flex; flex-direction: column; gap: 2px; }
+  .rail-nav button, .rail-foot button {
+    height: 34px; border: 0; border-radius: 8px; display: flex; align-items: center; gap: 10px;
+    padding: 0 10px; background: none; color: var(--muted); font-size: 12.5px; cursor: pointer; text-align: left;
+  }
+  .rail-nav button:hover, .rail-foot button:hover { background: var(--surface-muted); color: var(--ink); }
+  .rail-nav button.is-on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  .rail-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-kbd { font: 10px/1 ui-monospace, Consolas, monospace; opacity: .5; }
+  .rail-foot { margin-top: auto; padding-top: 10px; }
+  .app-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
+  /* 工作区顶栏：品牌与横向导航交给 rail，「我的」菜单留在右上 */
+  .app-main .app-page-header {
+    height: 48px; padding: 0 16px; justify-content: flex-end;
+    border-bottom: 1px solid var(--line); background: transparent;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .app-main .app-page-header .app-brand-group,
+  .app-main .app-page-header > nav { display: none; }
+}
 .app-loading { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
 /* 加载页那颗转圈：说明"在动"而不是卡死（服务冷启动要十几秒）。 */
 .app-loading-box { display: flex; align-items: center; gap: 10px; }

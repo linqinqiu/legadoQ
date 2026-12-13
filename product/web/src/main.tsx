@@ -18,6 +18,7 @@ import { getWallpaperSnapshot, resolveWallpaperImageUrl, subscribeWallpaper } fr
 import { hydrateUiPrefs } from './lib/uiPrefs'
 import { autoCheckUpdate } from './lib/updateHint'
 import { AppHeader } from './app/AppHeader'
+import { AppRail, AppTitlebar } from './app/AppRail'
 import { FirstRunAgreement } from './components/FirstRunAgreement'
 import { AccessTokenPrompt } from './components/AccessTokenPrompt'
 import { SkinModal } from './features/reader/settingsPanel/SkinModal'
@@ -754,6 +755,22 @@ function App() {
       <FirstRunAgreement />
       {/* S3-B：服务端设了访问令牌、非回环访问缺/错 token 时弹输入框（单机用户永不出现）。 */}
       <AccessTokenPrompt />
+      {/*
+        桌面外壳骨架（v4）：≥960px 时是「标题条 + 左侧 rail + 工作区」三层，
+        <960px 由 CSS 把这些包裹层摊平（display: contents），观感与改动前一致。
+        rail 与顶栏导航同源（PRIMARY_PAGES），不各自维护一份页面清单。
+      */}
+      <div className="app-frame">
+        <AppTitlebar />
+        <div className="app-frame-body">
+          <AppRail
+            page={page}
+            onNavigate={navigate}
+            onOpenSkins={() => openModalDirect('skin')}
+            version={serverVersion}
+            revision={serverRevision}
+          />
+          <div className="app-main">
       <AppHeader
         page={page}
         settings={settings}
@@ -768,9 +785,12 @@ function App() {
         revision={serverRevision}
         revisionSha={serverSha}
       />
-      {/* key={page}：切页时强制重挂载，让页面根 class 上的 .page-enter 动画真正重放；
-          没有 key 时 React 复用同一棵子树，动画只在首次挂载跑一次，切页看着是"硬切"。 */}
-      <Suspense key={page} fallback={<ChunkLoading />}>{renderPage(page, pageContext)}</Suspense>
+            {/* key={page}：切页时强制重挂载，让页面根 class 上的 .page-enter 动画真正重放；
+                没有 key 时 React 复用同一棵子树，动画只在首次挂载跑一次，切页看着是"硬切"。 */}
+            <Suspense key={page} fallback={<ChunkLoading />}>{renderPage(page, pageContext)}</Suspense>
+          </div>
+        </div>
+      </div>
       {explorePick && page === 'explore' && (
         <BookDetailModal
           book={explorePick.book}

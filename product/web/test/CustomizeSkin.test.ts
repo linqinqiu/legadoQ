@@ -466,19 +466,28 @@ test('皮肤 CSS 的注入方式：createElement + textContent，空了就摘掉
   assert.doesNotMatch(main, /theme-\$\{settings\.theme\}/, '不许再有一处自己拼主题类名（拼漏基档就会花屏）')
 })
 
-/** 界面框架 v2 整条撤掉之后，"只有一套外壳"这件事要有东西守着，别哪天又长回来。 */
-test('应用只有一套外壳（旧版顶栏），侧栏与页头条那套文件不在树里', () => {
+/**
+ * 外壳只许一套，且只许住在组合根（main.tsx）里。
+ *
+ * v2 那一版（AppRail + PageBar）整条撤掉过，所以这里原来判"文件不许存在"。
+ * v4 骨架把 rail / 标题条 **重新做回来**，判据相应改成：这两块只属于外壳，
+ * 只在 main.tsx 里挂一次，不允许别的页面各自再拼一层侧栏或页头条。
+ */
+test('应用只有一套外壳（v4：标题条 + rail 都只在组合根挂一次），v2 的页头条不许回来', () => {
   const src = path.resolve(import.meta.dirname, '..', 'src')
-  assert.ok(!fs.existsSync(path.join(src, 'AppRail.tsx')), 'AppRail.tsx（侧栏外壳）应该已经删掉')
-  assert.ok(!fs.existsSync(path.join(src, 'PageBar.tsx')), 'PageBar.tsx（v2 页头条）应该已经删掉')
-  const testDir = path.resolve(import.meta.dirname)
-  assert.ok(!fs.existsSync(path.join(testDir, 'AppRail.test.ts')), '配套用例也要一起撤，留着就是一条打不开的红')
+  assert.ok(fs.existsSync(path.join(src, 'app', 'AppRail.tsx')), 'v4 的侧栏/标题条组件在 app/AppRail.tsx')
+  assert.ok(!fs.existsSync(path.join(src, 'PageBar.tsx')), 'PageBar.tsx（v2 页头条）不该回来')
   const settingsSrc = read('..', 'src', 'features', 'reader', 'settingsPanel', 'readerSettings.ts')
   assert.doesNotMatch(settingsSrc, /uiLayout/, '设置里不该再有"界面布局"这一档')
+  const main = read('..', 'src', 'main.tsx')
+  assert.match(main, /<AppRail\b/, '外壳只在组合根里挂 rail')
+  assert.match(main, /<AppTitlebar\b/, '标题条也只在组合根里挂一次')
   const css = read('..', 'src', 'styles.css')
-  for (const dead of ['.app-rail', '.rail-item', '.page-bar', '.app-frame', '.rail-tabs']) {
+  for (const dead of ['.rail-item', '.page-bar', '.rail-tabs']) {
     assert.ok(!css.includes(dead), `样式里不该再留 v2 的 ${dead}（留着会有"看着没删干净"的歧义）`)
   }
+  // 新外壳默认关着：<960px 用 display:contents 摊平，观感与改动前一致。
+  assert.match(css, /\.app-titlebar, \.app-rail \{ display: none; \}/, 'rail/标题条要默认不显示（窄屏交给顶栏）')
 })
 
 /** 标题栏颜色取的是算出来的 --canvas，写死的三档色表对自定义皮肤一律失真。 */

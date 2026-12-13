@@ -76,7 +76,9 @@ test('朗读悬浮条：挂载时就夹回视口，且不给底部导航让位�
 
 test('页面级浮层都在挡片之下（弹窗开着时顶栏与批量条不能还亮着）', () => {
   const zIndex = (selector: string) => {
-    const block = new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+    // 只认"选择器就是它自己"的那条规则：顶栏在媒体查询里还有一条 `.app-workspace .app-page-header {…}`
+    // 的后缀覆盖（不含 z-index），非行首匹配会先撞上它。
+    const block = new RegExp(`(?:^|\\n)\\s*\\${selector}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
     const value = /z-index:\s*(\d+)/.exec(block)?.[1]
     assert.ok(block && value !== undefined, `${selector} 找不到带 z-index 的规则`)
     return Number(value)
