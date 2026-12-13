@@ -6,7 +6,7 @@ import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as Re
 import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
 import { readReaderDensity, readReaderUiMode } from './readerUiMode'
-import { readEffectivePanelWidth, type ReaderPanelId } from './interaction/readerPanelState'
+import { fitPanelWidth, invalidateEffectivePanelWidth, planPanelEscape, readEffectivePanelWidth, resolveReaderLayout, storePanelWidth, type ReaderPanelId } from './interaction/readerPanelState'
 import { registerAppBusy, READER_BUSY_SOURCE } from '../../lib/appBusy'
 import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
@@ -241,6 +241,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const activeDrawer = readerUiMode === 'v4'
     ? (openPanels[openPanels.length - 1] ?? null)
     : activeDrawerV3
+  /**
+   * v4 面板宽度：拖动中直接写 state（每帧跟手），抬手才落 localStorage；
+   * Escape 回退到拖动前的宽度、不落存储。v3 不渲染手柄，这段状态也不会被用到。
+   */
+  const [panelWidth, setPanelWidth] = useState<number>(() => readEffectivePanelWidth())
+  const [panelDrag, setPanelDrag] = useState<{ startX: number; startWidth: number } | null>(null)
   /** 切换/关闭：v4 走栈（null 只关最上面一层），v3 落到原来的单值 state。 */
   const setActiveDrawer = useCallback(
     (next: ReaderPanelId | null | ((prev: ReaderPanelId | null) => ReaderPanelId | null)) => {
@@ -2025,6 +2031,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const onKeyDown = (event: KeyboardEvent) => {
       const key = normalizeKey(event)
       if (!key || isTypingTarget(event.target, key)) return
+      // 拖动改宽时 Escape 优先收手：回退到拖动前的宽度，而不是顺手关掉抽屉。
+      if (event.key === 'Escape' && panelDrag) {
+        event.preventDefault()
+        const plan = planPanelEscape({ dragging: true, widthAtDragStart: panelDrag.startWidth, panels: [] })
+        if (plan.type === 'revert-width') setPanelWidth(plan.width)
+        setPanelDrag(null)
+        return
+      }
       const hit = shortcutFor(READER_SHORTCUTS, key)
       if (!hit) return
       const jumpWithinChapter = (end: boolean) => {
@@ -2137,7 +2151,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeDrawer, changeChapter, chapterIndex, goNextPage, goPrevPage, onSettingsChange, settings, toggleTts, isMangaMode, mangaImages.length])
+  }, [activeDrawer, changeChapter, chapterIndex, goNextPage, goPrevPage, onSettingsChange, panelDrag, settings, toggleTts, isMangaMode, mangaImages.length])
 
   // Ctrl/⌘ + 滚轮直接调字号：不用先开设置抽屉再拖滑杆。必须 passive:false，否则拦不住浏览器的页面缩放。
   useEffect(() => {
@@ -2152,10 +2166,49 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }, [settings, onSettingsChange])
 
   /**
-   * 面板宽度（v4 抽屉消费）：存储值按宿主宽度收一次，带模块级缓存，
-   * 所以这里每次渲染都是纯读，不会在滚动时反复打 localStorage。
+   * 面板宽度（v4 抽屉消费）：state 是拖动中的真源，初值仍从存储按宿主收一次；
+   * 存储缓存保证「不拖动时」渲染是纯读，抬手那一刻才落 localStorage。
    */
-  const readerPanelWidth = readEffectivePanelWidth()
+  const readerPanelWidth = panelWidth
+  const panelWidthRef = useRef(panelWidth)
+  panelWidthRef.current = panelWidth
+
+  // 拖动改宽：pointermove 挂 window（手柄只有 6px，不追求捕获）；抬手/取消才落存储。
+  useEffect(() => {
+    if (!panelDrag) return
+    const onMove = (event: PointerEvent) => {
+      setPanelWidth(fitPanelWidth(window.innerWidth, panelDrag.startWidth + (event.clientX - panelDrag.startX)))
+    }
+    const finish = () => {
+      storePanelWidth(panelWidthRef.current)
+      setPanelDrag(null)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+    }
+  }, [panelDrag])
+
+  // 窗口变宽/变窄：存储值按新宿主重收一次，和 v3 侧栏同一套语义。
+  useEffect(() => {
+    const onResize = () => {
+      invalidateEffectivePanelWidth()
+      setPanelWidth(readEffectivePanelWidth())
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  /** 手柄按下：只有 v4 分栏才允许拖；窄窗单列时 CSS 已隐藏手柄，这里再兜一道。 */
+  const onPanelResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (readerUiMode !== 'v4' || resolveReaderLayout(window.innerWidth) !== 'split') return
+    event.preventDefault()
+    setPanelDrag({ startX: event.clientX, startWidth: panelWidth })
+  }
   const readerStyle = {
     '--reader-font-size': `${settings.fontSize}px`,
     '--reader-line-height': settings.lineHeight,
@@ -2365,6 +2418,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       openPanels={readerUiMode === 'v4' ? openPanels : undefined}
       onClosePanel={closePanel}
       onCloseAllPanels={closeAllPanels}
+      panelResizing={panelDrag !== null}
+      onPanelResizeStart={onPanelResizeStart}
       bookName={bookName}
       bookAuthor={currentBook.details.author ?? ''}
       sourceId={currentBook.details.sourceId}

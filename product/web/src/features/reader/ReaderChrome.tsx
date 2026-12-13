@@ -1,4 +1,5 @@
 import type { BookNote, Chapter, TocRuleOption } from '../../lib/api'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { ExtensionSlot } from '../../plugins/ExtensionSlot'
 import { Md3BottomBar, Md3TopBar } from './Md3Chrome'
 import { ReaderCatalog } from './ReaderCatalog'
@@ -22,6 +23,9 @@ export interface ReaderChromeProps {
   openPanels?: ReaderPanelId[]
   onClosePanel?: (panel: ReaderPanelId) => void
   onCloseAllPanels?: () => void
+  /** v4 分栏：目录抽屉右缘的拖动手柄（v3/窄窗不渲染）。 */
+  panelResizing?: boolean
+  onPanelResizeStart?: (event: ReactPointerEvent<HTMLDivElement>) => void
   bookName: string
   bookAuthor: string
   sourceId: string
@@ -91,6 +95,8 @@ export function ReaderChrome({
   openPanels,
   onClosePanel,
   onCloseAllPanels,
+  panelResizing,
+  onPanelResizeStart,
   bookName,
   bookAuthor,
   sourceId,
@@ -199,6 +205,18 @@ export function ReaderChrome({
         chapterTitles={chapterTitles}
         autoScrollKey={isPanelOpen(openPanels, activeDrawer, 'toc') ? 1 : 0}
       />
+
+      {/* v4 分栏：目录抽屉右缘的拖动手柄。宽度真源在 ReaderScreen 的 panelWidth，
+          这里只负责「按下去」；移动/抬手由那边的 window 监听接。 */}
+      {openPanels?.includes('toc') && onPanelResizeStart && (
+        <div
+          className={`reader-panel-resize${panelResizing ? ' is-resizing' : ''}`}
+          onPointerDown={onPanelResizeStart}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整目录宽度"
+        />
+      )}
 
       {/* 阅读设置：弹层（MD3）或右侧抽屉（旧界面），内容与标签页在 ReaderSettingsSheet 里 */}
       <ReaderSettingsSheet
