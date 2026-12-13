@@ -157,6 +157,15 @@ svg { width: 18px; height: 18px; flex: none; }
   .app-main .header-actions .header-menu-btn { width: 32px; height: 32px; min-height: 32px; border-radius: 8px; }
   .app-main .app-page-header .app-brand-group,
   .app-main .app-page-header > nav { display: none; }
+  /*
+    书架页正文里那行「书架 4 本」在桌面是重复信息：顶栏已经显示了页名。
+    只藏标题、不删节点 —— 十几个真浏览器门禁靠 `.shelf-bar h1` 的 textContent 定位页面，
+    节点在、文字在，只是不再第二遍出现在同一屏。
+    标题藏掉后 bar 只剩右侧动作，得自己靠右，否则会贴到左边缘。
+  */
+  .app-main .shelf-page { padding-top: 24px; }
+  .app-main .shelf-bar { justify-content: flex-end; }
+  .app-main .shelf-bar > h1 { display: none; }
 }
 
 /* 960–1119px：rail 收成图标条，把横向空间让给正文（照 v2 原型 1024 那一档）。 */
