@@ -77,7 +77,10 @@ export function useReaderTocMaintenance({
   currentBookIdentityRef.current = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
   /** 「刷新目录」一次只有一个在飞请求；连点/关阅读器时前一次真中止（R3 取消语义）。 */
   const tocRefresh = useRef<TocRefreshRunner<{ chapters: Chapter[]; tocUrl: string }> | null>(null)
-  useEffect(() => () => tocRefresh.current?.abort(), [])
+  // 书换了也要中止：同一本阅读器实例可能直接换成另一本（换源/从详情页开新书），
+  // 上一次「刷新目录」的回包不能写进新书。`\u0000` 只用于比较，不会出现在 URL 里。
+  const bookIdentityToken = `${currentBook.details.sourceId}\u0000${currentBook.bookUrl}`
+  useEffect(() => () => tocRefresh.current?.abort(), [bookIdentityToken])
 
   /**
    * 换一条目录规则重切这本本地书（用户 2026-10-02：「txt目录规则，这个可以放到阅读设置里」）。
@@ -118,6 +121,9 @@ export function useReaderTocMaintenance({
       const result = await tocRefresh.current.refresh(signal => api.refreshToc(sourceId, bookUrl, signal))
       // 被新的一次刷新 / 换书 / 关阅读器中止：接手的一方会给出结果或提示，这里不能抢着弹错。
       if (!result) return
+      // 兜底：底层不理会 signal 也可能把回包送回来——书已换就不许写进新书。
+      if (currentBookIdentityRef.current.sourceId !== sourceId
+        || currentBookIdentityRef.current.bookUrl !== bookUrl) return
       const { chapters, tocUrl } = result
       if (!chapters.length) {
         toast.error('没取到目录，可能书源暂时不可用')

@@ -64,6 +64,10 @@ test('刷新完成后当前章与续接段都换新，失败不冒充成功', ()
     '旧书头窗刷新回包不得写入新书')
   assert.match(screen, /if \(!isCurrentBook\(\) \|\| currentChapterUrlRef\.current !== currentUrl\) return/,
     '当前章刷新同时核对书籍身份与章节身份')
+  assert.match(screen, /useEffect\(\(\) => \(\) => tocRefresh\.current\?\.abort\(\), \[bookIdentityToken\]\)/,
+    '换书/卸载都要中止在飞的「刷新目录」，不能把旧书目录写进新书')
+  assert.match(screen, /if \(currentBookIdentityRef\.current\.sourceId !== sourceId[\s\S]{0,80}return/,
+    '回包到达时再核对一次书籍身份（底层可能不理会 signal）')
   assert.match(screen, /本章缓存已更新，但界面重载失败/, '重载失败要单独说清楚，不能装作刷新失败')
 
   const modal = read('features', 'reader', 'dialogs', 'RefreshChaptersModal.tsx')
