@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Icon, type IconName } from '../icons'
+import { api, type BookshelfItem } from '../lib/api'
 import { PRIMARY_PAGES } from '../lib/pageMeta'
 import type { Page } from '../lib/nav'
 import { getBrand, subscribeBrand } from '../lib/brandStore'
@@ -16,6 +17,8 @@ export interface AppRailProps {
   onNavigate: (page: Page) => void
   /** 「外观」：打开皮肤浮层，与顶栏「我的 → 皮肤 → 管理」同一入口。 */
   onOpenSkins: () => void
+  /** 「正在阅读」卡：点开这本继续读；与书架页的 resume 同一条数据。 */
+  onOpenBook?: (item: BookshelfItem) => void
   version?: string
   revision?: string
 }
@@ -52,20 +55,43 @@ function isCurrent(page: Page, item: Page): boolean {
  * 窗口标题条（骨架）。它不承载产品功能，只是把 Web 界面包装成"本地应用窗口"的样子：
  * 三个圆点 + 居中的「应用名 · 地址」。≥960px 才由 CSS 显示。
  */
-export function AppTitlebar() {
+export function AppTitlebar({ pageLabel }: { pageLabel: string }) {
   const brand = useSyncExternalStore(subscribeBrand, getBrand, getBrand)
   return (
     <div className="app-titlebar" aria-hidden="true">
       <span className="app-tdots"><i /><i /><i /></span>
-      <span className="app-titlebar-name">{brand.displayName} · {location.host}</span>
+      {/*
+        照原型 `.tshell`：「应用名 · 我在哪 · 连的是谁」三段居中。
+        「我在哪」取当前页名 —— 窗口标题条本来就是给「这是哪个窗口」用的，
+        只写域名时两个窗口长得一样。
+      */}
+      <span className="app-titlebar-name">{brand.displayName} · {pageLabel} · {location.host}</span>
       <span className="app-tdots" />
     </div>
   )
 }
 
-export function AppRail({ page, onNavigate, onOpenSkins, version, revision }: AppRailProps) {
+export function AppRail({ page, onNavigate, onOpenSkins, onOpenBook, version, revision }: AppRailProps) {
   const brand = useSyncExternalStore(subscribeBrand, getBrand, getBrand)
   const mark = brand.displayName.trim().charAt(0) || 'L'
+  const [nowBook, setNowBook] = useState<BookshelfItem | null>(null)
+  /*
+    「正在阅读」卡的数据：取书架里最近读过、还没读完的那本。
+    只在挂载时取一次（切页不重取）；失败就当没有 —— 左栏少一块，不影响导航。
+  */
+  useEffect(() => {
+    let cancelled = false
+    api.bookshelf()
+      .then(items => {
+        if (cancelled) return
+        const reading = items
+          .filter(item => !item.completed && item.lastReadAt > 0)
+          .sort((a, b) => b.lastReadAt - a.lastReadAt)[0] ?? null
+        setNowBook(reading)
+      })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [])
   return (
     <nav className="app-rail" aria-label="侧边导航">
       <button type="button" className="rail-brand" onClick={() => onNavigate('library')} aria-label={brand.displayName}>
@@ -90,6 +116,31 @@ export function AppRail({ page, onNavigate, onOpenSkins, version, revision }: Ap
           </button>
         ))}
       </div>
+      {/*
+        「正在阅读」一段照原型：分隔线 + 小标题 + 一张书卡。
+        没有在读的书时整段不渲染 —— 空着比写「暂无」更像没做完。
+      */}
+      {nowBook && (
+        <>
+          <div className="rail-sep" />
+          <div className="rail-title">正在阅读</div>
+          <button
+            type="button"
+            className="rail-nowbook"
+            onClick={() => onOpenBook?.(nowBook)}
+            title={`继续阅读《${nowBook.name}》`}
+          >
+            <span className="rail-nowbook-cover" aria-hidden="true" />
+            <span className="rail-nowbook-text">
+              <b>{nowBook.name}</b>
+              <small>
+                第 {(nowBook.chapterIndex ?? 0) + 1} 章
+                {nowBook.totalChapters ? ` · ${Math.round((((nowBook.chapterIndex ?? 0) + 1) / nowBook.totalChapters) * 100)}%` : ''}
+              </small>
+            </span>
+          </button>
+        </>
+      )}
       <div className="rail-foot">
         <button type="button" onClick={() => onNavigate('settings')}>
           <Icon name="settings" width={16} height={16} />

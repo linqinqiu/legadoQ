@@ -63,7 +63,7 @@ import './features/reader/reader-v3.css'
 import './plugins/backup/backup.css'
 import { AppModal, Page, PageDialogKind } from './lib/nav'
 import { BookDetailModal } from './components/BookDetailModal'
-import { pageFromHash } from './lib/pageMeta'
+import { PAGES, pageFromHash } from './lib/pageMeta'
 import { renderPage, type PageContext } from './app/pages'
 
 import { parseSourceJsonText, extractSourcesFromRaw, sanitizeImageUrl } from './lib/sourceImport'
@@ -761,12 +761,13 @@ function App() {
         rail 与顶栏导航同源（PRIMARY_PAGES），不各自维护一份页面清单。
       */}
       <div className="app-frame">
-        <AppTitlebar />
+        <AppTitlebar pageLabel={PAGES.find(item => item.key === page)?.nav ?? ''} />
         <div className="app-frame-body">
           <AppRail
             page={page}
             onNavigate={navigate}
             onOpenSkins={() => openModalDirect('skin')}
+            onOpenBook={item => void openShelfItem(item)}
             version={serverVersion}
             revision={serverRevision}
           />
