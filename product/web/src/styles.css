@@ -146,6 +146,15 @@ svg { width: 18px; height: 18px; flex: none; }
   .app-main .app-page-header .app-brand-group,
   .app-main .app-page-header > nav { display: none; }
 }
+
+/* 960–1119px：rail 收成图标条，把横向空间让给正文（照 v2 原型 1024 那一档）。 */
+@media (min-width: 960px) and (max-width: 1119px) {
+  .app-rail { width: 64px; flex: 0 0 64px; padding: 14px 8px; align-items: center; }
+  .rail-brand { padding: 4px 0 18px; }
+  .rail-brand-text, .rail-label, .rail-kbd { display: none; }
+  .rail-nav, .rail-foot { width: 100%; }
+  .rail-nav button, .rail-foot button { justify-content: center; padding: 0; width: 44px; margin: 0 auto; }
+}
 .app-loading { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
 /* 加载页那颗转圈：说明"在动"而不是卡死（服务冷启动要十几秒）。 */
 .app-loading-box { display: flex; align-items: center; gap: 10px; }
