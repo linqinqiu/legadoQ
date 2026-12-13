@@ -94,14 +94,14 @@ svg { width: 18px; height: 18px; flex: none; }
 .app-shell { min-height: 100vh; min-height: 100dvh; background: var(--canvas); color: var(--ink); }
 
 /* ===== 桌面外壳骨架（v4）=====
-   ≥960px：上方标题条 + 左侧 rail + 工作区；<960px 三个包裹层摊平成
+   ≥860px：上方标题条 + 左侧 rail + 工作区；<860px 三个包裹层摊平成
    display:contents，DOM 多套一层但不改旧版「只有顶栏」的观感与布局。
    工作区类名用 app-main 而不是 app-workspace —— 后者已经被页面级的
    「侧栏 + 内容」网格占用了（styles.css 靠后那条 260px + 1fr）。 */
 .app-frame, .app-frame-body, .app-main { display: contents; }
 .app-titlebar, .app-rail, .app-page-title { display: none; }
 
-@media (min-width: 960px) {
+@media (min-width: 860px) {
   .app-frame { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
   .app-titlebar {
     flex: 0 0 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
@@ -186,8 +186,8 @@ svg { width: 18px; height: 18px; flex: none; }
   .app-main .shelf-resume .primary-button { height: 32px; min-height: 32px; padding-inline: 16px; }
 }
 
-/* 960–1119px：rail 收成图标条，把横向空间让给正文（照 v2 原型 1024 那一档）。 */
-@media (min-width: 960px) and (max-width: 1119px) {
+/* 860–1119px：rail 收成图标条，把横向空间让给正文（照 v2 原型 1024 那一档）。 */
+@media (min-width: 860px) and (max-width: 1119px) {
   .app-rail { width: 64px; flex: 0 0 64px; padding: 14px 8px; align-items: center; }
   .rail-brand { padding: 4px 0 18px; }
   .rail-brand-text, .rail-label, .rail-kbd { display: none; }
