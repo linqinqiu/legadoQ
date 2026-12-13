@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, ReadingLogEntry } from '../../lib/api'
+import { bookKey } from '../../lib/bookKey'
 
 /**
  * 阅读记录（PROPOSAL-019 D）。上半屏是「按书 / 按天」的聚合，下半屏是按天时间轴。
@@ -87,7 +88,7 @@ export function summarize(entries: ReadingLogEntry[], today: Date = new Date()):
   for (const entry of entries) {
     totalSeconds += entry.seconds
     dayTotals.set(entry.day, (dayTotals.get(entry.day) ?? 0) + entry.seconds)
-    books.add(`${entry.sourceId}\u0000${entry.bookUrl}`)
+    books.add(bookKey(entry.sourceId, entry.bookUrl))
   }
   const activeDays = dayTotals.size
   let bestDay: ReadingSummary['bestDay'] = null
@@ -126,7 +127,7 @@ export type BookReadingStat = {
 export function bookStats(entries: ReadingLogEntry[]): BookReadingStat[] {
   const stats = new Map<string, BookReadingStat>()
   for (const entry of entries) {
-    const key = `${entry.sourceId}\u0000${entry.bookUrl}`
+    const key = bookKey(entry.sourceId, entry.bookUrl)
     const current = stats.get(key)
     if (!current) {
       stats.set(key, {
@@ -240,7 +241,7 @@ export function ReadingLogPage() {
         <h3 className="reading-log-section-title">按书</h3>
         <ul className="reading-log-book-list">
           {books.map(book => (
-            <li key={`${book.sourceId}\u0000${book.bookUrl}`} className="reading-log-book-row">
+            <li key={bookKey(book.sourceId, book.bookUrl)} className="reading-log-book-row">
               <span className="reading-log-book-name">{book.bookName || '（未知书名）'}</span>
               <span className="reading-log-book-meta">
                 读到第 {book.maxChapterIndex + 1} 章 · {book.days} 天 · 累计 {formatDuration(book.seconds)}
@@ -261,7 +262,7 @@ export function ReadingLogPage() {
               </div>
               <ul className="reading-log-books">
                 {day.books.map(book => (
-                  <li key={`${book.sourceId}\u0000${book.bookUrl}`} className="reading-log-book">
+                  <li key={bookKey(book.sourceId, book.bookUrl)} className="reading-log-book">
                     <span className="reading-log-book-name">{book.bookName || '（未知书名）'}</span>
                     <span className="reading-log-book-time">{formatDuration(book.seconds)}</span>
                   </li>

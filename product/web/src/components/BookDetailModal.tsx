@@ -20,6 +20,7 @@ import { SourceSwitchModal } from './SourceSwitchModal'
 import { resolveShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitle } from '../lib/shelfSourceFallback'
 import { useEscapeClose } from '../lib/useEscapeClose'
 import { useFocusTrap } from '../lib/useFocusTrap'
+import { bookKey } from '../lib/bookKey'
 
 export function BookDetailModal({
   book,
@@ -93,7 +94,7 @@ export function BookDetailModal({
   /** 体检只认"这一批源是谁"（key），不认 choices 数组的身份 —— 搜索 store 每次状态更新都会
       重建数组，按身份依赖会让体检被中止后**从零重新联网复检**。 */
   const choicesKey = useMemo(
-    () => choices.map(c => `${c.result.sourceId}\u0000${c.result.bookUrl}`).join('\u0001'),
+    () => choices.map(c => bookKey(c.result.sourceId, c.result.bookUrl)).join('\u0001'),
     [choices],
   )
   const choicesRef = useRef(choices)
@@ -222,7 +223,7 @@ export function BookDetailModal({
   useFocusTrap(shellRef)
 
   const handleSelectChoice = (choice: SourceChoice) => {
-    const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
+    const key = bookKey(choice.result.sourceId, choice.result.bookUrl)
     const insp = inspections.get(key)
     const fallbackCover = book.details.coverUrl || choices.find(c => c.result.coverUrl?.trim())?.result.coverUrl?.trim()
     const fallbackIntro = book.details.intro || choices.find(c => c.result.intro?.trim())?.result.intro?.trim()
@@ -417,4 +418,3 @@ export function BookDetailModal({
     </div>
   )
 }
-

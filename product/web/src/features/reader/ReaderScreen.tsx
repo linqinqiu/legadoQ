@@ -470,8 +470,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setMessage,
     loading,
     setLoading,
-    preloadedContentRef,
     fetchContent,
+    forgetCachedContent,
     preloadNextChapter,
     preloadPrevChapter,
     clearPreload,
@@ -515,8 +515,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setFlowTail,
     setFlowHead,
     setShelfTocRule,
-    preloadedContentRef,
     clearPreload,
+    forgetCachedContent,
     syncCacheStatus,
     chapter,
     flowTailRef,
@@ -1375,7 +1375,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
     setCurrentBook(newOpenBook)
     goToChapter(chosen.targetChapterIndex, 'source-switch')
-    preloadedContentRef.current.clear()
+    clearPreload()
     // 换源等于"这本书的正文全部重来"：旧书的续接章节挂在新 currentBook 下面会画出别的源的章节，
     // 而朗读管线此刻不会再出声（chunks 跟着新书清空），悬浮条却停在播放态。
     stopTts()

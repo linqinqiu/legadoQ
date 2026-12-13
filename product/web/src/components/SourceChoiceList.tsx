@@ -10,6 +10,7 @@ import { SourceSummary, api } from '../lib/api'
 import { showContextMenu } from './ContextMenu'
 import { toast } from './Toast'
 import { setPendingSourceFocus } from '../lib/sourceFocus'
+import { bookKey } from '../lib/bookKey'
 
 export const flipSource = async (source: SourceSummary, onSourcesChanged?: () => void) => {
   try {
@@ -69,12 +70,12 @@ export function SourceChoiceList({
 
   const sortedChoices = useMemo(() => {
     const scoreOf = (choice: SourceChoice) => {
-      const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
+      const key = bookKey(choice.result.sourceId, choice.result.bookUrl)
       const insp = inspections.get(key)
       return insp ? insp.score : (choice.status === 'loaded' ? 5000 : 0)
     }
     const chaptersOf = (choice: SourceChoice) => {
-      const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
+      const key = bookKey(choice.result.sourceId, choice.result.bookUrl)
       const insp = inspections.get(key)
       return insp?.totalChapters ?? choice.book?.chapters.length ?? 0
     }
@@ -84,7 +85,7 @@ export function SourceChoiceList({
   const completedCount = useMemo(() => {
     let count = 0
     for (const choice of choices) {
-      const insp = inspections.get(`${choice.result.sourceId}\u0000${choice.result.bookUrl}`)
+      const insp = inspections.get(bookKey(choice.result.sourceId, choice.result.bookUrl))
       if (insp && insp.status !== 'checking' && insp.status !== 'idle') count++
     }
     return count
@@ -114,7 +115,7 @@ export function SourceChoiceList({
       </header>
       <div className="source-choice-items">
         {sortedChoices.map(choice => {
-          const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
+          const key = bookKey(choice.result.sourceId, choice.result.bookUrl)
           const isSelected = active === choice.result.bookUrl
           const isLoading = choice.status === 'loading'
           const inspection = inspections.get(key)
@@ -187,4 +188,3 @@ export function SourceChoiceList({
     </section>
   )
 }
-

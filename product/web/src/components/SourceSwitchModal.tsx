@@ -10,6 +10,7 @@ import { Select } from './Select'
 import { toast } from './Toast'
 import { useEscapeClose } from '../lib/useEscapeClose'
 import { useFocusTrap } from '../lib/useFocusTrap'
+import { bookKey } from '../lib/bookKey'
 
 
 export type SourceCandidate = {
@@ -156,7 +157,7 @@ export function SourceSwitchModal({
         : '下拉里是启用中的书源（停用的搜不到，需要时勾「含已停用」）')
 
   const fetchCandidateToc = useCallback(async (candidate: SourceCandidate) => {
-    const key = `${candidate.result.sourceId}\u0000${candidate.result.bookUrl}`
+    const key = bookKey(candidate.result.sourceId, candidate.result.bookUrl)
     if (fetchingTocRef.current.has(key)) return
     fetchingTocRef.current.add(key)
 
@@ -266,11 +267,11 @@ export function SourceSwitchModal({
         }
         if (event.type === 'results' && event.results.length > 0) {
           setCandidates(prev => {
-            const existingKeys = new Set(prev.map(c => `${c.result.sourceId}\u0000${c.result.bookUrl}`))
+            const existingKeys = new Set(prev.map(c => bookKey(c.result.sourceId, c.result.bookUrl)))
             const newCandidates: SourceCandidate[] = []
 
             for (const r of event.results) {
-              const key = `${r.sourceId}\u0000${r.bookUrl}`
+              const key = bookKey(r.sourceId, r.bookUrl)
               // Filter by book name similarity
               // 书名按清洗后比较：源站常带《》或尾随空白/副标题，全等会把同名结果整批滤掉，换源列表就成了空的。
               // 与章节匹配同款策略：相等，或任一方包含另一方（且都≥2 字符）即视为同一本书。

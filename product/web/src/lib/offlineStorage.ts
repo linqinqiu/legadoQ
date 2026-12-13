@@ -55,7 +55,8 @@ function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise
   const promise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
-      return reject(new Error('IndexedDB not supported in current environment'))
+      reject(new Error('IndexedDB not supported in current environment'))
+      return
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION)
     request.onupgradeneeded = () => {
@@ -85,6 +86,9 @@ function openDb(): Promise<IDBDatabase> {
     request.onerror = () => { if (dbPromise === promise) dbPromise = null; reject(request.error) }
   })
   dbPromise = promise
+  // 打不开不能永久记在 dbPromise 上：一次失败（无痕环境、升级被占、测试装 mock 之前先调过一次）
+  // 会让本会话后续每次 openDb 都直接吃这个已拒绝的 Promise，明明条件已经恢复也再打不开。
+  promise.catch(() => { if (dbPromise === promise) dbPromise = null })
   return dbPromise
 }
 

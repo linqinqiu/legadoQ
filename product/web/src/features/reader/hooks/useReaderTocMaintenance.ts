@@ -1,8 +1,10 @@
-import { useCallback, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import { api, type Chapter } from '../../../lib/api'
 import type { OpenBook } from '../../../lib/openBook'
 import { toast } from '../../../components/Toast'
 import { warmContentImages } from '../content/contentImages'
+import { resolveRefreshedIndex } from '../core/refreshedTocIndex'
+import { TocRefreshRunner } from '../core/tocRefresh'
 
 /** 续接窗（`flowHead` / `flowTail`）里的一项：章节 + 已取到的正文。 */
 type FlowEntry = { chapter: Chapter; content: string }
@@ -24,7 +26,8 @@ export type ReaderTocMaintenanceDeps = {
   setFlowTail: (tail: FlowEntry[]) => void
   setFlowHead: (head: FlowEntry[]) => void
   setShelfTocRule: (rule: string) => void
-  preloadedContentRef: MutableRefObject<Map<string, string>>
+  /** 忘掉某一章的预取缓存（按当前书籍身份，不误删别本书同 URL 的缓存）。 */
+  forgetCachedContent: (url: string) => void
   clearPreload: () => void
   syncCacheStatus: () => void
   /** 当前章（`currentBook.chapters[chapterIndex]`）。 */
@@ -53,7 +56,7 @@ export function useReaderTocMaintenance({
   setFlowTail,
   setFlowHead,
   setShelfTocRule,
-  preloadedContentRef,
+  forgetCachedContent,
   clearPreload,
   syncCacheStatus,
   chapter,
@@ -69,6 +72,13 @@ export function useReaderTocMaintenance({
   setCachedChapterUrls,
   setChapterWordCounts,
 }: ReaderTocMaintenanceDeps) {
+  /** 异步目录/正文维护回写前核对当前书籍；同一 chapterUrl 可能属于不同书。 */
+  const currentBookIdentityRef = useRef({ sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl })
+  currentBookIdentityRef.current = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
+  /** 「刷新目录」一次只有一个在飞请求；连点/关阅读器时前一次真中止（R3 取消语义）。 */
+  const tocRefresh = useRef<TocRefreshRunner<{ chapters: Chapter[]; tocUrl: string }> | null>(null)
+  useEffect(() => () => tocRefresh.current?.abort(), [])
+
   /**
    * 换一条目录规则重切这本本地书（用户 2026-10-02：「txt目录规则，这个可以放到阅读设置里」）。
    * 原始文件在导入时就整本留在服务端 `local_books/` 里，所以不必让用户重新上传。
@@ -83,7 +93,7 @@ export function useReaderTocMaintenance({
       setCurrentBook(next)
       goToChapter(0)
       setShelfTocRule(result.tocRuleUsed)
-      preloadedContentRef.current.clear()
+      clearPreload()
       sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: next, index: 0 }))
       void syncCacheStatus()
       toast.success(`已按「${result.ruleLabel}」重切出 ${result.totalChapters} 章`)
@@ -103,16 +113,17 @@ export function useReaderTocMaintenance({
     const sourceId = currentBook.details.sourceId
     const bookUrl = currentBook.bookUrl
     const currentUrl = currentBook.chapters[chapterIndex]?.url
+    tocRefresh.current ??= new TocRefreshRunner()
     try {
-      const { chapters, tocUrl } = await api.refreshToc(sourceId, bookUrl)
+      const result = await tocRefresh.current.refresh(signal => api.refreshToc(sourceId, bookUrl, signal))
+      // 被新的一次刷新 / 换书 / 关阅读器中止：接手的一方会给出结果或提示，这里不能抢着弹错。
+      if (!result) return
+      const { chapters, tocUrl } = result
       if (!chapters.length) {
         toast.error('没取到目录，可能书源暂时不可用')
         return
       }
-      let nextIndex = currentUrl ? chapters.findIndex(item => item.url === currentUrl) : -1
-      if (nextIndex < 0) nextIndex = Math.min(chapterIndex, chapters.length - 1)
-      // 卷分组头没有正文地址，不能当作当前章打开
-      while (nextIndex < chapters.length - 1 && chapters[nextIndex].isVolume) nextIndex += 1
+      const nextIndex = resolveRefreshedIndex(chapters, currentUrl, chapterIndex)
       const next = { ...currentBook, chapters, details: { ...currentBook.details, tocUrl } }
       setCurrentBook(next)
       goToChapter(nextIndex)
@@ -136,7 +147,7 @@ export function useReaderTocMaintenance({
   const handleChaptersRefreshed = useCallback((chapterUrls: string[]) => {
     if (chapterUrls.length === 0) return
     const refreshed = new Set(chapterUrls)
-    chapterUrls.forEach(url => preloadedContentRef.current.delete(url))
+    chapterUrls.forEach(url => forgetCachedContent(url))
     setCachedChapterUrls(prev => {
       const next = new Set(prev)
       chapterUrls.forEach(url => next.add(url))
@@ -144,6 +155,8 @@ export function useReaderTocMaintenance({
     })
     const sourceId = currentBook.details.sourceId
     const bookUrl = currentBook.bookUrl
+    const isCurrentBook = () => currentBookIdentityRef.current.sourceId === sourceId
+      && currentBookIdentityRef.current.bookUrl === bookUrl
     const updateFlow = async (items: FlowEntry[]) => {
       if (!items.some(item => refreshed.has(item.chapter.url))) return items
       return Promise.all(items.map(async item => {
@@ -153,14 +166,18 @@ export function useReaderTocMaintenance({
       }))
     }
     const tailBefore = flowTailRef.current
-    void updateFlow(tailBefore).then(next => { if (next !== tailBefore) setFlowTail(next) })
+    void updateFlow(tailBefore).then(next => {
+      if (next !== tailBefore && isCurrentBook()) setFlowTail(next)
+    })
     const headBefore = flowHeadRef.current
-    void updateFlow(headBefore).then(next => { if (next !== headBefore) setFlowHead(next) })
+    void updateFlow(headBefore).then(next => {
+      if (next !== headBefore && isCurrentBook()) setFlowHead(next)
+    })
     const currentUrl = currentChapterUrlRef.current
     if (currentUrl && refreshed.has(currentUrl)) {
       void api.content(sourceId, currentUrl, bookUrl)
         .then(result => {
-          if (currentChapterUrlRef.current !== currentUrl) return
+          if (!isCurrentBook() || currentChapterUrlRef.current !== currentUrl) return
           setContent(result.content)
           chapterBaseContentRef.current = result.content
           setMediaUrl(result.mediaUrl ?? null)
@@ -171,10 +188,14 @@ export function useReaderTocMaintenance({
           })
           warmContentImages(result.content, currentUrl, sourceId)
         })
-        .catch(error => toast.error(`本章缓存已更新，但界面重载失败：${error instanceof Error ? error.message : '未知错误'}`))
+        .catch(error => {
+          if (isCurrentBook() && currentChapterUrlRef.current === currentUrl) {
+            toast.error(`本章缓存已更新，但界面重载失败：${error instanceof Error ? error.message : '未知错误'}`)
+          }
+        })
     }
     void syncCacheStatus()
-  }, [currentBook.bookUrl, currentBook.details.sourceId, syncCacheStatus, preloadedContentRef, setCachedChapterUrls, flowTailRef, flowHeadRef, setFlowTail, setFlowHead, currentChapterUrlRef, setContent, chapterBaseContentRef, setMediaUrl, setChapterWordCounts])
+  }, [currentBook.bookUrl, currentBook.details.sourceId, syncCacheStatus, forgetCachedContent, setCachedChapterUrls, flowTailRef, flowHeadRef, setFlowTail, setFlowHead, currentChapterUrlRef, setContent, chapterBaseContentRef, setMediaUrl, setChapterWordCounts])
 
   /**
    * 净化规则改完后重取当前章：用户可能已经翻到别的章节，这里无条件写入会用旧章正文覆盖新章，

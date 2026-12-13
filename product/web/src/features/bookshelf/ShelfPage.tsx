@@ -20,6 +20,7 @@ import { openSourceMenu } from '../../components/SourceChoiceList'
 import { BookDetailModal } from '../../components/BookDetailModal'
 import { BookManageModal } from './BookManageModal'
 import { resolveShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitle } from '../../lib/shelfSourceFallback'
+import { bookKey } from '../../lib/bookKey'
 
 export function ShelfPage({
   onOpen,
@@ -172,7 +173,7 @@ export function ShelfPage({
       setGroups(groupResult.items)
       setGroupsFailed(groupResult.failed)
       list.forEach(curr => {
-        const key = `${curr.sourceId}\u0000${curr.bookUrl}`
+        const key = bookKey(curr.sourceId, curr.bookUrl)
         const prevState = previousStateRef.current.get(key)
         if (prevState === 'caching' && curr.cacheState === 'ready') {
           toast.success(`《${curr.name}》全本离线缓存完成（共 ${curr.cachedChapters} 章）`)
@@ -249,7 +250,7 @@ export function ShelfPage({
     try {
       await api.cacheBookshelfBook(item.sourceId, item.bookUrl)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? { ...value, cacheState: 'caching', cacheError: undefined } : value))
-      previousStateRef.current.set(`${item.sourceId}\u0000${item.bookUrl}`, 'caching')
+      previousStateRef.current.set(bookKey(item.sourceId, item.bookUrl), 'caching')
       toast.info(`已加入离线缓存队列，正在下载《${item.name}》…`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '无法开始缓存')
@@ -260,7 +261,7 @@ export function ShelfPage({
     try {
       await api.cancelBookCache(item.sourceId, item.bookUrl)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? { ...value, cacheState: 'failed', cacheError: '已取消缓存' } : value))
-      previousStateRef.current.set(`${item.sourceId}\u0000${item.bookUrl}`, 'failed')
+      previousStateRef.current.set(bookKey(item.sourceId, item.bookUrl), 'failed')
       toast.info(`已取消《${item.name}》的离线缓存`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '取消缓存失败')

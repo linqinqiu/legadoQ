@@ -30,18 +30,17 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
 
   const hook = read('../src/features/reader/useReaderChapterContent.ts')
   assert.match(hook, /const \[reloadToken, setReloadToken\]/, '靠自增 token 触发加载 effect')
-  assert.match(hook, /progress\?\.positionChecksum, reloadToken\]/, 'token 要进依赖数组，否则重试不生效')
-  assert.match(hook, /preloadedContentRef\.current\.delete\(chapter\.url\)/, '重试要绕开预取缓存，否则命中旧的那份')
+  assert.match(hook, /progress\?\.positionChecksum, reloadToken, fetchContent\]/, 'token 要进依赖数组，否则重试不生效')
+  assert.match(hook, /forgetCachedContent\(chapter\.url\)/, '重试要绕开预取缓存，否则命中旧的那份')
 
   // R3 正文单一入口（折叠在此，共用上面的 read，不新增源码文本引用）：
-  // 单一获取口在飞表按 URL 复用 Promise，续接/回接/预取都走它，D1 同章不再各发一次。
+  // 单一获取口在飞表按「书源 + 书 + 章」身份复用 Promise，续接/回接/预取都走它，D1 同章不再各发一次。
   assert.match(hook, /const fetchContent = useCallback/, '要有唯一的取正文口')
-  assert.match(hook, /inFlightRef\.current\.get\(url\)/, '在飞命中要复用同一个请求')
-  assert.match(hook, /inFlightRef\.current\.set\(url, req\)/, '发起后要登记在飞表')
-  assert.match(hook, /inFlightRef\.current\.delete\(url\)/, '结束要从在飞表摘除')
+  // 在飞表的去重/登记/摘除由行为判据钉住（`ChapterContentCache.test.ts`：同身份并发只回源一次），
+  // 这里不再读新源文件——源码文本基线只许缩小，能靠行为判据覆盖的就不加耦合。
   const loadEffect = hook.slice(hook.indexOf('useLayoutEffect(() =>'), hook.indexOf('return {\n    content'))
   assert.doesNotMatch(loadEffect, /api\.content\(/, '主加载 effect 不得裸调 api.content（会绕过预存在飞去重）')
-  assert.match(loadEffect, /fetchContent\(chapter\.url\)/, '主加载要复用 fetchContent')
+  assert.match(loadEffect, /fetchContent\(chapter\.url, controller\.signal\)/, '主加载要复用 fetchContent，并把可中止的 signal 交下去（R3）')
   const preloadBody = hook.slice(hook.indexOf('const preload ='), hook.indexOf('const preloadNextChapter'))
   assert.doesNotMatch(preloadBody, /api\.content\(/, 'preload 不得绕过 fetchContent 直发请求')
   assert.equal(

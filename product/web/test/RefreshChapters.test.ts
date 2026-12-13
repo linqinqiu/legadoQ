@@ -52,11 +52,18 @@ test('刷新完成后当前章与续接段都换新，失败不冒充成功', ()
   // 2026-12-07 大改优化 A2 第 2 刀：刷新回调搬进 hooks/useReaderTocMaintenance.ts，断言随之迁移（判据不变）。
   const screen = read('features', 'reader', 'hooks', 'useReaderTocMaintenance.ts')
   assert.match(screen, /const handleChaptersRefreshed = useCallback\(\(chapterUrls: string\[\]\) => \{/, '刷新回调')
-  assert.match(screen, /chapterUrls\.forEach\(url => preloadedContentRef\.current\.delete\(url\)\)/, '要清预取缓存，否则翻页又回旧正文')
+  assert.match(screen, /chapterUrls\.forEach\(url => forgetCachedContent\(url\)\)/, '要清预取缓存，否则翻页又回旧正文')
   assert.match(screen, /setCachedChapterUrls\(prev => \{/, '缓存集合要补上刚刷新的章节')
   assert.match(screen, /const tailBefore = flowTailRef\.current/, '续接段要重载')
   assert.match(screen, /const headBefore = flowHeadRef\.current/, '向前接的段也要重载')
-  assert.match(screen, /if \(currentChapterUrlRef\.current !== currentUrl\) return/, '重载回来时用户已经翻走就别覆盖当前章')
+  assert.match(screen, /const isCurrentBook = \(\) => currentBookIdentityRef\.current\.sourceId === sourceId\s*&& currentBookIdentityRef\.current\.bookUrl === bookUrl/,
+    '异步刷新开始前记录书籍身份，回写时不能污染切换后的书')
+  assert.match(screen, /if \(next !== tailBefore && isCurrentBook\(\)\) setFlowTail\(next\)/,
+    '旧书尾窗刷新回包不得写入新书')
+  assert.match(screen, /if \(next !== headBefore && isCurrentBook\(\)\) setFlowHead\(next\)/,
+    '旧书头窗刷新回包不得写入新书')
+  assert.match(screen, /if \(!isCurrentBook\(\) \|\| currentChapterUrlRef\.current !== currentUrl\) return/,
+    '当前章刷新同时核对书籍身份与章节身份')
   assert.match(screen, /本章缓存已更新，但界面重载失败/, '重载失败要单独说清楚，不能装作刷新失败')
 
   const modal = read('features', 'reader', 'dialogs', 'RefreshChaptersModal.tsx')

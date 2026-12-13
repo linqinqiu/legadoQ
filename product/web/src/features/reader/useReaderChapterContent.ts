@@ -1,17 +1,17 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Chapter } from '../../lib/api'
+import {
+  ChapterContentCache,
+  type ReaderFetchedContent,
+} from './content/chapterContentCache'
+
+export type { ReaderFetchedContent }
 
 export interface ReaderChapterProgress {
   scrollPosition?: number
   charOffset?: number
   paragraphAnchor?: string | null
   positionChecksum?: string | null
-}
-
-/** fetchContent 的统一返回：正文 + 可选媒体地址（取缓存命中时没有媒体地址）。 */
-export interface ReaderFetchedContent {
-  content: string
-  mediaUrl: string | null
 }
 
 export interface ReaderChapterContentOptions {
@@ -28,12 +28,14 @@ export interface ReaderChapterContentOptions {
 /**
  * 章节正文加载：状态、预取、请求与取消都在这里，阅读器只做「正文到了之后」的簿记。
  *
- * 从 `ReaderScreen.tsx` 整段搬出来（第二刀）。两个容易改坏的细节原样保留：
+ * 从 `ReaderScreen.tsx` 整段搬出来（第二刀）。三个容易改坏的细节原样保留：
  * - 用 `useLayoutEffect`：预载命中时正文在绘制前就换好，不会先闪一帧骨架屏；
- * - 预取缓存只留最近 12 章：只增不清的 Map 会跟着长书无界增长。
+ * - 预取缓存只留最近 12 章：只增不清的 Map 会跟着长书无界增长；
+ * - `onLoaded` 放在 ref 里而不是依赖数组：它是阅读器每次渲染新建的回调，进依赖会让
+ *   加载 effect 每帧重跑（表现为"正文反复重新请求"）。
  *
- * `onLoaded` 放在 ref 里而不是依赖数组：它是阅读器每次渲染新建的回调，进依赖会让
- * 加载 effect 每帧重跑（表现为"正文反复重新请求"）。
+ * 缓存与在飞去重收进 `content/chapterContentCache.ts`（R2/H2）：键是「书源 + 书 + 章」，
+ * 换书/换源后同一个 chapterUrl 不再命中上一本的正文；`clear()` 之后迟到的回包也不许写回。
  */
 export function useReaderChapterContent({
   chapter,
@@ -50,46 +52,30 @@ export function useReaderChapterContent({
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
 
-  const preloadedContentRef = useRef(new Map<string, string>())
-  /** 同一 URL 的在飞请求（R3）：让"取正文"只有一个出口，避免续接窗口/预取各发一次。 */
-  const inFlightRef = useRef(new Map<string, Promise<ReaderFetchedContent | null>>())
   /** 手动重试：自增一次就让加载 effect 重跑（正文失败时界面上的"重新加载"）。 */
   const [reloadToken, setReloadToken] = useState(0)
   const onLoadedRef = useRef(onLoaded)
   onLoadedRef.current = onLoaded
 
-  const remember = useCallback((url: string, text: string) => {
-    const map = preloadedContentRef.current
-    map.set(url, text)
-    if (map.size > 12) {
-      const oldest = map.keys().next().value
-      if (oldest !== undefined) map.delete(oldest)
-    }
-  }, [])
+  const cacheRef = useRef<ChapterContentCache | null>(null)
+  if (!cacheRef.current) {
+    cacheRef.current = new ChapterContentCache(async (identity, signal) => {
+      // signal 由缓存按「还有几个人在等」决定要不要真掐：单方取消不连累共享请求（R3）。
+      const result = await api.content(identity.sourceId, identity.chapterUrl, identity.bookUrl, signal)
+      return { content: result.content, mediaUrl: result.mediaUrl ?? null }
+    })
+  }
 
   /**
-   * 单一正文获取口（R3）——缓存命中直接回、同一 URL 在飞复用同一个 Promise，
+   * 单一正文获取口（R3）——缓存命中直接回、同身份在飞复用同一个 Promise，
    * 否则发起请求并写预载缓存。续接窗口、向前接章、预取三条路径都走这里，
    * 消除"同一章被请求两次"（hook 的 preload 已在飞时，续接窗口不再另发一次）。
    *
    * 只管"取 + 缓存"；图片预热仍由调用方决定（预取不需要、续接窗口才要），
    * 避免把渲染层的关注点塞进获取层。
    */
-  const fetchContent = useCallback((url: string): Promise<ReaderFetchedContent | null> => {
-    const cached = preloadedContentRef.current.get(url)
-    if (cached !== undefined) return Promise.resolve({ content: cached, mediaUrl: null })
-    const flying = inFlightRef.current.get(url)
-    if (flying) return flying
-    const req = api.content(sourceId, url, bookUrl)
-      .then(result => {
-        remember(url, result.content)
-        return { content: result.content, mediaUrl: result.mediaUrl ?? null }
-      })
-      .catch(() => null)
-      .finally(() => { inFlightRef.current.delete(url) })
-    inFlightRef.current.set(url, req)
-    return req
-  }, [bookUrl, remember, sourceId])
+  const fetchContent = useCallback((url: string, signal?: AbortSignal): Promise<ReaderFetchedContent | null> =>
+    cacheRef.current!.request({ sourceId, bookUrl, chapterUrl: url }, signal), [bookUrl, sourceId])
 
   const preload = useCallback((index: number, step: 1 | -1) => {
     let j = index + step
@@ -101,16 +87,21 @@ export function useReaderChapterContent({
 
   const preloadNextChapter = useCallback((index: number) => preload(index, 1), [preload])
   const preloadPrevChapter = useCallback((index: number) => preload(index, -1), [preload])
-  const clearPreload = useCallback(() => preloadedContentRef.current.clear(), [])
+  const clearPreload = useCallback(() => cacheRef.current?.clear(), [])
+
+  /** 正文被服务端改写/重切目录后忘掉这一章：只删当前书籍身份，不误删别本书同 URL 的缓存。 */
+  const forgetCachedContent = useCallback((url: string) => {
+    cacheRef.current?.forget({ sourceId, bookUrl, chapterUrl: url })
+  }, [bookUrl, sourceId])
 
   /**
    * 重拉当前章：先把这个 URL 的预取缓存删掉，否则重试会直接命中那份旧的
    * （失败时通常是空的，但"正文加载到一半被取消"这类也会留一条）。
    */
   const reload = useCallback(() => {
-    preloadedContentRef.current.delete(chapter.url)
+    forgetCachedContent(chapter.url)
     setReloadToken(token => token + 1)
-  }, [chapter.url])
+  }, [chapter.url, forgetCachedContent])
 
   useLayoutEffect(() => {
     let cancelled = false
@@ -126,7 +117,9 @@ export function useReaderChapterContent({
     }
     // 主加载也必须走 fetchContent：直接 api.content 会绕过预取缓存与在飞表，
     // 首屏就会跟续接窗口/预取各发一次同一章（2026-12-05 真浏览器门禁量到 3 次 1 条地址）。
-    void fetchContent(chapter.url)
+    // 换章/关阅读器时真把请求掐掉，而不是只丢结果干等网络（R3）。
+    const controller = new AbortController()
+    void fetchContent(chapter.url, controller.signal)
       .then(result => {
         if (!result) {
           if (!cancelled) setMessage('无法读取正文')
@@ -139,8 +132,9 @@ export function useReaderChapterContent({
       })
     return () => {
       cancelled = true
+      controller.abort()
     }
-  }, [chapter, sourceId, bookUrl, startIndex, progress?.scrollPosition, progress?.charOffset, progress?.paragraphAnchor, progress?.positionChecksum, reloadToken])
+  }, [chapter, sourceId, bookUrl, startIndex, progress?.scrollPosition, progress?.charOffset, progress?.paragraphAnchor, progress?.positionChecksum, reloadToken, fetchContent])
 
   return {
     content,
@@ -153,8 +147,8 @@ export function useReaderChapterContent({
     setMessage,
     loading,
     setLoading,
-    preloadedContentRef,
     fetchContent,
+    forgetCachedContent,
     preloadNextChapter,
     preloadPrevChapter,
     clearPreload,

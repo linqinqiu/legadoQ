@@ -1,5 +1,6 @@
 import { api, Chapter, SearchResult } from './api'
 import type { OpenBook } from './openBook'
+import { bookKey } from './bookKey'
 
 export type SourceHealthStatus = 'idle' | 'checking' | 'valid' | 'vip_restricted' | 'incomplete' | 'error'
 
@@ -134,7 +135,7 @@ export function inspectChapterContent(
 const inspectionCache = new Map<string, SourceHealthInspection>()
 
 export function getStoredInspection(sourceId: string, bookUrl: string): SourceHealthInspection | undefined {
-  const key = `${sourceId}\u0000${bookUrl}`
+  const key = bookKey(sourceId, bookUrl)
   const cached = inspectionCache.get(key)
   if (cached && (cached.status === 'valid' || cached.status === 'vip_restricted' || cached.status === 'incomplete' || cached.status === 'error')) {
     return cached
@@ -143,7 +144,7 @@ export function getStoredInspection(sourceId: string, bookUrl: string): SourceHe
 }
 
 export function setStoredInspection(inspection: SourceHealthInspection) {
-  const key = `${inspection.sourceId}\u0000${inspection.bookUrl}`
+  const key = bookKey(inspection.sourceId, inspection.bookUrl)
   if (inspection.status === 'valid' || inspection.status === 'vip_restricted' || inspection.status === 'incomplete' || inspection.status === 'error') {
     inspectionCache.set(key, inspection)
   }
@@ -155,14 +156,14 @@ export function clearStoredInspections(sources?: SearchResult[]) {
     return
   }
   for (const s of sources) {
-    inspectionCache.delete(`${s.sourceId}\u0000${s.bookUrl}`)
+    inspectionCache.delete(bookKey(s.sourceId, s.bookUrl))
   }
 }
 
 export function getInitialOrStoredInspections(sources: SearchResult[]): Map<string, SourceHealthInspection> {
   const map = new Map<string, SourceHealthInspection>()
   for (const s of sources) {
-    const key = `${s.sourceId}\u0000${s.bookUrl}`
+    const key = bookKey(s.sourceId, s.bookUrl)
     const cached = getStoredInspection(s.sourceId, s.bookUrl)
     if (cached) {
       map.set(key, cached)
@@ -393,7 +394,7 @@ export async function inspectAllSourcesConcurrently(
 
   // 1. Fill map with cached or idle entries
   for (const s of sources) {
-    const key = `${s.sourceId}\u0000${s.bookUrl}`
+    const key = bookKey(s.sourceId, s.bookUrl)
     const cached = getStoredInspection(s.sourceId, s.bookUrl)
     if (cached) {
       map.set(key, cached)
@@ -416,7 +417,7 @@ export async function inspectAllSourcesConcurrently(
 
   // 2. Only probe sources that have not completed yet (seamless resume)
   const pendingSources = sources.filter(s => {
-    const key = `${s.sourceId}\u0000${s.bookUrl}`
+    const key = bookKey(s.sourceId, s.bookUrl)
     const item = map.get(key)
     return !item || item.status === 'idle' || item.status === 'checking'
   })
@@ -431,7 +432,7 @@ export async function inspectAllSourcesConcurrently(
       if (isCancelled?.() || signal?.aborted) return
       const idx = cursor++
       const source = pendingSources[idx]
-      const key = `${source.sourceId}\u0000${source.bookUrl}`
+      const key = bookKey(source.sourceId, source.bookUrl)
 
       await inspectSingleSource(
         source,

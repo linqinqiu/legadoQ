@@ -1,4 +1,5 @@
 import { SearchResult } from './api'
+import { bookKey } from './bookKey'
 
 export type SortMode = 'smart' | 'sources' | 'exact' | 'name'
 
@@ -239,7 +240,7 @@ export function isPopularMatch(group: SearchGroup): boolean {
  * 跨书源的同一本书要都留着 —— 用户就是在这排结果里挑源，去掉会变成搜索结果少了一半源。
  */
 export const streamDedupeKey = (item: { sourceId: string; bookUrl: string }): string =>
-  `${item.sourceId}\u0000${item.bookUrl}`
+  bookKey(item.sourceId, item.bookUrl)
 
 /**
  * 把一条流式封包并进已有结果：只增不减，判重靠调用方长期持有的 seen 表。
