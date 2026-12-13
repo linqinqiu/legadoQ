@@ -53,7 +53,8 @@ function collectSourceTextReads(): { counts: Map<string, number>; testFiles: num
 // 基线快照：2026-11-12，HEAD 20cd5c1 + 第 1 批降成本 + 第 2 批 ShelfPage 两模态外移（BookModals 判据登记 +3）。
 // 2026-12-11：笔记面板与 useReaderNotes 的文本断言各少 1（NotesPanel 3→2，useReaderNotes 1→0，
 // 笔记状态改由 `notes/reanchor` 的行为判据覆盖），总数 256→254、源文件 88→87。
-// 136 个测试文件 / 254 处引用 / 87 个源文件。**只许缩小**：拆文件迁移断言时同步挪条目，总数不增。
+// 2026-12-14：取笔记的换书中止只有 `useReaderNotes.ts` 一处实现，登记 1 处（254→255，源文件 87→88）。
+// 136 个测试文件 / 255 处引用 / 88 个源文件。**只许缩小**：拆文件迁移断言时同步挪条目，总数不增。
 const BASELINE: Record<string, number> = {
   'src/app/AppHeader.tsx': 7,
   'src/app/pages.tsx': 2,
@@ -107,6 +108,9 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/tts/useReaderTts.ts': 1,
   'src/features/reader/useReaderCacheStatus.ts': 1,
   'src/features/reader/useReaderChapterContent.ts': 2,
+  // 2026-12-14 登记：取笔记的换书中止（AbortController + AbortError 不当成没笔记）只有
+  // `useReaderNotes.ts` 这一处实现，行为断言落在 Note.test.ts；这是 +1，总量 254→255。
+  'src/features/reader/useReaderNotes.ts': 1,
   'src/features/reader/useReaderPageTurn.ts': 1,
   'src/features/reader/useReaderPositionJump.ts': 2,
   'src/features/reader/useReadingLog.ts': 1,

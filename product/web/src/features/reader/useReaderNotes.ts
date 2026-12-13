@@ -42,10 +42,12 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
   const [notes, setNotes] = useState<BookNote[]>([])
   useEffect(() => {
     let alive = true
-    api.notes(currentBook.details.sourceId, currentBook.bookUrl)
+    // 书换了就中止上一本的取笔记：回包晚到时不能把旧书批注装进新书（同 H3 类）。
+    const controller = new AbortController()
+    api.notes(currentBook.details.sourceId, currentBook.bookUrl, controller.signal)
       .then(list => { if (alive) setNotes(list) })
-      .catch(() => { if (alive) setNotes([]) })
-    return () => { alive = false }
+      .catch(() => { if (alive && !controller.signal.aborted) setNotes([]) })
+    return () => { alive = false; controller.abort() }
   }, [currentBook.details.sourceId, currentBook.bookUrl])
   /**
    * 正文换了（源站改版 / 重取章节 / AI 覆盖）之后，把这一章的批注位置重新对一遍：

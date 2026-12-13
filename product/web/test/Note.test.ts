@@ -16,6 +16,12 @@ test('api 客户端有笔记的四条路（读 / 增 / 改 / 删）', () => {
   assert.match(api, /add: \(write: BookNoteWrite\)/)
   assert.match(api, /update: \(id: number, note: string\)/)
   assert.match(api, /remove: \(id: number\)/)
+  assert.match(api, /list: \(sourceId: string, bookUrl: string, signal\?: AbortSignal\)/,
+    '取笔记要能把中止信号带进请求（换书时旧回包不得写进新书）')
+  const notesHook = read('../src/features/reader/useReaderNotes.ts')
+  assert.match(notesHook, /api\.notes\(currentBook\.details\.sourceId, currentBook\.bookUrl, controller\.signal\)/,
+    '换书要中止上一本的取笔记')
+  assert.match(notesHook, /controller\.abort\(\)/, '卸载/换书都要 abort')
   assert.match(api, /'\/api\/notes'/, '路径要写对')
 })
 
