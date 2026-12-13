@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：187 · 生成时间：2026-12-12
+> 版本：0.5.0 · 端点数：157 · 生成时间：2026-12-05
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -34,8 +34,7 @@
 | 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| 研发 | 30 |
-| **合计** | **187** |
+| **合计** | **157** |
 
 ## 目录（1）
 
@@ -288,39 +287,4 @@
 |---|---|---|---|
 | POST | `/api/feedback` | 是 | 匿名提交一条建议；Ktor 中转到 Supabase，不落本地库。未配置中转时回 409，界面回退 GitHub Issue；请求体：category=bug / feature / general / question，content=1–2000 字，contact=可选，最多 200 字，仅用于回复此条建议，tokenHash=前端本地随机 token 的 SHA-256，64 位小写十六进制 |
 | GET | `/api/feedback/mine` | 否 | 按请求头 x-feedback-token（64 位小写十六进制）查回自己提交的建议；Supabase RLS 只放行 token 匹配的行 |
-
-## 研发（30）
-
-| 方法 | 路径 | 写门 | 说明 |
-|---|---|---|---|
-| GET | `/api/devhub/health` | 否 | DevHub 健康探针：库版本、DevHub 数据形状版本、库文件路径与未删除任务数。界面首屏用它区分「表没建成」与「还没有任务」 |
-| GET | `/api/devhub/tasks` | 否 | 研发任务列表：按 phaseId / workstreamId / execState 过滤、按更新时间倒序，limit 默认 200 上限 500；只回未软删的任务 |
-| POST | `/api/devhub/tasks` | 是 | 新建一条研发任务：校验标题/优先级/归属方后，在同一个写事务里落 task + created 事件；项目行不存在时自动补默认项目；请求体：title=必填，非空、不超过 200 字，detail=可选，任务说明，priority=P0 / P1 / P2 / P3，默认 P2，phaseId=可选，所属阶段，workstreamId=可选，所属工作流，ownerKind=HUMAN / AGENT，默认 HUMAN，ownerRef=可选，认领人标识 |
-| GET | `/api/devhub/search` | 否 | 全库搜索：一个 q 覆盖任务（标题/说明）、交付物（描述/路径）、证据（摘要/路径），各回最多 50 条并带 entityType 便于前端分组 |
-| POST | `/api/devhub/tasks/{id}/state` | 是 | 就地改任务三轴（执行/交付/质量）：只更新传了值的轴，三轴分列存储不合并；返回更新后的任务，任务不存在 → 404 |
-| GET | `/api/devhub/tasks/{id}/dependencies` | 否 | 任务依赖列表：该任务依赖谁、依赖类型（默认 BLOCKS） |
-| POST | `/api/devhub/tasks/{id}/dependencies` | 是 | 登记任务依赖：两端任务都必须未删、不能依赖自己；同一对重复登记即覆盖 kind |
-| GET | `/api/devhub/phases` | 否 | 阶段列表：按 seq 排序，服务于看板「阶段」分区 |
-| POST | `/api/devhub/phases` | 是 | 新建阶段：名非空、seq 缺省 0，写 phase + created 事件 |
-| GET | `/api/devhub/workstreams` | 否 | 流水线列表：可按 phaseId 过滤，服务于看板「流水线」分区 |
-| POST | `/api/devhub/workstreams` | 是 | 新建流水线：名非空、可挂阶段，写 workstream + created 事件 |
-| GET | `/api/devhub/deliverables` | 否 | 交付物列表：可按 taskId 过滤，含类型、路径、状态 |
-| POST | `/api/devhub/deliverables` | 是 | 登记交付物：任务必须存在，kind 限 DOC/CODE/BUILD/DATA/REPORT/OTHER；写 deliverable + created 事件 |
-| POST | `/api/devhub/deliverables/{id}/status` | 是 | 交付物状态收口：PLANNED/IN_PROGRESS/DONE/CANCELLED（这些表没有 deleted_at 列，取消用状态表达） |
-| GET | `/api/devhub/evidence` | 否 | 证据列表：可按 taskId 过滤，每条带 kind/strength/摘要/来源路径与命令 |
-| POST | `/api/devhub/evidence` | 是 | 挂证据：任务必须存在，strength 限 A/B/C/D、kind 限 COMMAND/FILE/URL/SCREENSHOT/REPORT；写 evidence + captured 事件 |
-| GET | `/api/devhub/risks` | 否 | 风险列表：可按 status 过滤，服务于看板「风险」分区 |
-| POST | `/api/devhub/risks` | 是 | 记风险：标题非空、severity 限 LOW/MEDIUM/HIGH/CRITICAL；写 risk + raised 事件 |
-| POST | `/api/devhub/risks/{id}/status` | 是 | 风险状态收口：OPEN/MITIGATED/CLOSED/ACCEPTED；写 status 事件 |
-| GET | `/api/devhub/decisions` | 否 | 决策列表：可按 status 过滤，服务于看板「决策」分区 |
-| POST | `/api/devhub/decisions` | 是 | 记决策：标题非空、理由与备选可空；写 decision + proposed 事件 |
-| POST | `/api/devhub/decisions/{id}/status` | 是 | 决策状态收口：PROPOSED/ACCEPTED/REJECTED/SUPERSEDED；ACCEPTED 时记 decidedAt |
-| GET | `/api/devhub/events` | 否 | 事件流：append-only，按 created_at 升序，after 传游标（上次最大 created_at）增量拉取，limit 默认 100 上限 500 |
-| GET | `/api/devhub/automation` | 否 | 自动化面板一次拉齐：Git 状态（只读探测，60s 缓存）、JUnit 报告汇总（含最近一次时间/失败样例）、最近 20 条 Agent 执行记录、各源同步状态 |
-| GET | `/api/devhub/sync-status` | 否 | 各数据源同步状态：GIT/TESTS/AGENT_RUN 三源，state 取 ok\|stale\|unavailable，失败只标该源不整页报错；前端 15–30s 轮询 |
-| GET | `/api/devhub/agent-runs` | 否 | Agent 执行记录（只追加、可信度 B），按 endedAt 倒序，limit 默认 50 上限 200 |
-| POST | `/api/devhub/agent-runs` | 是 | Agent 自报一条执行记录：写 devhub_agent_run + 事件，任务仅从 TODO/PAUSED/BLOCKED 推进到 DOING，绝不自动 DONE；commit 缺省时回执「已执行，未验收」 |
-| GET | `/api/devhub/export` | 否 | 导出全部 devhub_* 表为单个 JSON（schemaVersion=库当前版本，导出行按列名键存放，Long/字符串/null 原样往返） |
-| POST | `/api/devhub/import` | 是 | 整批替换导入导出的 JSON；schemaVersion 与当前库不一致时 400，禁止跨版本猜 |
-| POST | `/api/devhub/import-manifest` | 是 | 导入人工确认过的历史成果 manifest（只写「待核验」，同路径跳过；不写「已验证」） |
 

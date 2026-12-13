@@ -29,7 +29,7 @@ class ApiContractTest {
         assertEquals("count 必须等于 endpoints 实际条数", endpoints.size, root["count"]?.jsonPrimitive?.int)
 
         val groups = endpoints.map { it.jsonObject["group"]!!.jsonPrimitive.content }
-        assertEquals("组数必须是 20（2026-12-13 DevHub「研发」组加入）", 20, groups.toSet().size)
+        assertEquals("组数必须是 19", 19, groups.toSet().size)
         assertEquals("AI 那组已经随代码挪走，不该还在契约里", 0, groups.count { it == "AI 自定义接入" })
 
         val injectedBase = root["howToConnect"]?.jsonObject?.get("baseUrl")?.jsonPrimitive?.content

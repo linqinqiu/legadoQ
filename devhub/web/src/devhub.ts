@@ -1,11 +1,22 @@
-/** DevHub（研发看板）域客户端：`/api/devhub/*`。
- *
- * 与界面同源，写操作靠浏览器自带 Origin 过闸门；token 由 `client.request` 统一注入。
- * 路径必须带 `/api` 前缀（同 `prefs.ts` 的教训：漏了只会静默 404）。
- */
-import { request } from '../client'
-
+/** DevHub 独立工具的 API 客户端：同源 `/api/devhub/*`，不依赖 legadoQ 的 client。 */
 const BASE = '/api/devhub'
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined) }
+  if (init?.body) headers['Content-Type'] = 'application/json'
+  const response = await fetch(path, { ...init, headers })
+  const text = await response.text()
+  let data: unknown = null
+  try { data = text ? JSON.parse(text) : null } catch { data = text }
+  if (!response.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : `HTTP ${response.status}`
+    throw new Error(message)
+  }
+  return data as T
+}
 
 // ==================== D4 自动化接入 ====================
 

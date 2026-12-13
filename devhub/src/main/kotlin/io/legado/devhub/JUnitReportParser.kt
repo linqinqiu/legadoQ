@@ -41,7 +41,7 @@ object JUnitReportParser {
         repoRoot: Path = Paths.get("").toAbsolutePath(),
         now: Long = System.currentTimeMillis(),
     ): DevHubTestReport {
-        val existing = REPORT_DIRS.map { repoRoot.resolve(it) }.filter { Files.isDirectory(it) }
+        val existing = REPORT_DIRS.map { repoRoot.resolve(it) }.filter { Files.isDirectory(it) }.take(1)
         if (existing.isEmpty()) {
             return DevHubTestReport(available = false, error = "未找到测试报告目录（发行版或未跑过 :app:test）")
         }

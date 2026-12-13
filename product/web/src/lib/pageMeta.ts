@@ -35,8 +35,6 @@ export const PAGES: PageMeta[] = [
   { key: 'explore', nav: '发现', label: '发现', primary: true },
   { key: 'subscriptions', nav: '订阅', label: '订阅', primary: true },
   { key: 'settings', nav: '设置', label: '设置', primary: true },
-  // 研发看板：低频开发者目的地，不进顶栏与数字键（深链 `#devhub` 可达）。
-  { key: 'devhub', nav: '研发', label: '研发看板', primary: false },
   { key: 'reader', nav: '阅读', label: '阅读', primary: false },
 ]
 

@@ -13,7 +13,7 @@ import {
   type DevHubAutomation,
   type DevHubTask,
   type DevHubWorkstream,
-} from '../../lib/api'
+} from './devhub'
 import './devhub.css'
 
 /**

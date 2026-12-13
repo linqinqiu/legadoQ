@@ -85,7 +85,7 @@
 ## 工程审计与整改（`docs/engineering/`）
 
 - [engineering/README.md](engineering/README.md) — 子目录职责与放置规则
-- [engineering/audit/](engineering/audit/) — 只读审计快照：第一阶段全套 11 份（REPOSITORY_AUDIT、SECURITY_THREAT_MODEL、DATA_MIGRATION_AUDIT、BACKUP_MATRIX、COMPATIBILITY_MATRIX、ECOSYSTEM_COMPATIBILITY_AUDIT 等）+ [directory/](engineering/audit/directory/) 目录与文件资产审计 9 份（2026-11-14）+ [PROJECT_STATUS_AUDIT_2026-12-09.md](engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md)（现状与问题审计 V1.0：规模实跑、阅读器/书源链路取证、文档漂移更正）+ [DEVHUB_D0_REPO_AUDIT_2026-12-12.md](engineering/audit/DEVHUB_D0_REPO_AUDIT_2026-12-12.md)（LegadoQ DevHub D0 仓库审计：前端接入面、API 契约门禁、SQLite 隔离方案、四路数据源可得性；配套任务书 `研究-DevHub实施任务书-2026-12-12`）
+- [engineering/audit/](engineering/audit/) — 只读审计快照：第一阶段全套 11 份（REPOSITORY_AUDIT、SECURITY_THREAT_MODEL、DATA_MIGRATION_AUDIT、BACKUP_MATRIX、COMPATIBILITY_MATRIX、ECOSYSTEM_COMPATIBILITY_AUDIT 等）+ [directory/](engineering/audit/directory/) 目录与文件资产审计 9 份（2026-11-14）+ [PROJECT_STATUS_AUDIT_2026-12-09.md](engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md)（现状与问题审计 V1.0：规模实跑、阅读器/书源链路取证、文档漂移更正）
 - **当前执行计划** = [engineering/audit/ROADMAP.md](engineering/audit/ROADMAP.md)（整改阶段 2-6）+ [PHASE2_PREFLIGHT_REPORT.md](engineering/audit/PHASE2_PREFLIGHT_REPORT.md) §10 执行记录；与 [ROADMAP.md](ROADMAP.md)（产品长期框架）是有意分层，互不替代
 - 审计报告一律进 `engineering/audit/`，不再放 `product/docs/`；快照不回改，勘误以追加节形式写在原文件末尾
 

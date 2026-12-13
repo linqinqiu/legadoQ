@@ -8,7 +8,6 @@ const RssPage = lazy(() => import('../features/rss/RssPage').then(m => ({ defaul
 const ShelfPage = lazy(() => import('../features/bookshelf/ShelfPage').then(m => ({ default: m.ShelfPage })))
 const SourcesPage = lazy(() => import('../features/source-editor/SourcesPage').then(m => ({ default: m.SourcesPage })))
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
-const DevHubPage = lazy(() => import('../features/devhub/DevHubPage').then(m => ({ default: m.DevHubPage })))
 import type { SettingsSection } from '../features/settings/SettingsPage'
 import type { BookshelfItem, SearchResult, SourceSummary } from '../lib/api'
 import type { OpenBook } from '../lib/openBook'
@@ -54,9 +53,6 @@ export function renderPage(page: Page, ctx: PageContext): React.ReactNode {
       return <RssPage onOpenBackup={() => ctx.openModal('backup')} onSourcesChange={ctx.refreshSources} />
     case 'settings':
       return <SettingsPage sections={ctx.settingsSections} />
-    case 'devhub':
-      // 研发看板：低频开发者目的地，不动阅读主链路；D2 只接 health + tasks 这一条最小面。
-      return <DevHubPage />
     case 'shelf':
       return (
         <ShelfPage
