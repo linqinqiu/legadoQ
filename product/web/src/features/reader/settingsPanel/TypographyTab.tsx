@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../../icons'
 import { stepFontSize } from '../content/fontSizeControl'
-import { defaultReaderSettings, type ReaderSettings } from './readerSettings'
+import { defaultReaderSettings, type ReaderDensity, type ReaderSettings } from './readerSettings'
 import {
   fontNameFromFile,
   fontNameFromUrl,
@@ -170,6 +170,17 @@ export function TypographyTab({ settings, onChange }: { settings: ReaderSettings
       <SettingRange label="版心宽度" value={settings.maxWidth} min={560} max={1400} step={20} display={`${settings.maxWidth}px`} onChange={maxWidth => update({ maxWidth })} />
       <ScalarControl specKey="textAlign" settings={settings} update={update} />
       <SettingChoices label="分栏排版" value={settings.columnMode} options={[{ value: 'auto', label: '自适应' }, { value: 'single', label: '单栏' }, { value: 'double', label: '双栏' }]} onChange={columnMode => update({ columnMode })} hint={settings.columnMode === 'auto' ? '宽屏 (≥800px) 自动开启双页分栏' : settings.columnMode === 'double' ? '固定双栏双页排版' : '固定单栏排版'} />
+    </SettingGroup>
+    {/* 界面密度只改外壳（顶栏/抽屉/设置弹层）的间距与控件高，不动正文字号与行距，
+        所以单独成组而不是混进「字号与间距」。 */}
+    <SettingGroup title="界面" hint="只影响阅读器外壳（桌面端原型界面）的间距与控件高度，不改正文字号、行距与段距。">
+      <SettingChoices
+        label="界面密度"
+        value={settings.uiDensity}
+        options={[{ value: 'comfortable' as ReaderDensity, label: '舒适' }, { value: 'compact' as ReaderDensity, label: '紧凑' }]}
+        onChange={uiDensity => update({ uiDensity })}
+        hint="「紧凑」把外壳间距与控件高度收一档，正文不动。"
+      />
     </SettingGroup>
     <button className="reset-settings" onClick={() => onChange({ ...defaultReaderSettings, theme: settings.theme, customSkins: settings.customSkins, builtinSkinOverrides: settings.builtinSkinOverrides, hiddenBuiltinSkins: settings.hiddenBuiltinSkins })}>恢复默认设置</button>
   </>

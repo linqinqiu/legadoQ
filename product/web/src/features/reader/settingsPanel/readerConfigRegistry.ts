@@ -103,6 +103,9 @@ export const READER_SCALAR_SPECS = [
   { key: 'mangaDirection', kind: 'enum', default: 'ltr', values: ['ltr', 'rtl'], appliesTo: ['paginate'] },
   { key: 'ttsEngine', kind: 'enum', default: 'edge', values: ['webSpeech', 'edge', 'custom'], appliesTo: SCREENS },
   { key: 'ttsCustomMethod', kind: 'enum', default: 'GET', values: ['GET', 'POST'], appliesTo: SCREENS },
+  // 界面密度（原型 v0.4 的「紧凑 / 舒适」）：只乘阅读器外壳的间距与控件高，
+  // 不动正文字号/行距；v3 不消费它，所以只声明在 desktop 外壳上。
+  { key: 'uiDensity', kind: 'enum', default: 'comfortable', values: ['comfortable', 'compact'], appliesTo: ['desktop'] },
 ] as const satisfies readonly ReaderScalarSpec[]
 
 /**

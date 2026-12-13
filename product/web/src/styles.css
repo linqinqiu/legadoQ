@@ -6996,6 +6996,12 @@ html.theme-dynamic body {
 /* v4 顶栏排版：书名为主、作者·章节为辅，目录并入右侧动作排（原型 .wtop） */
 .reader-desktop .md3-topbar {
   gap: var(--reader-gap);
+  /* 原型的 .wtop 是 52px 平顶带（与左侧栏同高、贴边）：桌面 v4 不再留渐隐浮层的上下气。 */
+  height: 52px;
+  min-height: 52px;
+  padding: 0 max(14px, var(--safe-right)) 0 max(16px, var(--safe-left));
+  background: var(--surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
 }
 
 .reader-desktop .md3-topbar-title {
@@ -7013,6 +7019,14 @@ html.theme-dynamic body {
   border-left: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
   padding-left: 10px;
   margin-left: 4px;
+}
+
+/* 52px 实底顶栏会把分页正文的页首遮住（`.reader-paginated-viewport` 原本只留 40px），
+ * 桌面 v4 把页首推下来一点；滚动正文的 `padding-top` 本来就 ≥64px，不需要动。 */
+@media (min-width: 960px) {
+  .reader-desktop .reader-paginated-viewport {
+    margin-top: 56px;
+  }
 }
 
 /* ── B4：划词条与设置 tab 的「分段控件」形态（仅 v4） ──
@@ -7057,6 +7071,26 @@ html.theme-dynamic body {
   font-weight: 600;
   border-bottom-color: transparent;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+}
+
+/* 紧凑档：把抽屉头、目录/设置的内容行距与 tab 高度一起收一档。
+ * 只挂在 `.reader-desktop` 之下，v3 与窄屏（读到的是 v3）都不受影响。 */
+.reader-desktop[data-reader-density="compact"] .drawer-header {
+  min-height: 48px;
+}
+
+.reader-desktop[data-reader-density="compact"] .drawer-scroll-content {
+  padding: 14px;
+  gap: 16px;
+}
+
+.reader-desktop[data-reader-density="compact"] .setting-section {
+  padding: 12px 16px;
+  gap: 10px;
+}
+
+.reader-desktop[data-reader-density="compact"] .settings-tab {
+  min-height: 24px;
 }
 
 /*

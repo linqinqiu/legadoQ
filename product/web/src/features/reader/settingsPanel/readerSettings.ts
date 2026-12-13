@@ -47,6 +47,13 @@ export type ReaderColumnMode = 'auto' | 'single' | 'double'
  */
 export type ReaderTextAlign = 'justify' | 'left'
 export type TtsEngineType = 'webSpeech' | 'edge' | 'custom'
+/**
+ * 界面密度（原型 v0.4 的「紧凑 / 舒适」两档）。
+ *
+ * 只乘阅读器外壳（v4 的顶栏 / 抽屉 / 设置弹层）的间距与控件高，**不动正文**：
+ * 正文可读性的真源是 fontSize / lineHeight / paragraphSpacing 那几项。
+ */
+export type ReaderDensity = 'comfortable' | 'compact'
 
 /**
  * 一套自定义皮肤（用户可存许多套，见 `customSkins`）。
@@ -117,6 +124,8 @@ export type ReaderSettings = {
   highlightColor: string
   contentPadding: number
   font: ReaderFont
+  /** 界面密度：`comfortable`（默认）/ `compact`。只影响 v4 外壳，见 `ReaderDensity`。 */
+  uiDensity: ReaderDensity
   /** 自动翻页间隔（秒）；0 = 关。见 `content/autoTurn.ts`。 */
   autoPageTurnSeconds: number
   /** 自动翻页方式：`page` 每 N 秒整页/整屏，`continuous` 按秒速连续推进。 */
@@ -756,6 +765,5 @@ export function saveReaderSettings(settings: ReaderSettings): void {
     // 隐私模式/配额满：保存失败不该在 App 的 effect 里把整棵树炸掉（load 路径有守卫，save 原来没有）
   }
 }
-
 
 

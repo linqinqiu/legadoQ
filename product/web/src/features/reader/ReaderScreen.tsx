@@ -5,7 +5,7 @@
 import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
-import { readReaderDensity, readReaderUiMode } from './readerUiMode'
+import { readReaderUiMode } from './readerUiMode'
 import { fitPanelWidth, invalidateEffectivePanelWidth, planPanelEscape, readEffectivePanelWidth, resolveReaderLayout, storePanelWidth, type ReaderPanelId } from './interaction/readerPanelState'
 import { registerAppBusy, READER_BUSY_SOURCE } from '../../lib/appBusy'
 import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
@@ -2400,8 +2400,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     else goPrevPage()
   }
 
-  /** 密度同理只读一次：它在 v3 下不生效，只有 v4 的间距乘子会消费它。 */
-  const readerDensity = useMemo(() => readReaderDensity(), [])
+  /** 密度由阅读设置承载（Q2）：设置面板里一切换，根节点的 data-reader-density 立刻跟着变。 */
+  const readerDensity = settings.uiDensity
   const cachePercent = Math.min(100, Math.round((cacheStatus.cached / Math.max(1, cacheStatus.total || currentBook.chapters.length)) * 100))
 
   /**
