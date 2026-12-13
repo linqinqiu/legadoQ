@@ -86,6 +86,11 @@ export default defineConfig({
         // favicon-16/24/64/128/256 只给桌面快捷方式的 .ico 用（tools/verify/make-ico.mjs），
         // 浏览器一次都不会请求它们，收进预缓存只是白搬 ~170KB。
         globIgnores: [
+          // index.html **不进预缓存**：预缓存是 cache-first，一旦装进去，旧 SW 会一直
+          // 回答旧壳（引用旧哈希的 JS），用户按 F5 也刷不出新界面 —— 这正是
+          // "服务端已经改了、浏览器还是老样子" 的根因之一。壳改由下面的
+          // NetworkFirst 导航规则负责：联网时永远拿最新一份，断网时退回上一份缓存。
+          'index.html',
           'brand-icon.png',
           // 9 套 MD3 预设图标（brand-presets/）：只在设置弹窗里按需取，
           // 交互时才用得上，浏览器一次都不会主动请求，收进预缓存只是白搬 ~130KB。
@@ -98,13 +103,28 @@ export default defineConfig({
           'sw.js',
           'workbox-*.js',
         ],
-        navigateFallback: '/index.html',
+        // 不用 navigateFallback（它只从预缓存取壳，等于又把 index.html 钉死）。
+        // 必须显式写 null：插件默认值就是 '/index.html'，不写会继续生成
+        // NavigationRoute(createHandlerBoundToURL('index.html')) —— 而那个文件已经不在
+        // 预缓存里，运行时直接抛错，整站导航全挂。
+        navigateFallback: null,
         // workbox 是拿**绝对 URL**（`https://127.0.0.1:1234/api/...`）去试这些正则的。
         // 之前全部写成 `^\/api\/...`，锚在串首 → 一条都匹配不上：四条运行时缓存与这条黑名单
         // 实际都是死的（封面/元信息缓存从没建过，`/api/` 的导航也确实会被应用壳回答）。
         // 所以这里一律不许用 `^/`；改完由 `web/test/PwaCacheRules.test.ts` 钉住。
         navigateFallbackDenylist: [/^https?:\/\/[^/]+\/api\//, /^https?:\/\/[^/]+\/next(\/|$)/],
         runtimeCaching: [
+          {
+            // 应用壳：联网拿新的，断网用上一次成功的那份。放在第一条，先于其它规则命中导航请求。
+            // 只锚根路径与 /index.html：hash 路由的文档请求都落在 `/`（?/# 后面是路由参数）。
+            urlPattern: /^https?:\/\/[^/]+\/(?:index\.html)?(?:[?#].*)?$/,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'legado-shell',
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 4, maxAgeSeconds: 7 * 24 * 60 * 60 },
+            },
+          },
           {
             // 朗读是持续字节流，绝不能进缓存。（0.6.16 那条"排除实时音频流"当时就是空写的。）
             urlPattern: /^https?:\/\/[^/]+\/api\/tts\//,
@@ -147,4 +167,3 @@ export default defineConfig({
   // 钉死 5174 + strictPort：避免端口被占时静默漂到 5175，导致代理/同源判定失真（AI-2 隔离约定 P0）。
   server: { host: '127.0.0.1', port: 5174, strictPort: true, fs: { allow: ['.', '..'] }, proxy: { '/api': PROXY_TARGET } },
 })
-

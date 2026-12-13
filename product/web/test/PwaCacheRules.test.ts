@@ -53,9 +53,9 @@ test('workbox 的每条 urlPattern 与导航黑名单都必须以 ^https?: 起�
   }
 })
 
-test('规则条数与缓存名都对得上：tts/covers/bookshelf 三条运行时缓存 + 一条导航黑名单', () => {
+test('规则条数与缓存名都对得上：壳 + tts/covers/bookshelf 四条运行时缓存 + 一条导航黑名单', () => {
   const cacheNames = [...workboxRaw.matchAll(/cacheName:\s*'([^']+)'/g)].map(m => m[1])
-  assert.deepEqual(cacheNames, ['legado-covers', 'legado-meta-api'],
+  assert.deepEqual(cacheNames, ['legado-shell', 'legado-covers', 'legado-meta-api'],
     '缓存名变了要连 workbox 的旧缓存一起清，别留下没人读的孤儿缓存')
 })
 
