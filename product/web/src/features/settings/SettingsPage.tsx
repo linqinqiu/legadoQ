@@ -34,13 +34,19 @@ export function SettingsPage({ sections }: {
   const nothingMatched = searching && shown.length === 0
   return (
     <main className="settings-page">
-      <header className="page-title">
-        <div>
-          <h1>设置</h1>
-          {/* 这一句说的是这一页的逻辑：分类只是入口，不是第二份设置。 */}
-          <p>按类别查找设置项，点开在原来的编辑器里改。</p>
-        </div>
-      </header>
+      {/*
+        两栏：左边是分区索引（锚点跳转，不额外存状态——这一页只允许一份 useState），
+        右边是搜索 + 分区正文。页名由顶栏承担，不再在页内重复一遍。
+      */}
+      <aside className="settings-index" aria-label="设置分区">
+        <span className="settings-index-label">分区</span>
+        {shown.map(section => (
+          <a key={section.title} href={`#${settingsAnchor(section.title)}`}>
+            {section.title}
+          </a>
+        ))}
+      </aside>
+      <div className="settings-body">
       <div className="settings-search-row">
         {/* type=search 是刻意的：`/` 与 Ctrl/⌘+F 找"这一页的搜索框"就认这个选择器（见 main.tsx 的 focusSearch） */}
         {/* 关掉浏览器自动填充：Chrome 会把这个孤零零的输入框当成"联系邮箱"，
@@ -66,7 +72,7 @@ export function SettingsPage({ sections }: {
           <button type="button" className="link-button" onClick={() => setQuery('')}>清空搜索</button>
         </p>
       ) : shown.map(section => (
-        <section key={section.title} className="settings-section">
+        <section key={section.title} id={settingsAnchor(section.title)} className="settings-section">
           <h2>{section.title}</h2>
           <div className="settings-rows">
             {section.rows.map(row => (
@@ -81,6 +87,12 @@ export function SettingsPage({ sections }: {
           </div>
         </section>
       ))}
+      </div>
     </main>
   )
+}
+
+/** 分区标题 → 锚点 id（中文保留：同一页里唯一即可，不需要 slug 化）。 */
+function settingsAnchor(title: string): string {
+  return `settings-${title}`
 }

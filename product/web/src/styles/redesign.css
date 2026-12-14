@@ -373,6 +373,55 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   backdrop-filter: blur(10px);
 }
 
+/* 设置：从「两栏等宽平铺」改成「左索引 / 右正文」，索引吸附、正文单列到底。 */
+.settings-page { max-width: 1180px; }
+.settings-index { display: none; }
+
+@media (min-width: 1024px) {
+  .app-main .settings-page {
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    gap: 44px;
+    align-content: start;
+  }
+  .settings-index {
+    display: flex;
+    position: sticky;
+    top: calc(var(--rd-topbar-h) + 26px);
+    align-self: start;
+    flex-direction: column;
+    gap: 1px;
+    padding-top: 44px;
+    max-height: calc(100vh - var(--rd-topbar-h) - 80px);
+    overflow-y: auto;
+  }
+  .settings-index-label {
+    padding: 0 12px 8px;
+    color: var(--muted);
+    font-size: 9.5px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  .settings-index a {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 32px;
+    text-decoration: none;
+  }
+  .settings-index a:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+
+  .settings-body { display: flex; flex-direction: column; gap: 26px; min-width: 0; }
+  .settings-search-row { margin-top: 0; }
+  .settings-section { margin-top: 0; }
+  .settings-section { scroll-margin-top: calc(var(--rd-topbar-h) + 20px); }
+  .settings-section h2 { margin: 0 0 10px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+  .settings-rows { border-radius: var(--rd-r-card); border-color: var(--rd-hairline); background: var(--rd-hairline); }
+  .settings-row { padding: 14px 16px; }
+}
+
 /* ---------- 7. 细节 ---------- */
 
 /* 滚动条：细、灰、悬停才明显（Windows 默认那条宽得像边框）。 */
