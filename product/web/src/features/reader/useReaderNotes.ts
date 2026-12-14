@@ -123,7 +123,11 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
   /** 松手时看有没有选中正文；选中了就摆出浮层（划线 / 写备注都在那一层里）。 */
   const onReaderMouseUp = () => {
     const built = buildSelectionDraft()
-    if (!built) return
+    if (!built) {
+      // 点正文别处、选区已经收掉：浮层不能继续挂着指回旧字（判据与滚动/翻页同一条）。
+      dismissMarkingMenu()
+      return
+    }
     setNoteDraft(built.draft)
     setNoteEditorOpen(false)
     // 同一份选区同步到共享 store：AI 悬浮球挂在根节点上，拿不到这里的局部 state，

@@ -715,6 +715,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     prevPageIndexRef.current = pageIndex
     if (previous !== pageIndex) dismissMarkingMenuIfStale('page-turn')
   }, [pageIndex, dismissMarkingMenuIfStale])
+  useEffect(() => {
+    if (activeDrawer !== null) dismissMarkingMenuIfStale('drawer-open')
+  }, [activeDrawer, dismissMarkingMenuIfStale])
 
   // 分页测量：DOM 排成几栏、每章占哪几页、页码落在哪，全在 hook 里；这里只消费结果。
   const {

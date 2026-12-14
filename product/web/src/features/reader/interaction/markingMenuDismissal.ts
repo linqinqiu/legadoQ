@@ -6,7 +6,15 @@
  * 「划线 / 笔记」会挂到另一段文字上。这里只回答"这一次视口变化要不要关"，
  * 订阅哪些事件由 `ReaderScreen` 接线（`scroll` / `resize` / `chapterIndex` / `pageIndex`）。
  */
-export type MarkingMenuDismissReason = 'scroll' | 'page-turn' | 'chapter-change' | 'resize'
+export type MarkingMenuDismissReason =
+  | 'scroll'
+  | 'page-turn'
+  | 'chapter-change'
+  | 'resize'
+  /** 点正文别处，选区已经收掉：浮层还挂着就会指回旧字。 */
+  | 'selection-collapsed'
+  /** 目录/设置抽屉打开：浮层会盖在抽屉上（`canOpenMarkingMenu` 因此才挡着不让开）。 */
+  | 'drawer-open'
 
 export interface MarkingMenuDismissInput {
   /** 浮层当前是否开着（没有草稿就没有浮层）。 */
@@ -22,6 +30,7 @@ export interface MarkingMenuDismissInput {
  * 返回 true = 必须关掉浮层并清掉选区。
  *
  * - 滚动 / 翻页 / 改窗口：坐标一定不再对应原来那几个字，**无条件关**。
+ * - 选区收掉（点正文别处）：锚点文字没了，**无条件关**。
  * - 换章：只有草稿真不属于新章时才关。同一章重渲染（字号、主题、简繁转换）也可能带来
  *   chapter 对象变化，但 `draftChapterIndex` 相等，此时保留选区让人接着操作。
  */
@@ -31,6 +40,8 @@ export function planMarkingMenuDismiss(input: MarkingMenuDismissInput): boolean 
     case 'scroll':
     case 'page-turn':
     case 'resize':
+    case 'selection-collapsed':
+    case 'drawer-open':
       return true
     case 'chapter-change':
       return input.draftChapterIndex !== input.currentChapterIndex
