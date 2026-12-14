@@ -14,6 +14,7 @@ import { Icon } from '../../icons'
 import { contentImageUrl, findFirstFullyVisibleParagraphIndex, isAtBottomBoundary, isAtTopBoundary, isInteractiveReaderTarget, isSameSiteAsset, isTapGesture, paginateWheelStep, swipeDirection, ViewportBounds } from './interaction/readerInteractions'
 import { shouldStartReaderGesture, type ReaderGestureStart } from './interaction/readerGestures'
 import { planPointerUp } from './interaction/pointerUpPlan'
+import { planMarkingMenuDismiss, type MarkingMenuDismissReason } from './interaction/markingMenuDismissal'
 import { planContextMenu, type ContextMenuAction } from './interaction/bodyContextMenu'
 import { contentRecoveryLabel, resolveContentRecovery } from '../../lib/shelfSourceFallback'
 import { readerImageSrc } from './content/readerImage'
@@ -670,6 +671,50 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 转换/净化开着时正文是转写后的文字，段内偏移与 paragraphStarts 不同空间（AUD-07）。
     offsetTrusted: settings.scriptMode === 'off',
   })
+
+  /**
+   * 划词浮层贴的是视口坐标：滚动/翻页/换章/改窗口后必须关（判据在
+   * `interaction/markingMenuDismissal.ts`）。只在这里接线，不塞进 `useReaderNotes`——
+   * 那层管笔记状态，不知道滚动容器和页码。
+   */
+  const noteDraftRef = useRef(notesApi.noteDraft)
+  noteDraftRef.current = notesApi.noteDraft
+  const dismissMarkingMenuRef = useRef(notesApi.dismissMarkingMenu)
+  dismissMarkingMenuRef.current = notesApi.dismissMarkingMenu
+  const dismissMarkingMenuIfStale = useCallback((reason: MarkingMenuDismissReason) => {
+    const draft = noteDraftRef.current
+    if (!draft) return
+    if (!planMarkingMenuDismiss({
+      open: true,
+      draftChapterIndex: draft.chapterIndex,
+      currentChapterIndex: chapterIndexRef.current,
+      reason,
+    })) return
+    dismissMarkingMenuRef.current()
+  }, [])
+  useEffect(() => {
+    const onScroll = () => dismissMarkingMenuIfStale('scroll')
+    const onResize = () => dismissMarkingMenuIfStale('resize')
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [dismissMarkingMenuIfStale])
+  // 换章/翻页只认「真的变了」：草稿重算或分页测量回写 pageIndex 不等于用户翻了页。
+  const prevChapterIndexRef = useRef(chapterIndex)
+  useEffect(() => {
+    const previous = prevChapterIndexRef.current
+    prevChapterIndexRef.current = chapterIndex
+    if (previous !== chapterIndex) dismissMarkingMenuIfStale('chapter-change')
+  }, [chapterIndex, dismissMarkingMenuIfStale])
+  const prevPageIndexRef = useRef(pageIndex)
+  useEffect(() => {
+    const previous = prevPageIndexRef.current
+    prevPageIndexRef.current = pageIndex
+    if (previous !== pageIndex) dismissMarkingMenuIfStale('page-turn')
+  }, [pageIndex, dismissMarkingMenuIfStale])
 
   // 分页测量：DOM 排成几栏、每章占哪几页、页码落在哪，全在 hook 里；这里只消费结果。
   const {
