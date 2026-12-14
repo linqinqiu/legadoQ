@@ -1,17 +1,10 @@
-/*
- * UI 重设计层（2026-12-14）
- *
- * 定位：不动 DOM、不动数据流、不删旧规则 —— 全部是覆盖式样式，排在 styles.css /
- * ui-v4.css 之后加载。目标是把「一堆各自成篇的页面」收成一套安静的书桌：
- * 纸色画布、衬线标题、发丝分隔、控件圆角一档、卡片只在悬停时浮起。
- *
- * 设计语言的三个来源（只看气质，不搬代码）：
- * 1. 阅读类产品（Readest / Koodo 的截图）：正文优先、chrome 尽量退到灰阶；
- * 2. 现代桌面工具（Linear / Raycast）：左栏导航窄而稳、列表行高 36、快捷键角标；
- * 3. 出版排版（Notion / 纸书）：衬线大标题 + 小字号正文 + 大量留白。
- *
- * 全部尺寸来自两档：控件 36 / 卡片 16。宽度只有三档：244 左栏、64 图标栏、1240 内容。
- */
+﻿/*
+ * UI 閲嶈璁″眰锛?026-12-14锛? *
+ * 瀹氫綅锛氫笉鍔?DOM銆佷笉鍔ㄦ暟鎹祦銆佷笉鍒犳棫瑙勫垯 鈥斺€?鍏ㄩ儴鏄鐩栧紡鏍峰紡锛屾帓鍦?styles.css /
+ * ui-v4.css 涔嬪悗鍔犺浇銆傜洰鏍囨槸鎶娿€屼竴鍫嗗悇鑷垚绡囩殑椤甸潰銆嶆敹鎴愪竴濂楀畨闈欑殑涔︽锛? * 绾歌壊鐢诲竷銆佽‖绾挎爣棰樸€佸彂涓濆垎闅斻€佹帶浠跺渾瑙掍竴妗ｃ€佸崱鐗囧彧鍦ㄦ偓鍋滄椂娴捣銆? *
+ * 璁捐璇█鐨勪笁涓潵婧愶紙鍙湅姘旇川锛屼笉鎼唬鐮侊級锛? * 1. 闃呰绫讳骇鍝侊紙Readest / Koodo 鐨勬埅鍥撅級锛氭鏂囦紭鍏堛€乧hrome 灏介噺閫€鍒扮伆闃讹紱
+ * 2. 鐜颁唬妗岄潰宸ュ叿锛圠inear / Raycast锛夛細宸︽爮瀵艰埅绐勮€岀ǔ銆佸垪琛ㄨ楂?36銆佸揩鎹烽敭瑙掓爣锛? * 3. 鍑虹増鎺掔増锛圢otion / 绾镐功锛夛細琛嚎澶ф爣棰?+ 灏忓瓧鍙锋鏂?+ 澶ч噺鐣欑櫧銆? *
+ * 鍏ㄩ儴灏哄鏉ヨ嚜涓ゆ。锛氭帶浠?36 / 鍗＄墖 16銆傚搴﹀彧鏈変笁妗ｏ細244 宸︽爮銆?4 鍥炬爣鏍忋€?240 鍐呭銆? */
 
 :root {
   --rd-rail-w: 244px;
@@ -27,9 +20,9 @@
   --rd-sans: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
-/* ---------- 1. 外壳：去掉「假窗口」，左栏 + 顶栏 ---------- */
+/* ---------- 1. 澶栧３锛氬幓鎺夈€屽亣绐楀彛銆嶏紝宸︽爮 + 椤舵爮 ---------- */
 
-/* 窗口标题条是原型里的「模拟本地应用窗口」，在浏览器里只是两条假信息，去掉。 */
+/* 绐楀彛鏍囬鏉℃槸鍘熷瀷閲岀殑銆屾ā鎷熸湰鍦板簲鐢ㄧ獥鍙ｃ€嶏紝鍦ㄦ祻瑙堝櫒閲屽彧鏄袱鏉″亣淇℃伅锛屽幓鎺夈€?*/
 .app-titlebar { display: none !important; }
 
 .app-frame { background: var(--canvas); }
@@ -71,7 +64,7 @@
     color: var(--accent-ink);
     font-weight: 600;
   }
-  /* 选中条：不是装饰，是「我在这一页」的第二重提示（颜色之外还有形状）。 */
+  /* 閫変腑鏉★細涓嶆槸瑁呴グ锛屾槸銆屾垜鍦ㄨ繖涓€椤点€嶇殑绗簩閲嶆彁绀猴紙棰滆壊涔嬪杩樻湁褰㈢姸锛夈€?*/
   .rail-nav button.is-on::before {
     content: '';
     position: absolute;
@@ -100,9 +93,9 @@
   .rail-nowbook-text small { font-size: 10.5px; opacity: .8; }
   .rail-foot { padding-top: 12px; }
 
-  /* 顶栏：从「隐藏的分区头」变成真正的工作区头 —— 64 高、毛玻璃、衬线页名。 */
-  .app-main { min-width: 0; }
-  .app-main .app-page-header {
+  /* 椤舵爮锛氫粠銆岄殣钘忕殑鍒嗗尯澶淬€嶅彉鎴愮湡姝ｇ殑宸ヤ綔鍖哄ご 鈥斺€?64 楂樸€佹瘺鐜荤拑銆佽‖绾块〉鍚嶃€?*/
+  .app-frame { min-width: 0; }
+  .app-frame .app-page-header {
     position: sticky;
     top: 0;
     z-index: 30;
@@ -113,26 +106,26 @@
     -webkit-backdrop-filter: saturate(140%) blur(14px);
     border-bottom: 1px solid var(--rd-hairline);
   }
-  .app-main .app-page-title {
+  .app-frame .app-page-title {
     font-family: var(--rd-serif);
     font-size: 22px;
     font-weight: 600;
     letter-spacing: -.01em;
   }
-  .app-main .header-actions .header-menu-btn {
+  .app-frame .header-actions .header-menu-btn {
     width: 36px; height: 36px; min-height: 36px;
     border-radius: var(--rd-r-ctl);
     color: var(--muted);
   }
-  .app-main .header-actions .header-menu-btn:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+  .app-frame .header-actions .header-menu-btn:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
 
-  /* 内容区：统一页宽与留白。页面自己的 padding 各有各的数，这里压成一档。 */
-  .app-main .library-page,
-  .app-main .shelf-page,
-  .app-main .sources-page,
-  .app-main .settings-page,
-  .app-main .about-page,
-  .app-main .changelog-page {
+  /* 鍐呭鍖猴細缁熶竴椤靛涓庣暀鐧姐€傞〉闈㈣嚜宸辩殑 padding 鍚勬湁鍚勭殑鏁帮紝杩欓噷鍘嬫垚涓€妗ｃ€?*/
+  .app-frame .library-page,
+  .app-frame .shelf-page,
+  .app-frame .sources-page,
+  .app-frame .settings-page,
+  .app-frame .about-page,
+  .app-frame .changelog-page {
     width: 100%;
     max-width: var(--rd-content-max);
     margin: 0 auto;
@@ -141,7 +134,7 @@
   }
 }
 
-/* ---------- 2. 排版：衬线大标题 + 小字标签 ---------- */
+/* ---------- 2. 鎺掔増锛氳‖绾垮ぇ鏍囬 + 灏忓瓧鏍囩 ---------- */
 
 .library-hero h1,
 .shelf-empty h2,
@@ -154,7 +147,7 @@
 .library-idle h2,
 .library-results h2 { font-size: 19px; letter-spacing: -.01em; }
 
-/* 页面里的「分组标题」统一成小号大写标签（与左栏 section 同一语言）。 */
+/* 椤甸潰閲岀殑銆屽垎缁勬爣棰樸€嶇粺涓€鎴愬皬鍙峰ぇ鍐欐爣绛撅紙涓庡乏鏍?section 鍚屼竴璇█锛夈€?*/
 .library-scope-label,
 .library-history-label,
 .shelf-group-bar .shelf-group-title {
@@ -164,7 +157,7 @@
   color: var(--muted);
 }
 
-/* ---------- 3. 控件：一档 36px、圆角 10 ---------- */
+/* ---------- 3. 鎺т欢锛氫竴妗?36px銆佸渾瑙?10 ---------- */
 
 .primary-button,
 .subtle-button,
@@ -193,7 +186,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   box-shadow: var(--rd-ring);
 }
 
-/* ---------- 4. 页签：下划线改成胶囊分段控件 ---------- */
+/* ---------- 4. 椤电锛氫笅鍒掔嚎鏀规垚鑳跺泭鍒嗘鎺т欢 ---------- */
 
 .shelf-tabs {
   display: inline-flex;
@@ -220,7 +213,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 }
 .shelf-tabs button.active::after { display: none; }
 
-/* ---------- 5. 卡片：只在悬停时浮起 ---------- */
+/* ---------- 5. 鍗＄墖锛氬彧鍦ㄦ偓鍋滄椂娴捣 ---------- */
 
 .shelf-card {
   border-radius: var(--rd-r-card);
@@ -251,7 +244,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   border-radius: var(--rd-r-card);
 }
 
-/* 空状态：不要大白框，居中一段话 + 一颗按钮。 */
+/* 绌虹姸鎬侊細涓嶈澶х櫧妗嗭紝灞呬腑涓€娈佃瘽 + 涓€棰楁寜閽€?*/
 .shelf-empty,
 .library-filter-empty {
   border: 0;
@@ -259,9 +252,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   box-shadow: none;
 }
 
-/* ---------- 6. 版式结构：每页「页名 → 工具行 → 内容」一条竖线 ---------- */
+/* ---------- 6. 鐗堝紡缁撴瀯锛氭瘡椤点€岄〉鍚?鈫?宸ュ叿琛?鈫?鍐呭銆嶄竴鏉＄珫绾?---------- */
 
-/* 书架：页签与操作合成一条工具行（DOM 已把 .shelf-tabs 挪进 .shelf-bar）。 */
+/* 涔︽灦锛氶〉绛句笌鎿嶄綔鍚堟垚涓€鏉″伐鍏疯锛圖OM 宸叉妸 .shelf-tabs 鎸繘 .shelf-bar锛夈€?*/
 .shelf-bar {
   align-items: center;
   flex-wrap: wrap;
@@ -274,20 +267,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 }
 
 @media (min-width: 860px) {
-  /* styles.css:186 的 `.app-main .shelf-bar{justify-content:flex-end}` 特异性更高，
-     这里必须带同样的 `.app-main` 前缀才压得住（它原本是给「只有按钮」的旧版页头用的）。 */
-  .app-main .shelf-bar { flex-wrap: nowrap; min-height: 36px; justify-content: space-between; }
-  /* 顶栏已经有页名，工具栏里不再重复「书架 N 本」——计数在页签里各带一个。 */
+  /* styles.css:186 鐨?`.app-frame .shelf-bar{justify-content:flex-end}` 鐗瑰紓鎬ф洿楂橈紝
+     杩欓噷蹇呴』甯﹀悓鏍风殑 `.app-frame` 鍓嶇紑鎵嶅帇寰椾綇锛堝畠鍘熸湰鏄粰銆屽彧鏈夋寜閽€嶇殑鏃х増椤靛ご鐢ㄧ殑锛夈€?*/
+  .app-frame .shelf-bar { flex-wrap: nowrap; min-height: 36px; justify-content: space-between; }
+  /* 椤舵爮宸茬粡鏈夐〉鍚嶏紝宸ュ叿鏍忛噷涓嶅啀閲嶅銆屼功鏋?N 鏈€嶁€斺€旇鏁板湪椤电閲屽悇甯︿竴涓€?*/
   .shelf-bar > h1 { display: none; }
   .shelf-tabs { margin: 0; }
   .shelf-header-actions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .shelf-header-actions > * { flex: 0 0 auto; }
-  /* 工具行右侧控件统一 36 高，避免「按钮 30、下拉 34、输入 38」参差。 */
+  /* 宸ュ叿琛屽彸渚ф帶浠剁粺涓€ 36 楂橈紝閬垮厤銆屾寜閽?30銆佷笅鎷?34銆佽緭鍏?38銆嶅弬宸€?*/
   .shelf-header-actions button,
   .shelf-header-actions select { min-height: 36px; }
 }
 
-/* 书库：把「标题 + 搜索 + 范围」收成一条居中的搜索轴，宽度 760。 */
+/* 涔﹀簱锛氭妸銆屾爣棰?+ 鎼滅储 + 鑼冨洿銆嶆敹鎴愪竴鏉″眳涓殑鎼滅储杞达紝瀹藉害 760銆?*/
 .library-hero {
   display: flex;
   flex-direction: column;
@@ -333,7 +326,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 }
 .library-history-chip:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 
-/* 快速入口：三列描边卡，等高等宽（原来三块各自成篇）。 */
+/* 蹇€熷叆鍙ｏ細涓夊垪鎻忚竟鍗★紝绛夐珮绛夊锛堝師鏉ヤ笁鍧楀悇鑷垚绡囷級銆?*/
 .library-idle {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -363,7 +356,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   .library-idle { grid-template-columns: 1fr; }
 }
 
-/* 结果工具行：吸顶在页内，翻结果不丢排序/筛选。 */
+/* 缁撴灉宸ュ叿琛岋細鍚搁《鍦ㄩ〉鍐咃紝缈荤粨鏋滀笉涓㈡帓搴?绛涢€夈€?*/
 .library-results > header {
   position: sticky;
   top: var(--rd-topbar-h);
@@ -373,12 +366,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   backdrop-filter: blur(10px);
 }
 
-/* 设置：从「两栏等宽平铺」改成「左索引 / 右正文」，索引吸附、正文单列到底。 */
+/* 璁剧疆锛氫粠銆屼袱鏍忕瓑瀹藉钩閾恒€嶆敼鎴愩€屽乏绱㈠紩 / 鍙虫鏂囥€嶏紝绱㈠紩鍚搁檮銆佹鏂囧崟鍒楀埌搴曘€?*/
 .settings-page { max-width: 1180px; }
 .settings-index { display: none; }
 
 @media (min-width: 1024px) {
-  .app-main .settings-page {
+  .app-frame .settings-page {
     display: grid;
     grid-template-columns: 208px minmax(0, 1fr);
     gap: 44px;
@@ -422,7 +415,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   .settings-row { padding: 14px 16px; }
 }
 
-/* 订阅 / 发现：与其它页同一条内容轴（34/32/80），页名同样交给顶栏。 */
+/* 璁㈤槄 / 鍙戠幇锛氫笌鍏跺畠椤靛悓涓€鏉″唴瀹硅酱锛?4/32/80锛夛紝椤靛悕鍚屾牱浜ょ粰椤舵爮銆?*/
 @media (min-width: 860px) {
   .rss-page,
   .explore-page {
@@ -442,15 +435,55 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   .explore-page > .page-title > div > h1,
   .explore-page > .page-title > div > p { display: none; }
 
-  /* 书源页的编辑器侧也有一个 .page-title：只藏标题与说明，右侧动作按钮保留。 */
+  /* 涔︽簮椤电殑缂栬緫鍣ㄤ晶涔熸湁涓€涓?.page-title锛氬彧钘忔爣棰樹笌璇存槑锛屽彸渚у姩浣滄寜閽繚鐣欍€?*/
   .sources-page .page-title > div > h1,
   .sources-page .page-title > div > p { display: none; }
   .sources-page .page-title { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
 }
 
-/* ---------- 7. 细节 ---------- */
+/* 鍙戠幇椤碉細婧愰€夋嫨鍣ㄦ敹鎴愬伐鍏锋爮锛屽垎鏍忔敼鎴愯兌鍥婏紝鍗＄墖 3:4 灏侀潰銆?*/
+@media (min-width: 860px) {
+  .explore-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .explore-tabs-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .app-frame .explore-tabs {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    width: auto;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    flex: 0 1 auto;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--rd-hairline);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  .explore-tab {
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .explore-tab:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); }
+  .explore-tab.active { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font-weight: 600; }
+  .explore-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 20px 16px; }
+  .explore-card { padding: 0; border: 0; background: transparent; border-radius: 14px; }
+  .explore-card:hover { transform: translateY(-2px); }
+  .explore-cover { border-radius: 10px; aspect-ratio: 3 / 4; overflow: hidden; }
 
-/* 滚动条：细、灰、悬停才明显（Windows 默认那条宽得像边框）。 */
+  /* 涔︽簮鍒楄〃锛氳鏄寜閽紝鏀跺渾瑙掍笌鎮仠锛屽垪瀹戒笉鍐嶈鍐呰竟璺濆悆鎺夈€?*/
+  .source-sidebar { padding: 14px 10px; }
+  .source-list-item { border-radius: 10px; }
+  .source-list-item:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+}
+
+/* ---------- 7. 缁嗚妭 ---------- */
+
+/* 婊氬姩鏉★細缁嗐€佺伆銆佹偓鍋滄墠鏄庢樉锛圵indows 榛樿閭ｆ潯瀹藉緱鍍忚竟妗嗭級銆?*/
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb {
@@ -462,5 +495,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 30%, transparent); }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* 选中文本：a11y 之外也是品牌色出现的地方。 */
+/* 閫変腑鏂囨湰锛歛11y 涔嬪涔熸槸鍝佺墝鑹插嚭鐜扮殑鍦版柟銆?*/
 ::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+
