@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { warmContentImages } from '../src/features/reader/content/contentImages'
+import { resetWarmedContentImages, warmContentImages } from '../src/features/reader/content/contentImages'
 
 /**
  * 正文图片预热（`contentImages.ts`，0.8.2 从 ReaderScreen 逐字拆出）。
@@ -42,6 +42,31 @@ test('warmContentImages：只给外域图建 Image，站内资产与非图片行
   assert.equal(params.get('url'), 'https://cdn.example.com/a.jpg')
   assert.equal(params.get('page'), 'https://book.example.com/chapter/1', '预热必须带当前章当 Referer，否则防盗链站取不到')
   assert.equal(params.get('sourceId'), 'source-9')
+})
+
+test('warmContentImages：同一张图重复预热只建一次 Image，换了章节 referer 才重取', () => {
+  resetWarmedContentImages()
+  const created: string[] = []
+  const RealImage = globalThis.Image
+  ;(globalThis as unknown as { Image: unknown }).Image = class {
+    src = ''
+    decoding = ''
+    constructor() {
+      created.push(this.src)
+    }
+  }
+  const text = '![插图](https://cdn.example.com/same.jpg)'
+  try {
+    warmContentImages(text, 'https://book.example.com/chapter/1', 'source-9')
+    const first = created.length
+    warmContentImages(text, 'https://book.example.com/chapter/1', 'source-9')
+    assert.equal(created.length, first, '同一章同一张图不该再发一次')
+    warmContentImages(text, 'https://book.example.com/chapter/2', 'source-9')
+    assert.equal(created.length, first + 1, 'referer 变了是新地址，要重新预热')
+  } finally {
+    ;(globalThis as unknown as { Image: unknown }).Image = RealImage
+    resetWarmedContentImages()
+  }
 })
 
 test('warmContentImages：空正文与纯文字不发任何预热', () => {
