@@ -369,6 +369,36 @@ test('stopHealthRun - 显式停止会放掉 running，且后续批次不再写�
   }
 })
 
+test('stopHealthRun - 真把在飞的那一批请求 abort 掉，而不是等它超时', async () => {
+  const storage = fakeStorage()
+  const original = globalThis.fetch
+  let inflightSignal: AbortSignal | undefined
+  let release: (() => void) | null = null
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).includes('/api/sources/health-check')) {
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    inflightSignal = init?.signal ?? undefined
+    await new Promise<void>((_resolve, reject) => {
+      // 停不下来就一直挂着——测试用 abort 与否来判定"真掐"还是"干等"。
+      release = () => reject(new DOMException('aborted', 'AbortError'))
+      init?.signal?.addEventListener('abort', release, { once: true })
+    })
+    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }) as unknown as typeof fetch
+  try {
+    const run = runOnce({ ids: ['a', 'b'], storage, onToast: () => {} })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    stopHealthRun()
+    release?.()
+    await run
+    assert.equal(inflightSignal?.aborted, true, '停止后这一批的 signal 必须已 abort')
+    assert.equal(getHealthRun().finished, 'stopped')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('resetHealthRun - 跑完之后能清干净，正在跑时不清', async () => {
   const server = fakeHealthServer(() => 'valid')
   try {

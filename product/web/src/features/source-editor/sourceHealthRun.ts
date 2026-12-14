@@ -107,6 +107,11 @@ const listeners = new Set<() => void>()
 type IntervalHandle = ReturnType<typeof setInterval> | number
 let timer: IntervalHandle | null = null
 let cancelled = false
+/**
+ * 在飞的那一批体检请求的控制器。停止/换一轮时真把它 abort 掉——
+ * 只看 `cancelled` 的话，得等这批 HTTP 自己超时（timeout 5s × 批内并发）才停得下来。
+ */
+let inflightAbort: AbortController | null = null
 
 /**
  * 起一个周期定时器。
@@ -193,6 +198,10 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
     Object.assign(baseline, loadBaseline(options.storage))
   }
   cancelled = false
+  // 同一时刻只保留一轮：上一轮的请求先掐掉，本轮再开一条自己的控制器。
+  inflightAbort?.abort()
+  const runAbort = new AbortController()
+  inflightAbort = runAbort
   if (timer) clearInterval(timer)
   const startedAt = Date.now()
   replace({
@@ -212,7 +221,7 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
       for (let offset = 0; offset < options.ids.length; offset += HEALTH_CHUNK) {
         if (cancelled) return
         const chunk = options.ids.slice(offset, offset + HEALTH_CHUNK)
-        const response = await api.healthCheckSources(chunk, 5000, options.deep ?? false)
+        const response = await api.healthCheckSources(chunk, 5000, options.deep ?? false, runAbort.signal)
         for (const item of response.results) merged.set(item.id, item)
         pendingTag = pendingTag.concat(response.results)
         if (pendingTag.length >= TAG_FLUSH_AT) {
@@ -262,10 +271,13 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
         'info',
       )
     } catch (error) {
+      // 主动停止/被新一轮顶掉：stopHealthRun 已经放了 running，别再弹"体检请求失败"。
+      if (runAbort.signal.aborted) return
       replace({ ...state, running: false, finished: 'stopped' })
       options.onToast(error instanceof Error ? error.message : '体检请求失败', 'error')
     } finally {
       if (timer) { clearInterval(timer); timer = null }
+      if (inflightAbort === runAbort) inflightAbort = null
     }
   })()
 }
@@ -274,6 +286,8 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
 export function stopHealthRun(): void {
   if (!state.running) return
   cancelled = true
+  inflightAbort?.abort()
+  inflightAbort = null
   if (timer) { clearInterval(timer); timer = null }
   replace({ ...state, running: false, finished: 'stopped', durationMs: Date.now() - state.startedAt })
 }
