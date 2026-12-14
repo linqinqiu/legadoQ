@@ -145,16 +145,18 @@ class BookCacheService(private val database: Database, private val runner: RuleR
                             semaphore.withPermit {
                                 if (aborted.get()) return@withPermit
                                 try {
-                                    val content = withContext(Dispatchers.IO) { runner.content(source.json, chapter.url, bookName, book.bookUrl) }
-                                    if (content.content.toByteArray().size <= MAX_CHAPTER_BYTES) {
+                                    val fetched = withContext(Dispatchers.IO) { runner.contentFetch(source.json, chapter.url, bookName, book.bookUrl) }
+                                    if (fetched.content.content.toByteArray().size <= MAX_CHAPTER_BYTES) {
                                         database.cacheBookContent(
                                             book.sourceId, book.bookUrl, chapter.url,
-                                            content.copy(title = content.title ?: chapter.title),
+                                            fetched.content.copy(title = fetched.content.title ?: chapter.title),
                                             chapter.index,
+                                            raw = fetched.raw,
+                                            version = fetched.version,
                                         )
                                         // 漫画/图文书：正文是 `![图片](url)` 占位行 —— 把图也抓进磁盘缓存，
                                         // 离线打开才有图（阅读器那边点图也走同一个缓存，不会重复抓）。
-                                        cacheChapterImages(content.content, chapter.url)
+                                        cacheChapterImages(fetched.content.content, chapter.url)
                                         consecutiveFailures.set(0)
                                         reportProgress(book, cachedCount.incrementAndGet(), lastProgressUpdate)
                                     } else {

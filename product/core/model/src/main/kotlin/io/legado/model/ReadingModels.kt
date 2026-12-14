@@ -153,6 +153,11 @@ import kotlinx.serialization.Serializable
     val positionVersion: Int = 1,
     /** 保存时刻的章节内容校验值，用于锚点失效检测与模糊重定位。 */
     val positionChecksum: String? = null,
+    /**
+     * 换源迁移（P0-1）留下的位置不确定标记：1 = 这条笔记是跨源搬过来的，
+     * 且匹配置信度低于 HIGH，偏移可能落在别的段落上。界面据此提示，不删数据。
+     */
+    val stale: Boolean = false,
 )
 @Serializable data class BookNoteWrite(
     val sourceId: String,
@@ -225,7 +230,15 @@ import kotlinx.serialization.Serializable
     val oldBookUrl: String,
     val book: BookshelfWriteRequest,
     val alternateSources: List<SearchResult>? = null,
+    /**
+     * 新目录提示（可选）：换源弹窗已经为候选抓过目录，把它带过来，服务端就不必依赖
+     * `book_toc_cache` 是否还在缓存里。缺省时（老客户端）服务端回落到缓存。
+     */
+    val newChapters: List<SwitchTocHint>? = null,
 )
+
+/** 新目录里的一章：只要匹配与落点需要的三样，不带 VIP/更新时间那些展示字段。 */
+@Serializable data class SwitchTocHint(val index: Int = 0, val title: String, val url: String)
 @Serializable data class BookshelfStatusRequest(val sourceId: String, val bookUrl: String, val completed: Boolean)
 @Serializable data class BookshelfInfoUpdateRequest(
     val sourceId: String,
@@ -333,4 +346,26 @@ data class CachedBookRequest(
      * 默认 null：调用方（老客户端/测试夹具）无需改动即可构造。
      */
     val workId: String? = null,
+)
+
+/**
+ * 换源前的影响面：换源这一下会从旧书源删掉这只书在本源的哪些数据。
+ *
+ * 与 `ShelfDao.switchBookshelf` 的删除集合一一对应（书架、进度、笔记、书签、正文缓存、目录缓存），
+ * 只读统计、不改库；用途是让界面在「切换」之前如实告诉用户要丢什么，而不是事后才发现。
+ * 全部为 0 表示换源不会丢任何数据（比如只是改了个书源）。
+ */
+@Serializable data class SwitchImpact(
+    val sourceId: String,
+    val bookUrl: String,
+    /** `book_note` 里 `bookmark = 0` 的条数（划线与笔记）。 */
+    val notes: Int = 0,
+    /** `book_note` 里 `bookmark = 1` 的条数（纯书签）。 */
+    val bookmarks: Int = 0,
+    /** 是否读过：`reading_progress` 是否有行（换源后进度会从头开始）。 */
+    val hasProgress: Boolean = false,
+    /** 正文缓存章数（`book_content_cache`）。 */
+    val cachedChapters: Int = 0,
+    /** 是否有目录缓存（`book_toc_cache`）。 */
+    val tocCached: Boolean = false,
 )

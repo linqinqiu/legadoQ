@@ -421,6 +421,7 @@ class BookshelfRepository(
         oldBookUrl: String,
         request: BookshelfWriteRequest,
         extraAlternateSources: List<SearchResult> = emptyList(),
+        newChapters: List<SwitchTocHint>? = null,
     ): SwitchSourceResult {
         val altList = extraAlternateSources + request.alternateSources.orEmpty()
 
@@ -430,19 +431,29 @@ class BookshelfRepository(
         // 查找新封面
         val cover = tryCacheCover(coverCache, request.coverUrl, altList, referer = request.sourceId)
 
-        // 执行换源
-        val (item, orphanCover) = database.switchBookshelf(oldSourceId, oldBookUrl, request, cover, extraAlternateSources)
+        // 执行换源（进度/笔记迁移 + 旧行归档，P0-1）。新目录优先用调用方带过来的那次抓取结果。
+        val migration = database.switchBookshelf(
+            oldSourceId = oldSourceId,
+            oldBookUrl = oldBookUrl,
+            request = request,
+            cover = cover,
+            alternateSources = extraAlternateSources,
+            newChapterHints = newChapters,
+        )
         
         // 清理废弃封面
-        orphanCover?.let { coverCache.delete(it) }
+        migration.orphanCoverKey?.let { coverCache.delete(it) }
         
         // 加入新源缓存队列
         bookCache.enqueue(CachedBookRequest(request.sourceId, request.bookUrl, request.tocUrl))
         
         return SwitchSourceResult(
-            book = item,
+            book = migration.item,
             alternateSources = altList,
-            coverKey = cover?.key
+            coverKey = cover?.key,
+            mapping = migration.mapping,
+            notes = migration.notes,
+            archive = migration.archive,
         )
     }
     

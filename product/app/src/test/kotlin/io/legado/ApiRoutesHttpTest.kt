@@ -26,6 +26,7 @@ import io.legado.model.BookshelfItem
 import io.legado.model.BookshelfSourceSwitchRequest
 import io.legado.model.BookshelfStatusRequest
 import io.legado.model.BookshelfWriteRequest
+import io.legado.model.SourceSwitchResponse
 import io.legado.model.ContentRequest
 import io.legado.model.CachedChaptersResponse
 import io.legado.model.CachedChapterTextsResponse
@@ -306,7 +307,9 @@ class ApiRoutesHttpTest {
                 )
             }
             assertEquals(HttpStatusCode.OK, switchResp.status)
-            val switchedItem = switchResp.body<BookshelfItem>()
+            // 契约：换源现在回迁移说明（item/mapping/notes/archive），不再是裸书架行。
+            val switched = switchResp.body<SourceSwitchResponse>()
+            val switchedItem = switched.item
             assertEquals("https://newsrc.com", switchedItem.sourceId)
 
             // 7. Bookshelf cache endpoints

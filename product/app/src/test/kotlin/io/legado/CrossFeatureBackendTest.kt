@@ -131,7 +131,7 @@ class CrossFeatureBackendTest {
             database.cacheBookContent("source-old", "https://old/book/1", "https://old/c2", ChapterContent("第2章", "旧书正文2"))
 
             val newBook = BookshelfWriteRequest("source-new", "https://new/book/1", "修真聊天群", tocUrl = "https://new/toc")
-            val (switchedItem, _) = database.switchBookshelf("source-old", "https://old/book/1", newBook, null)
+            val switchedItem = database.switchBookshelf("source-old", "https://old/book/1", newBook, null).item
 
             assertEquals("source-new", switchedItem.sourceId)
             assertEquals("https://new/book/1", switchedItem.bookUrl)
@@ -174,7 +174,7 @@ class CrossFeatureBackendTest {
             database.cacheBookContent("src-a", "https://a.com/b1", "https://a.com/c1", ChapterContent("第1章", "A正文"))
 
             // Switch to Source B
-            val (shelfB, _) = database.switchBookshelf("src-a", "https://a.com/b1", BookshelfWriteRequest("src-b", "https://b.com/b1", "大奉打更人", tocUrl = "https://b.com/toc"), null)
+            val shelfB = database.switchBookshelf("src-a", "https://a.com/b1", BookshelfWriteRequest("src-b", "https://b.com/b1", "大奉打更人", tocUrl = "https://b.com/toc"), null).item
             assertEquals("src-b", shelfB.sourceId)
             database.saveProgress(ReadingProgress("src-b", "https://b.com/b1", "https://b.com/c15", chapterIndex = 15, scrollPosition = 0.5))
             database.cacheBookContent("src-b", "https://b.com/b1", "https://b.com/c15", ChapterContent("第15章", "B正文"))
@@ -184,7 +184,7 @@ class CrossFeatureBackendTest {
             assertNull(database.cachedContent("src-a", "https://a.com/b1", "https://a.com/c1"))
 
             // Switch to Source C
-            val (shelfC, _) = database.switchBookshelf("src-b", "https://b.com/b1", BookshelfWriteRequest("src-c", "https://c.com/b1", "大奉打更人", tocUrl = "https://c.com/toc"), null)
+            val shelfC = database.switchBookshelf("src-b", "https://b.com/b1", BookshelfWriteRequest("src-c", "https://c.com/b1", "大奉打更人", tocUrl = "https://c.com/toc"), null).item
             assertEquals("src-c", shelfC.sourceId)
             database.saveProgress(ReadingProgress("src-c", "https://c.com/b1", "https://c.com/c30", chapterIndex = 30, scrollPosition = 0.9))
 

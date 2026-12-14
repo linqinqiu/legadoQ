@@ -86,6 +86,26 @@ function fixtureModule(mode, progress) {
 policy.httpEquiv = 'Content-Security-Policy';
 policy.content = "worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 document.head.appendChild(policy);
+// H4 only: pause the real 120ms correction timer after the test arms the gate.
+// clearTimeout still sees the exact handle returned to ReaderScreen, so browser input
+// exercises the production cancellation path rather than a test-only shortcut.
+const nativeSetTimeout = window.setTimeout.bind(window);
+const nativeClearTimeout = window.clearTimeout.bind(window);
+let restoreCorrectionArmed = false;
+let restoreCorrectionGate = null;
+window.setTimeout = (callback, delay, ...args) => {
+  const caller = new Error().stack || '';
+  if (restoreCorrectionArmed && delay === 120 && /ReaderScreen\.tsx/.test(caller)) {
+    restoreCorrectionArmed = false;
+    restoreCorrectionGate = { __readerCorrectionGate: true, callback, args, cancelled: false };
+    return restoreCorrectionGate;
+  }
+  return nativeSetTimeout(callback, delay, ...args);
+};
+window.clearTimeout = handle => {
+  if (handle && handle.__readerCorrectionGate) { handle.cancelled = true; return; }
+  return nativeClearTimeout(handle);
+};
 const NativeWebSocket = window.WebSocket;
 window.WebSocket = class extends NativeWebSocket {
   constructor(url, protocols) {
@@ -125,6 +145,17 @@ function Fixture() {
       setPageMode: pageMode => setSettings(previous => ({ ...previous, pageMode })),
       setFontSize: fontSize => setSettings(previous => ({ ...previous, fontSize })),
       setScriptMode: scriptMode => setSettings(previous => ({ ...previous, scriptMode })),
+      armRestoreCorrection: () => { restoreCorrectionGate = null; restoreCorrectionArmed = true; },
+      restoreCorrectionState: () => restoreCorrectionGate
+        ? { armed: restoreCorrectionArmed, held: true, cancelled: restoreCorrectionGate.cancelled }
+        : { armed: restoreCorrectionArmed, held: false, cancelled: false },
+      releaseRestoreCorrection: () => {
+        if (!restoreCorrectionGate) return 'missing';
+        if (restoreCorrectionGate.cancelled) return 'cancelled';
+        restoreCorrectionGate.cancelled = true;
+        restoreCorrectionGate.callback(...restoreCorrectionGate.args);
+        return 'fired';
+      },
       close: () => setOpen(false),
       /** 关掉再开（不整页 reload）：验证"重新打开阅读器"时的首屏恢复，避开浏览器滚动还原的干扰。 */
       reopen: progress => {
@@ -1330,6 +1361,61 @@ try {
     const grade = lastRestore(h, chapter)
     assert.ok(grade, `深段恢复应有落点日志：${JSON.stringify(h.restoreLogs)}`)
     assert.equal(grade.grade, 'exact', `深段落点等级应为 exact：${JSON.stringify(grade)}`)
+  })
+
+  await scenario('25 H4：用户滚动取消迟到的恢复校正', async h => {
+    const count = h.saves.length
+    const initialSnapshot = await h.scroll(0.34)
+    const saved = (await h.savedAfter(count, initialSnapshot)).body
+    const chapter = saved.chapterIndex
+
+    await h.page.evaluate(() => window.__readerProgressCheck.armRestoreCorrection())
+    await h.page.evaluate(progress => window.__readerProgressCheck.reopen(progress), saved)
+    await h.page.waitForFunction(() => {
+      const root = document.querySelector('.reading-content')
+      return window.__readerProgressCheck?.isOpen && root?.querySelectorAll('p').length >= 30
+    }, { timeout: 45000 })
+    await eventually(async () => {
+      const state = await h.page.evaluate(() => window.__readerProgressCheck.restoreCorrectionState())
+      return state.held ? state : null
+    }, '精确恢复后的真实 120ms 校正已挂起')
+
+    const saveCountBeforeInput = h.saves.length
+    const before = await h.page.evaluate(() => window.scrollY)
+    await h.page.keyboard.press('PageDown')
+    await eventually(async () => {
+      const state = await h.page.evaluate(() => window.__readerProgressCheck.restoreCorrectionState())
+      return state.cancelled ? state : null
+    }, 'PageDown 键盘输入已取消恢复校正')
+    await h.page.evaluate(() => new Promise(resolve => {
+      let settled
+      const finish = () => {
+        window.removeEventListener('scroll', reset)
+        resolve()
+      }
+      const reset = () => {
+        clearTimeout(settled)
+        settled = setTimeout(finish, 250)
+      }
+      window.addEventListener('scroll', reset, { passive: true })
+      reset()
+      setTimeout(finish, 3000)
+    }))
+    const snapshot = await h.page.evaluate(() => {
+      const section = document.querySelector('.reading-content .reader-flow-chapter')
+      const currentTop = scrollY + section.getBoundingClientRect().top
+      return {
+        chapterIndex: Number(section.dataset.chapterIndex),
+        movedAt: Date.now(),
+        fraction: Math.max(0, Math.min(1,
+          (scrollY - currentTop) / (section.offsetHeight - innerHeight))),
+      }
+    })
+    const after = await h.page.evaluate(() => window.scrollY)
+    assert.ok(after > before + 80, `用户滚动应保留（before=${before}, after=${after}）`)
+    const grade = lastRestore(h, chapter)
+    assert.equal(grade?.grade, 'exact', `恢复必须先到精确落点：${JSON.stringify(grade)}`)
+    await h.savedAfter(saveCountBeforeInput, snapshot)
   })
 
 } catch (error) {

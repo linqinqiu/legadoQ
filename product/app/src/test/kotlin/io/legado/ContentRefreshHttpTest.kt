@@ -10,6 +10,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
 import io.legado.http.refreshChapterBatch
 import io.legado.model.ChapterContent
+import io.legado.rules.ContentFetch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -35,8 +36,8 @@ class ContentRefreshHttpTest {
         val outcome = refreshChapterBatch(
             chapterUrls = listOf("a", "", "a", "b", "c", "d"),
             maxChapters = 3,
-            fetch = { url -> if (url == "b") throw IllegalStateException("站点 500") else ChapterContent(content = "正文-$url") },
-            store = { url, content -> stored[url] = content.content },
+            fetch = { url -> if (url == "b") throw IllegalStateException("站点 500") else ContentFetch(ChapterContent(content = "正文-$url")) },
+            store = { url, fetched -> stored[url] = fetched.content.content },
         )
         assertEquals("同一章只刷新一次", setOf("a", "c"), outcome.refreshed.toSet())
         assertEquals(listOf("b"), outcome.failed.map { it.chapterUrl })
@@ -53,7 +54,7 @@ class ContentRefreshHttpTest {
             chapterUrls = listOf("big", "ok"),
             maxBytes = 1024,
             fetch = { url ->
-                ChapterContent(content = if (url == "big") "x".repeat(1025) else "正常正文")
+                ContentFetch(ChapterContent(content = if (url == "big") "x".repeat(1025) else "正常正文"))
             },
             store = { url, _ -> stored += url },
         )
@@ -74,12 +75,25 @@ class ContentRefreshHttpTest {
                 peak.accumulateAndGet(now) { a, b -> maxOf(a, b) }
                 delay(20)
                 inFlight.decrementAndGet()
-                ChapterContent(content = url)
+                ContentFetch(ChapterContent(content = url))
             },
             store = { _, _ -> },
         )
         assertTrue("同时在飞的请求不能超过 3，实测 ${peak.get()}", peak.get() <= 3)
         assertEquals(12, outcome.refreshed.size)
+    }
+
+    @Test
+    fun `batch hands the raw content and pipeline version to the store`() = runBlocking {
+        val stored = mutableMapOf<String, ContentFetch>()
+        val outcome = refreshChapterBatch(
+            chapterUrls = listOf("c1"),
+            fetch = { ContentFetch(ChapterContent("第1章", "净化后"), raw = "原文", version = "sha256-128:v1") },
+            store = { url, fetched -> stored[url] = fetched },
+        )
+        assertEquals(listOf("c1"), outcome.refreshed)
+        assertEquals("原文", stored.getValue("c1").raw)
+        assertEquals("sha256-128:v1", stored.getValue("c1").version)
     }
 
     @Test

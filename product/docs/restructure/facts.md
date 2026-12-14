@@ -1120,3 +1120,26 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 体积预算 | **6 项通过 / 0 失败** | `node product/tools/verify/bundle-budget-check.mjs`；入口 JS gzip 194,951 B / 上限 200,000 B；全部 JS 618,081 B / 640,000 B（12 chunk）；CSS 44,371 B / 48,000 B |
 | dev server | **可用** | `npx vite --port 5399 --host 127.0.0.1`：`VITE v8.4.1 ready in 3322 ms`，`/` 返回 200（1,205 B），`/src/main.tsx` 经 plugin-react 6 转换并注入 `@vite/client` + react-refresh |
 | 环境要求 | **Node ≥ 20.19** | `product/package.json` 的 `engines.node` 由 `>=20.0.0` 抬到 `>=20.19.0`（Vite 8 硬要求）；CI 各 workflow 为 `node-version: '22'`，`product/.nvmrc`=22，实测本机 v24.18.0 |
+
+## 39. 2026-12-13 阅读器 R2/H3 跨书刷新回写复验
+
+| 项 | 结果 | 命令/口径 |
+|---|---|---|
+| H3 红基线 | 旧书正文刷新请求挂起后切到新书并清空续接窗，放行旧回包会重建旧正文；预期 `tailCount=0`，实测旧逻辑 `tailCount=1` | `product/tools/verify/reader-toc-refresh-race-check.mjs`；隔离 Vite origin、浏览器内 API 拦截。红基线发生于本次修复前的同一工作会话 |
+| 修复后浏览器判据 | **1 pass / 0 fail** | `LEGADO_WEB_URL=http://127.0.0.1:5174 node product/tools/verify/reader-toc-refresh-race-check.mjs`；迟到的旧书正文未进入新书续接窗 |
+| 前端全量 | **1,648 pass / 0 fail**（226 个测试文件） | `npm.cmd --prefix product/web test`；首次复跑暴露一个仍要求旧式单独章节守卫的结构断言，改为检查合并后的书籍/章节身份守卫后再次全量通过 |
+| 类型 / 差异 / 脚本 | 全部通过 | `npm.cmd --prefix product/web run check`；`git diff --check`；`node --check product/tools/verify/reader-toc-refresh-race-check.mjs` |
+| 文档与版本门禁 | CHANGELOG 无待记提交；文档卫生 4/4 PASS；版本 `0.5.0` / build `59`；API 文档 `157` 端点 / `19` 组一致 | 运行脚本的进程内临时设置 `GIT_CONFIG_COUNT=1`、`safe.directory=E:/legado`，未改全局 Git 配置 |
+| 范围 | H3 已复现并修复；H1/H4 仍开放 | H3 限定为「正文刷新回包途中切书」；H2 研究卡先前记录的 6 个 `reader-progress-check` 场景本轮未重跑；后端测试、生产构建、旧 1234 实例验收未运行 |
+
+## 40. 2026-12-14 阅读器 H4 恢复校正单场景复验
+
+| 项 | 结果 | 命令/口径 |
+|---|---|---|
+| 浏览器场景 25 | **1 pass / 0 fail** | `$env:LEGADO_WEB_URL='http://127.0.0.1:5174'; $env:LEGADO_ONLY='25'; node product/tools/verify/reader-progress-check.mjs`；生产 120ms 校正计时器被挂起，Puppeteer `PageDown` 输入取消校正，视口移动，`savedAfter` 确认最新进度 PUT 成功 |
+| 结论 | 当前 `PageDown` 取消路径行为通过；**没有修复前红基线，产品源码本轮未改** | 只能算单场景行为验证，不能表述为发现并修复产品缺陷；未覆盖 wheel/touch/pointer、其他按键、分页布局和多浏览器 |
+| 异步 GET 假设 | 阅读器打开前已等待 `api.progress`，延迟该 GET 无法构造「阅读器已打开且用户已滚动」状态 | `product/web/src/main.tsx` 的 `openShelfItem` 先 `Promise.all([api.chapters, api.progress])`，随后才 `openReader({ progress })`；`useSessionMirror` 用 `initialChapterIndex` 初始化 |
+| 浏览器依赖环境 | Vite **6.3.5**、`vite-plugin-pwa` **1.3.0**；Node **v24.18.0** | 实际从 `product/web/node_modules` 解析；`product/web/package.json`/锁文件声明 Vite `8.4.1`、PWA `2.0.0`；`npm.cmd --prefix product/web ls vite --depth=0` 报 `invalid`。该结果不代表声明版本依赖树 |
+| 运行入口 | 隔离 dev server HTTP **200**；浏览器场景通过后已停止本轮启动的 PID `28504`，端口 `5174` 已释放 | server 输出 `VITE v6.3.5 ready in 921 ms`；停止前核对命令行为本轮隔离 Vite |
+| 前端验证与差异卫生 | 全量 **1,674 pass / 1 fail**（232 个测试文件）；`tsc -b` 通过；相关文件定向 `git diff --check` 通过 | 唯一失败 `SourceTextReads.test.ts:179`：并行新增 `BackupExportCancel.test.ts` 后，对 `BackupPage.tsx` 的源码文本读取从基线 1 增到 2；违反该门禁「只许减少」。全仓 diff 检查另报并行 `product/web/test/backup-page.test.ts:374` EOF 空行。相关并行改动本轮未修改 |
+| 文档卫生 | **4/4 PASS** | `npm.cmd --prefix product run verify:doc-hygiene`；以进程级 `GIT_CONFIG_COUNT` safe.directory 配置运行，未改全局 Git 配置 |

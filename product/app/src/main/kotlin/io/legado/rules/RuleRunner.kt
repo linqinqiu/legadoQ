@@ -47,6 +47,7 @@ import java.util.zip.InflaterInputStream
 import io.legado.AppConfig
 import io.legado.charsetOf
 import io.legado.content.ContentProcessor
+import io.legado.content.ContentVersion
 import io.legado.content.LooseJson
 import io.legado.content.applyReplaceEntry
 import io.legado.decodeStrict
@@ -1121,20 +1122,41 @@ class RuleRunner(
     }
 
     fun content(sourceJson: String, chapterUrl: String, bookName: String? = null, bookUrl: String? = null): ChapterContent =
-        Metrics.timed(STAGE_CONTENT) { contentImpl(sourceJson, chapterUrl, bookName, bookUrl) }
+        contentFetch(sourceJson, chapterUrl, bookName, bookUrl).content
 
-    private fun contentImpl(sourceJson: String, chapterUrl: String, bookName: String?, bookUrl: String?): ChapterContent {
+    /**
+     * 与 [content] 同一次取回，额外带回落库原料（见 [ContentFetch]）：净化前的原文与净化管线版本。
+     * 缓存有了这两样，替换规则改动后就能在本地重算正文，不用联网、也不用用户点「刷新正文」。
+     */
+    fun contentFetch(sourceJson: String, chapterUrl: String, bookName: String? = null, bookUrl: String? = null): ContentFetch =
+        Metrics.timed(STAGE_CONTENT) { contentFetchImpl(sourceJson, chapterUrl, bookName, bookUrl) }
+
+    /**
+     * 书源 JSON 里的 (bookSourceUrl, bookSourceName)。
+     *
+     * 净化规则的作用域可以按书源 URL/名字匹配；路由层读缓存重算时必须用**同一份**作用域结果，
+     * 否则重算用的规则集合与回源时不同，算出来的正文就会和 force 回源不一致。
+     */
+    fun sourceIdentity(sourceJson: String): Pair<String?, String?> =
+        // 只用来算净化规则作用域，坏书源行不值得让整条阅读链路失败：解析不了就当「无来源」，
+        // 与「这本书没有专属规则」等价，比抛 IllegalArgumentException 安全。
+        runCatching { sourceJson.objectValue() }.getOrNull()
+            ?.let { it.string("bookSourceUrl") to it.string("bookSourceName") }
+            ?: (null to null)
+
+    private fun contentFetchImpl(sourceJson: String, chapterUrl: String, bookName: String?, bookUrl: String?): ContentFetch {
         val source = sourceJson.objectValue()
         val sourceUrl = source.string("bookSourceUrl")
         val sourceName = source.string("bookSourceName")
         val replaceRules = database?.asReader()?.getEnabledReplaceRulesForScope(bookName, sourceUrl, sourceName).orEmpty()
+        val version = ContentVersion.of(replaceRules)
 
         if (source.string("mainJs")?.isNotBlank() == true) {
             val result = JsSourceRunner(this, source).content(chapterUrl)
-            if (replaceRules.isEmpty()) return result
+            if (replaceRules.isEmpty()) return ContentFetch(result, result.content, version)
             val cleanedTitle = result.title?.let { ContentProcessor.processTitle(it, replaceRules, jsSandbox, bookName) }
             val cleanedText = ContentProcessor.processContent(result.content, replaceRules, jsSandbox, bookName, result.title)
-            return ChapterContent(cleanedTitle, cleanedText)
+            return ContentFetch(ChapterContent(cleanedTitle, cleanedText), result.content, version)
         }
 
         val bookVariables = recallRuleData(sourceUrl, bookUrl).toMutableMap()
@@ -1159,7 +1181,7 @@ class RuleRunner(
             // （实测：目录 29 章全部取到，正文每章都报「上游响应超过 2 MiB 限制」）。
             val (chapterDirectUrl, _) = splitUrlOptions(chapterUrl)
             sniffMediaUrl(chapterDirectUrl, source.sourceType())?.let { media ->
-                return@withSourceContext ChapterContent(null, media, media)
+                return@withSourceContext ContentFetch(ChapterContent(null, media, media))
             }
 
             // 正文分页：`nextContentUrl` 非空的源实测 1,693 个，以前被整个忽略，长章只拿到第一页。
@@ -1241,7 +1263,7 @@ class RuleRunner(
                 val title = titleRoot.value(rule.string("title"), jsSandbox, bodyForTitle, chapterUrl)
                 // 标题里的 @put 发生在页快照之后，必须在这里收集才能落盘。
                 chapterVariables.putAll(titleRoot.snapshotWrittenVariables())
-                return@withSourceContext ChapterContent(title, media, media)
+                return@withSourceContext ContentFetch(ChapterContent(title, media, media))
             }
             // 视频源大量用 `java.startBrowser(播放页)`（本机库 15 个视频源里 12 个）：正文不是直链，
             // 而是一个播放页。把脚本请求打开的地址透出去，前端用 iframe / 外链兜底；
@@ -1251,7 +1273,7 @@ class RuleRunner(
             if (openUrl != null && sourceType != 0 && sourceType != 2) {
                 val title = titleRoot.value(rule.string("title"), jsSandbox, bodyForTitle, chapterUrl)
                 chapterVariables.putAll(titleRoot.snapshotWrittenVariables())
-                return@withSourceContext ChapterContent(title, openUrl, openUrl)
+                return@withSourceContext ContentFetch(ChapterContent(title, openUrl, openUrl))
             }
             var text = pageTexts.filter { it.isNotBlank() }.joinToString("\n\n")
             if (text.isBlank()) {
@@ -1268,6 +1290,9 @@ class RuleRunner(
 
             var title = titleRoot.value(rule.string("title"), jsSandbox, bodyForTitle, chapterUrl)
             chapterVariables.putAll(titleRoot.snapshotWrittenVariables())
+            // 净化前的正文（已含 subContent 拼接）就是重算原料：规则改动后拿它本地重算，
+            // 走的是同一个 ContentProcessor，结果与这次回源逐字节一致。
+            val rawText = text
             if (replaceRules.isNotEmpty()) {
                 text = ContentProcessor.processContent(text, replaceRules, jsSandbox, bookName, title)
                 if (title != null) {
@@ -1278,7 +1303,8 @@ class RuleRunner(
             // 上游是 App 侧自己嗅的，我们以前只认 `yp_url` 那一个约定，于是没写 yp_url 的那批
             // 音频 / 视频源把地址当一段文字排出来，播放器根本不出来（本机库里音频 115、视频 15、文件 60 个源）。
             val sniffed = sniffMediaUrl(text, source.sourceType())
-            if (sniffed != null) ChapterContent(title, sniffed, sniffed) else ChapterContent(title, text)
+            if (sniffed != null) ContentFetch(ChapterContent(title, sniffed, sniffed), null, null)
+            else ContentFetch(ChapterContent(title, text), rawText, version)
         }
         rememberRuleData(sourceUrl, bookUrl, bookVariables)
         chapterKey?.let { rememberRuleData(sourceUrl, it, chapterVariables) }

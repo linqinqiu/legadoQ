@@ -340,7 +340,7 @@ class BookshelfRepositoryTest {
                     tocUrl = "$SOURCE/alt/book/1/toc",
                 ),
                 cover = null,
-            ).first
+            ).item
 
             assertEquals("换源前后 work_id 必须稳定", original, switched.workId)
             assertNull("旧键不再在架", fixture.database.shelfBook(SOURCE, "$SOURCE/book/1"))

@@ -31,7 +31,7 @@ fun Database.tocChapters(sourceId: String, bookUrl: String): List<Chapter>? = co
 }
 
 /** 单条目录缓存的读取（不自己开连接：给已在事务里的调用方用，也避免嵌套连接）。 */
-private fun readTocCache(db: java.sql.Connection, sourceId: String, tocUrl: String): List<Chapter>? =
+internal fun readTocCache(db: java.sql.Connection, sourceId: String, tocUrl: String): List<Chapter>? =
     db.prepareStatement("select chapters_json from book_toc_cache where source_id = ? and toc_url = ?").use { stmt ->
         stmt.setString(1, sourceId)
         stmt.setString(2, tocUrl)
@@ -439,6 +439,32 @@ fun Database.cachedContent(sourceId: String, bookUrl: String, chapterUrl: String
 }
 
 /**
+ * 缓存行连同「重算原料」：`rawContent` 是净化**之前**的原文，`contentVersion` 是写入时的净化管线版本。
+ *
+ * 旧库（补列之前）两者都是 null：没有原文就无法本地重算，读取端按原样返回；
+ * 下一次回源写入时自然带上，之后改规则只重算、不再联网。
+ */
+data class CachedChapterMeta(
+    val title: String? = null,
+    val content: String,
+    val rawContent: String? = null,
+    val contentVersion: String? = null,
+) {
+    /** 阅读器只认 title+content；原文与版本是服务端自己用的。 */
+    fun toChapterContent(): ChapterContent = ChapterContent(title, content)
+}
+
+/** 同 [cachedContent]，额外带出原文与净化版本（见 [CachedChapterMeta]）。 */
+fun Database.cachedChapterMeta(sourceId: String, bookUrl: String, chapterUrl: String): CachedChapterMeta? = connect { db ->
+    db.prepareStatement("select title,content,raw_content,content_version from book_content_cache where source_id=? and book_url=? and chapter_url=?").use {
+        it.setString(1, sourceId); it.setString(2, bookUrl); it.setString(3, chapterUrl)
+        it.executeQuery().use { rs ->
+            if (rs.next()) CachedChapterMeta(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)) else null
+        }
+    }
+}
+
+/**
  * AI 闭环（阅读器 AI 闭环 feature）：读某一章某一种类的 AI 覆盖正文（净化/润色）。
  * 没有就回 null，调用方照常回原始缓存正文。
  */
@@ -530,15 +556,31 @@ fun Database.updateBookCacheProgress(sourceId: String, bookUrl: String, cachedCo
     }
 }
 
-fun Database.cacheBookContent(sourceId: String, bookUrl: String, chapterUrl: String, content: ChapterContent, chapterIndex: Int? = null): Unit = write { db ->
+/**
+ * 覆盖写一章的正文缓存，顺带落「重算原料」：[raw] 是净化前原文，[version] 是净化管线版本。
+ *
+ * 两者**覆盖写**（不是 coalesce 保留旧值）：原文必须与这次的 content 对应，旧原文留着会和新的
+ * processed 正文错配，重算时反而把正文改错。媒体章节没有可重算的文本，调用方传 null。
+ */
+fun Database.cacheBookContent(
+    sourceId: String,
+    bookUrl: String,
+    chapterUrl: String,
+    content: ChapterContent,
+    chapterIndex: Int? = null,
+    raw: String? = null,
+    version: String? = null,
+): Unit = write { db ->
     // 章号缺省从目录里查：单章读正文这条路径手里只有 URL，目录是唯一的权威。
     val index = chapterIndex ?: tocChapterIndex(db, sourceId, bookUrl, chapterUrl)
     db.prepareStatement("""
-        insert into book_content_cache(source_id, book_url, chapter_url, chapter_index, title, content, cached_at)
-        values(?, ?, ?, ?, ?, ?, ?)
+        insert into book_content_cache(source_id, book_url, chapter_url, chapter_index, title, content, raw_content, content_version, cached_at)
+        values(?, ?, ?, ?, ?, ?, ?, ?, ?)
         on conflict(source_id, book_url, chapter_url) do update set
             chapter_index = excluded.chapter_index,
-            title = excluded.title, content = excluded.content, cached_at = excluded.cached_at
+            title = excluded.title, content = excluded.content,
+            raw_content = excluded.raw_content, content_version = excluded.content_version,
+            cached_at = excluded.cached_at
     """.trimIndent()).use { statement ->
         statement.setString(1, sourceId)
         statement.setString(2, bookUrl)
@@ -546,7 +588,9 @@ fun Database.cacheBookContent(sourceId: String, bookUrl: String, chapterUrl: Str
         statement.setInt(4, index)
         statement.setString(5, content.title)
         statement.setString(6, content.content)
-        statement.setLong(7, System.currentTimeMillis())
+        statement.setString(7, raw)
+        statement.setString(8, version)
+        statement.setLong(9, System.currentTimeMillis())
         statement.executeUpdate()
     }
 }

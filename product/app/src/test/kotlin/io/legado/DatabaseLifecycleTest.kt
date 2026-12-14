@@ -301,7 +301,9 @@ class DatabaseLifecycleTest {
 
             // Switch to source-2
             val book2 = BookshelfWriteRequest("source-2", "https://book/2", "书名1", "作者1", "https://book/2/toc")
-            val (newItem, orphanCover) = database.switchBookshelf("source-1", "https://book/1", book2, CachedCover("cover-key-2", "image/png"))
+            val migration = database.switchBookshelf("source-1", "https://book/1", book2, CachedCover("cover-key-2", "image/png"))
+            val newItem = migration.item
+            val orphanCover = migration.orphanCoverKey
 
             assertEquals("source-2", newItem.sourceId)
             assertEquals("https://book/2", newItem.bookUrl)
@@ -329,7 +331,9 @@ class DatabaseLifecycleTest {
 
             // Switch to source-2 with no new cover (cover is null)
             val book2 = BookshelfWriteRequest("source-2", "https://book/2", "书名1", "作者1", "https://book/2/toc")
-            val (newItem, orphanCover) = database.switchBookshelf("source-1", "https://book/1", book2, null)
+            val migration = database.switchBookshelf("source-1", "https://book/1", book2, null)
+            val newItem = migration.item
+            val orphanCover = migration.orphanCoverKey
 
             assertEquals("source-2", newItem.sourceId)
             assertEquals("https://book/2", newItem.bookUrl)

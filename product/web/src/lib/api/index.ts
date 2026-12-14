@@ -214,6 +214,7 @@ export const api = {
   setBookshelfCompleted: bookshelf.setCompleted,
   updateBookshelfInfo: bookshelf.updateInfo,
   switchBookshelfSource: bookshelf.switchSource,
+  switchBookshelfImpact: bookshelf.switchImpact,
   // bookshelf groups
   createShelfGroup: bookshelfGroups.create,
   removeShelfGroup: bookshelfGroups.remove,

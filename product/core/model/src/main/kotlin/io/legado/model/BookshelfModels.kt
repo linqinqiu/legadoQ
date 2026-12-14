@@ -136,6 +136,45 @@ class LocalBookUpload(val filename: String, val bytes: ByteArray)
 data class SwitchSourceResult(
     val book: BookshelfItem,
     val alternateSources: List<SearchResult>,
+    val coverKey: String? = null,
+    /** 换源迁移统计（P0-1）：旧目录 → 新目录的逐章匹配置信度计数。 */
+    val mapping: SourceSwitchMapping = SourceSwitchMapping(),
+    /** 笔记迁移统计：搬过去的条数，其中位置不准（stale）的条数。 */
+    val notes: SourceSwitchNotes = SourceSwitchNotes(),
+    /** 旧副本归档去向；null 表示没有归档（同键换源等无操作场景）。 */
+    val archive: SourceSwitchArchiveRef? = null
+)
+
+/** 换源匹配计数。[total] = 旧目录章节数。 */
+@Serializable
+data class SourceSwitchMapping(
+    val total: Int = 0,
+    val exact: Int = 0,
+    val high: Int = 0,
+    val medium: Int = 0,
+    val low: Int = 0,
+    val unmatched: Int = 0
+)
+
+@Serializable
+data class SourceSwitchNotes(val migrated: Int = 0, val stale: Int = 0)
+
+@Serializable
+data class SourceSwitchArchiveRef(val sourceId: String, val bookUrl: String, val archivedAt: Long)
+
+/**
+ * `POST /api/bookshelf/switch-source` 的响应体（P0-1 §2.5）。
+ *
+ * 旧响应就是一本 [BookshelfItem]，这里换成「书 + 迁移统计」的包装：字段只增不改，
+ * 统计缺省为零 —— 老客户端（缓存页）读到多余字段会忽略，新界面据此展示匹配率与迁移条数。
+ */
+@Serializable
+data class SourceSwitchResponse(
+    val item: BookshelfItem,
+    val mapping: SourceSwitchMapping = SourceSwitchMapping(),
+    val notes: SourceSwitchNotes = SourceSwitchNotes(),
+    val archive: SourceSwitchArchiveRef? = null,
+    val alternateSources: List<SearchResult> = emptyList(),
     val coverKey: String? = null
 )
 

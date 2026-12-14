@@ -35,8 +35,11 @@ object SchemaVersion {
     /** 修正 v2 按书名/作者自动归并：多内容作品拆回独立作品。 */
     const val IDENTITY_REPAIR = 3
 
+    /** 换源迁移（P0-1）：新增 `book_shelf_archive` 归档表与 `book_note.stale` 列。 */
+    const val SOURCE_SWITCH_ARCHIVE = 4
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = IDENTITY_REPAIR
+    const val TARGET = SOURCE_SWITCH_ARCHIVE
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -47,6 +50,7 @@ object SchemaVersion {
         BASELINE to ::baseline,
         UNIFIED_IDENTITY to ContentIdentityMigration::migrate,
         IDENTITY_REPAIR to ContentIdentityMigration::repairAutomaticMerges,
+        SOURCE_SWITCH_ARCHIVE to Migration::migrateSourceSwitchArchive,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */

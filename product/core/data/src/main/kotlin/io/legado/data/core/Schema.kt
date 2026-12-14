@@ -74,7 +74,14 @@ internal object Schema {
                 create table if not exists book_content_cache (
                   source_id text not null, book_url text not null, chapter_url text not null,
                   chapter_index integer not null default 0,
-                  title text, content text not null, cached_at integer not null,
+                  title text, content text not null,
+                  -- 净化规则**之前**的原文：规则改动后据此在本地重算正文，不必重新联网。
+                  -- 旧库补列存的 NULL（那时没留原文），读到只能原样返回，下次回源写入后自然带上。
+                  raw_content text,
+                  -- 写入 content 时生效的净化管线版本（io.legado.content.ContentVersion.of）。
+                  -- 与当前版本不同即视为过期：用 raw_content 重算并写回，不用 force 回源。
+                  content_version text,
+                  cached_at integer not null,
                   primary key (source_id, book_url, chapter_url)
                 );
                 create index if not exists book_content_cache_book_idx on book_content_cache(source_id, book_url);

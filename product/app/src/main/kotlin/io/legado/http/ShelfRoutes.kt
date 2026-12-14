@@ -10,6 +10,7 @@ import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
 import io.legado.data.Database
 import io.legado.data.BookshelfRepository
+import io.legado.data.switchImpact
 // 这几个是 `ShelfDao.kt` 里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
 // （`BookshelfRepository` 内部也调它们，所以两边都得各自 import。）
 import io.legado.model.ApiError
@@ -30,6 +31,7 @@ import io.legado.shelf.AddBookToShelfUseCase
 import io.legado.model.LocalBookImportItem
 import io.legado.model.LocalBookImportResponse
 import io.legado.model.LocalBookUpload
+import io.legado.model.SourceSwitchResponse
 import java.nio.file.Path
 
 /**
@@ -255,6 +257,17 @@ fun Route.shelfRoutes(
             repository.updateBookInfo(request)?.let { call.respond(it) }
                 ?: call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书籍不在书架中"))
         }
+        // 换源影响面（只读）：界面点「切换」之前先问一次，把要丢的笔记 / 书签 / 进度 / 缓存如实说出来。
+        get("/bookshelf/switch-impact") {
+            if (!call.requireSameOriginWrite()) return@get
+            val sourceId = call.request.queryParameters["sourceId"]
+            val bookUrl = call.request.queryParameters["bookUrl"]
+            if (sourceId.isNullOrBlank() || bookUrl.isNullOrBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
+                return@get
+            }
+            call.respond(database.switchImpact(sourceId, bookUrl))
+        }
         post("/bookshelf/switch-source") {
             if (!call.requireSameOriginWrite()) return@post
             val request = call.receive<BookshelfSourceSwitchRequest>()
@@ -272,8 +285,20 @@ fun Route.shelfRoutes(
                 oldBookUrl = request.oldBookUrl,
                 request = book,
                 extraAlternateSources = request.alternateSources.orEmpty(),
+                newChapters = request.newChapters,
             ).let { result ->
-                call.respond(result.book)
+                // 响应从「一本 BookshelfItem」扩成「书 + 迁移统计」：旧客户端只取自己认识的字段，
+                // 新界面用 mapping/notes 展示匹配率与「已迁移 N 条笔记」。
+                call.respond(
+                    SourceSwitchResponse(
+                        item = result.book,
+                        mapping = result.mapping,
+                        notes = result.notes,
+                        archive = result.archive,
+                        alternateSources = result.alternateSources,
+                        coverKey = result.coverKey,
+                    ),
+                )
             }
         }
         
@@ -317,4 +342,3 @@ fun Route.shelfRoutes(
             call.respond(mapOf("marked" to result.marked, "total" to result.total))
         }
 }
-

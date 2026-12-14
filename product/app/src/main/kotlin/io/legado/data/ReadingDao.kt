@@ -87,7 +87,8 @@ fun Database.saveProgressChecked(
     ProgressSaveResult.Saved(progress.copy(updatedAt = now, positionEpoch = nextEpoch))
 }
 
-private fun readProgress(db: java.sql.Connection, sourceId: String, bookUrl: String): ReadingProgress? =
+/** 读一行进度。`internal`：换源事务（`ShelfDao.switchBookshelf`）要在同一连接里搬运它。 */
+internal fun readProgress(db: java.sql.Connection, sourceId: String, bookUrl: String): ReadingProgress? =
     db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,position_epoch,updated_at from reading_progress where source_id=? and book_url=?").use {
         it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs ->
             if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getInt(6), rs.getString(7), rs.getInt(8), rs.getString(9), rs.getInt(10), rs.getLong(11)) else null
@@ -155,16 +156,21 @@ fun Database.addNote(write: BookNoteWrite): BookNote = write { db ->
 }
 
 /** 这本书的全部笔记 / 书签，按章、按章内位置排 —— 阅读器按这个顺序渲染高亮与列表（书签靠 bookmark 字段区分）。 */
-fun Database.listNotes(sourceId: String, bookUrl: String): List<BookNote> = connect { db ->
-    db.prepareStatement("select id,source_id,book_url,book_name,chapter_url,chapter_index,start_offset,end_offset,excerpt,note,bookmark,paragraph_anchor,position_version,position_checksum,created_at,updated_at from book_note where source_id=? and book_url=? order by chapter_index asc, start_offset asc").use {
+fun Database.listNotes(sourceId: String, bookUrl: String): List<BookNote> = connect { db -> readNotes(db, sourceId, bookUrl) }
+
+/**
+ * 读笔记行。`internal` 而不是内联进 [listNotes]：换源事务（`ShelfDao.switchBookshelf`）要在
+ * **写连接**上把旧笔记搬到新键，走 `listNotes` 会另开读连接、看不到事务内未提交的状态。
+ */
+internal fun readNotes(db: java.sql.Connection, sourceId: String, bookUrl: String): List<BookNote> =
+    db.prepareStatement("select id,source_id,book_url,book_name,chapter_url,chapter_index,start_offset,end_offset,excerpt,note,bookmark,paragraph_anchor,position_version,position_checksum,created_at,updated_at,stale from book_note where source_id=? and book_url=? order by chapter_index asc, start_offset asc").use {
         it.setString(1, sourceId); it.setString(2, bookUrl)
         it.executeQuery().use { rs ->
             val list = mutableListOf<BookNote>()
-            while (rs.next()) list += BookNote(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4) ?: "", rs.getString(5) ?: "", rs.getInt(6), rs.getInt(7), rs.getInt(8), rs.getString(9), rs.getString(10) ?: "", rs.getLong(15), rs.getLong(16), rs.getInt(11) != 0, rs.getString(12), rs.getInt(13), rs.getString(14))
+            while (rs.next()) list += BookNote(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4) ?: "", rs.getString(5) ?: "", rs.getInt(6), rs.getInt(7), rs.getInt(8), rs.getString(9), rs.getString(10) ?: "", rs.getLong(15), rs.getLong(16), rs.getInt(11) != 0, rs.getString(12), rs.getInt(13), rs.getString(14), rs.getInt(17) != 0)
             list
         }
     }
-}
 
 fun Database.updateNote(id: Long, note: String): Boolean = write { db ->
     db.prepareStatement("update book_note set note=?, updated_at=? where id=?").use {

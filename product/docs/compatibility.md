@@ -1,6 +1,6 @@
 # 书源与格式兼容性说明
 
-> 版本号已核对到 **0.3.0**（2026-11-22）；正文兼容性口径最后复核仍为 0.2.42 / 2026-11-14；目录 `formatJs` 兼容口径补充于 2026-11-29；字段级「配了也不执行」清单补充于 2026-12-08（差异台账唯一权威；审计语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md`，不回改本文口径）
+> 版本号已核对到 **0.3.0**（2026-11-22）；正文兼容性口径最后复核仍为 0.2.42 / 2026-11-14；目录 `formatJs` 兼容口径补充于 2026-11-29；字段级「配了也不执行」清单补充于 2026-12-08；查词（`dictRule`）口径补充于 2026-12-14（差异台账唯一权威；审计语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md`，不回改本文口径）
 
 这份回答三个问题：**导入一本别人写的书源，哪些字段真会被执行**、**和上游 Legado App 的行为差在哪**、
 **哪些东西我们不内置也不实现**。每条都带「文件名 + 符号名」，**不写死行号**（行号随重构漂移，下次拆文件又会失效）；
@@ -51,6 +51,7 @@
 | 差异 | 事实 | 影响 |
 | :--- | :--- | :--- |
 | **段评仅详情层只读** | `ruleReview` 详情层已执行：`rules/RuleRunner.kt` 的 `reviews()` 按 `detailListRule` 取列表、`detailContentRule` 按内容协议解析（S0/C-03，2026-11-12）；统计层（`reviewSummaryUrl`/段落徽章）、回复层（`reply*`）与发帖/点赞/删除等写操作仍**零执行** | 21 条字段照存照备份；服务端可通过 API 读取段评详情列表，**阅读器已有段评浮层**（选中正文 → 段评 / 正文右键 → 段评，第三阶段接入）；段落徽章数、子评论、互动操作仍未实现。前端表单保留全部字段是为了"改存不丢配置" |
+| **查词（字典）只有接口，没有阅读器入口** | 上游 `dictRule` 语义已实现：`rules/RuleRunner.kt` 的 `dict()` 取 `dictRule` → 选中文字填进 `urlRule` 的 `{{key}}` → `showRule` 出词条，没配规则（或只配一半）返回 `null`；`http/SourcesRoutes.kt` 的 `post("/dict")` 暴露 `POST /api/sources/{id}/dict`，无规则时回 400 `no_dict_rule` | 服务端能查词，但阅读器还没有「选中文字 → 查词」的入口（选中浮层目前是段评/笔记/复制这几项），也没有词条面板与词表管理；`dictRule` 随书源 payload 原样存，备份里以 `dictRule.json` 独立 section 出现（可单独跳过），不丢配置 |
 | **没有 Android WebView** | 架构决定是纯 JVM + Rhino 沙箱；`webView: true` 只作为体检的**提示**参与分档（`source/SourceHealth.kt` 的 `probe()` 里 `wantsWebView`） | 需要真浏览器执行 JS 过挑战的站点（部分 SPA、带风控的站）在服务端跑不通；这类源在界面上会被判成 `needs_webview`，**不算坏** |
 | **两个字段仍零执行（2026-11-13 起校验即告警）** | `ruleToc.preUpdateJs`、`ruleContent.webJs` 在后端没有执行点（后者是 Android WebView 取正文的入口）。`ruleToc.formatJs` 已执行，见 §3；`concurrentRate` 自 2026-12-01 起已执行（`rules/RuleHttp.kt:297` 收取 → `rules/SourceConcurrentRate.kt` 固定窗口 + 有预算等待，判据 `SourceConcurrentRateTest`），不再属于缺口 | 编辑器「校验」（`POST /api/sources/validate` → `source/SourceCodec.kt` 的 `scanIncompatibilities`）与导入完成提示都会列出这些 warnings；导入按最终去重书源回传，errors 仍只表示解析失败。preUpdateJs 本机库非空 36 条（其中 32 条只想调 `java.refreshTocUrl`/`reGetBook`）；手动「刷新目录」会重取详情并保存新 `tocUrl`，覆盖这类轮换地址的典型意图，但 preUpdateJs 脚本本身仍不执行。webJs 8 条 |
 | **登录是五条路，不是一条** | 上游只有一个登录 WebView；这里是：填表 / 内置反向代理浏览器 / 拉起真浏览器抓取 / 粘贴 Cookie / 书签回传（`web/src/sources/SourceLoginModal.tsx`） | 书签与真浏览器抓取靠服务端 Cookie jar 按域归桶，跨域 Origin 由 `http/SourcesRoutes.kt` 的 `allowCookieSyncOrigin` 判 |

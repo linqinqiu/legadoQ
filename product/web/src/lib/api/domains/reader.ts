@@ -17,6 +17,8 @@ import type {
   ReplaceRulePreviewRequest,
   ReplaceRulePreviewResponse,
   SourceSummary,
+  SourceSwitchResponse,
+  SwitchImpact,
   TocRuleApplyResult,
   TocRuleList,
   LocalBookReparseResult,
@@ -120,11 +122,17 @@ export const bookshelf = {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
+  /** 换源：响应里除了书，还带回「旧章 → 新章」匹配统计与笔记搬迁结果（P0-1）。 */
   switchSource: (value: BookshelfSourceSwitch) =>
-    request<BookshelfItem>('/api/bookshelf/switch-source', {
+    request<SourceSwitchResponse>('/api/bookshelf/switch-source', {
       method: 'POST',
       body: JSON.stringify(value),
     }),
+  /** 换源前的影响面：切换会从旧书源删掉笔记 / 书签 / 进度 / 缓存，界面据此先披露。 */
+  switchImpact: (sourceId: string, bookUrl: string) =>
+    request<SwitchImpact>(
+      `/api/bookshelf/switch-impact?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`,
+    ),
 }
 
 /** 分组。 */

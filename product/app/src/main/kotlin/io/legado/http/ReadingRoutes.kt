@@ -8,9 +8,12 @@ import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import io.legado.content.ContentProcessor
+import io.legado.content.ContentReprocess
+import io.legado.content.ContentVersion
 import io.legado.data.Database
+import io.legado.data.CachedChapterMeta
 import io.legado.data.cacheBookContent
-import io.legado.data.cachedContent
+import io.legado.data.cachedChapterMeta
 import io.legado.data.deleteContentProcess
 import io.legado.data.getContentProcess
 import io.legado.data.getCachedChaptersFallback
@@ -34,7 +37,9 @@ import io.legado.model.ContentRefreshResult
 import io.legado.model.ContentRequest
 import io.legado.model.ReviewsRequest
 import io.legado.model.TocRefreshResult
+import io.legado.port.logCache
 import io.legado.rules.JsSandbox
+import io.legado.rules.ContentFetch
 import io.legado.rules.RuleExecutionException
 import io.legado.rules.RuleIoCancellation
 import io.legado.rules.RuleRunner
@@ -185,7 +190,7 @@ fun Route.readingRoutes(
             val bookName = bookUrl?.let { url ->
                 database.listBookshelf().firstOrNull { it.sourceId == request.sourceId && it.bookUrl == url }?.name
             }
-            val cached = bookUrl?.let { database.cachedContent(request.sourceId, it, request.chapterUrl) }
+            val cached = bookUrl?.let { database.cachedChapterMeta(request.sourceId, it, request.chapterUrl) }
             // AI 闭环（阅读器 AI 闭环 feature）：原始正文之上再叠一层 AI 净化/润色覆盖，命中就回覆盖版。
             // 净化优先于润色（两者互斥，同一章只存一种）。没覆盖就回原始正文，行为不变。
             fun override(base: ChapterContent): ChapterContent {
@@ -212,19 +217,49 @@ fun Route.readingRoutes(
                 call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书源不存在"))
                 return@post
             }
+            // 缓存命中 + 净化规则改过：用落库的原文在本地重算（不联网、不需要 force），再返回新正文。
+            // 版本没变、或旧缓存没有原文（补列之前写的那批）就返回 null，调用方原样回缓存。
+            fun reprocessStale(base: CachedChapterMeta): ChapterContent? {
+                val raw = base.rawContent ?: return null
+                // 重算只是「顺手把新规则套上」，失败绝不能让一个本来能读的章节变 500：
+                // 书源行 JSON 坏掉、规则库异常、脚本超时都退回旧正文，只在运行日志里留一句缓存告警。
+                val rebuilt = runCatching {
+                    val (sourceUrl, sourceName) = runner.sourceIdentity(source.json)
+                    val rules = database.getEnabledReplaceRulesForScope(bookName, sourceUrl, sourceName)
+                    val version = ContentVersion.of(rules)
+                    if (base.contentVersion == version) return null
+                    val fresh = ContentReprocess.rebuild(raw, base.title, rules, JsSandbox(runner), bookName)
+                    bookUrl?.let {
+                        database.cacheBookContent(request.sourceId, it, request.chapterUrl, fresh, raw = raw, version = version)
+                    }
+                    fresh
+                }.onFailure {
+                    logCache(
+                        "缓存正文重算失败，本次继续用旧正文",
+                        mapOf("sourceId" to request.sourceId, "chapterUrl" to request.chapterUrl),
+                        it,
+                    )
+                }.getOrNull() ?: return null
+                return rebuilt
+            }
             // 手动刷新（force）必须真的回源：上面这段缓存命中分支对它一律不算数。
             // 失败也不回旧正文 —— 用户点的是「刷新」，拿旧正文冒充成功等于骗人，交给前端报错。
             if (!request.force && cached != null && cached.content.isNotBlank()) {
-                call.respond(override(cached))
+                call.respond(override(reprocessStale(cached) ?: cached.toChapterContent()))
             } else call.respondCatching {
                 try {
                     withContext(Dispatchers.IO) {
-                    runner.content(source.json, request.chapterUrl, bookName, bookUrl).also { content ->
-                        bookUrl?.let { database.cacheBookContent(request.sourceId, it, request.chapterUrl, content) }
-                    }
+                        val fetched = runner.contentFetch(source.json, request.chapterUrl, bookName, bookUrl)
+                        bookUrl?.let {
+                            database.cacheBookContent(
+                                request.sourceId, it, request.chapterUrl, fetched.content,
+                                raw = fetched.raw, version = fetched.version,
+                            )
+                        }
+                        fetched.content
                     }
                 } catch (error: Throwable) {
-                    if (!request.force && cached != null && cached.content.isNotBlank()) override(cached)
+                    if (!request.force && cached != null && cached.content.isNotBlank()) override(cached.toChapterContent())
                     else throw error
                 }
             }
@@ -251,9 +286,12 @@ fun Route.readingRoutes(
                 withContext(Dispatchers.IO) {
                     val outcome = refreshChapterBatch(
                         chapterUrls = request.chapterUrls,
-                        fetch = { chapterUrl -> runner.content(source.json, chapterUrl, bookName, request.bookUrl) },
-                        store = { chapterUrl, content ->
-                            database.cacheBookContent(request.sourceId, request.bookUrl, chapterUrl, content)
+                        fetch = { chapterUrl -> runner.contentFetch(source.json, chapterUrl, bookName, request.bookUrl) },
+                        store = { chapterUrl, fetched ->
+                            database.cacheBookContent(
+                                request.sourceId, request.bookUrl, chapterUrl, fetched.content,
+                                raw = fetched.raw, version = fetched.version,
+                            )
                         },
                     )
                     ContentRefreshResult(outcome.refreshed, outcome.failed, outcome.remaining)
@@ -313,8 +351,8 @@ internal data class ChapterRefreshOutcome(
  */
 internal suspend fun refreshChapterBatch(
     chapterUrls: List<String>,
-    fetch: suspend (String) -> ChapterContent,
-    store: suspend (String, ChapterContent) -> Unit,
+    fetch: suspend (String) -> ContentFetch,
+    store: suspend (String, ContentFetch) -> Unit,
     maxChapters: Int = MAX_REFRESH_CHAPTERS,
     concurrency: Int = REFRESH_CONCURRENCY,
     maxBytes: Int = MAX_REFRESH_BYTES,
@@ -329,11 +367,11 @@ internal suspend fun refreshChapterBatch(
         async {
             semaphore.withPermit {
                 try {
-                    val content = fetch(chapterUrl)
-                    if (content.content.toByteArray(Charsets.UTF_8).size > maxBytes) {
+                    val fetched = fetch(chapterUrl)
+                    if (fetched.content.content.toByteArray(Charsets.UTF_8).size > maxBytes) {
                         failed += ContentRefreshFailure(chapterUrl, "正文超过 ${maxBytes / (1024 * 1024)}MB，未覆盖缓存")
                     } else {
-                        store(chapterUrl, content)
+                        store(chapterUrl, fetched)
                         refreshed += chapterUrl
                     }
                 } catch (error: Throwable) {
@@ -345,5 +383,3 @@ internal suspend fun refreshChapterBatch(
     }.awaitAll()
     ChapterRefreshOutcome(refreshed.toList(), failed.toList(), remaining)
 }
-
-

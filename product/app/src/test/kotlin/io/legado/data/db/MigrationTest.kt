@@ -234,4 +234,31 @@ class MigrationTest {
             fixture.close()
         }
     }
+
+    @Test
+    fun `正文缓存补原文与净化版本两列，旧行保留正文`() {
+        val fixture = fixture("legado-migrate-contentraw")
+        try {
+            val db = fixture.connection
+            db.exec("create table book_content_cache(source_id text, book_url text, chapter_url text, content text, chapter_index integer not null default 0, primary key(source_id,book_url,chapter_url))")
+            db.exec("""insert into book_content_cache values('s','https://b.test','https://b.test/1','旧正文',3)""")
+
+            Migration.migrateBookContentCache(db)
+
+            val columns = db.columns("book_content_cache")
+            assertTrue("要补 raw_content 列", "raw_content" in columns)
+            assertTrue("要补 content_version 列", "content_version" in columns)
+            // 旧行没有原文：补列存 NULL，读取端原样返回；正文与章号一个都不许动。
+            assertNull(db.stringOf("select raw_content from book_content_cache where chapter_url = 'https://b.test/1'"))
+            assertNull(db.stringOf("select content_version from book_content_cache where chapter_url = 'https://b.test/1'"))
+            assertEquals("旧正文", db.stringOf("select content from book_content_cache where chapter_url = 'https://b.test/1'"))
+            assertEquals(3L, db.longOf("select chapter_index from book_content_cache where chapter_url = 'https://b.test/1'"))
+
+            // 幂等：第二次不该再 alter 一遍（SQLite 会报 duplicate column）
+            Migration.migrateBookContentCache(db)
+            assertEquals(columns, db.columns("book_content_cache"))
+        } finally {
+            fixture.close()
+        }
+    }
 }

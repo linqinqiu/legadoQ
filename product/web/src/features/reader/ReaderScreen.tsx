@@ -17,6 +17,8 @@ import { planPointerUp } from './interaction/pointerUpPlan'
 import { planMarkingMenuDismiss, type MarkingMenuDismissReason } from './interaction/markingMenuDismissal'
 import { planContextMenu, type ContextMenuAction } from './interaction/bodyContextMenu'
 import { contentRecoveryLabel, resolveContentRecovery } from '../../lib/shelfSourceFallback'
+import { confirmSwitchImpact } from '../../lib/switchImpactConfirm'
+import { describeSwitchMigration, toTocHints } from '../../lib/switchMigration'
 import { readerImageSrc } from './content/readerImage'
 import { TapAction, zoneAt } from './interaction/tapZones'
 import { tapIntent } from './interaction/tapIntent'
@@ -1353,7 +1355,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const toggleShelf = async () => {
     try {
       if (inShelf) {
-        if (!confirm(`移出“${bookName}”将清除书架、阅读进度和缓存封面，确定继续吗？`)) return
+        if (!confirm(`移出“${bookName}”将清除书架、阅读进度、笔记与书签和缓存封面，确定继续吗？`)) return
         await api.removeFromBookshelf(currentBook.details.sourceId, currentBook.bookUrl)
         setInShelf(false)
         toast.info(`《${bookName}》已移出书架`)
@@ -1393,7 +1395,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       alternateSources: currentBook.details.alternateSources,
     }
 
-    await api.switchBookshelfSource({
+    const migration = await api.switchBookshelfSource({
       oldSourceId: currentBook.details.sourceId,
       oldBookUrl: currentBook.bookUrl,
       book: {
@@ -1405,7 +1407,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         coverUrl: safeDetails.coverUrl,
       },
       alternateSources: currentBook.details.alternateSources,
+      // 换源弹窗已经抓过目录，一并带上：服务端据此逐章匹配并迁移进度/笔记。
+      newChapters: toTocHints(chosen.chapters),
     })
+    // 迁移结果如实说出来：匹配率低或笔记位置待校准，是用户唯一的知情渠道。
+    const migrationNote = describeSwitchMigration(migration.mapping, migration.notes)
+    if (migrationNote) toast.success(`换源完成：${migrationNote}`)
 
     const newOpenBook: OpenBook = {
       details: safeDetails,
@@ -1463,6 +1470,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const candidate = recovery.candidate
     void (async () => {
       try {
+        const currentSourceName =
+          sources.find(source => source.id === currentBook.details.sourceId)?.name || '当前书源'
+        const proceed = await confirmSwitchImpact(
+          currentBook.details.sourceId,
+          currentBook.bookUrl,
+          currentSourceName,
+        )
+        if (!proceed) return
         const details = await api.details(candidate.sourceId, candidate.bookUrl)
         const chapters = await api.chapters(details.sourceId, details.tocUrl)
         if (!chapters.length) { toast.error('这个书源没取到目录，换一个试试'); return }

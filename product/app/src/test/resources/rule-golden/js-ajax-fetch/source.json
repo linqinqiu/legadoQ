@@ -1,0 +1,8 @@
+{
+  "bookSourceUrl": "https://ajax.example",
+  "bookSourceName": "金标准·二次抓取",
+  "bookSourceType": 0,
+  "ruleContent": {
+    "content": "@js:JSON.parse(java.ajax('https://ajax.example/api/ch1.json')).text"
+  }
+}

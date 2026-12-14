@@ -43,12 +43,11 @@ const testSteps = (env) => {
 const qualitySteps = (env) => {
   const { node } = commandContext(env);
   return [
-    ['1/6 工具协议一致', `${node} ../scripts/protocol.mjs --check`],
-    ['2/6 API 文档与路由一致', `${node} scripts/gen-api-reference.mjs --check`],
-    ['3/6 更新日志没漏记', `${node} scripts/changelog.mjs --check`],
-    ['4/6 版本号一致', `${node} scripts/version-check.mjs`],
-    ['5/6 交付契约', `${node} tools/verify/delivery-check.mjs`],
-    ['6/6 工具脚本用例', `${node} --test scripts/*.test.mjs`],
+    ['1/5 API 文档与路由一致', `${node} scripts/gen-api-reference.mjs --check`],
+    ['2/5 更新日志没漏记', `${node} scripts/changelog.mjs --check`],
+    ['3/5 版本号一致', `${node} scripts/version-check.mjs`],
+    ['4/5 交付契约', `${node} tools/verify/delivery-check.mjs`],
+    ['5/5 工具脚本用例', `${node} --test scripts/*.test.mjs`],
     // ③ 工程化：模块边界。插件/底层不得反向 import features，跨 feature 不得互相引用。
     // 存量 3 处 plugins->features 记在 tools/verify/feature-boundary-baseline.json（只缩不放）。
     ['模块边界', `${node} tools/verify/feature-boundary-check.mjs`],

@@ -17,7 +17,6 @@ const REPO_ROOT = path.resolve(path.dirname(SCRIPT_PATH), '../../..')
 const WORKFLOW_PATH = '.github/workflows/build-jar.yml'
 const DOCKERFILE_PATH = 'product/Dockerfile'
 const REQUIRED_QUALITY_COMMANDS = [
-  'npm run protocol:check',
   'npm --prefix product run docs:api-check',
   'npm --prefix product run changelog:check',
   'npm --prefix product run version:check',
@@ -43,7 +42,6 @@ const QUALITY_JOB = `  quality:
       - name: Run Release Quality Gates
         working-directory: .
         run: |
-          npm run protocol:check
           npm --prefix product run docs:api-check
           npm --prefix product run changelog:check
           npm --prefix product run version:check

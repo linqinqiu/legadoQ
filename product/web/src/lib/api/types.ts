@@ -256,6 +256,57 @@ export type BookshelfSourceSwitch = {
   oldBookUrl: string
   book: BookshelfWrite
   alternateSources?: SearchResult[]
+  /** 新目录提示（可选）：弹窗已抓过目录就带上，服务端不依赖目录缓存。 */
+  newChapters?: SwitchTocHint[]
+}
+
+export type SwitchTocHint = {
+  index: number
+  title: string
+  url: string
+}
+
+/** 换源时「旧目录 → 新目录」的逐章匹配置信度计数（P0-1）。 */
+export type SourceSwitchMapping = {
+  total: number
+  exact: number
+  high: number
+  medium: number
+  low: number
+  unmatched: number
+}
+
+/** 换源时笔记/书签的搬迁结果：搬了几条，其中几条位置不可信（stale）。 */
+export type SourceSwitchNotes = {
+  migrated: number
+  stale: number
+}
+
+export type SourceSwitchArchiveRef = {
+  sourceId: string
+  bookUrl: string
+  archivedAt: number
+}
+
+/** `POST /api/bookshelf/switch-source` 响应：书 + 迁移统计（旧版只返回书本身）。 */
+export type SourceSwitchResponse = {
+  item: BookshelfItem
+  mapping: SourceSwitchMapping
+  notes: SourceSwitchNotes
+  archive?: SourceSwitchArchiveRef | null
+  alternateSources: SearchResult[]
+  coverKey?: string | null
+}
+
+/** 换源前的影响面：切换会从旧书源删掉这些数据（见 ShelfDao.switchBookshelf）。 */
+export type SwitchImpact = {
+  sourceId: string
+  bookUrl: string
+  notes: number
+  bookmarks: number
+  hasProgress: boolean
+  cachedChapters: number
+  tocCached: boolean
 }
 
 export type ImportResponse = {

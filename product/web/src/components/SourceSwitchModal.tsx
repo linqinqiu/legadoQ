@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { zh } from '../i18n/zh'
-import { api, Chapter, SearchResult, SearchStreamEvent, streamSearch } from '../lib/api'
+import { api, Chapter, SearchResult, SearchStreamEvent, SwitchImpact, streamSearch } from '../lib/api'
 import { cleanTitle } from '../lib/searchFilters'
+import { describeSwitchImpact } from '../lib/switchImpact'
 import { sourceLabel, sourcePickerOptions } from '../lib/sourceOrder'
 import { splitSourceGroups } from '../lib/sourceGrouping'
 import { sourceCatalog } from '../lib/sourceCatalog'
@@ -92,6 +93,15 @@ export function SourceSwitchModal({
   const [searchProgress, setSearchProgress] = useState<SearchStreamEvent | null>(null)
   const [searching, setSearching] = useState(true)
   const [switchingSourceId, setSwitchingSourceId] = useState<string | null>(null)
+  /**
+   * 换源会从旧书源删掉笔记 / 书签 / 进度 / 缓存（`ShelfDao.switchBookshelf`），
+   * 但界面上「换源」听着只是换个地址。所以弹层一打开就问服务端要影响面，
+   * 有东西要丢时必须点两下（先亮红字，再「确认切换」）。
+   */
+  const [impact, setImpact] = useState<SwitchImpact | null>(null)
+  const [impactState, setImpactState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  /** 已点过第一次「切换」、正等用户确认的候选（`sourceId-bookUrl`）。 */
+  const [pendingSwitchKey, setPendingSwitchKey] = useState<string | null>(null)
 
   const socketRef = useRef<WebSocket | null>(null)
   const fetchingTocRef = useRef<Set<string>>(new Set())
@@ -319,12 +329,28 @@ export function SourceSwitchModal({
     }
   }, [bookName, fetchCandidateToc, scopeIds])
 
-  const handleSelect = async (candidate: SourceCandidate) => {
-    if (candidate.isCurrent) {
-      toast.info('当前已是该书源')
-      return
-    }
+  useEffect(() => {
+    const controller = new AbortController()
+    setImpact(null)
+    setImpactState('loading')
+    setPendingSwitchKey(null)
+    api.switchBookshelfImpact(currentSourceId, currentBookUrl)
+      .then(value => {
+        if (controller.signal.aborted) return
+        setImpact(value)
+        setImpactState('ready')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setImpactState('failed')
+      })
+    return () => controller.abort()
+  }, [currentSourceId, currentBookUrl])
 
+  const impactItems = useMemo(() => describeSwitchImpact(impact), [impact])
+  // 统计失败也当"有东西要丢"：不知道就别让用户一下点过去。
+  const switchIsDestructive = impactState === 'failed' || impactItems.length > 0
+
+  const performSwitch = async (candidate: SourceCandidate) => {
     setSwitchingSourceId(candidate.result.sourceId)
 
     try {
@@ -352,6 +378,22 @@ export function SourceSwitchModal({
     } finally {
       setSwitchingSourceId(null)
     }
+  }
+
+  const handleSelect = async (candidate: SourceCandidate) => {
+    if (candidate.isCurrent) {
+      toast.info('当前已是该书源')
+      return
+    }
+
+    const key = `${candidate.result.sourceId}-${candidate.result.bookUrl}`
+    if (switchIsDestructive && pendingSwitchKey !== key) {
+      // 第一下只把"要丢什么"摆出来，第二下才真换。
+      setPendingSwitchKey(key)
+      return
+    }
+    setPendingSwitchKey(null)
+    await performSwitch(candidate)
   }
 
   const sortedCandidates = useMemo(() => {
@@ -400,6 +442,32 @@ export function SourceSwitchModal({
             <Icon name="close" />
           </button>
         </header>
+
+        {/* 换源会连笔记一起删；用户以为只是换个地址读，所以先把代价写在这里。 */}
+        <div className={`switch-impact ${switchIsDestructive ? 'danger' : 'safe'}`} role="status">
+          <Icon name="info" />
+          <div className="switch-impact-body">
+            {impactState === 'loading' && <p>正在统计切换会删除的数据…</p>}
+            {impactState === 'failed' && (
+              <p>没能读到「{sourceLabel(currentSourceId)}」上的数据统计；切换仍会删除这本书在本源的笔记、书签与阅读进度。</p>
+            )}
+            {impactState === 'ready' && impactItems.length > 0 && (
+              <>
+                <p>
+                  切换会把《{bookName}》在「{sourceLabel(currentSourceId)}」上的这些数据一并删除，
+                  <strong>不可恢复</strong>：
+                </p>
+                <ul>
+                  {impactItems.map(item => <li key={item}>{item}</li>)}
+                </ul>
+                <small>新书源上的目录与正文要重新拉取，笔记不会跟过去。</small>
+              </>
+            )}
+            {impactState === 'ready' && impactItems.length === 0 && (
+              <p>这本书在「{sourceLabel(currentSourceId)}」上没有笔记、阅读进度或缓存，切换不会丢数据。</p>
+            )}
+          </div>
+        </div>
 
         {/*
           换源范围（用户 2026-10-23：「书籍内部换源允许指定书源和分组，像搜索页面一样」）。
@@ -478,6 +546,8 @@ export function SourceSwitchModal({
             const isLoading = c.status === 'loading'
             const isError = c.status === 'error'
             const isCurrent = c.isCurrent
+            const candidateKey = `${c.result.sourceId}-${c.result.bookUrl}`
+            const awaitingConfirm = pendingSwitchKey === candidateKey
 
             let metaText = '点击拉取目录并切换'
             if (isCurrent) {
@@ -504,6 +574,14 @@ export function SourceSwitchModal({
                     )}
                   </div>
                   <p className="candidate-meta">{metaText}</p>
+                  {awaitingConfirm && !isCurrent && (
+                    <p className="candidate-warning">
+                      {impactState === 'failed' || impactItems.length === 0
+                        ? '切换会删除这本书在本源的笔记、书签与阅读进度。'
+                        : `会删除：${impactItems.join('、')}，不可恢复。`}
+                      再点一次「确认切换」。
+                    </p>
+                  )}
                   {c.matchedChapterTitle && !isCurrent && (
                     <small className="candidate-match">
                       智能定位至：第 {(c.matchedChapterIndex ?? 0) + 1} 章 · {c.matchedChapterTitle}
@@ -516,11 +594,11 @@ export function SourceSwitchModal({
                     <span className="current-indicator">使用中</span>
                   ) : (
                     <button
-                      className="primary-button switch-btn"
+                      className={`primary-button switch-btn ${awaitingConfirm ? 'confirm' : ''}`}
                       disabled={isSwitching}
                       onClick={() => void handleSelect(c)}
                     >
-                      {isSwitching ? '切换中…' : '切换'}
+                      {isSwitching ? '切换中…' : awaitingConfirm ? '确认切换' : '切换'}
                     </button>
                   )}
                 </div>

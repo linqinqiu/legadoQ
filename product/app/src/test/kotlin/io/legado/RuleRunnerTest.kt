@@ -1741,4 +1741,21 @@ class RuleRunnerTest {
 
         RuleRunner { _ -> body }.content(source, "https://xs777.example/1/2.html")
     }
+
+    /**
+     * 净化规则作用域的来源身份：正常书源按 URL/名字取出；坏 JSON 一律当「无来源」。
+     *
+     * 这里守的是一条降级规则：读缓存时要重算正文，先得知道这个书源作用域是谁。
+     * 书源行里躺着一份解析不了的 JSON（历史导入 / 手工改库）时，不能因此让原本能读的章节报错。
+     */
+    @Test
+    fun `source identity tolerates malformed source json`() {
+        val runner = RuleRunner { _ -> "" }
+        assertEquals(
+            "https://a.example" to "甲源",
+            runner.sourceIdentity("""{"bookSourceUrl":"https://a.example","bookSourceName":"甲源"}"""),
+        )
+        assertEquals(null to null, runner.sourceIdentity("{不是 JSON"))
+        assertEquals(null to null, runner.sourceIdentity(""))
+    }
 }

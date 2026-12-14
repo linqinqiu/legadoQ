@@ -895,7 +895,7 @@ val handle = agentConnection.hooks.before { meta, args ->
 | 想看什么 | 看哪 |
 |---|---|
 | 端点契约（机器可读） | `GET /api/catalog` |
-| 自定义接入面细节 | `AGENTS.md` |
-| AI 框架内部结构 | `AGENTS.md` |
+| 自定义接入面细节 | `docs/archive/AGENTS-2026-12-14.md`（2026-12-14 已作废，仅留档） |
+| AI 框架内部结构 | `docs/archive/AGENTS-2026-12-14.md`（同上） |
 | 协议 / 选择器 / 工具怎么扩展 | 直接看 `ai/LlmProvider.kt`、`ai/ConnectionSelector.kt`、`ai/ToolRegistry.kt` 的注册表 |
 | 插件装载（**已移除**） | `docs/archive/plugins/plugin-framework.md`（历史设计文档，代码里已无 `plugin/` 包） |

@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：157 · 生成时间：2026-12-05
+> 版本：0.5.0 · 端点数：158 · 生成时间：2026-12-14
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -27,14 +27,14 @@
 | RSS | 7 |
 | 阅读 | 7 |
 | 净化规则 | 10 |
-| 书架 | 14 |
+| 书架 | 15 |
 | 分章规则 | 7 |
 | 离线缓存 | 5 |
 | 图片与媒体 | 6 |
 | 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| **合计** | **157** |
+| **合计** | **158** |
 
 ## 目录（1）
 
@@ -199,7 +199,7 @@
 | POST | `/api/replace-rules/import` | 是 | 一批导入净化规则（吃 GET /api/replace-rules/export 吐出来的那种字符串数组）；请求体：sources=["每条是规则的 JSON 字符串"] |
 | POST | `/api/replace-rules/preview` | 否 | 拿一段文本试规则（不落库、不发消息；它是只算一次的本地判定，所以不过写门）；请求体：text=要试的正文，rule=可选，整条规则对象（字段同 POST /api/replace-rules），不是规则字符串 —— 给它字符串会 400 invalid_request，bookName=可选，按书筛规则，sourceUrl=可选，按源筛 |
 
-## 书架（14）
+## 书架（15）
 
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
@@ -213,7 +213,8 @@
 | DELETE | `/api/bookshelf` | 是 | 从书架删一本书（顺带清它的封面与离线缓存）；query：sourceId=哪本书（必填），bookUrl=哪本书（必填） |
 | PUT | `/api/bookshelf/status` | 是 | 标已读 / 取消已读；请求体：sourceId=哪本书，bookUrl=哪本书，completed=布尔 |
 | PUT | `/api/bookshelf/info` | 是 | 改书架上这本书自己的书名/作者/封面（不动书源）；请求体：sourceId=哪本书，bookUrl=哪本书，name=新书名，不许空，author=可选，coverUrl=可选 |
-| POST | `/api/bookshelf/switch-source` | 是 | 换源：把书架上这本书从旧源切到另一家源，保留阅读进度；请求体：oldSourceId=旧书源，oldBookUrl=旧书地址，book=新的那一份（同加书架那几个字段），alternateSources=候选源列表 |
+| GET | `/api/bookshelf/switch-impact` | 是 | 换源影响面：切到新源会删掉这本书多少笔记/书签、有没有阅读进度、缓存了多少章正文、目录是否缓存过；只读，但过同源写门；query：sourceId=当前书源，bookUrl=当前书址 |
+| POST | `/api/bookshelf/switch-source` | 是 | 换源：把书架上这本书从旧源切到另一家源。进度、笔记、书签按新旧目录逐章匹配搬到新键（匹配不准的笔记标 stale 待校准），正文与目录缓存重建，旧副本整份归档到 book_shelf_archive 可回查；内容身份在同一事务里重算（切之前先用 GET /api/bookshelf/switch-impact 看影响面）；请求体：oldSourceId=旧书源，oldBookUrl=旧书地址，book=新的那一份（同加书架那几个字段），alternateSources=候选源列表，newChapters=新目录提示（可选）：[{index,title,url}]，带上就不依赖目录缓存 |
 | POST | `/api/bookshelf/batch-delete` | 是 | 一次从书架删掉多本书；请求体：books=[{sourceId,bookUrl}] |
 | POST | `/api/bookshelf/batch-move-group` | 是 | 一次挪多本书到某分组；请求体：books=[{sourceId,bookUrl}]，groupId=目标分组 |
 | POST | `/api/bookshelf/batch-mark-read` | 是 | 一次标多本已读/未读；请求体：books=[{sourceId,bookUrl}]，isRead=布尔 |

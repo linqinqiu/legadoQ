@@ -1,0 +1,20 @@
+{
+  "bookSourceUrl": "https://declarative.example",
+  "bookSourceName": "金标准·声明式",
+  "bookSourceType": 0,
+  "ruleBookInfo": {
+    "init": "@css:body",
+    "name": "@css:h1.book-title@text",
+    "author": "@css:.author-name@text",
+    "tocUrl": "@css:a.toc-link@href"
+  },
+  "ruleToc": {
+    "chapterList": "@css:ul.chapter-list > li",
+    "chapterName": "@css:a@text",
+    "chapterUrl": "@css:a@href"
+  },
+  "ruleContent": {
+    "content": "@css:#content@html",
+    "title": "@css:h2.chapter-title@text"
+  }
+}

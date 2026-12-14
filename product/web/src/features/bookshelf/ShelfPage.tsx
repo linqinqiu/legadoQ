@@ -21,6 +21,8 @@ import { BookDetailModal } from '../../components/BookDetailModal'
 import { BookManageModal } from './BookManageModal'
 import { resolveShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitle } from '../../lib/shelfSourceFallback'
 import { bookKey } from '../../lib/bookKey'
+import { confirmSwitchImpact } from '../../lib/switchImpactConfirm'
+import { describeSwitchMigration, switchSuccessMessage, toTocHints } from '../../lib/switchMigration'
 
 export function ShelfPage({
   onOpen,
@@ -236,7 +238,7 @@ export function ShelfPage({
   }, [caching, load])
 
   const remove = async (item: BookshelfItem) => {
-    if (!confirm(`移出“${item.name}”将清除书架、阅读进度和缓存封面，确定继续吗？`)) return
+    if (!confirm(`移出“${item.name}”将清除书架、阅读进度、笔记与书签和缓存封面，确定继续吗？`)) return
     try {
       await api.removeFromBookshelf(item.sourceId, item.bookUrl)
       setItems(values => values.filter(value => value.sourceId !== item.sourceId || value.bookUrl !== item.bookUrl))
@@ -275,7 +277,7 @@ export function ShelfPage({
       chosen.result.coverUrl?.trim() ||
       switchingItem.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
 
-    await api.switchBookshelfSource({
+    const migration = await api.switchBookshelfSource({
       oldSourceId: switchingItem.sourceId,
       oldBookUrl: switchingItem.bookUrl,
       book: {
@@ -287,8 +289,11 @@ export function ShelfPage({
         coverUrl: fallbackCover || undefined,
       },
       alternateSources: switchingItem.alternateSources,
+      // 弹窗刚抓过新目录，直接带给服务端：匹配不依赖目录缓存，换完也能告诉用户搬了什么。
+      newChapters: toTocHints(chosen.chapters),
     })
     setSwitchingItem(null)
+    toast.success(switchSuccessMessage(switchingItem.name, describeSwitchMigration(migration.mapping, migration.notes)))
     await load()
   }
 
@@ -329,12 +334,19 @@ export function ShelfPage({
    * 没有才退回现成的换源弹窗（见 shelfSourceFallback.ts 的口径，不做全网搜索）。
    */
   const switchToFallbackAlternate = async (item: BookshelfItem, candidate: SearchResult) => {
+    // 一键换备选同样会删掉本源的笔记 / 进度，先按同一条口径披露。
+    const proceed = await confirmSwitchImpact(
+      item.sourceId,
+      item.bookUrl,
+      sourceNameById.get(item.sourceId) || '当前书源',
+    )
+    if (!proceed) return
     try {
       const details = await api.details(candidate.sourceId, candidate.bookUrl)
       const fallbackCover = details.coverUrl?.trim() ||
         candidate.coverUrl?.trim() ||
         item.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
-      await api.switchBookshelfSource({
+      const migration = await api.switchBookshelfSource({
         oldSourceId: item.sourceId,
         oldBookUrl: item.bookUrl,
         book: {
@@ -348,7 +360,8 @@ export function ShelfPage({
         alternateSources: item.alternateSources,
       })
       setManagingItem(null)
-      toast.success(`《${item.name}》已改用「${sourceNameById.get(candidate.sourceId) || '备选书源'}」继续读`)
+      const migrated = describeSwitchMigration(migration.mapping, migration.notes)
+      toast.success(`《${item.name}》已改用「${sourceNameById.get(candidate.sourceId) || '备选书源'}」继续读${migrated ? `（${migrated}）` : ''}`)
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '换源失败')

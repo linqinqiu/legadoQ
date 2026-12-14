@@ -1375,18 +1375,31 @@
       "response": "更新后的那一条书架项；书名空 400 invalid_bookshelf"
     },
     {
+      "method": "GET",
+      "path": "/api/bookshelf/switch-impact",
+      "write": true,
+      "group": "书架",
+      "purpose": "换源影响面：切到新源会删掉这本书多少笔记/书签、有没有阅读进度、缓存了多少章正文、目录是否缓存过；只读，但过同源写门",
+      "query": {
+        "sourceId": "当前书源",
+        "bookUrl": "当前书址"
+      },
+      "response": "{sourceId,bookUrl,notes,bookmarks,hasProgress,cachedChapters,tocCached}；notes 是笔记/划线数，bookmarks 是书签数；缺参数 400 invalid_bookshelf"
+    },
+    {
       "method": "POST",
       "path": "/api/bookshelf/switch-source",
       "write": true,
       "group": "书架",
-      "purpose": "换源：把书架上这本书从旧源切到另一家源，保留阅读进度",
+      "purpose": "换源：把书架上这本书从旧源切到另一家源。进度、笔记、书签按新旧目录逐章匹配搬到新键（匹配不准的笔记标 stale 待校准），正文与目录缓存重建，旧副本整份归档到 book_shelf_archive 可回查；内容身份在同一事务里重算（切之前先用 GET /api/bookshelf/switch-impact 看影响面）",
       "body": {
         "oldSourceId": "旧书源",
         "oldBookUrl": "旧书地址",
         "book": "新的那一份（同加书架那几个字段）",
-        "alternateSources": "候选源列表"
+        "alternateSources": "候选源列表",
+        "newChapters": "新目录提示（可选）：[{index,title,url}]，带上就不依赖目录缓存"
       },
-      "response": "切换后的那一条书架项；数据无效 400 invalid_bookshelf"
+      "response": "SourceSwitchResponse：item=新书架项，mapping=逐章匹配置信度计数，notes=笔记迁移与 stale 计数，archive=旧副本归档位置；数据无效 400 invalid_bookshelf"
     },
     {
       "method": "POST",
@@ -1790,5 +1803,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 157
+  "count": 158
 }

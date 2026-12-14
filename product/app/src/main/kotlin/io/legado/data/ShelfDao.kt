@@ -8,6 +8,11 @@ import io.legado.model.BookshelfInfoUpdateRequest
 import io.legado.model.BookshelfItem
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.SearchResult
+import io.legado.model.SourceSwitchArchiveRef
+import io.legado.model.SourceSwitchMapping
+import io.legado.model.SourceSwitchNotes
+import io.legado.model.SwitchImpact
+import io.legado.model.SwitchTocHint
 import java.sql.Connection
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -305,10 +310,91 @@ fun Database.batchUpdateBookshelfGroup(books: List<BookIdentifier>, groupId: Lon
     updatedCount
 }
 
-fun Database.switchBookshelf(oldSourceId: String, oldBookUrl: String, request: BookshelfWriteRequest, cover: CachedCover?, alternateSources: List<SearchResult>? = null): Pair<BookshelfItem, String?> = write { db ->
+/**
+ * 换源影响面（只读）：[switchBookshelf] 会从旧书源删掉这只书的全部阅读数据，
+ * 界面据此在用户点「切换」之前就如实披露要丢什么，而不是换完才发现笔记没了。
+ * 统计口径与删除语句保持同一组表 / 同一个 `toc_url` 匹配条件。
+ */
+fun Database.switchImpact(sourceId: String, bookUrl: String): SwitchImpact = connect { db ->
+    fun count(sql: String, vararg binds: String): Int = db.prepareStatement(sql).use { statement ->
+        binds.forEachIndexed { index, value -> statement.setString(index + 1, value) }
+        statement.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else 0 }
+    }
+    SwitchImpact(
+        sourceId = sourceId,
+        bookUrl = bookUrl,
+        notes = count("select count(*) from book_note where source_id=? and book_url=? and bookmark=0", sourceId, bookUrl),
+        bookmarks = count("select count(*) from book_note where source_id=? and book_url=? and bookmark=1", sourceId, bookUrl),
+        hasProgress = count("select count(*) from reading_progress where source_id=? and book_url=?", sourceId, bookUrl) > 0,
+        cachedChapters = count("select count(*) from book_content_cache where source_id=? and book_url=?", sourceId, bookUrl),
+        tocCached = count(
+            "select count(*) from book_toc_cache where source_id=? and (toc_url=? or instr(toc_url, ?) > 0)",
+            sourceId, bookUrl, bookUrl,
+        ) > 0,
+    )
+}
+
+/** 换源迁移的结果：新书架行 + 待清理的孤儿封面 + 迁移统计（P0-1）。 */
+data class ShelfSwitchMigration(
+    val item: BookshelfItem,
+    val orphanCoverKey: String?,
+    val mapping: SourceSwitchMapping,
+    val notes: SourceSwitchNotes,
+    val archive: SourceSwitchArchiveRef?,
+)
+
+/**
+ * 换源（P0-1）。旧实现同事务把旧键的进度、笔记、正文缓存全删了：换完书还在，进度归零、笔记没了。
+ * 现在按四步走，全程一个写事务（任何一步抛错整批回滚，旧数据不会半删半留）：
+ *
+ * 1. **先读尽**旧键的书架行 / 进度 / 笔记 / 目录缓存，再用 [ChapterMatcher] 算出「旧章 → 新章」映射；
+ * 2. **删旧行之前**把旧书架行 + 进度快照写进 `book_shelf_archive`，换源不再是无痕操作（失败也能人工捞回）；
+ * 3. **新键写回**进度与笔记；置信度低于 `HIGH` 的笔记标 `stale=1`、进度 `position_checksum` 置空——
+ *    宁可让用户重新定位，也不能给一个看起来精确、其实落在别的段落上的落点；
+ * 4. 正文缓存与目录缓存仍按旧行为清掉：它们属于旧源，跨源复活会串味（此时目录缓存已用于匹配，使命完成）。
+ *
+ * @param newChapterHints 新目录提示。换源弹窗已经为候选抓过目录，带上它就不必依赖旧目录缓存是否还在；
+ *   缺省时回落到 `book_toc_cache`（先 `tocUrl` 再 `bookUrl`），都没有则按章号夹取。
+ */
+fun Database.switchBookshelf(
+    oldSourceId: String,
+    oldBookUrl: String,
+    request: BookshelfWriteRequest,
+    cover: CachedCover?,
+    alternateSources: List<SearchResult>? = null,
+    newChapterHints: List<SwitchTocHint>? = null,
+): ShelfSwitchMigration = write { db ->
     val now = System.currentTimeMillis()
     try {
-        val oldCover = db.prepareStatement("select cover_key from book_shelf where source_id=? and book_url=?").use { it.setString(1, oldSourceId); it.setString(2, oldBookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null } }
+        val oldShelf = db.prepareStatement("select cover_key,alternate_sources,group_id,name,author,toc_url from book_shelf where source_id=? and book_url=?").use {
+            it.setString(1, oldSourceId); it.setString(2, oldBookUrl)
+            it.executeQuery().use { rs ->
+                if (!rs.next()) null else OldShelfRow(
+                    coverKey = rs.getString(1),
+                    alternateSourcesJson = rs.getString(2),
+                    groupId = (rs.getObject(3) as? Number)?.toInt(),
+                    name = rs.getString(4),
+                    author = rs.getString(5),
+                    tocUrl = rs.getString(6),
+                )
+            }
+        }
+        val oldCover = oldShelf?.coverKey
+        // 迁移素材必须在删除之前读完：后面删旧行，读不到的就没得搬。
+        val oldProgress = readProgress(db, oldSourceId, oldBookUrl)
+        val oldNotes = readNotes(db, oldSourceId, oldBookUrl)
+        val oldToc = readTocChapters(db, oldSourceId, oldBookUrl)
+            ?.sortedBy { chapter -> chapter.index }
+            ?.map { chapter -> TocEntry(chapter.title, chapter.url) }
+            ?: emptyList()
+        val newToc: List<TocEntry> = newChapterHints?.takeIf { hints -> hints.isNotEmpty() }
+            ?.map { hint -> TocEntry(hint.title, hint.url) }
+            ?: readTocCache(db, request.sourceId, request.tocUrl)?.map { chapter -> TocEntry(chapter.title, chapter.url) }
+            ?: readTocCache(db, request.sourceId, request.bookUrl)?.map { chapter -> TocEntry(chapter.title, chapter.url) }
+            ?: emptyList()
+        val tocMatch = ChapterMatcher.compare(oldToc, newToc)
+        val oldUrlToIndex = HashMap<String, Int>(oldToc.size)
+        oldToc.forEachIndexed { index, entry -> oldUrlToIndex[entry.url] = index }
         val existingAlts = db.prepareStatement("select alternate_sources from book_shelf where source_id=? and book_url=?").use {
             it.setString(1, oldSourceId); it.setString(2, oldBookUrl)
             it.executeQuery().use { rs ->
@@ -321,6 +407,25 @@ fun Database.switchBookshelf(oldSourceId: String, oldBookUrl: String, request: B
             .filter { it.sourceId != request.sourceId || it.bookUrl != request.bookUrl }
             .distinctBy { "${it.sourceId}\u0000${it.bookUrl}" }
         val altJson = Json.encodeToString(combinedAlts)
+
+        // 删旧行之前先归档：原位留档（旧键 + 时间戳），后面无论用户后悔还是排查都有据可查。
+        val archive = if (oldShelf != null || oldProgress != null || oldNotes.isNotEmpty()) {
+            db.prepareStatement(
+                "insert or replace into book_shelf_archive(source_id,book_url,name,author,toc_url,group_id,archived_at,reason,progress_json,note_count) values(?,?,?,?,?,?,?,?,?,?)",
+            ).use {
+                it.setString(1, oldSourceId); it.setString(2, oldBookUrl)
+                it.setString(3, oldShelf?.name ?: request.name); it.setString(4, oldShelf?.author ?: request.author)
+                it.setString(5, oldShelf?.tocUrl ?: request.tocUrl)
+                if (oldShelf?.groupId != null) it.setInt(6, oldShelf.groupId) else it.setNull(6, java.sql.Types.INTEGER)
+                it.setLong(7, now); it.setString(8, "switch")
+                it.setString(9, oldProgress?.let { progress -> runCatching { Json.encodeToString(progress) }.getOrNull() })
+                it.setInt(10, oldNotes.size)
+                it.executeUpdate()
+            }
+            SourceSwitchArchiveRef(oldSourceId, oldBookUrl, now)
+        } else {
+            null
+        }
 
         db.prepareStatement("delete from book_shelf where source_id=? and book_url=?").use { it.setString(1, oldSourceId); it.setString(2, oldBookUrl); it.executeUpdate() }
         db.prepareStatement("delete from reading_progress where source_id=? and book_url=?").use { it.setString(1, oldSourceId); it.setString(2, oldBookUrl); it.executeUpdate() }
@@ -336,14 +441,100 @@ fun Database.switchBookshelf(oldSourceId: String, oldBookUrl: String, request: B
             on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=excluded.alternate_sources""").use {
             it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, newCoverKey); it.setLong(8, now); it.setString(9, altJson); it.executeUpdate()
         }
+        // 进度搬迁：低置信度不保留 position_checksum（它一出现，锚点失效检测会直接「命中」错误段落）。
+        var notesMigrated = 0
+        var notesStale = 0
+        if (oldProgress != null) {
+            val progressMatch = ChapterMatcher.matchOne(oldToc, oldProgress.chapterIndex, newToc)
+            val newChapterUrl = newToc.getOrNull(progressMatch.index)?.url ?: ""
+            val currentEpoch = db.prepareStatement("select position_epoch from reading_progress where source_id=? and book_url=?").use {
+                it.setString(1, request.sourceId); it.setString(2, request.bookUrl)
+                it.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+            }
+            db.prepareStatement(
+                """insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,position_epoch,updated_at) values(?,?,?,?,?,?,?,?,?,?,?)
+                    on conflict(source_id,book_url) do update set chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,scroll_position=excluded.scroll_position,char_offset=excluded.char_offset,paragraph_anchor=excluded.paragraph_anchor,position_version=excluded.position_version,position_checksum=excluded.position_checksum,position_epoch=excluded.position_epoch,updated_at=excluded.updated_at""",
+            ).use {
+                val charOffset = oldProgress.charOffset
+                it.setString(1, request.sourceId); it.setString(2, request.bookUrl)
+                it.setString(3, newChapterUrl); it.setInt(4, progressMatch.index)
+                it.setDouble(5, oldProgress.scrollPosition)
+                if (charOffset != null) it.setInt(6, charOffset) else it.setNull(6, java.sql.Types.INTEGER)
+                it.setString(7, oldProgress.paragraphAnchor)
+                it.setInt(8, oldProgress.positionVersion)
+                it.setString(9, if (progressMatch.trustworthy) oldProgress.positionChecksum else null)
+                it.setInt(10, currentEpoch + 1)
+                it.setLong(11, now)
+                it.executeUpdate()
+            }
+        }
+        if (oldNotes.isNotEmpty()) {
+            // 去重键与规格一致：目标键上已有「同章 + 同偏移 + 同摘录」就不再插一条（来回换源不会翻倍）。
+            db.prepareStatement("select 1 from book_note where source_id=? and book_url=? and chapter_url=? and start_offset=? and end_offset=? and excerpt=?").use { duplicate ->
+                db.prepareStatement(
+                    "insert into book_note(source_id,book_url,book_name,chapter_url,chapter_index,start_offset,end_offset,excerpt,note,bookmark,paragraph_anchor,position_version,position_checksum,created_at,updated_at,stale) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ).use { insert ->
+                    for (note in oldNotes) {
+                        val oldIndex = (oldUrlToIndex[note.chapterUrl] ?: note.chapterIndex)
+                            .coerceIn(0, (oldToc.size - 1).coerceAtLeast(0))
+                        val match = ChapterMatcher.matchOne(oldToc, oldIndex, newToc)
+                        val newChapterUrl = newToc.getOrNull(match.index)?.url ?: ""
+                        val stale = !match.trustworthy
+                        // 注意：这里不能再用 use{} 包 duplicate —— 它在循环外打开，包一次就被关掉，
+                        // 第二次迭代 setString 会抛 "statement is not executing"。
+                        duplicate.setString(1, request.sourceId); duplicate.setString(2, request.bookUrl)
+                        duplicate.setString(3, newChapterUrl); duplicate.setInt(4, note.startOffset)
+                        duplicate.setInt(5, note.endOffset); duplicate.setString(6, note.excerpt)
+                        val isDuplicate = duplicate.executeQuery().use { rs -> rs.next() }
+                        if (isDuplicate) continue
+                        insert.setString(1, request.sourceId); insert.setString(2, request.bookUrl)
+                        insert.setString(3, request.name); insert.setString(4, newChapterUrl)
+                        insert.setInt(5, match.index); insert.setInt(6, note.startOffset)
+                        insert.setInt(7, note.endOffset); insert.setString(8, note.excerpt)
+                        insert.setString(9, note.note); insert.setInt(10, if (note.bookmark) 1 else 0)
+                        insert.setString(11, note.paragraphAnchor); insert.setInt(12, note.positionVersion)
+                        // 位置不可信时不搬 checksum：它会让阅读器「精确」跳到错误段落。
+                        insert.setString(13, if (match.trustworthy) note.positionChecksum else null)
+                        insert.setLong(14, note.createdAt); insert.setLong(15, now)
+                        insert.setInt(16, if (stale) 1 else 0)
+                        insert.executeUpdate()
+                        notesMigrated++
+                        if (stale) notesStale++
+                    }
+                }
+            }
+        }
         // 换源沿用同一个 work_id：身份桥从旧键迁到新键，读者看到的书还是"同一本"。
         // 旧键没映射（老库/迁移前）则退化给新键建独立作品。同一事务内完成。
         ContentIdentityMigration.remapIdentity(db, oldSourceId, oldBookUrl, request.sourceId, request.bookUrl, request.name, request.author)
         val orphan = oldCover?.takeIf { value -> value != newCoverKey && db.prepareStatement("select 1 from book_shelf where cover_key=?").use { it.setString(1, value); !it.executeQuery().next() } }
         orphan?.let { value -> db.prepareStatement("delete from cover_cache where cache_key=?").use { it.setString(1, value); it.executeUpdate() } }
-        getBookshelf(db, request.sourceId, request.bookUrl)!! to orphan
+        ShelfSwitchMigration(
+            item = getBookshelf(db, request.sourceId, request.bookUrl)!!,
+            orphanCoverKey = orphan,
+            mapping = SourceSwitchMapping(
+                total = tocMatch.total,
+                exact = tocMatch.exact,
+                high = tocMatch.high,
+                medium = tocMatch.medium,
+                low = tocMatch.low,
+                unmatched = tocMatch.unmatched,
+            ),
+            notes = SourceSwitchNotes(migrated = notesMigrated, stale = notesStale),
+            archive = archive,
+        )
     } catch (error: Throwable) { throw error } finally {  }
 }
+
+/** 换源前抓下来的旧书架行（归档与封面继承都要）。 */
+private data class OldShelfRow(
+    val coverKey: String?,
+    val alternateSourcesJson: String?,
+    val groupId: Int?,
+    val name: String?,
+    val author: String?,
+    val tocUrl: String?,
+)
 
 /** 记一条「用户主动删了这本书」的墓碑（备份导入据此别再把它复活）。 */
 private fun recordShelfTombstone(db: java.sql.Connection, sourceId: String, bookUrl: String) {

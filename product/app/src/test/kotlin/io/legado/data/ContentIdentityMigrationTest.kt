@@ -344,7 +344,8 @@ class ContentIdentityMigrationTest {
 
             migrateToV3(db)
 
-            assertEquals(SchemaVersion.TARGET, SchemaVersion.current(db))
+            // 这个用例只管到 v3 为止：终点写死 3，别绑 SchemaVersion.TARGET（后面还会长到 v4/v5…）。
+            assertEquals(3, SchemaVersion.current(db))
             assertEquals("每个来源都应成为独立作品", 2L, db.countOf("work"))
             assertEquals("内容载体不增不减", 2L, db.countOf("content_item"))
             assertEquals("来源桥不增不减", 2L, db.countOf("source_entry"))

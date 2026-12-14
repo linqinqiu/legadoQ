@@ -1981,6 +1981,55 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
   background: color-mix(in srgb, var(--accent-soft) 30%, var(--surface));
 }
+/* 换源影响面：换源会删掉本源的笔记 / 书签 / 进度，先红着说清楚，别让用户一点就没了。 */
+.switch-impact {
+  display: flex;
+  gap: 10px;
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.switch-impact.danger {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+.switch-impact > svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.switch-impact.danger > svg { color: var(--danger); }
+.switch-impact-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.switch-impact-body p { margin: 0; }
+.switch-impact-body ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 1px;
+}
+.switch-impact-body strong { color: var(--danger); }
+.switch-impact-body small { color: var(--muted); }
+.candidate-warning {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger);
+}
+.switch-btn.confirm {
+  background: var(--danger-solid);
+  border-color: var(--danger-solid);
+  color: var(--on-danger);
+}
 .candidate-main {
   display: grid;
   gap: 3px;

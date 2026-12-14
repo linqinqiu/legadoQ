@@ -379,6 +379,61 @@ class CompatGoldenTest {
         assertEquals("正文应逐字符与金标准一致", expected, result.content)
     }
 
+    /**
+     * 真实书源里很常见的一类：章节页只是壳子，正文由 `ruleContent` 的 JS 用 `java.ajax` 去 JSON 接口取。
+     *
+     * 这条钉两个东西：① 离线装具的 `offlineRunner` 能喂「首屏 + 接口」两条路由（JS 里的二次抓取走的是
+     * 同一个 fetch 端口，不会被当成外网泄漏）；② 二次抓到的字符串原样成为本章正文，不被首屏 HTML 污染。
+     */
+    @Test
+    fun `content 链路：JS 规则用 java ajax 二次抓取正文（L1）`() {
+        val dir = "rule-golden/js-ajax-fetch"
+        val source = h.fixture("$dir/source.json")
+        val runner = h.offlineRunner(
+            mapOf(
+                "https://ajax.example/c/1" to h.fixture("$dir/page.html"),
+                "https://ajax.example/api/ch1.json" to h.fixture("$dir/ch1.json"),
+            ),
+        )
+
+        val result = runner.content(source, "https://ajax.example/c/1")
+
+        assertEquals("二次抓到的正文应原样成为本章正文", h.fixture("$dir/expected.txt"), result.content)
+    }
+
+    /**
+     * 声明式书源（`@css:` 显式前缀 + 相对链接）走完详情→目录→正文三条链路。
+     *
+     * 语料里之前只有裸 CSS 与 JSON 两族；这一条把「显式前缀 + 相对 href 必须解析成绝对地址」钉住，
+     * 因为下游目录缓存、章节去重全按绝对 URL 认章。
+     */
+    @Test
+    fun `声明式 CSS 前缀书源详情目录正文全链路（L2）`() {
+        val dir = "rule-golden/declarative-css"
+        val source = h.fixture("$dir/source.json")
+        val runner = h.offlineRunner(
+            mapOf(
+                "https://declarative.example/book/1" to h.fixture("$dir/details.html"),
+                "https://declarative.example/toc.html" to h.fixture("$dir/toc.html"),
+                "https://declarative.example/c/1.html" to h.fixture("$dir/content.html"),
+            ),
+        )
+
+        val details = runner.details(source, "https://declarative.example/book/1")
+        assertEquals("书名", "诛仙前传", details.name)
+        assertEquals("作者", "萧鼎", details.author)
+        assertEquals("目录地址应解析成绝对 URL", "https://declarative.example/toc.html", details.tocUrl)
+
+        val chapters = runner.chapters(source, details.tocUrl)
+        assertEquals("章节数", 2, chapters.size)
+        assertEquals("首章标题", "第1章 草庙村", chapters[0].title)
+        assertEquals("首章地址应解析成绝对 URL", "https://declarative.example/c/1.html", chapters[0].url)
+
+        val content = runner.content(source, chapters[0].url)
+        assertTrue("正文应含首段，实际：${content.content}", content.content.contains("草庙村是一个宁静的小村庄"))
+        assertFalse("正文不应残留标签，实际：${content.content}", content.content.contains("<p>"))
+    }
+
     @Test
     fun `rss 链路：列表与字段提取（L2）`() {
         val dir = "rule-golden/rss-articles"

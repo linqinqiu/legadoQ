@@ -15,6 +15,7 @@ import io.legado.cache.CachedCover
 import io.legado.data.Database
 import io.legado.data.beginBookCache
 import io.legado.data.cacheBookContent
+import io.legado.data.cachedChapterMeta
 import io.legado.data.cachedChapterUrls
 import io.legado.data.cachedContent
 import io.legado.data.coverContentType
@@ -129,7 +130,7 @@ class DatabaseTest {
             assertEquals("alt-source-2", shelf.alternateSources[1].sourceId)
 
             // Switch source to alt1
-            val switched = database.switchBookshelf("main-source", "https://main.com/book", BookshelfWriteRequest("alt-source-1", "https://alt1.com/book", "测试书", "测试作者", "toc"), null).first
+            val switched = database.switchBookshelf("main-source", "https://main.com/book", BookshelfWriteRequest("alt-source-1", "https://alt1.com/book", "测试书", "测试作者", "toc"), null).item
             assertEquals("alt-source-1", switched.sourceId)
             val altSourceIds = switched.alternateSources.map { it.sourceId }
             assertTrue(altSourceIds.contains("main-source"))
@@ -371,6 +372,33 @@ class DatabaseTest {
     }
 
     @Test
+    fun `cached chapter keeps raw content and pipeline version`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path); database.initialize()
+            // 书源章节：原文 + 净化版本一起落库，读回时三个字段都在。
+            database.cacheBookContent(
+                "source", "book", "chapter",
+                ChapterContent("第一章", "净化后正文"),
+                raw = "原文正文",
+                version = "sha256-128:v1",
+            )
+            val meta = database.cachedChapterMeta("source", "book", "chapter")!!
+            assertEquals("净化后正文", meta.content)
+            assertEquals("原文正文", meta.rawContent)
+            assertEquals("sha256-128:v1", meta.contentVersion)
+            assertEquals("净化后正文", database.cachedContent("source", "book", "chapter")!!.content)
+
+            // 媒体/无原文章节覆盖写：旧原文必须清掉，否则重算会拿旧原文配新正文。
+            database.cacheBookContent("source", "book", "chapter", ChapterContent("第一章", "https://cdn.test/a.m4a"))
+            val overwritten = database.cachedChapterMeta("source", "book", "chapter")!!
+            assertEquals(null, overwritten.rawContent)
+            assertEquals(null, overwritten.contentVersion)
+            database.close()
+        } finally { Files.deleteIfExists(java.nio.file.Path.of(path)) }
+    }
+
+    @Test
     fun `switching a shelf source clears old cached data`() {
         val path = temporaryDatabase()
         try {
@@ -379,11 +407,13 @@ class DatabaseTest {
             database.saveProgress(ReadingProgress("old", "old-book", "chapter", 2))
             database.cacheBookContent("old", "old-book", "chapter", ChapterContent(content = "旧缓存"))
 
-            val result = database.switchBookshelf("old", "old-book", BookshelfWriteRequest("new", "new-book", "书名", "作者", "new-toc"), null).first
-
+            val result = database.switchBookshelf("old", "old-book", BookshelfWriteRequest("new", "new-book", "书名", "作者", "new-toc"), null).item
+            
             assertEquals("new", result.sourceId)
             assertEquals("new-book", result.bookUrl)
+            // 进度不再随旧键消失：它被搬到新键（P0-1），旧键读不到只是因为它已经迁走。
             assertEquals(null, database.getProgress("old", "old-book"))
+            assertNotNull(database.getProgress("new", "new-book"))
             assertEquals(null, database.cachedContent("old", "old-book", "chapter"))
             assertEquals(1, database.listBookshelf().size)
             database.close()
@@ -836,4 +866,3 @@ class DatabaseTest {
 
     private fun temporaryDatabase(): String = Files.createTempFile("legado-test", ".sqlite").toString()
 }
-
