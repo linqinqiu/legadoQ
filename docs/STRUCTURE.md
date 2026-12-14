@@ -52,6 +52,8 @@
 | `<仓库外>/legado-out/upstream` | HapeLee/legado-with-MD3 参照浅克隆 |
 | `<备份目录>/qingyue-2026-10-19` | v0.1.0 旧包与清理备份 |
 
+> 2026-12-15 起研发看板独立为**仓外仓** `<仓库外>/devhub`（不在 `legado-out` 内）：从本仓 `devhub/` 迁出，独立构建、独立数据、端口 1235；任务/证据/风险/决策只存指针，正文仍以本仓 git 为准。
+
 > 2026-10-25 已清理的旧物（不再存在，勿再引用）：`legado-out` 外的旧发布包 `release-v0.8.1`/`qingyue-dist-v0.8.2`、旧构建 `assets/dist/qingyue-0.8.1`、`refs/md3`（与 `upstream` 重复的副本）。
 
 ## 新增文件放哪里

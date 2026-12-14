@@ -1,9 +1,0 @@
-# 构建产物与本地数据
-build/
-.gradle/
-web/node_modules/
-web/dist/
-data/
-*.db
-*.db-wal
-*.db-shm
