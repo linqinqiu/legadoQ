@@ -43,6 +43,12 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
   assert.match(loadEffect, /fetchContent\(chapter\.url, controller\.signal\)/, '主加载要复用 fetchContent，并把可中止的 signal 交下去（R3）')
   const preloadBody = hook.slice(hook.indexOf('const preload ='), hook.indexOf('const preloadNextChapter'))
   assert.doesNotMatch(preloadBody, /api\.content\(/, 'preload 不得绕过 fetchContent 直发请求')
+  // R3 尾巴：预取是「这一本书这一代」的后台流量，换书/关阅读器要一起掐掉。
+  assert.match(preloadBody, /fetchContent\(target\.url, preloadAbortRef\.current\?\.signal\)/,
+    '预取要把代际 signal 交给 fetchContent')
+  assert.match(hook, /useEffect\(\(\) => \{[\s\S]{0,200}preloadAbortRef\.current\?\.abort\(\)/,
+    '换书/卸载要中止上一代预取')
+  assert.match(hook, /preloadAbortRef\.current = new AbortController\(\)/, '每一代新的预取控制器')
   assert.equal(
     (screen.match(/await fetchContent\(/g) ?? []).length,
     2,

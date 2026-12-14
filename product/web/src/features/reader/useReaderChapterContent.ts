@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Chapter } from '../../lib/api'
 import {
   ChapterContentCache,
@@ -67,6 +67,20 @@ export function useReaderChapterContent({
   }
 
   /**
+   * 预取请求的「代际」控制器：换书/换源或关闭阅读器时中止上一代预取。
+   * 主加载另有自己的 controller（useLayoutEffect），这里只收后台预取，两者互不连累。
+   */
+  const preloadAbortRef = useRef<AbortController | null>(null)
+  useEffect(() => {
+    preloadAbortRef.current?.abort()
+    preloadAbortRef.current = new AbortController()
+    return () => {
+      preloadAbortRef.current?.abort()
+      preloadAbortRef.current = null
+    }
+  }, [sourceId, bookUrl])
+
+  /**
    * 单一正文获取口（R3）——缓存命中直接回、同身份在飞复用同一个 Promise，
    * 否则发起请求并写预载缓存。续接窗口、向前接章、预取三条路径都走这里，
    * 消除"同一章被请求两次"（hook 的 preload 已在飞时，续接窗口不再另发一次）。
@@ -82,7 +96,8 @@ export function useReaderChapterContent({
     while (j >= 0 && j < chapters.length && (chapters[j].isVolume || !chapters[j].url)) j += step
     const target = chapters[j]
     if (!target || !target.url) return
-    void fetchContent(target.url)
+    // 预取属于「这一本书的这一代」后台流量：换书/关阅读器就一起掐掉，别让它在切走后继续占连接。
+    void fetchContent(target.url, preloadAbortRef.current?.signal)
   }, [chapters, fetchContent])
 
   const preloadNextChapter = useCallback((index: number) => preload(index, 1), [preload])
