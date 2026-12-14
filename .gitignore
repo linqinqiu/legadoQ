@@ -75,3 +75,5 @@ agent-profiles.json
 /.tmp-*/
 # 仓库根 node_modules（仅 .vite 缓存；嵌套由 product/web/.gitignore 覆盖）
 /node_modules/
+
+.p0-tmp/
