@@ -422,6 +422,32 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   .settings-row { padding: 14px 16px; }
 }
 
+/* 订阅 / 发现：与其它页同一条内容轴（34/32/80），页名同样交给顶栏。 */
+@media (min-width: 860px) {
+  .rss-page,
+  .explore-page {
+    width: 100%;
+    max-width: var(--rd-content-max);
+    padding: 34px 32px 80px;
+    margin: 0 auto;
+    gap: 24px;
+  }
+  .rss-page > .page-title,
+  .explore-page > .page-title {
+    padding: 0;
+    border: 0;
+  }
+  .rss-page > .page-title > div > h1,
+  .rss-page > .page-title > div > p,
+  .explore-page > .page-title > div > h1,
+  .explore-page > .page-title > div > p { display: none; }
+
+  /* 书源页的编辑器侧也有一个 .page-title：只藏标题与说明，右侧动作按钮保留。 */
+  .sources-page .page-title > div > h1,
+  .sources-page .page-title > div > p { display: none; }
+  .sources-page .page-title { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+}
+
 /* ---------- 7. 细节 ---------- */
 
 /* 滚动条：细、灰、悬停才明显（Windows 默认那条宽得像边框）。 */
