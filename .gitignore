@@ -70,3 +70,8 @@ agent-profiles.json
 # 目录本身与闸门说明入库，其余草稿一律忽略（防止未定稿 md 散落到 docs 根或 product/docs）
 /docs/.scratch/*
 !/docs/.scratch/README.md
+
+# 2026-12-15 P3-A：探测/临时 worktree 目录（含 .tmp-probe 及其注册 worktree，81.8MB）
+/.tmp-*/
+# 仓库根 node_modules（仅 .vite 缓存；嵌套由 product/web/.gitignore 覆盖）
+/node_modules/

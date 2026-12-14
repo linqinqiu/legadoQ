@@ -10,6 +10,11 @@
 - `version-log-governance.md` — 版本与变更日志治理
 - `plugins/plugin-framework.md` — 已废弃的插件框架设计（2026-11-14 从 `product/docs/` 归档；开头有逐项核对表：文中路径与端点数全部过期，扩展点已搬进 `ai/`）
 - `plugins/plugin-development-guide.md` — 已废弃的插件开发教程（同上；示例代码里的 `io.legado.plugin.*` 类型已不存在，照抄编译不过）
+- `AGENTS-2026-12-14.md` — 原根 `AGENTS.md` 全文（2026-12-14 整套 AI 规则作废后归档）
+- `CLAUDE-2026-12-14.md` / `GEMINI-2026-12-14.md` / `cursorrules-2026-12-14.md` — 原根三份精简入口副本（同上）
+- `protocol-template-2026-12-14.md` — 原 `scripts/protocol-template.md`（三份入口的单一源模板，生成脚本已删）
+- `code-explorer-2026-12-14.md` — 原 `.codebuddy/agents/code-explorer.md`（探索子代理定义）
+- `codex-review-prompt-2026-12-14.md` — 原 `.github/codex/prompts/review.md`（审查提示词）
 
 > 合并规则：同主题的历史快照按「原文拼接、H1 降级为分节」合并，内容不删只归类；每份开头标明「历史快照、数字以 facts.md 为准」。
 

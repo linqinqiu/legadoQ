@@ -102,8 +102,7 @@
 根目录只放仓库级元信息，不放研究与日志：
 
 - [README.md](../README.md) — 项目介绍与上手
-- [AGENTS.md](../AGENTS.md) — AI 协作纪律与任务→位置速查
-- [CLAUDE.md](../CLAUDE.md) / [GEMINI.md](../GEMINI.md) — 其它工具的入口副本
+- [AGENTS.md](archive/AGENTS-2026-12-14.md) — AI 规则文档（2026-12-14 起全部作废，仅留档；同目录另有 `CLAUDE.md` / `GEMINI.md` / `.cursorrules` / `protocol-template.md` 归档副本）
 - [CHANGELOG.md](../CHANGELOG.md) — 指向 `product/CHANGELOG.md`
 - [RELEASES.md](../RELEASES.md) / [RELEASING.md](../RELEASING.md) — 发布记录与流程
 - [NOTICE.md](../NOTICE.md) — 第三方与参照项目声明

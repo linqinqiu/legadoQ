@@ -39,7 +39,7 @@
 | `scripts/` | `start` / `stop` 包装，委托 `product` | 旧内嵌模式启动脚本 |
 | `product/logs/` | 1234 运行日志 | 需要提交的文件 |
 
-> **库内轻量归档例外**：`docs/archive/` 是原则 4「历史资料出库」的例外——体积小（<1MB）、AGENTS.md 将其列为禁读区，允许留在库内；大体量历史资料仍按原则 4 放仓库外 `legado-out/assets/archive`。
+> **库内轻量归档例外**：`docs/archive/` 是原则 4「历史资料出库」的例外——体积小（<1MB）、仍按禁读区对待（原 `AGENTS.md` 已作废归档，口径保留），允许留在库内；大体量历史资料仍按原则 4 放仓库外 `legado-out/assets/archive`。
 
 ## 仓库外目录（统一在 `<仓库外>/legado-out/` 下）
 
@@ -72,7 +72,7 @@
 - 不在根目录新建第二套前端或第二套后端。
 - 不把 `release/`、`refs/`、数据库、JRE、node_modules 加回 git。
 - 不手工改 `product/app/build/libs/` 里的 jar 而不重新构建。
-- 不执行 `git clean -fd` / `git reset --hard`；要清本地可再生产物用 `scripts/clean-local.sh`（Windows 用 `scripts/clean-local.cmd`）——它只删 gitignored 产物、过期 worktree 只删工作目录（保留分支 ref），且**绝不碰 `product/data`（书库）与仓库外的 `legado-out/legado-releases`**。
+- 不执行 `git clean -fd` / `git reset --hard`；要清本地可再生产物用 `scripts/clean-local.sh`（Windows 用 `scripts/clean-local.cmd`）——它只删 gitignored 产物、过期 worktree 只删工作目录（保留分支 ref），且**绝不碰 `product/data`（书库）与仓库外的 `E:\legado-out\`（发行产物/备份出库根目录）**。
 
 ## 版本与入口
 

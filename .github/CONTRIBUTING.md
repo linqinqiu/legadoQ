@@ -43,8 +43,9 @@ cd product && ./gradlew :app:test      # 后端全量（勿与前端测试并发
 ```
 
 构建顺序（先停、再建、再起）与 fatJar/前端一致性守卫的详细说明见
-[`product/CONTRIBUTING.md`](../product/CONTRIBUTING.md)。使用 AI 辅助开发时，
-先读根目录 `AGENTS.md` 的仓库纪律与任务→位置速查表。
+[`product/CONTRIBUTING.md`](../product/CONTRIBUTING.md)。2026-12-14 起，原根目录
+`AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `.cursorrules` 等 AI 规则文档已全部作废并移入
+`docs/archive/`（仅留档）；新体系落地前以仓库代码与本仓 `docs/` 为准。
 
 ## 提交规范
 

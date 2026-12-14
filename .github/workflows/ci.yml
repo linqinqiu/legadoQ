@@ -101,5 +101,5 @@ jobs:
         run: npm --prefix web test
 
   # 本 workflow 保持后端/前端快反馈，不复制发布链的重任务。
-  # protocol/API/changelog/version/delivery 契约集中在 build-jar.yml 的 quality，
+  # API/changelog/version/delivery 契约集中在 build-jar.yml 的 quality，
   # build → desktop → release 由 needs 串住；contract.yml 的独立检查不替代这条发布 DAG。

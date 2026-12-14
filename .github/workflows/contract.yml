@@ -130,13 +130,6 @@ jobs:
       - name: 核对 API-REFERENCE 是最新生成结果
         run: node scripts/gen-api-reference.mjs --check
 
-      # CLAUDE.md / GEMINI.md / .cursorrules 三份入口由 scripts/protocol-template.md 生成，
-      # 手动改其中一份就会漂（不同工具拿到不同规则）。这里钉死三份与模板逐字节一致。
-      # 三份入口与模板比对；注意本 workflow 的 run 步骤在 product/ 下执行，
-      # 而 protocol.mjs 在仓库根 scripts/，故用 ../scripts（此前写成 scripts/ 导致 MODULE_NOT_FOUND，doc-gate 恒红）。
-      - name: 核对 AI 协议入口与模板不漂
-        run: node ../scripts/protocol.mjs --check
-
   structure-gate:
     # 本 job 现在跑两道门禁（目录深度 + 文档卫生）。**job 名故意不改**：GitHub 的
     # required status check 按 job 名精确匹配，改名等于让已锁定的必过项永远等不到。

@@ -18,8 +18,8 @@ name: Build legadoQ JAR
 # build（Linux，跑测试出 jar）→ desktop（Windows，jlink + jpackage 出免安装包）→
 # release（Linux，拼正文、传三个资产）。桌面包没出来就不发版，正文也不会说"不用装 Java"。
 #
-# 2026-11-24：发布链前面加轻量 quality（Node 22，不装依赖）：protocol/API/changelog/version/
-# delivery/脚本用例六道契约先过，build 才开始；release 显式依赖 quality，不能靠别的工作流并行变绿。
+# 2026-11-24：发布链前面加轻量 quality（Node 22，不装依赖）：API/changelog/version/
+# delivery/脚本用例五道契约先过，build 才开始；release 显式依赖 quality，不能靠别的工作流并行变绿。
 on:
   push:
     branches: [main, master]
@@ -65,12 +65,11 @@ jobs:
         with:
           node-version: '22'
 
-      # 六道门禁都只用 Node 标准库/仓库脚本，不安装前后端依赖，也不构建产物。
-      # 显式回到仓库根：根 protocol:check 不在 product/，其余命令用 --prefix 保持口径。
+      # 五道门禁都只用 Node 标准库/仓库脚本，不安装前后端依赖，也不构建产物。
+      # 显式回到仓库根，其余命令用 --prefix 保持口径。
       - name: Run Release Quality Gates
         working-directory: .
         run: |
-          npm run protocol:check
           npm --prefix product run docs:api-check
           npm --prefix product run changelog:check
           npm --prefix product run version:check
