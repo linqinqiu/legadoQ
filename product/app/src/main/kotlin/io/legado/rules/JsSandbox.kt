@@ -42,6 +42,11 @@ data class JsExecutionContext(
      * 是最容易把源打封的路径。
      */
     val concurrentRate: String? = null,
+    /**
+     * 书源顶层 `enabledCookieJar`（缺省 true）。false 时这趟 `java.ajax` / `java.connect` /
+     * `java.getStrResponse` 抓取不自动带库内 Cookie，也不把 Set-Cookie 落库。
+     */
+    val enabledCookieJar: Boolean = true,
     val initialLoginInfo: MutableMap<String, String> = mutableMapOf(),
     val isLongClick: Boolean = false,
     val toastMessages: MutableList<String> = mutableListOf(),
@@ -362,7 +367,7 @@ class JsSandbox(
                 override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any?>): Any {
                     val url = args.firstOrNull()?.toString() ?: return ""
                     return runCatching {
-                        runner?.fetch(reloadFetchUrl(url), execContext?.sourceId, execContext?.database) ?: ""
+                        runner?.fetch(reloadFetchUrl(url), execContext?.sourceId, execContext?.database, useCookieJar = execContext?.enabledCookieJar ?: true) ?: ""
                     }.getOrDefault("")
                 }
             })
@@ -510,7 +515,7 @@ class JsSandbox(
             val url = (element as JsonPrimitive).content.trim()
             // 上游只下载绝对地址；其余的键（说明文字之类）跳过。
             if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) continue
-            val js = remoteJsLibCache[url] ?: runner?.fetch(reloadFetchUrl(url), execContext?.sourceId, execContext?.database)
+            val js = remoteJsLibCache[url] ?: runner?.fetch(reloadFetchUrl(url), execContext?.sourceId, execContext?.database, useCookieJar = execContext?.enabledCookieJar ?: true)
                 ?.also {
                     if (remoteJsLibCache.size >= MAX_REMOTE_JS_LIB) remoteJsLibCache.clear()
                     remoteJsLibCache[url] = it
@@ -1223,7 +1228,7 @@ class JsSandbox(
                 // 上游 AnalyzeRule.ajax 把异常收成 stackTrace 字符串再交给脚本（脚本自己 JSON.parse 失败后会走
                 // 自己的错误提示）。Java 异常直接穿过 Rhino 会让 `catch (e) { '…' + e }` 变成
                 // ClassCastException 文案，登录界面只剩「服务器错误」都算好的。
-                return runCatching { runner?.fetch(url, execContext?.sourceId, execContext?.database) ?: "" }
+                return runCatching { runner?.fetch(url, execContext?.sourceId, execContext?.database, useCookieJar = execContext?.enabledCookieJar ?: true) ?: "" }
                     .getOrElse { fetchFailureText(it) }
             }
         })
@@ -1242,7 +1247,7 @@ class JsSandbox(
                 val fetched = urls.map { url ->
                     ajaxAllPool.submit(java.util.concurrent.Callable {
                         runCatching {
-                            runner?.fetchResponse(url = url, sourceId = sourceId, database = db, concurrentRate = rate)
+                            runner?.fetchResponse(url = url, sourceId = sourceId, database = db, concurrentRate = rate, useCookieJar = execContext?.enabledCookieJar ?: true)
                         }.getOrElse { RuleRunner.Fetched(url, fetchFailureText(it), 0, emptyMap()) }
                             ?: RuleRunner.Fetched(url, "", 0, emptyMap())
                     })
@@ -1270,6 +1275,7 @@ class JsSandbox(
                         body = body,
                         sourceId = execContext?.sourceId,
                         concurrentRate = execContext?.concurrentRate,
+                        useCookieJar = execContext?.enabledCookieJar ?: true,
                     )
                 }.getOrElse { RuleRunner.Fetched(url, fetchFailureText(it), 0, emptyMap()) }
                     ?: RuleRunner.Fetched(url, "", 0, emptyMap())
@@ -1292,6 +1298,7 @@ class JsSandbox(
                             headers = headers,
                             sourceId = execContext?.sourceId,
                             concurrentRate = execContext?.concurrentRate,
+                            useCookieJar = execContext?.enabledCookieJar ?: true,
                         )
                     }.getOrElse { RuleRunner.Fetched(first, fetchFailureText(it), 0, emptyMap()) }
                     return responseView(cx, scope, fetched ?: RuleRunner.Fetched(first, "", 0, emptyMap()))
@@ -1371,7 +1378,7 @@ class JsSandbox(
                     execContext?.browserCompleted == true -> {
                         execContext?.browserBody
                             ?: if (url.startsWith("http")) {
-                                runCatching { runner?.fetch(url, execContext?.sourceId, execContext?.database) }.getOrNull()
+                                runCatching { runner?.fetch(url, execContext?.sourceId, execContext?.database, useCookieJar = execContext?.enabledCookieJar ?: true) }.getOrNull()
                             } else null
                     }
                     // 书源自拼的设置页（data:text/html）：地址没法交给真浏览器，界面用 iframe 渲染。
@@ -1456,7 +1463,7 @@ class JsSandbox(
             val db = execContext?.database
             val cached = ScriptCache.get(sourceId, key, db)
             if (cached is CharSequence && cached.isNotBlank()) return cached.toString()
-            val body = runCatching { runner?.fetch(url, sourceId, db) }.getOrNull().orEmpty()
+            val body = runCatching { runner?.fetch(url, sourceId, db, useCookieJar = execContext?.enabledCookieJar ?: true) }.getOrNull().orEmpty()
             if (body.isNotBlank()) ScriptCache.put(sourceId, key, body, saveTime, db)
             return body
         }
@@ -1880,6 +1887,7 @@ class JsSandbox(
                         headers = headers,
                         sourceId = execContext?.sourceId,
                         concurrentRate = execContext?.concurrentRate,
+                        useCookieJar = execContext?.enabledCookieJar ?: true,
                     )
                 }.getOrElse {
                     // 与 ajax/get/post 同一个口径：只递一句人话（见 fetchFailureText 的注释）。
@@ -1905,6 +1913,7 @@ class JsSandbox(
                         headers = headers,
                         sourceId = execContext?.sourceId,
                         concurrentRate = execContext?.concurrentRate,
+                        useCookieJar = execContext?.enabledCookieJar ?: true,
                     )?.copy(body = "")
                 }.getOrNull() ?: RuleRunner.Fetched(url, "", 0, emptyMap())
                 return responseView(cx, scope, fetched)

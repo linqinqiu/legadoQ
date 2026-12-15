@@ -196,7 +196,7 @@ class RuleRunner(
             // 搜索永远只取第一页，但**页码要显式给**：`<a,b,c>` 那一段没有页码就不展开（本机 50 份源的
             // searchUrl 用这个写法），实测语料里另有 2,644 条栏目地址用它，不给页码等于留一串尖括号在网址里。
             val rendered = renderUrl(urlTemplate, keyword, sourceUrl, page = 1, expandScripts = false).absolute(sourceUrl)
-            return fetchUrl(rendered, mergedOptions, keyword, sourceUrl, database, source.string("concurrentRate"))
+            return fetchUrl(rendered, mergedOptions, keyword, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
         }
 
         override fun parseSearchItems(
@@ -320,7 +320,7 @@ class RuleRunner(
             val analyzed = applyUrlScripts(resolved, "", page, sourceUrl)
             val (path, options) = splitUrlOptions(analyzed)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            val body = fetchUrl(renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl), mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+            val body = fetchUrl(renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl), mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
             /*
              * `ruleExplore` 常常**存在但是空的**：实测全库 5,574 个源里 2,857 个的
              * `ruleExplore.bookList` 是空串，其中 2,828 个的 `ruleSearch.bookList` 可用。
@@ -368,7 +368,7 @@ class RuleRunner(
             val (path, options) = splitUrlOptions(analyzed)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
             val pageUrl = renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl)
-            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
             if (rawListRule.isNullOrBlank()) {
                 val feed = RssFeedParser.parse(body, sourceUrl)
                     ?: throw RuleExecutionException("该订阅源没有配置 ruleArticles，返回的也不是标准 RSS/Atom feed，服务端无法解析列表")
@@ -424,7 +424,7 @@ class RuleRunner(
             val (path, options) = splitUrlOptions(analyzed)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
             val pageUrl = renderUrl(path, "", sourceUrl, page, expandScripts = false).absolute(sourceUrl)
-            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+            val body = fetchUrl(pageUrl, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
             val reverse = rawListRule.startsWith("-")
             val listRule = stripListPrefixMarkers(rawListRule.removePrefix("-"))
             val nodes = if (isJsRule(listRule)) jsListNodes(NodeValue.document(body), listRule, body, pageUrl) else nodeSelection.nodes(body, listRule)
@@ -480,7 +480,7 @@ class RuleRunner(
         return jsSandbox.withSourceContext(sourceContext(source, sourceUrl)) {
             val (path, options) = splitUrlOptions(link)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
             val root = NodeValue.document(body)
             val text = root.value(ruleContent, jsSandbox, body, link)?.preserveContentImages(link)?.cleanContent().orEmpty()
             if (text.isBlank()) {
@@ -511,7 +511,7 @@ class RuleRunner(
             val rendered = renderUrl(urlRule, keyword, sourceUrl, page = null)
             val (path, options) = splitUrlOptions(rendered)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, keyword, sourceUrl.ifEmpty { null }, database, source.string("concurrentRate"))
+            val body = fetchUrl(path.absolute(sourceUrl), mergedOptions, keyword, sourceUrl.ifEmpty { null }, database, source.string("concurrentRate"), source.cookieJarEnabled())
             val root = NodeValue.document(body)
             root.value(showRule, jsSandbox, body, path)
                 ?.preserveContentImages(path)
@@ -569,6 +569,7 @@ class RuleRunner(
             ruleContent = source["ruleContent"] as? JsonObject,
             database = database,
             concurrentRate = source.string("concurrentRate"),
+            enabledCookieJar = source.cookieJarEnabled(),
             jsLib = source.string("jsLib")?.takeIf { it.isNotBlank() },
             loginScript = loginScript(source),
             loginUrl = source.string("loginUrl"),
@@ -686,7 +687,7 @@ class RuleRunner(
         } else {
             val (url, options) = splitUrlOptions(bookUrl)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+            body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
             baseDoc = NodeValue.document(body)
         }
 
@@ -1021,7 +1022,7 @@ class RuleRunner(
         } else {
             val (url, options) = splitUrlOptions(pageUrl)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-            body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+            body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
             val baseDoc = NodeValue.document(body)
             chapterNodes = if (isJsRule(listRule)) jsListNodes(baseDoc, listRule, body, pageUrl) else nodeSelection.nodes(body, listRule)
         }
@@ -1317,7 +1318,7 @@ class RuleRunner(
         if (dataPayload != null) return NodeValue.json(dataPayload).also { it.seedVariables(vars) } to dataPayload
         val (url, options) = splitUrlOptions(pageUrl)
         val mergedOptions = mergeOptions(parseSourceHeaders(source), options)
-        val body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"))
+        val body = fetchUrl(url, mergedOptions, null, sourceUrl, database, source.string("concurrentRate"), source.cookieJarEnabled())
         return NodeValue.document(body).also { it.seedVariables(vars) } to body
     }
 
@@ -1341,10 +1342,12 @@ class RuleRunner(
         sourceId: String? = null,
         database: PortBundle? = null,
         concurrentRate: String? = null,
+        /** 书源 `enabledCookieJar`；false 时这趟不自动带/存库内 Cookie（见 [RuleHttp.effectiveHeaders]）。 */
+        useCookieJar: Boolean = true,
     ): String {
         val (cleanUrl, options) = splitUrlOptions(url)
         // 凭据（库内登录头 + 该域名的 Cookie 罐）由 buildRequest 按**每一跳的地址**合，这里不再预置
-        return fetchUrl(cleanUrl, options, null, sourceId, database ?: this.database, concurrentRate)
+        return fetchUrl(cleanUrl, options, null, sourceId, database ?: this.database, concurrentRate, useCookieJar)
     }
 
     /**
@@ -1376,6 +1379,8 @@ class RuleRunner(
         deadlineMs: Long? = null,
         /** 书源 `concurrentRate` 原值，语义同 [fetch]。 */
         concurrentRate: String? = null,
+        /** 书源 `enabledCookieJar`，语义同 [fetch]。 */
+        useCookieJar: Boolean = true,
     ): Fetched {
         val (cleanUrl, parsed) = splitUrlOptions(url)
         val verb = method.uppercase().takeIf { it == "POST" || it == "HEAD" } ?: "GET"
@@ -1386,7 +1391,7 @@ class RuleRunner(
             headers = parsed?.headers.orEmpty() + headers,
             body = body ?: parsed?.body,
         )
-        return fetchDetailed(cleanUrl, options, null, sourceId, database ?: this.database, deadlineMs, concurrentRate)
+        return fetchDetailed(cleanUrl, options, null, sourceId, database ?: this.database, deadlineMs, concurrentRate, useCookieJar)
     }
 
 
@@ -1480,7 +1485,8 @@ class RuleRunner(
         sourceId: String? = null,
         database: PortBundle? = null,
         concurrentRate: String? = null,
-    ): String = fetchDetailed(url, options, keyword, sourceId, database, null, concurrentRate).body
+        useCookieJar: Boolean = true,
+    ): String = fetchDetailed(url, options, keyword, sourceId, database, null, concurrentRate, useCookieJar).body
 
     /**
      * 一次抓取的完整结果。
@@ -1520,8 +1526,9 @@ class RuleRunner(
         database: PortBundle? = null,
         deadlineMs: Long? = null,
         concurrentRate: String? = null,
+        useCookieJar: Boolean = true,
     ): Fetched = Metrics.timed(STAGE_HTTP) {
-        fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate)
+        fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate, useCookieJar)
     }
 
     /**
@@ -1820,7 +1827,7 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
         try {
             context.optimizationLevel = -1; context.setClassShutter(ClassShutter { false })
             val scope = context.initSafeStandardObjects()
-            ScriptableObject.putProperty(scope, "java", ajaxFunction(scope))
+            ScriptableObject.putProperty(scope, "java", ajaxFunction(scope, source.cookieJarEnabled()))
             context.evaluateString(scope, script, "source.js", 1, null)
             val function = ScriptableObject.getProperty(scope, name) as? Function ?: return null
             val raw = function.call(context, scope, scope, args.map { toJsValue(it, scope) }.toTypedArray())
@@ -1837,10 +1844,11 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
         }
         finally { BoundedJs.exit() }
     }
-    private fun ajaxFunction(scope: Scriptable): NativeObject = NativeObject().also { api ->
+    private fun ajaxFunction(scope: Scriptable, useCookieJar: Boolean): NativeObject = NativeObject().also { api ->
         api.parentScope = scope
         ScriptableObject.putProperty(api, "ajax", object : BaseFunction() {
-            override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any?>): Any = runner.fetch(args.firstOrNull()?.toString() ?: throw RuleExecutionException("ajax 缺少 URL"))
+            override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any?>): Any =
+                runner.fetch(args.firstOrNull()?.toString() ?: throw RuleExecutionException("ajax 缺少 URL"), useCookieJar = useCookieJar)
         })
     }
     private fun toJsValue(value: Any?, scope: Scriptable): Any? = when (value) {

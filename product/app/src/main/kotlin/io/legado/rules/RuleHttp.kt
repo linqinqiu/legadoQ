@@ -8,6 +8,7 @@ import io.legado.rules.RuleRunner.UrlOptions
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import java.io.InputStream
 import java.net.URI
@@ -29,6 +30,27 @@ private val RESTRICTED_HEADERS = setOf("connection", "content-length", "expect",
 
 /** 单跳超时上限；`capToDeadline` 与 `fetchDetailedImpl` 共用。 */
 internal const val PER_HOP_TIMEOUT_MS = 20_000L
+
+/**
+ * 书源顶层 `enabledCookieJar`（上游 `BaseSource.enabledCookieJar`）。
+ *
+ * - 缺省 / JSON null / 无法解析：true —— 3,700+ 份没写这个字段的源行为不变。
+ * - 字面布尔 false、字符串 `"false"`、数字 0：false（对齐 Gson 对 Boolean 字段的宽松转换，
+ *   也与 `SourceCodec.boolean` 的容错口径一致）。
+ *
+ * 与 md3 的差异：上游 false 只关 OkHttp 的 CookieJar，`AnalyzeUrl.setCookie()` 仍会读应用
+ * CookieStore；本仓服务端只有库内一层 Cookie，故 false 时连这层的自动读写一起停（记录见
+ * `docs/sessions/2026-12-15-M2试点-书源Cookie隔离.md`）。登录头 `loginHeader` 与脚本显式
+ * `cookie.*` API 不受此开关影响。
+ */
+internal fun JsonObject.cookieJarEnabled(): Boolean {
+    val primitive = get("enabledCookieJar") as? JsonPrimitive ?: return true
+    primitive.booleanOrNull?.let { return it }
+    return when (primitive.contentOrNull?.trim()?.lowercase()) {
+        "false", "0" -> false
+        else -> true
+    }
+}
 
 /** 地址里剩下的 `{{…}}` 当 JS 表达式求值。 */
 internal val URL_VARIABLE_PATTERN = Regex("\\{\\{(.+?)}}")
@@ -182,12 +204,14 @@ internal fun RuleRunner.buildRequest(
     keyword: String?,
     sourceId: String?,
     db: PortBundle?,
+    /** 书源 `enabledCookieJar`（缺省 true）：false 时不自动带库内 Cookie（读侧见 [effectiveHeaders]）。 */
+    useCookieJar: Boolean = true,
 ): HttpRequest {
     validateTarget(initial)
     val builder = HttpRequest.newBuilder(initial)
         .timeout(Duration.ofSeconds(20))
         .header("Accept-Encoding", "gzip, deflate")
-    val headers = effectiveHeaders(initial, options, sourceId, db)
+    val headers = effectiveHeaders(initial, options, sourceId, db, useCookieJar)
     // 书源给了 User-Agent 就**别再加我们自己的**：`HttpRequest.Builder.header()` 是**追加**不是覆盖，
     // 两个 UA 会一起发出去，站点按第一个判 —— 懒人听书的详情接口因此返回空数据
     // （45 字节 `{"data":{}}`，搜索却照常出结果，极易误判成"书源坏了"）。
@@ -232,7 +256,14 @@ internal fun RuleRunner.buildRequest(
  * 优先级照上游 `AnalyzeUrl.setCookie()`：库内登录头 → 该域名的 Cookie 罐 → 本次 URL 自带的 options.headers。
  * Cookie 按键位合并而不是整串覆盖，否则临时 cookie 会把登录留下的其它键抹掉。
  */
-internal fun RuleRunner.effectiveHeaders(uri: URI, options: RuleRunner.UrlOptions?, sourceId: String?, db: PortBundle?): Map<String, String> {
+internal fun RuleRunner.effectiveHeaders(
+    uri: URI,
+    options: RuleRunner.UrlOptions?,
+    sourceId: String?,
+    db: PortBundle?,
+    /** 书源 `enabledCookieJar`：false 时不自动带库内该域名的 Cookie（`loginHeader` 不受影响）。 */
+    useCookieJar: Boolean = true,
+): Map<String, String> {
     val byKey = LinkedHashMap<String, Pair<String, String>>()
     fun put(name: String, value: String) {
         val key = name.lowercase()
@@ -244,7 +275,7 @@ internal fun RuleRunner.effectiveHeaders(uri: URI, options: RuleRunner.UrlOption
     }
     if (db != null && !sourceId.isNullOrBlank()) {
         parseHeaderJson(db.asLoginStateStore().getSourceLoginState(sourceId)?.loginHeader).forEach { (name, value) -> put(name, value) }
-        db.asCookieStore().getCookieForUrl(uri.toString())?.let { put("Cookie", it) }
+        if (useCookieJar) db.asCookieStore().getCookieForUrl(uri.toString())?.let { put("Cookie", it) }
     }
     options?.headers?.forEach { (name, value) -> put(name, value) }
     // 不能写成 apply { ... put(...) }：那个 put 会绑到上面那个局部 put 上，返回的表永远是空的
@@ -299,6 +330,8 @@ internal fun RuleRunner.fetchDetailedImpl(
     database: PortBundle? = null,
     deadlineMs: Long? = null,
     concurrentRate: String? = null,
+    /** 书源 `enabledCookieJar`（缺省 true）：false 时不自动保存这一趟的 Set-Cookie。 */
+    useCookieJar: Boolean = true,
 ): RuleRunner.Fetched {
     RuleIoCancellation.ensureActive()
     val originHost = runCatching { parseUri(url).host }.getOrNull()
@@ -317,7 +350,7 @@ internal fun RuleRunner.fetchDetailedImpl(
     }
     recordRateWait(rateWait, ok = true)
     val db = database ?: this.database
-    var request = buildRequest(parseUri(url), options, keyword, sourceId, db)
+    var request = buildRequest(parseUri(url), options, keyword, sourceId, db, useCookieJar)
     // 这一趟（跟随重定向的每一跳）收到的 Set-Cookie 原文，最后一起交给响应对象：
     // 上游 Jsoup 的 Connection.Response 就是这个口径 —— 重定向那一跳给的 Cookie，落地时照样能读。
     val cookieJarTrace = mutableListOf<String>()
@@ -352,7 +385,7 @@ internal fun RuleRunner.fetchDetailedImpl(
         }
         val setCookies = response.headers().allValues("set-cookie")
         cookieJarTrace += setCookies
-        if (setCookies.isNotEmpty() && db != null && !sourceId.isNullOrBlank()) {
+        if (useCookieJar && setCookies.isNotEmpty() && db != null && !sourceId.isNullOrBlank()) {
             // 用「当前这一跳」的地址归档：重定向后落地的域名与入口域名可以完全不同，
             // 按入口地址存会把 A 站的 Cookie 发给 B 站。
             val cookieUrl = request.uri().toString()
@@ -441,9 +474,8 @@ internal fun RuleRunner.fetchDetailedImpl(
                 opts
             }
         }
-        request = buildRequest(redirect, followOptions, keyword, sourceId, db)
+        request = buildRequest(redirect, followOptions, keyword, sourceId, db, useCookieJar)
     }
     logNetwork("重定向次数超限", networkContext(url, sourceId))
     throw RuleExecutionException("重定向次数超过限制")
 }
-

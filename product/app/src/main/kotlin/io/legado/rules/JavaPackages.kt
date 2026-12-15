@@ -1255,6 +1255,8 @@ internal class JavaPackages(
                 deadlineMs = BoundedJs.deadlineOrNull(),
                 // 每源限速：`Packages.okhttp3....execute()` 也是自动抓取，同样按源排队。
                 concurrentRate = execContext?.concurrentRate,
+                // 书源 `enabledCookieJar`：和 java.ajax 等脚本抓取同一开关。
+                useCookieJar = execContext?.enabledCookieJar ?: true,
             )
         }.getOrElse { error ->
             RuleRunner.Fetched(data.url, fetchFailureText(error), 0, emptyMap())
