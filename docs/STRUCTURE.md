@@ -30,6 +30,9 @@
 | `product/plugins/` | 已废弃的插件投放目录说明（装载机制已整删，目录本身不再被读取） | 新扩展点设计（走 `docs/research/`） |
 | `product/data/` · `product/app/data/` | 运行数据库、封面、本地书、浏览器配置 | 任何需要提交的文件 |
 | `docs/` | 总览、API 参考、目录规划、研究快照、工程日志、唯一索引 | 产品操作手册（在 `product/docs/`）、构建产物 |
+| `docs/ai/` | AI 研发指令体系：全局指令（唯一权威）、权限与角色、专项指令、指令注册表；`ai/plan/` 为 2026-12-15 规划草案（未生效） | 产品代码说明、研究快照、任务状态（走 `docs/STATUS.md` 与看板） |
+| `docs/decisions/` | 架构决策记录（ADR）：一条决策一个文件，记"当时为什么这么定"，只追加、被取代时双向链接 | 现行规则（在 `docs/ai/`）、任务状态（走看板） |
+| `product/docs/facts/` | 现行事实源（repo / runtime / hotspots / gates）：每条带采集命令与日期，过 30 天视为待复核 | 历史快照（`product/docs/restructure/facts.md` 已冻结）、研究结论 |
 | `docs/engineering/` | 工程审计快照（audit/）与整改执行记录（remediation/）；放置规则见其 README | 产品手册、研究快照 |
 | `docs/development/` | 工程治理规范（变更识别→影响评估→发行范围→版本号决策） | 发行操作流程（在 `RELEASING.md`）、发布记录（在 `RELEASES.md`） |
 | `docs/refactor/` | 2026-12-07 起「大改优化」每一刀的施工记录（红基线 / 根因 / 上游借鉴 / 判据 / 遗留）与总方案；放置规则见其 README | 跨多个刀的轮次记录（走 `docs/sessions/`）、方案取舍（走 `docs/research/`）、用户可见变化（走 `product/CHANGELOG.md`） |
@@ -63,6 +66,7 @@
 - 产品操作手册（部署 / 兼容 / 门禁等） → `product/docs/`
 - 总览/API/目录说明 → `docs/`
 - 研究结论与方案取舍 → `docs/research/研究-<主题>.md`
+- AI 指令 / 权限 / 专项规范 → `docs/ai/`（规划与迁移见 `docs/ai/plan/`）
 - 一轮工程记录 → `docs/sessions/YYYY-MM-DD-<主题>.md`
 - 审计报告（只读快照） → `docs/engineering/audit/`；整改执行记录 → `docs/engineering/remediation/` 或对应 preflight 报告的执行记录附录
 - 发布包 → 仓库外 `<仓库外>/legado-out/`（或按发布流程另指）

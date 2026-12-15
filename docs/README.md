@@ -30,6 +30,20 @@
 | [DATA_ARCHITECTURE.md](DATA_ARCHITECTURE.md) | 统一内容身份（work/content_item/source_entry/local_asset）的建表、回填与归并设计，schema 真源指向 |
 | [PROJECT_BASELINE.md](PROJECT_BASELINE.md) | 2026-11-28 现状基线快照（提交 `948eaf3` 时的能力/缺口/数字，之后的变化看它末尾的追记） |
 
+## AI 研发指令体系（`docs/ai/`）
+
+| 文档 | 管什么 |
+| --- | --- |
+| [ai/00-全局指令.md](ai/00-全局指令.md) | **现行**：唯一可编辑源（定位、事实来源、研发原则、安全边界、冲突升级）；根目录 `AGENTS.md` 由它生成 |
+| [ai/01-权限与角色.md](ai/01-权限与角色.md) | 三个权限包（研究者 / 实施者 / 审查者）、必须人批准的动作、目录所有权、交接格式 |
+| [ai/REGISTRY.md](ai/REGISTRY.md) | 指令注册表：每份指令的管辖、禁写、校验规则与复核日期 |
+| [ai/spec/reader.md](ai/spec/reader.md) | 阅读器专项：红线、必跑门禁、已知坑、影响面 |
+| [ai/plan/README.md](ai/plan/README.md) | **2026-12-15 规划草案，未生效**：旧体系失效分析、五层一门的总体架构、角色权限、工作流程、知识管理与冲突检测、看板协作、目录清单、迁移方案；含 3 个待用户裁决点 |
+
+**架构决策记录**（`docs/decisions/`）：记"当时为什么这么定"，现行规则不在这里。
+
+- [decisions/README.md](decisions/README.md) — ADR 格式与索引
+
 ## 产品手册（`product/docs/`）
 
 **部署与兼容**
@@ -53,6 +67,7 @@
 - [../docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md](development/CHANGE_AND_RELEASE_GOVERNANCE.md) — 变更识别与发行治理规范：何时发、发哪一档、为什么（怎么发看 RELEASING.md）
 - [import-conflict-policy.md](../product/docs/import-conflict-policy.md) — 备份导入冲突策略（与 ImportConflictPolicyTest 同步）
 - [restructure/facts.md](../product/docs/restructure/facts.md) — **实测事实源**（带命令与时间戳）
+- [facts/repo.md](../product/docs/facts/repo.md) — **现行事实源**（`product/docs/facts/` 下 `repo.md` / `runtime.md` / `hotspots.md` / `gates.md`，每条带采集命令与日期；旧 `restructure/facts.md` 已冻结，只出不进）
 - [restructure/backend-layering.md](../product/docs/restructure/backend-layering.md) — 后端分层
 - [restructure/frontend-host.md](../product/docs/restructure/frontend-host.md) — 前端宿主拆分
 - [restructure/root-split.md](../product/docs/restructure/root-split.md) — 仓库根拆分

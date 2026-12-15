@@ -1,5 +1,8 @@
 # 现场事实清单（facts）
 
+> **FROZEN（2026-12-15 起，只出不进）**：本文件是历史快照，新事实写入 `product/docs/facts/`（repo / runtime / hotspots / gates，每条带采集命令与日期）。
+> 这里仍可引用旧日期下的数字，但不得在本文件追加新采集；确需新数字时先写进新目录，再在此补一行指针。
+
 > 单一事实源：本文件记录**带时间戳、带命令、带口径**的实测数字。
 > 其他文档（`docs/STATUS.md`、`backend-layering.md`、`frontend-host.md`）里的规模数字写于各自 commit，
 > 属于历史事实；与本文冲突时以本文为准，并重新跑一遍命令。

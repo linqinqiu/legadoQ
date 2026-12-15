@@ -47,10 +47,12 @@ const qualitySteps = (env) => {
     ['2/5 更新日志没漏记', `${node} scripts/changelog.mjs --check`],
     ['3/5 版本号一致', `${node} scripts/version-check.mjs`],
     ['4/5 交付契约', `${node} tools/verify/delivery-check.mjs`],
-    ['5/5 工具脚本用例', `${node} --test scripts/*.test.mjs`],
+    ['5/5 工具脚本用例', `${node} --test scripts/*.test.mjs scripts/ai/*.test.mjs`],
     // ③ 工程化：模块边界。插件/底层不得反向 import features，跨 feature 不得互相引用。
     // 存量 3 处 plugins->features 记在 tools/verify/feature-boundary-baseline.json（只缩不放）。
     ['模块边界', `${node} tools/verify/feature-boundary-check.mjs`],
+    // ④ AI 指令体系：单一可编辑源 + 生成物，A1–A6 自检（docs/ai/REGISTRY.md）。
+    ['AI 指令体系自检', `${node} scripts/ai/ai-check.mjs`],
   ];
 };
 
