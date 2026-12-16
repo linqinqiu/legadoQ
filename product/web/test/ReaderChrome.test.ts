@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 阅读器外壳的入口分布：章节导航与笔记各自只留必要的一份。
@@ -21,7 +22,7 @@ const legacy = read('features', 'reader', 'ReaderHeader.tsx')
 const screen = read('features', 'reader', 'ReaderScreen.tsx')
 // 正文画布（分页轨道 / 滚动续接 / 页脚）已拆进 ReaderBody。
 const body = read('features', 'reader', 'ReaderBody.tsx')
-const styles = read('styles.css')
+const styles = allCss()
 
 test('底栏那行进度条彻底删除：DOM 与样式都不许再出现', () => {
   assert.doesNotMatch(chrome, /md3-progress-row/, 'Md3BottomBar 不许再渲染 .md3-progress-row')
@@ -148,11 +149,16 @@ test('v4 顶栏按原型排版：书名为主、作者·章节为辅、目录并
 })
 
 test('B4：v4 划词条与设置 tab 换成分段控件，且样式块不接管定位', () => {
-  const start = styles.indexOf('.reader-desktop .reader-marking-menu {')
-  assert.ok(start >= 0, 'v4 划词条样式块缺失')
-  const block = styles.slice(start, styles.indexOf('.reader-desktop .settings-tabs {'))
-  assert.ok(block.includes('color-mix'), '分段控件的底应来自 color-mix 而不是硬编码色')
-  assert.doesNotMatch(block, /position\s*:|left\s*:|top\s*:/, '贴边定位归 markingMenuPlacement.ts，样式块不许接管')
+  // 拆文件后「从划词条规则切到 settings-tabs 规则」这种跨规则取块不再成立（两段可能不在
+  // 同一份样式表里，中间会夹进无关规则）。改成按选择器精确取 v4 划词条那一条规则 ——
+  // 判的还是同一件事：这条样式块不许接管定位（贴边夹取归 markingMenuPlacement.ts）。
+  const blocks = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(m => m[1].includes('.reader-desktop .reader-marking-menu'))
+    .map(m => m[2])
+  assert.ok(blocks.length > 0, 'v4 划词条样式块缺失')
+  const segment = blocks.join('\n')
+  assert.ok(segment.includes('color-mix'), '分段控件的底应来自 color-mix 而不是硬编码色')
+  assert.doesNotMatch(segment, /position\s*:|left\s*:|top\s*:/, '贴边定位归 markingMenuPlacement.ts，样式块不许接管')
   assert.ok(styles.includes('.reader-desktop .settings-tab.selected'), 'v4 设置 tab 选中态缺失')
 })
 

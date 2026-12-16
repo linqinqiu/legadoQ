@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 窄屏书源页的版面与行为（2026-10-28 截屏审查）。
@@ -18,7 +19,7 @@ import path from 'node:path'
  */
 
 const here = import.meta.dirname
-const raw = fs.readFileSync(path.resolve(here, '../src/styles.css'), 'utf8')
+const raw = allCss()
 /** 注释里也有选择器字面量，先剥掉。 */
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
 

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 const read = (...parts: string[]) => fs.readFileSync(path.resolve(import.meta.dirname, ...parts), 'utf8')
 
@@ -12,7 +13,7 @@ const read = (...parts: string[]) => fs.readFileSync(path.resolve(import.meta.di
  * 这一批只加变量与一套默认映射，不加结构——所以判据也只查「定义过」，不查谁在用。
  */
 test('M3 角色令牌在第一个 :root 里定义，且排在预设皮肤之前', () => {
-  const css = read('../src/styles.css')
+  const css = allCss()
   const rootAt = /^:root \{$/m.exec(css)
   const lightAt = /^\.theme-light \{/m.exec(css)
   assert.ok(rootAt, '文件里要有顶格的 `:root {` 块')

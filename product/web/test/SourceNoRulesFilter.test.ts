@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 「无规则」书源的可见与可清理（用户 2026-11-08：「丰富完善具体功能」）。
@@ -15,7 +16,7 @@ import path from 'node:path'
 const here = import.meta.dirname
 const page = fs.readFileSync(path.resolve(here, '../src/features/source-editor/SourcesPage.tsx'), 'utf8')
 const types = fs.readFileSync(path.resolve(here, '../src/lib/api/types.ts'), 'utf8')
-const raw = fs.readFileSync(path.resolve(here, '../src/styles.css'), 'utf8')
+const raw = allCss()
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
 
 test('摘要类型带 hasRules，后端不返回时按"有规则"处理', () => {

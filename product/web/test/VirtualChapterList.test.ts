@@ -7,6 +7,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { VirtualChapterList } from "../src/features/reader/VirtualChapterList"
 import { TOC_ROW_HEIGHT } from "../src/features/reader/interaction/readerInteractions"
+import { allCss } from './css-corpus.ts'
 
 import { computeCenterScrollOffset, computeVirtualWindow } from '../src/features/reader/content/virtualSlice.js'
 
@@ -260,7 +261,7 @@ test('目录行带 aria-current="page" 标出正在读的章（读屏能报「�
 })
 
 test('行高只有一个来源：TOC_ROW_HEIGHT 必须等于样式表里的 --row-h-list', () => {
-  const css = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'styles.css'), 'utf8')
+  const css = allCss()
   const declared = Number(css.match(/--row-h-list:\s*(\d+(?:\.\d+)?)px/)?.[1])
   assert.ok(declared > 0, '`--row-h-list` 得在样式表里真存在着')
   assert.equal(TOC_ROW_HEIGHT, declared,

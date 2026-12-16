@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 「自定义书源排序，优化书源编辑功能」（用户 2026-10-02）。
@@ -34,7 +35,7 @@ test('书源拖动与书架共用同一份手势，且批量模式让路', () =>
   assert.match(main, /enabled: \(\) => !isBatchMode/, '批量模式里点按是勾选，不能抢成拖动')
   assert.match(main, /onPointerDown=\{onSourcePointerDown\(index\)\}/)
   assert.match(main, /onClickCapture=\{onSourceClickCapture\}/, '松手那一下不能同时被当成"选中这本书源"')
-  assert.match(read('../src/styles.css'), /\.source-item-drop-before::before \{/)
+  assert.match(allCss(), /\.source-item-drop-before::before \{/)
 })
 
 test('有位置才给"清除自定义顺序"，并且说的是条数', () => {

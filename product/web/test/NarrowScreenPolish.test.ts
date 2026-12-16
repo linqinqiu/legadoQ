@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 import { exploreMeta } from '../src/features/explore/ExplorePage'/**
  * 390×844 窄屏收口（2026-11-06 实机截屏审查）。
  *
@@ -19,21 +20,25 @@ import { exploreMeta } from '../src/features/explore/ExplorePage'/**
  */
 const here = import.meta.dirname
 const read = (...parts: string[]) => fs.readFileSync(path.resolve(here, ...parts), 'utf8')
-const cssRaw = read('../src/styles.css')
+const cssRaw = allCss()
 /** 注释里也有选择器字面量，先剥掉再找规则。 */
 const css = cssRaw.replace(/\/\*[\s\S]*?\*\//g, '')
 /**
  * 按选择器取声明块。不用 indexOf 是因为同一个选择器在文件里出现多次（`styles.css`
  * 本来就分层：基础一条、窄屏/网格再覆盖一条），而且 `.shelf-grid .shelf-card-meta`
  * 里也含有 `.shelf-card-meta` 这串字 —— 子串查找会取到错的那条。
+ *
+ * 2026-12-15 G8 把特性样式拆出 `styles.css` 之后，「最后一条同选择器规则生效」这条前提
+ * 不再成立：同选择器的基础规则与覆盖规则可能被拆到两个文件，拼接顺序决定谁在后面。
+ * 判据关心的是「这条选择器上到底有没有这个声明」，所以取全部命中规则的合集 ——
+ * 拆文件不该让「有没有 flex-wrap」这种结构事实变红。
  */
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
   .map(match => ({ selectors: match[1].split(',').map(s => s.trim()), body: match[2] }))
-/** 生效的是**最后**一条同选择器规则（层叠顺序），所以默认取最后。 */
 const ruleBody = (selector: string) => {
   const hits = rules.filter(rule => rule.selectors.includes(selector))
-  assert.ok(hits.length > 0, `styles.css 里找不到规则：${selector}`)
-  return hits[hits.length - 1].body
+  assert.ok(hits.length > 0, `样式表里找不到规则：${selector}`)
+  return hits.map(hit => hit.body).join('\n')
 }
 
 test('发现卡片副标题：占位符「•」不进界面，真有的字段才拼', () => {

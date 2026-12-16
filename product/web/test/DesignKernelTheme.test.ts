@@ -19,6 +19,7 @@ import {
   setDynamicTheme,
   subscribeDynamicTheme,
 } from '../src/ui/theme/store'
+import { allCss } from './css-corpus.ts'
 
 /**
  * `src/ui/` 设计内核的门面与状态机判据（2026-11-12）。
@@ -160,7 +161,7 @@ test('分层：ui/** 不许 import features / components / app / plugins / lib',
 })
 
 test('styles.css：弹簧兜底与「减少动态效果」降级还在', () => {
-  const css = fs.readFileSync(path.join(SRC, 'styles.css'), 'utf8')
+  const css = allCss()
   for (const name of ['responsive', 'gentle', 'snappy', 'bouncy', 'page-turn']) {
     assert.ok(css.includes(`--spring-${name}:`), `styles.css 缺 --spring-${name} 的 CSS 兜底`)
   }

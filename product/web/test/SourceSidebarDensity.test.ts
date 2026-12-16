@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 书源左栏顶部的密度（用户 2026-11-07：「这个地方拥挤」）。
@@ -13,7 +14,7 @@ import path from 'node:path'
  * 点开才出现文件选择与地址输入。这份判据盯的是**结构**，不是具体像素。
  */
 const here = import.meta.dirname
-const raw = fs.readFileSync(path.resolve(here, '../src/styles.css'), 'utf8')
+const raw = allCss()
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
 const page = fs.readFileSync(path.resolve(here, '../src/features/source-editor/SourcesPage.tsx'), 'utf8')
 

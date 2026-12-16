@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 壁纸模式下的"表面材质"判据。
@@ -14,8 +15,7 @@ import path from 'node:path'
  *
  * 判的就是这条规则有没有被下一处新面板悄悄绕开。
  */
-const cssPath = path.resolve(import.meta.dirname, '..', 'src', 'styles.css')
-const css = fs.readFileSync(cssPath, 'utf8')
+const css = allCss()
 
 /** 取出 `.settings-row` 所在的那条玻璃规则（选择器列表 + 声明），找不到时返回空串。 */
 const glassRule = /html\[data-wallpaper="on"\] \.settings-row,[\s\S]*?\{[\s\S]*?\}/.exec(css)?.[0] ?? ''

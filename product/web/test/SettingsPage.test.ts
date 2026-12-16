@@ -6,6 +6,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SettingsPage, type SettingsSection } from '../src/features/settings/SettingsPage'
 import { filterSettingsSections } from '../src/features/settings/settingsSections'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 「设置」页存在的意义是"分类"：用户 2026-10-03 让它收纳 txt 目录规则 / 备份 / 替换净化，
@@ -122,7 +123,7 @@ test('路由与"去书架开弹窗"的信号接上了', () => {
   assert.match(main, /tocRulesSignal=\{ctx\.tocRulesSignal\}/)
   assert.match(main, /if \(tocRulesSignal > 0\) setShowTocRules\(true\)/,
     '第一次挂载（0）不弹：刷新页面就跳出弹窗是凭空多出来的行为')
-  assert.match(read('../src/styles.css'), /\.settings-page \{/)
+  assert.match(allCss(), /\.settings-page \{/)
 })
 
 /** 喂给筛选算式的夹具：两档四行，标题与说明里各留一个只有那一行才有的词。 */
@@ -184,7 +185,7 @@ test('壁纸模式：分区标题自己垫一层更实的底，不跟着面板�
   // 实测来源：面板调到 35%、毛玻璃 0 时，12px 的 --muted 标题压在壁纸上按配色折算约 3:1，
   // 「阅读 / 界面 / 规则」这些字在花背景上基本认不出。标题是分区唯一的文字锚点，
   // 不能因为用户把卡片调透就一起失守 —— 它得有自己的底，且比面板实一档。
-  const css = read('../src/styles.css')
+  const css = allCss()
   const block = /html\[data-wallpaper="on"\] \.settings-section h2 \{([\s\S]*?)\}/.exec(css)?.[1] ?? ''
   assert.ok(block.length > 80, '找不到壁纸模式的分区标题规则（取空串时下面几条对什么都成立）')
   assert.match(block, /color: var\(--ink\)/, '标题还用 --muted，花背景上依旧糊')

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_LAYOUT, DEFAULT_SEARCH_LAYOUT, readSearchLayout, readShelfLayout, writeSearchLayout, writeShelfLayout } from '../src/lib/shelfLayout'
 import { pickBlurb, SearchGroup } from '../src/lib/searchFilters'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 搜索结果的三档展示（用户 2026-10-02：「搜索获得的书籍也能用不同的方式展示（网格，列表，紧凑列表）」
@@ -105,7 +106,7 @@ test('搜索页 - 换档不许弄丢门禁与无障碍依赖的文案', () => {
 })
 
 test('搜索页 - 样式表里三档都真的有规则，且隐藏规则的特异性压得过全局 small', () => {
-  const css = read('../src/styles.css')
+  const css = allCss()
   for (const selector of ['.search-mode-list .search-card', '.search-mode-compact .search-card', '.search-mode-list .search-card-intro']) {
     assert.ok(css.includes(selector), `缺 ${selector} 规则`)
   }

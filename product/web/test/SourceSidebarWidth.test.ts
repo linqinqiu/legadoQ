@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from '../src/lib/sidebarWidth.ts'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 书源页左栏宽度（用户 2026-11-07：「书源管理界面，左侧位置太狭窄」）。
@@ -17,7 +18,7 @@ import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WI
  */
 
 const here = import.meta.dirname
-const raw = fs.readFileSync(path.resolve(here, '../src/styles.css'), 'utf8')
+const raw = allCss()
 /** 注释里也有选择器字面量，先剥掉。 */
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
 const page = fs.readFileSync(path.resolve(here, '../src/features/source-editor/SourcesPage.tsx'), 'utf8')

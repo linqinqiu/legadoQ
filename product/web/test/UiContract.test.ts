@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 「类名挂着、样式表里没有这条规则」= 控件按浏览器默认长相渲染。
@@ -65,7 +66,7 @@ test('朗读悬浮条：挂载时就夹回视口，且不给底部导航让位�
     '挂载时必须先夹一次，而不是只等 resize')
   assert.match(src, /function bottomReserve/, '下边界要按移动端底部导航的实测高度留位')
   assert.match(src, /window\.innerHeight - size\.height - bottomReserve\(\)/)
-  const css2 = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8')
+  const css2 = allCss()
   const bar = /\.tts-floating-bar \{([\s\S]*?)\n\}/.exec(css2)?.[1] ?? ''
   const z = Number(/z-index:\s*(\d+)/.exec(bar)?.[1] ?? '9999')
   const drawer = Number(/\.reader-drawer \{[\s\S]*?z-index:\s*(\d+)/.exec(css2)?.[1] ?? '0')

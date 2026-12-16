@@ -153,7 +153,9 @@ const BASELINE: Record<string, number> = {
   'src/plugins/backup/BackupPage.tsx': 1,
   'src/plugins/reading-log/ReadingLogModal.tsx': 1,
   'src/plugins/reading-log/ReadingLogPage.tsx': 2,
-  'src/styles.css': 18,
+  // 2026-12-15：`src/styles.css` 的 18 条整条下掉（18→0）。G8 拆出特性样式后，
+  // 「这条规则在不在样式表里」统一走 `./css-corpus.ts` 的 `allCss()`（读全部样式表），
+  // 没有用例再按文件名钉死读 styles.css —— 基线只许单调缩小，这里按实测缩到 0。
   // 2026-11-12 追加（+1，总数 256→257）：`ui/motion/spring.ts` 的**纯函数门禁**读自身源码，
   // 断言「不碰 DOM、不 import 任何模块」。这条没法用行为判据代替——跑得通只证明"当前这次没炸"，
   // 证明不了"以后也不会引浏览器 API"。文件写在 `ui/` 地基层，一旦被污染是全站动效一起坏。

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 「加入关于（名称，开发者，更新日志，检查更新，用户协议，开源许可，免责声明）」（用户 2026-10-02）。
@@ -104,7 +105,7 @@ test('路由与样式都接上了', () => {
   assert.match(read('../src/main.tsx'), /'#about': 'about'/, '旧深链要映射到「关于」浮层')
   assert.match(read('../src/plugins/about/AboutModal.tsx'), /<AboutPage[\s\S]{0,300}onOpenChangelog=\{/)
   assert.match(read('../src/app/AppHeader.tsx'), /<span>关于<\/span>/)
-  assert.match(read('../src/styles.css'), /\.about-page \{/)
+  assert.match(allCss(), /\.about-page \{/)
 })
 
 test('宽屏两栏：导语与许可表横跨整行，协议两节并排', () => {
@@ -112,7 +113,7 @@ test('宽屏两栏：导语与许可表横跨整行，协议两节并排', () =>
   // 右栏的用户协议又很长，下一行的免责声明被顶到两百像素之外，左栏留一个洞。
   assert.match(page, /<Section title="产品介绍" wide>/)
   assert.match(page, /<Section title="开源许可" wide>/)
-  assert.match(read('../src/styles.css'), /\.about-page > \.about-section\.is-wide \{ grid-column: 1 \/ -1; \}/)
+  assert.match(allCss(), /\.about-page > \.about-section\.is-wide \{ grid-column: 1 \/ -1; \}/)
 })
 
 /**

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 书源编辑器的 JSON 栏（用户 2026-11-07：「json 怎么回事不全还怎么的」）。
@@ -15,7 +16,7 @@ import path from 'node:path'
  */
 const here = import.meta.dirname
 const panel = fs.readFileSync(path.resolve(here, '../src/features/source-editor/SourceEditorPanel.tsx'), 'utf8')
-const raw = fs.readFileSync(path.resolve(here, '../src/styles.css'), 'utf8')
+const raw = allCss()
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
 
 test('打开就格式化，压缩成一行的原文不再直接铺进编辑框', () => {

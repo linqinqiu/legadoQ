@@ -5,6 +5,7 @@ import path from 'node:path'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { BoundaryFallback, ErrorBoundary, boundarySummary } from '../src/components/ErrorBoundary'
+import { cssFileOf } from './css-corpus.ts'
 
 /**
  * 渲染崩掉的兜底（AI-2 任务 C·模块「阅读器渲染」第一条发现：全站原来一处错误边界都没有，
@@ -81,8 +82,10 @@ test('崩了要留痕：componentDidCatch 把堆栈打进 console，界面只给
   assert.match(src, /getDerivedStateFromError/)
 })
 
-test('兜底面板用的令牌必须在 styles.css 里真定义过', () => {
-  const css = fs.readFileSync(path.join(SRC, 'styles.css'), 'utf8')
+test('兜底面板用的令牌必须在样式表里真定义过', () => {
+  // 只在这个兜底面板自己的样式表里取令牌：G8 拆出特性样式后，整个语料里 `.error-boundary`
+  // 之后还跟着阅读器、书架等整份样式，全局切片会把别的面板的令牌算到它头上。
+  const { text: css } = cssFileOf('.error-boundary')
   const block = css.match(/\.error-boundary \{[\s\S]*?\}/)?.[0] ?? ''
   assert.ok(block.length > 0, '.error-boundary 这一档得存在')
   const all = css.slice(css.indexOf('.error-boundary'))

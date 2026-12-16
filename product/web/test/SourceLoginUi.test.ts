@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 登录界面本地解析（书源自己的 loginUi）：判据钉的是"上游 APK 能做、我们不许退化"的几处形状。
@@ -53,7 +54,7 @@ test('行类型覆盖上游 RowUi：无 action 的按钮当分隔标题，按钮
   assert.match(panel, /row\.type === 'select'/, '下拉')
   assert.match(panel, /layout_flexBasisPercent/, '上游按百分比排的按钮要尊重宽度')
 
-  const css = read('styles.css')
+  const css = allCss()
   assert.match(css, /\.source-login-form-grid/, '表单网格样式要在')
   assert.match(css, /\.source-login-inline-frame/, '本地页面 iframe 样式要在')
   assert.match(css, /\.source-login-form-scroll \{ max-height: min\(52vh, 480px\)/, '长表单要能滚，不把浮层撑爆')

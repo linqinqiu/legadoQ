@@ -11,6 +11,7 @@ import {
   type ReaderMenuAction,
 } from '../src/features/reader/interaction/readerMenu'
 import { defaultReaderSettings } from '../src/features/reader/settingsPanel/readerSettings'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 「阅读菜单可配置」（用户 2026-10-11）。判据钉三件事：清单是唯一来源、读回来的值一定安全、
@@ -70,7 +71,7 @@ test('工具栏按 settings.menuItems 渲染，且与配置面板同源', () => 
 
 test('桌面端目录是普通覆盖式抽屉：没有固定侧栏与拖宽', () => {
   const header = read('../src/features/reader/dialogs/TocDrawerHeader.tsx')
-  const styles = read('../src/styles.css')
+  const styles = allCss()
   assert.doesNotMatch(header, /desktop-pin-btn|onTogglePin|pinOff|sidebarPinned/, '抽屉里不再有固定键与固定态文案')
   assert.match(header, /label="关闭目录"/, '关闭键只负责关闭抽屉')
   assert.doesNotMatch(readerScreen, /sidebarPinned|sidebar-pinned|sidebarWidth|reader-sidebar-resizer/, '调用方不再有固定侧栏状态、拖宽与分隔条')

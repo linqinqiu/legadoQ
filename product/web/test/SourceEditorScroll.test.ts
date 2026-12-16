@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * 书源页的滚动结构（用户 2026-11-07：
@@ -15,7 +16,7 @@ import path from 'node:path'
  * 这份判据盯的是结构事实，不判像素。
  */
 const here = import.meta.dirname
-const raw = fs.readFileSync(path.resolve(here, '../src/styles.css'), 'utf8')
+const raw = allCss()
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '')
 const panel = fs.readFileSync(path.resolve(here, '../src/features/source-editor/SourceEditorPanel.tsx'), 'utf8')
 

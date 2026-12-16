@@ -37,6 +37,7 @@ import {
   type CustomSkin,
   type ReaderSettings,
 } from '../src/features/reader/settingsPanel/readerSettings'
+import { allCss } from './css-corpus.ts'
 
 const read = (...parts: string[]) => fs.readFileSync(path.resolve(import.meta.dirname, ...parts), 'utf8')
 const settings = (patch: Partial<ReaderSettings> = {}): ReaderSettings => ({ ...defaultReaderSettings, ...patch })
@@ -199,7 +200,7 @@ test('内置改动与删除记录的清洗：只认内置 id，空改动不留�
  * 基线若排在 `.theme-*` 之后就会把 7 套预设皮肤的配色整体洗成同一个颜色。
  */
 test('styles.css 给了与皮肤无关的中性颜色基线，且排在预设皮肤之前', () => {
-  const css = read('../src/styles.css')
+  const css = allCss()
   // 按**行首选择器**定位，别用 indexOf('.theme-light')：注释里也会提到它，会把区间截错。
   const rootAt = /^:root \{$/m.exec(css)
   const lightAt = /^\.theme-light \{/m.exec(css)
@@ -482,7 +483,7 @@ test('应用只有一套外壳（v4：标题条 + rail 都只在组合根挂一�
   const main = read('..', 'src', 'main.tsx')
   assert.match(main, /<AppRail\b/, '外壳只在组合根里挂 rail')
   assert.match(main, /<AppTitlebar\b/, '标题条也只在组合根里挂一次')
-  const css = read('..', 'src', 'styles.css')
+  const css = allCss()
   for (const dead of ['.rail-item', '.page-bar', '.rail-tabs']) {
     assert.ok(!css.includes(dead), `样式里不该再留 v2 的 ${dead}（留着会有"看着没删干净"的歧义）`)
   }
@@ -499,7 +500,7 @@ test('theme-color 跟着皮肤走，且取的是计算值', () => {
 })
 
 test('样式表里这几张界面都有规则（更新日志页、皮肤弹窗、壁纸浮层、分章规则弹窗）', () => {
-  const css = read('..', 'src', 'styles.css')
+  const css = allCss()
   // W2 并档：两张弹窗自己的宽高没了，几何在共用那一档里 —— 所以断言也搬到那一档上。
   assert.match(css, /^\.dialog-shell \{/m, '弹窗外壳那一档不见了，两张弹窗都会退回裸 div')
   assert.match(css, /^\.dialog-head \{/m, '弹窗页头那一档不见了')

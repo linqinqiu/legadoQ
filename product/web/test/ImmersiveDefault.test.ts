@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { allCss } from './css-corpus.ts'
 
 /**
  * P1-T3「阅读三层解耦 + 沉浸式」收尾回归判据。
@@ -21,7 +22,7 @@ const testDir = dirname(fileURLToPath(import.meta.url))
 const webRoot = dirname(testDir)
 const readerDir = join(webRoot, 'src', 'features', 'reader')
 const readerScreenSrc = readFileSync(join(readerDir, 'ReaderScreen.tsx'), 'utf8')
-const stylesSrc = readFileSync(join(webRoot, 'src', 'styles.css'), 'utf8')
+const stylesSrc = allCss()
 
 /** 取某个 CSS 规则块（不含嵌套）的内容，便于在块内断言。 */
 function ruleBlock(css: string, selector: string): string | null {
