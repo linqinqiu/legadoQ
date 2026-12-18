@@ -1,0 +1,106 @@
+name: Prune GHCR Image Versions
+
+# 每次 Docker 镜像构建都会给本次提交生成一个 sha-* 标签版本，长期累积。
+# 本工作流只清理仓库的 GHCR 包（ghcr.io/linqinqiu/legadoq），保留最近 N 个版本
+# 以及所有非 sha 标签（latest / main / 版本号）的版本；其他版本删除。
+on:
+  workflow_run:
+    workflows:
+      - Build and Publish Docker Image
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      keep_recent:
+        description: '保留最近多少个版本（按创建时间倒序，含 latest 所在版本）'
+        required: false
+        default: '10'
+        type: string
+      dry_run:
+        description: '只打印保留/删除计划，不实际删除'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: prune-ghcr-image-versions
+  cancel-in-progress: false
+
+permissions:
+  packages: write
+
+jobs:
+  prune:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: List and prune old package versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          PACKAGE: legadoq
+          KEEP_RECENT: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_recent || '10' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+
+          all="$(mktemp)"
+          page=1
+          while :; do
+            batch="$(gh api "/users/${OWNER}/packages/container/${PACKAGE}/versions?per_page=100&page=${page}")"
+            n="$(jq 'length' <<<"$batch")"
+            jq -c '.[]' <<<"$batch" >> "$all"
+            [ "$n" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          total="$(wc -l < "$all" | tr -d ' ')"
+          echo "package: ghcr.io/${OWNER}/${PACKAGE}; versions: ${total}; keep_recent: ${KEEP_RECENT}; dry_run: ${DRY_RUN}"
+
+          plan="$(jq -s --argjson keep "$KEEP_RECENT" '
+            sort_by(.created_at) | reverse
+            | to_entries
+            | map(
+                . as $e
+                | ($e.value.metadata.container.tags // []) as $tags
+                | {
+                    id: $e.value.id,
+                    created_at: $e.value.created_at,
+                    tags: $tags,
+                    keep: (
+                      ($e.key < $keep)
+                      or any($tags[]?; test("^sha-[0-9a-f]+$") | not)
+                    )
+                  }
+              )
+          ' "$all")"
+
+          echo "--- keep ---"
+          jq -r '.[] | select(.keep) | "KEEP   \(.id) \(.created_at) [\(.tags | join(","))]"' <<<"$plan"
+          echo "--- delete ---"
+          jq -r '.[] | select(.keep | not) | "DELETE \(.id) \(.created_at) [\(.tags | join(","))]"' <<<"$plan"
+          to_delete="$(jq '[.[] | select(.keep | not)] | length' <<<"$plan")"
+          echo "keep: $(jq '[.[] | select(.keep)] | length' <<<"$plan"); delete: ${to_delete}"
+
+          {
+            echo "### GHCR prune (\`ghcr.io/${OWNER}/${PACKAGE}\`)"
+            echo ""
+            echo "- total versions: ${total}"
+            echo "- keep: $(jq '[.[] | select(.keep)] | length' <<<"$plan")"
+            echo "- delete: ${to_delete}"
+            echo "- dry_run: ${DRY_RUN}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${DRY_RUN}" = "true" ]; then
+            echo "dry_run=true, nothing deleted"
+            exit 0
+          fi
+
+          while read -r id; do
+            [ -n "$id" ] || continue
+            gh api --method DELETE "/users/${OWNER}/packages/container/${PACKAGE}/versions/${id}"
+            echo "deleted version ${id}"
+          done < <(jq -r '.[] | select(.keep | not) | .id' <<<"$plan")
