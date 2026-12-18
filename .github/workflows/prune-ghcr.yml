@@ -1,8 +1,10 @@
 name: Prune GHCR Image Versions
 
 # 每次 Docker 镜像构建都会给本次提交生成一个 sha-* 标签版本，长期累积。
-# 本工作流只清理仓库的 GHCR 包（ghcr.io/linqinqiu/legadoq），保留最近 N 个版本
-# 以及所有非 sha 标签（latest / main / 版本号）的版本；其他版本删除。
+# 本工作流只清理仓库的 GHCR 包（ghcr.io/linqinqiu/legadoq）：
+# - 保留最近 N 个带标签的构建（锚点）以及所有非 sha 标签（latest / main / 版本号）的构建；
+# - 每个保留构建的子清单（多架构平台镜像、证明清单元数据）必须一并保留，否则镜像会拉取失败；
+# - 其余版本删除。
 on:
   workflow_run:
     workflows:
@@ -12,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       keep_recent:
-        description: '保留最近多少个版本（按创建时间倒序，含 latest 所在版本）'
+        description: '保留最近多少个带标签的构建（按创建时间倒序，含 latest 所在构建）'
         required: false
-        default: '10'
+        default: '5'
         type: string
       dry_run:
         description: '只打印保留/删除计划，不实际删除'
@@ -41,9 +43,10 @@ jobs:
       - name: List and prune old package versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
           OWNER: ${{ github.repository_owner }}
           PACKAGE: legadoq
-          KEEP_RECENT: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_recent || '10' }}
+          KEEP_RECENT: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_recent || '5' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
           set -euo pipefail
@@ -58,30 +61,58 @@ jobs:
             page=$((page + 1))
           done
           total="$(wc -l < "$all" | tr -d ' ')"
-          echo "package: ghcr.io/${OWNER}/${PACKAGE}; versions: ${total}; keep_recent: ${KEEP_RECENT}; dry_run: ${DRY_RUN}"
+          echo "package: ghcr.io/${OWNER}/${PACKAGE}; versions: ${total}; keep_recent_builds: ${KEEP_RECENT}; dry_run: ${DRY_RUN}"
 
+          # 1) 选出要保留的锚点版本（带标签的索引清单）：
+          #    最新 N 个带标签构建 + 所有带非 sha 标签的构建（latest/main/版本号）。
           plan="$(jq -s --argjson keep "$KEEP_RECENT" '
             sort_by(.created_at) | reverse
-            | to_entries
-            | map(
-                . as $e
-                | ($e.value.metadata.container.tags // []) as $tags
-                | {
-                    id: $e.value.id,
-                    created_at: $e.value.created_at,
-                    tags: $tags,
-                    keep: (
-                      ($e.key < $keep)
-                      or any($tags[]?; test("^sha-[0-9a-f]+$") | not)
-                    )
-                  }
-              )
+            | map(. as $v | {
+                id: $v.id,
+                name: $v.name,
+                created_at: $v.created_at,
+                tags: ($v.metadata.container.tags // []),
+                is_anchor: (($v.metadata.container.tags // []) | length > 0),
+                keep: false
+              })
+            | ([ .[] | select(.is_anchor) ]) as $anchors
+            | ($anchors | to_entries
+                | map(select(
+                    .key < $keep
+                    or any(.value.tags[]?; test("^sha-[0-9a-f]+$") | not)
+                  ))
+                | map(.value.id)
+              ) as $keep_anchor_ids
+            | map(if .is_anchor and (.id as $id | $keep_anchor_ids | index($id)) then .keep = true else . end)
           ' "$all")"
 
+          # 2) 拉取每个保留锚点的 OCI 索引，把子清单（多架构平台镜像 + 证明清单）一并标记保留。
+          pull_token="$(curl -fsSL -u "${ACTOR}:${GH_TOKEN}" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:${OWNER}/${PACKAGE}:pull" | jq -r '.token')"
+          digests="$(mktemp)"
+          jq -r '.[] | select(.keep) | .name' <<<"$plan" > "$digests"
+          childs="$(mktemp)"
+          while read -r digest; do
+            [ -n "$digest" ] || continue
+            manifest="$(curl -fsSL -H "Authorization: Bearer ${pull_token}" \
+              -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+              "https://ghcr.io/v2/${OWNER}/${PACKAGE}/manifests/${digest}" || true)"
+            if [ -n "$manifest" ]; then
+              jq -r '.manifests[]?.digest // empty' <<<"$manifest" >> "$childs" || true
+            else
+              echo "WARN failed to inspect manifest ${digest}; its child manifests are not protected"
+            fi
+          done < "$digests"
+
+          plan="$(jq --rawfile childs "$childs" '
+            ($childs | split("\n") | map(select(length > 0)) | unique) as $kids
+            | map(if (.keep | not) and (.name as $n | $kids | index($n)) then .keep = true else . end)
+          ' <<<"$plan")"
+
           echo "--- keep ---"
-          jq -r '.[] | select(.keep) | "KEEP   \(.id) \(.created_at) [\(.tags | join(","))]"' <<<"$plan"
+          jq -r '.[] | select(.keep) | "KEEP   \(.id) \(.created_at) \(if .is_anchor then "anchor" else "child" end) [\(.tags | join(","))]"' <<<"$plan"
           echo "--- delete ---"
-          jq -r '.[] | select(.keep | not) | "DELETE \(.id) \(.created_at) [\(.tags | join(","))]"' <<<"$plan"
+          jq -r '([.[] | select(.keep | not)] | sort_by(.is_anchor, .created_at))[] | "DELETE \(.id) \(.created_at) [\(.tags | join(","))]"' <<<"$plan"
           to_delete="$(jq '[.[] | select(.keep | not)] | length' <<<"$plan")"
           echo "keep: $(jq '[.[] | select(.keep)] | length' <<<"$plan"); delete: ${to_delete}"
 
@@ -101,6 +132,12 @@ jobs:
 
           while read -r id; do
             [ -n "$id" ] || continue
-            gh api --method DELETE "/users/${OWNER}/packages/container/${PACKAGE}/versions/${id}"
-            echo "deleted version ${id}"
-          done < <(jq -r '.[] | select(.keep | not) | .id' <<<"$plan")
+            if err="$(gh api --method DELETE "/users/${OWNER}/packages/container/${PACKAGE}/versions/${id}" 2>&1)"; then
+              echo "deleted version ${id}"
+            elif grep -q "HTTP 404" <<<"$err"; then
+              echo "already gone ${id}"
+            else
+              echo "failed to delete ${id}: ${err}" >&2
+              exit 1
+            fi
+          done < <(jq -r '([.[] | select(.keep | not)] | sort_by(.is_anchor, .created_at))[] | .id' <<<"$plan")
