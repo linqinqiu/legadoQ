@@ -23,6 +23,8 @@ import { resolveShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitl
 import { bookKey } from '../../lib/bookKey'
 import { confirmSwitchImpact } from '../../lib/switchImpactConfirm'
 import { describeSwitchMigration, switchSuccessMessage, toTocHints } from '../../lib/switchMigration'
+import { batchRemoveBooksFromShelfAndDevice, removeBookFromShelfAndDevice } from '../../lib/shelfRemoval'
+import { describeShelfReading } from '../../lib/shelfReadingProgress'
 
 export function ShelfPage({
   onOpen,
@@ -92,8 +94,12 @@ export function ShelfPage({
     })
     
     try {
-      const result = await api.batchDeleteBooks(books)
-      toast.success(`已删除 ${result.deleted} 本书`)
+      const result = await batchRemoveBooksFromShelfAndDevice(books)
+      if (result.offlineFailures.length > 0) {
+        toast.warning(`已移出 ${result.remote.deleted} 本，但有 ${result.offlineFailures.length} 本的浏览器离线正文未清理`)
+      } else {
+        toast.success(`已删除 ${result.remote.deleted} 本书`)
+      }
       setSelectedBooks(new Set())
       setBatchMode(false)
       void load()
@@ -240,9 +246,13 @@ export function ShelfPage({
   const remove = async (item: BookshelfItem) => {
     if (!confirm(`移出“${item.name}”将清除书架、阅读进度、笔记与书签和缓存封面，确定继续吗？`)) return
     try {
-      await api.removeFromBookshelf(item.sourceId, item.bookUrl)
+      const result = await removeBookFromShelfAndDevice(item.sourceId, item.bookUrl)
       setItems(values => values.filter(value => value.sourceId !== item.sourceId || value.bookUrl !== item.bookUrl))
-      toast.info(`《${item.name}》已移出书架`)
+      if (result.offlineFailures.length > 0) {
+        toast.warning(`《${item.name}》已移出书架，但浏览器离线正文未清理`)
+      } else {
+        toast.info(`《${item.name}》已移出书架`)
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '移出失败')
     }
@@ -377,7 +387,7 @@ export function ShelfPage({
   const visibleItems = useMemo(() => {
     const byStatus = view === 'all' ? items : items.filter(item => view === 'completed' ? item.completed : !item.completed)
     const filtered = groupFilter === null ? byStatus : byStatus.filter(item => (item.groupId ?? 0) === groupFilter)
-    const progressOf = (item: BookshelfItem) => ((item.chapterIndex ?? 0) + 1) / Math.max(1, item.totalChapters || 1)
+    const progressOf = (item: BookshelfItem) => describeShelfReading(item).percent ?? 0
     const sorted = [...filtered]
     switch (sort) {
       case 'name': sorted.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')); break
@@ -470,7 +480,7 @@ export function ShelfPage({
   }
   // 上游书架头就是「继续阅读 + 统计」：最想看的是上次读到哪儿，而不是再挑一次封面。
   const resume = useMemo(() => items.filter(item => !item.completed).sort((a, b) => b.lastReadAt - a.lastReadAt)[0] ?? null, [items])
-  const resumePercent = resume ? Math.min(100, Math.round((((resume.chapterIndex ?? 0) + 1) / Math.max(1, resume.totalChapters || 1)) * 100)) : 0
+  const resumeReading = resume ? describeShelfReading(resume) : null
 
   return (
     <main
@@ -676,21 +686,21 @@ export function ShelfPage({
         「继续阅读」放在分组/页签之前：它是这一页最上面的一件事（原型图2 的位置）。
         原来夹在分组表单和书列表之间 —— 读者要先滑过分组条才看得到"上次读到哪"。
       */}
-      {resume && (
-        <section className="shelf-resume" aria-label="继续阅读">
-          <span className="shelf-resume-cover" onClick={() => onOpen(resume)} role="button" tabIndex={0} aria-label={`继续阅读 ${resume.name}`}>
+      {resume && resumeReading && (
+        <section className="shelf-resume" aria-label={resumeReading.actionLabel}>
+          <span className="shelf-resume-cover" onClick={() => onOpen(resume)} role="button" tabIndex={0} aria-label={`${resumeReading.actionLabel} ${resume.name}`}>
             <BookCover coverKey={resume.coverKey} name={resume.name} author={resume.author} compact />
           </span>
           <div className="shelf-resume-info">
             <strong title={resume.name}>{resume.name}</strong>
             <small>
-              {resume.completed ? '已读完' : `上次读到第 ${(resume.chapterIndex ?? 0) + 1} 章${resume.totalChapters ? ` / 共 ${resume.totalChapters} 章` : ''}`}
+              {resumeReading.heroLabel}
               {' · '}
               {new Date(resume.lastReadAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
             </small>
-            <span className="shelf-resume-track" aria-hidden="true"><i style={{ width: `${resumePercent}%` }} /></span>
+            <span className="shelf-resume-track" aria-hidden="true"><i style={{ width: `${resumeReading.percent ?? 0}%` }} /></span>
           </div>
-          <button type="button" className="primary-button" onClick={() => onOpen(resume)}>继续阅读</button>
+          <button type="button" className="primary-button" onClick={() => onOpen(resume)}>{resumeReading.actionLabel}</button>
         </section>
       )}
 
@@ -785,6 +795,7 @@ export function ShelfPage({
             const isCaching = item.cacheState === 'caching'
             const isLocal = item.sourceId === 'loc_book'
             const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
+            const reading = describeShelfReading(item)
             const fallback = resolveShelfSourceFallback(item, sources)
             const fallbackTitle = shelfFallbackTitle(fallback)
 
@@ -802,7 +813,7 @@ export function ShelfPage({
                   showContextMenu(event, [
                     fallbackTitle
                       ? { label: '处理书源问题', icon: 'info' as const, onSelect: () => setManagingItem(item) }
-                      : { label: item.completed ? '重新阅读' : '继续阅读', icon: 'book' as const, onSelect: () => onOpen(item) },
+                      : { label: reading.actionLabel, icon: 'book' as const, onSelect: () => onOpen(item) },
                     { label: '书籍管理', icon: 'settings', onSelect: () => setManagingItem(item) },
                     { label: '换源', icon: 'refresh', disabled: isLocal, onSelect: () => setSwitchingItem(item) },
                     { label: isCaching ? '取消缓存' : '缓存全本', icon: isCaching ? 'close' : 'download', onSelect: () => void (isCaching ? cancelCache(item) : cache(item)) },
@@ -849,7 +860,7 @@ export function ShelfPage({
                   onClick={() => { if (batchMode) toggleBookSelection(item.sourceId, item.bookUrl); else if (fallbackTitle) setManagingItem(item); else onOpen(item) }}
                   role="button"
                   tabIndex={0}
-                  aria-label={batchMode ? `${isBookSelected(item.sourceId, item.bookUrl) ? '取消选择' : '选择'} ${item.name}` : fallbackTitle ? `处理《${item.name}》的书源问题：${fallbackTitle}` : `继续阅读 ${item.name}`}
+                  aria-label={batchMode ? `${isBookSelected(item.sourceId, item.bookUrl) ? '取消选择' : '选择'} ${item.name}` : fallbackTitle ? `处理《${item.name}》的书源问题：${fallbackTitle}` : `${reading.actionLabel} ${item.name}`}
                   onKeyDown={event => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault()
@@ -876,9 +887,9 @@ export function ShelfPage({
                       标签已经说了是什么，值就只留数字与结论。
                     */}
                     <dl>
-                      <div><dt>进度</dt><dd>{item.completed ? '已读完' : item.chapterIndex === undefined ? '刚加入' : `${item.chapterIndex + 1}${item.totalChapters ? ` / ${item.totalChapters}` : ''} 章${item.totalChapters ? ` · ${Math.min(100, Math.round(((item.chapterIndex + 1) / item.totalChapters) * 100))}%` : ''}`}</dd></div>
+                      <div><dt>进度</dt><dd>{reading.compactLabel}</dd></div>
                       <div><dt>缓存</dt><dd>{cacheText(item)}</dd></div>
-                      <div><dt>上次</dt><dd>{new Date(item.lastReadAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd></div>
+                      <div><dt>{reading.status === 'unread' ? '加入' : '上次'}</dt><dd>{new Date(item.lastReadAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd></div>
                       {(item.tocUpdatedAt ?? 0) > 0 && <div><dt>更新</dt><dd>{new Date(item.tocUpdatedAt!).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd></div>}
                       {/* 来源：本地书直说；在线书给书源显示名（sources 传入后建 id→name 映射），取不到再退回 host */}
                       <div><dt>来源</dt><dd>{isLocal ? '本地导入' : (fallbackTitle ?? sourceNameById.get(item.sourceId) ?? sourceHostOf(item.sourceId))}</dd></div>
@@ -905,9 +916,9 @@ export function ShelfPage({
                       <span className={`book-type-badge type-${item.sourceType}`}>{bookTypeMeta(item.sourceType)!.label}</span>
                     )}
                     <span className={`shelf-meta-chapter ${item.completed ? 'completed' : ''}`}>
-                      {item.completed ? '已读完' : item.chapterIndex === undefined ? '刚加入书架' : `第 ${item.chapterIndex + 1} 章`}
+                      {reading.badgeLabel}
                     </span>
-                    {item.totalChapters > 0 && <span className="shelf-meta-percent">{Math.min(100, Math.round((((item.chapterIndex ?? 0) + 1) / item.totalChapters) * 100))}%</span>}
+                    {reading.percent !== null && <span className="shelf-meta-percent">{reading.percent}%</span>}
                     {fallbackTitle && (
                       <span className="shelf-meta-warning" title={shelfFallbackActionLabel(fallback) ?? fallbackTitle}>
                         <Icon name="info" />{fallbackTitle}

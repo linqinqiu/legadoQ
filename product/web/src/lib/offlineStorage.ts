@@ -337,6 +337,7 @@ export async function clearOfflineBook(sourceId: string, bookUrl: string): Promi
   const db = await openDb()
 
   return new Promise((resolve, reject) => {
+    let deletedCount = 0
     try {
       const tx = db.transaction(STORE_CHAPTERS, 'readwrite')
       const store = tx.objectStore(STORE_CHAPTERS)
@@ -354,10 +355,13 @@ export async function clearOfflineBook(sourceId: string, bookUrl: string): Promi
           for (const key of keysToDelete) {
             store.delete(key)
           }
-          resolve(keysToDelete.length)
+          deletedCount = keysToDelete.length
         }
       }
       req.onerror = () => reject(req.error)
+      tx.oncomplete = () => resolve(deletedCount)
+      tx.onabort = () => reject(tx.error ?? new Error('清理离线正文事务被中断'))
+      tx.onerror = () => reject(tx.error ?? new Error('清理离线正文失败'))
     } catch (err) {
       reject(err)
     }

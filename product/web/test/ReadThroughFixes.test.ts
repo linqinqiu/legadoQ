@@ -137,8 +137,9 @@ test('一张卡只有一个百分比口径，本地同步的进度分子只数�
   const shelf = read('features', 'bookshelf', 'ShelfPage.tsx')
   const meta = /className="shelf-meta-percent"[\s\S]{0,220}/.exec(shelf)
   assert.ok(meta, '卡底部那格百分比要还在')
-  assert.match(meta[0], /\(\(item\.chapterIndex \?\? 0\) \+ 1\) \/ item\.totalChapters/, '与 hover 层同口径')
-  assert.doesNotMatch(meta[0], /\(item\.chapterIndex \?\? 0\) \/ item\.totalChapters/, '反向对照：不加一的那份要清零')
+  assert.match(shelf, /import \{ describeShelfReading \} from '\.\.\/\.\.\/lib\/shelfReadingProgress'/, '卡片走共享进度口径')
+  assert.match(meta[0], /\{reading\.percent\}%/, '卡底部直接消费共享结果')
+  assert.doesNotMatch(meta[0], /chapterIndex/, '反向对照：卡片不许再自己推导章节进度')
 
   const offline = read('lib', 'offlineStorage.ts')
   assert.match(offline, /onProgress\?\.\(chapters\.length - total \+ completed, chapters\.length\)/,

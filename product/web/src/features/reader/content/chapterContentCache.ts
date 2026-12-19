@@ -23,7 +23,7 @@ export interface ChapterContentIdentity {
   chapterUrl: string
 }
 
-/** 一次正文获取的统一返回：正文 + 可选媒体地址（缓存命中时没有媒体地址）。 */
+/** 一次正文获取的统一返回：正文 + 可选媒体地址。 */
 export interface ReaderFetchedContent {
   content: string
   mediaUrl: string | null
@@ -49,7 +49,7 @@ interface InFlightRequest {
 }
 
 export class ChapterContentCache {
-  private readonly texts = new Map<string, string>()
+  private readonly entries = new Map<string, ReaderFetchedContent>()
   private readonly inFlight = new Map<string, InFlightRequest>()
   /** `clear()` 次数：在飞回包只有 generation 未变时才允许写入。 */
   private generation = 0
@@ -73,8 +73,8 @@ export class ChapterContentCache {
   request(identity: ChapterContentIdentity, signal?: AbortSignal): Promise<ReaderFetchedContent | null> {
     const key = chapterContentKey(identity)
     if (signal?.aborted) return Promise.resolve(null)
-    const cached = this.texts.get(key)
-    if (cached !== undefined) return Promise.resolve({ content: cached, mediaUrl: null })
+    const cached = this.entries.get(key)
+    if (cached !== undefined) return Promise.resolve({ ...cached })
     const flying = this.inFlight.get(key)
     if (flying) return this.join(flying, signal)
     const generation = this.generation
@@ -88,8 +88,14 @@ export class ChapterContentCache {
     }
     entry.promise = this.loadContent(identity, controller.signal)
       .then(result => {
-        this.remember(key, result.content, generation)
-        return { content: result.content, mediaUrl: result.mediaUrl ?? null }
+        const mediaUrl = result.mediaUrl?.trim() || null
+        // 文本章没有正文就是坏回包。以前空串会作为成功值写入缓存，界面显示空白，
+        // 后续重试又直接命中这份“成功”，用户只能换章才恢复。纯媒体章可以没有文本，
+        // 但必须有可播放/可打开的 mediaUrl。
+        if (!result.content.trim() && !mediaUrl) return null
+        const stored = { content: result.content, mediaUrl }
+        this.remember(key, stored, generation)
+        return { ...stored }
       })
       .catch(() => null)
       .finally(() => {
@@ -142,12 +148,12 @@ export class ChapterContentCache {
   }
 
   has(identity: ChapterContentIdentity): boolean {
-    return this.texts.has(chapterContentKey(identity))
+    return this.entries.has(chapterContentKey(identity))
   }
 
   /** 手动重取前忘掉一条：只按当前书籍身份删，不会误删别的书同 URL 的缓存。 */
   forget(identity: ChapterContentIdentity): void {
-    this.texts.delete(chapterContentKey(identity))
+    this.entries.delete(chapterContentKey(identity))
   }
 
   /**
@@ -157,16 +163,16 @@ export class ChapterContentCache {
   clear(): void {
     this.generation += 1
     for (const entry of this.inFlight.values()) entry.controller.abort()
-    this.texts.clear()
+    this.entries.clear()
     this.inFlight.clear()
   }
 
-  private remember(key: string, text: string, generation: number): void {
+  private remember(key: string, value: ReaderFetchedContent, generation: number): void {
     if (generation !== this.generation) return
-    this.texts.set(key, text)
-    if (this.texts.size > this.capacity) {
-      const oldest = this.texts.keys().next().value
-      if (oldest !== undefined) this.texts.delete(oldest)
+    this.entries.set(key, value)
+    if (this.entries.size > this.capacity) {
+      const oldest = this.entries.keys().next().value
+      if (oldest !== undefined) this.entries.delete(oldest)
     }
   }
 }
