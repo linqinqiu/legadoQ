@@ -44,6 +44,15 @@ test('pickBlurb - 有简介用简介，没简介退成最新章，两个都没�
   assert.equal(pickBlurb(group([])), '', '一个来源都没有也是空')
 })
 
+test('pickBlurb - 搜索卡片简介与详情页同样按纯文本显示，不露出标签和实体', () => {
+  const group = (intro: string) =>
+    ({ key: 'k', name: '书', author: '作者', sources: [{ intro }] }) as SearchGroup
+  assert.equal(pickBlurb(group('第一句。<br>第二句。')), '第一句。\n第二句。')
+  assert.equal(pickBlurb(group('A&amp;B &lt; C')), 'A&B < C')
+  assert.equal(pickBlurb(group('&amp;lt; 保持字面量')), '&lt; 保持字面量')
+  assert.equal(pickBlurb(group('3<5 且 7>2')), '3<5 且 7>2')
+})
+
 test('搜索布局 - 默认是网格（搜索页原来就是封面网格，改默认等于替用户做决定）', () => {
   assert.deepEqual(DEFAULT_SEARCH_LAYOUT, { mode: 'grid' })
   withStorage({}, () => {

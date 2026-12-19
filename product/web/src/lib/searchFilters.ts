@@ -11,7 +11,7 @@ export type SortMode = 'smart' | 'sources' | 'exact' | 'name'
  */
 export function pickBlurb(group: SearchGroup): string {
   const intro = group.sources.map(source => source.intro?.trim()).find(Boolean)
-  if (intro) return intro
+  if (intro) return formatIntro(intro)
   const latest = group.sources.map(source => source.lastChapter?.trim()).find(Boolean)
   return latest ? `最新：${latest}` : ''
 }
