@@ -363,6 +363,14 @@
 
 .reader-book-search-input input:focus { border-color: var(--accent); }
 
+.reader-book-search-scopes { display: flex; gap: 6px; }
+
+.reader-book-search-scope { flex: 1; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: var(--t-sm); cursor: pointer; }
+
+.reader-book-search-scope.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+
+.reader-book-search-scope:disabled { cursor: not-allowed; opacity: .45; }
+
 .reader-book-search-status { margin: 0; padding: var(--s-2) 2px; color: var(--muted); font-size: var(--t-sm); }
 
 .reader-book-search-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }

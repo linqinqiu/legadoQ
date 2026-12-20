@@ -739,11 +739,55 @@ try {
   }
   await openBookSearch()
   await page.waitForSelector('.reader-book-search', { timeout: 15000 })
+  await page.evaluate(() => {
+    const all = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => (node.textContent ?? '').trim() === '全书')
+    all?.click()
+  })
+  await page.waitForFunction(() => {
+    const all = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => (node.textContent ?? '').trim() === '全书')
+    return all?.getAttribute('aria-pressed') === 'true'
+  }, { timeout: 8000 })
   await page.type('.reader-book-search-input input', '这一句', { delay: 20 })
   await page.waitForFunction(() => document.querySelectorAll('.reader-book-search-item').length > 0, { timeout: 20000 })
   const hitCount = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
   const firstHitChapter = await page.evaluate(() => document.querySelector('.reader-book-search-chapter')?.textContent?.trim() ?? '')
   check('书内搜索：输入关键词后列出命中', hitCount > 0, `${hitCount} 处 · 首条「${firstHitChapter.slice(0, 16)}」`)
+  const currentChapterIndex = (await readProgress())?.chapterIndex
+  if (!Number.isInteger(currentChapterIndex)) throw new Error('书内搜索范围判据读不到当前章进度')
+  await page.evaluate(() => {
+    const chapter = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => (node.textContent ?? '').trim() === '当前章')
+    chapter?.click()
+  })
+  const chapterScopeSelected = await page.waitForFunction(() => {
+    const chapter = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => (node.textContent ?? '').trim() === '当前章')
+    return chapter?.getAttribute('aria-pressed') === 'true'
+  }, { timeout: 8000 }).then(() => true, () => false)
+  const currentChapterRowsOnly = await page.waitForFunction(index => {
+    const rows = [...document.querySelectorAll('.reader-book-search-chapter')]
+    return rows.length > 0 && rows.every(node => (node.textContent ?? '').includes(`第 ${index + 1} 章 ·`))
+  }, { timeout: 8000 }, currentChapterIndex).then(() => true, () => false)
+  const scopedHitCount = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
+  check('书内搜索：当前章范围只显示当前章命中',
+    chapterScopeSelected && currentChapterRowsOnly &&
+      Number.isInteger(currentChapterIndex) && scopedHitCount > 0 && scopedHitCount < hitCount,
+    `当前第 ${Number(currentChapterIndex) + 1} 章 ${scopedHitCount} 处，全书 ${hitCount} 处`)
+  await page.evaluate(() => {
+    const all = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => (node.textContent ?? '').trim() === '全书')
+    all?.click()
+  })
+  const allScopeSelected = await page.waitForFunction(expected => {
+    const all = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => (node.textContent ?? '').trim() === '全书')
+    return all?.getAttribute('aria-pressed') === 'true' &&
+      document.querySelectorAll('.reader-book-search-item').length === expected
+  }, { timeout: 8000 }, hitCount).then(() => true, () => false)
+  const allHitCountAfter = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
+  check('书内搜索：切回全书恢复全部命中', allScopeSelected && allHitCountAfter === hitCount, `${hitCount} 处`)
   await page.evaluate(() => document.querySelector('.reader-book-search-main')?.click())
   await page.waitForFunction(() => !document.querySelector('.reader-book-search'), { timeout: 15000 })
   await page.waitForFunction(() => !!document.querySelector('.reader-search-hit'), { timeout: 20000 })
