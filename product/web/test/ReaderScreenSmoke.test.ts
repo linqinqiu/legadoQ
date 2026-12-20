@@ -84,3 +84,19 @@ test('朗读状态只有一个持有者：ReaderScreen 调 hook 并下发，Read
   assert.doesNotMatch(manager, /useReaderTts\(/, '浮层不能再调 useReaderTts：hook 只能有一个实例')
   assert.doesNotMatch(manager, /<TtsContext\.Provider/, 'Provider 不该再出现在浮层里（父组件读不到）')
 })
+
+test('目录为空时阅读器显示空态，不再整屏崩溃', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(ReaderScreen, {
+      openBook: { ...openBook, chapters: [] },
+      startIndex: 0,
+      settings: defaultReaderSettings,
+      onSettingsChange: () => undefined,
+      onClose: () => undefined,
+    }),
+  )
+
+  assert.doesNotMatch(html, /阅读器崩了/, '空目录不应触发错误边界')
+  assert.match(html, /没有可阅读章节/, '空态要说明为什么没有正文')
+  assert.match(html, /className="reader-error-retry"|class="reader-error-retry"/, '空态要给出返回入口')
+})

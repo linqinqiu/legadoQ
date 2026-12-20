@@ -356,7 +356,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 正文区（.reader-main）：点击分区按它的矩形算，不按整窗算。 */
   const readerMainRef = useRef<HTMLElement | null>(null)
 
-  const chapter = currentBook.chapters[chapterIndex]
+  const chapter: Chapter | undefined = currentBook.chapters[chapterIndex]
   // 异步回调里判断「这一章还是不是当前章」必须用 ref：闭包捕获的 chapter 是发起请求那一刻的。
   const currentChapterUrlRef = useRef('')
   currentChapterUrlRef.current = chapter?.url ?? ''
@@ -792,6 +792,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   // 优先用服务端给的 `mediaUrl`；离线缓存没有它，但音频源的 `content` 本身就是那串地址，故兜底。
   const sourceType = currentBook.details.sourceType ?? 0
   const mediaSrc = useMemo(() => {
+    if (!chapter) return null
     // 服务端嗅出来的地址优先认：社区书源里 `bookSourceType` 填错的一大把（写着 0 文本、正文却是 m3u8），
     // 只按声明类型放行的话，这些源永远排成一段文字。自己兜底嗅那条只在离线缓存没有 mediaUrl 时用。
     if (!mediaUrl && !isMediaType(sourceType)) return null
@@ -804,7 +805,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 外域地址走服务端媒体代理（注入 Referer + 转发 Range），本站内的原样返回。
     if (isSameSiteAsset(raw)) return raw
     return api.bookMedia(raw, chapter.url)
-  }, [sourceType, mediaUrl, content, chapter.url])
+  }, [sourceType, mediaUrl, content, chapter?.url])
   // 过渡期间大标题跟着正文走（挂着上一章的标题），新章名只出现在「正在载入」那条里 ——
   // 标题是新的、正文是旧的，比两者都旧更容易让人以为串了章。
   const shownChapterTitle = isStaleContent ? (currentRef.current?.chapter.title || chapter?.title) : chapter?.title
@@ -897,7 +898,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   // 书签动作（查重/拼 payload/写库/提示）收进 hook；位置算法仍由本组件读分页测量结果后传入。
   const { toggleBookmark } = useReaderBookmark({
-    chapter,
+    chapter: chapter ?? null,
     content,
     bookName,
     sourceId: currentBook.details.sourceId,
@@ -1002,7 +1003,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   const readProgressSnapshot = useCallback(() => {
     const current = currentRef.current
-    if (!current) return null
+    if (!chapter || !current) return null
+    if (current.chapter.url !== chapter.url) return null
     /*
       加载中不落存档：这一段时间 DOM 里还是上一章/骨架，`pageIndex` 也已被重置成 0，
       量出来的位置是「中间态」。2026-12-04 的探针证据：离开第 3 页后重开，重开过程本身
@@ -1034,7 +1036,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       scrollPosition: clampScrollPosition(current.position),
       position: safePosition,
     }
-  }, [loading, loadedChapterUrl, readLogicalPosition])
+  }, [chapter, loading, loadedChapterUrl, readLogicalPosition])
   const { persist, schedule: scheduleProgress, state: progressSave } = useReaderProgress({
     sourceId: currentBook.details.sourceId,
     bookUrl: currentBook.bookUrl,
@@ -1292,7 +1294,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const { jumpToNote, jumpToSearchHit } = useReaderPositionJump({
     chapters: currentBook.chapters,
     chapterIndex,
-    chapter,
+    chapter: chapter ?? null,
     content,
     loading,
     setNotesPanel: notesApi.setNotesPanel,
@@ -1380,6 +1382,15 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }
 
   const handleSwitchSource = async (chosen: { result: SearchResult; chapters: Chapter[]; targetChapterIndex: number }) => {
+    if (!chosen.chapters.length) {
+      toast.error('这个书源没取到目录，换一个试试')
+      return
+    }
+    const targetChapterIndex = chosen.targetChapterIndex
+    if (!Number.isSafeInteger(targetChapterIndex) || targetChapterIndex < 0 || targetChapterIndex >= chosen.chapters.length) {
+      toast.error('换源后的章节位置无效，请重新选择书源')
+      return
+    }
     const details = await api.details(chosen.result.sourceId, chosen.result.bookUrl)
     const fallbackCover = details.coverUrl?.trim() ||
       chosen.result.coverUrl?.trim() ||
@@ -1421,15 +1432,15 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       progress: {
         sourceId: safeDetails.sourceId,
         bookUrl: chosen.result.bookUrl,
-        chapterUrl: chosen.chapters[chosen.targetChapterIndex]?.url || '',
-        chapterIndex: chosen.targetChapterIndex,
+        chapterUrl: chosen.chapters[targetChapterIndex]?.url || '',
+        chapterIndex: targetChapterIndex,
         scrollPosition: 0,
         updatedAt: Date.now(),
       },
     }
 
     setCurrentBook(newOpenBook)
-    goToChapter(chosen.targetChapterIndex, 'source-switch')
+    goToChapter(targetChapterIndex, 'source-switch')
     clearPreload()
     // 换源等于"这本书的正文全部重来"：旧书的续接章节挂在新 currentBook 下面会画出别的源的章节，
     // 而朗读管线此刻不会再出声（chunks 跟着新书清空），悬浮条却停在播放态。
@@ -1439,8 +1450,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     pendingPrependRef.current = null
     setFlowTail([])
     setFlowHead([])
-    setFlowKey(chosen.chapters[chosen.targetChapterIndex]?.url ?? newOpenBook.bookUrl)
-    sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: newOpenBook, index: chosen.targetChapterIndex }))
+    setFlowKey(chosen.chapters[targetChapterIndex]?.url ?? newOpenBook.bookUrl)
+    sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: newOpenBook, index: targetChapterIndex }))
   }
 
   /**
@@ -1519,7 +1530,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 锚点还没换上这一章的正文时不许重排窗口：那会在"上一章的字还挂着"的那一两帧里
     // 把已经续接进来的那一章从 DOM 中摘走，画面凭空少一章 —— 正是要消灭的"跳"。
     // 宁可让那一章短暂地出现两次（重复的那份在视口下方，看不见），也不许它消失。
-    if (chapter && loadedChapterUrl !== chapter.url) return
+    if (!chapter || loadedChapterUrl !== chapter.url) return
     let cancelled = false
     void (async () => {
       const wanted: Chapter[] = []
@@ -2468,6 +2479,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 材质同密度：只叠外壳呈现（描边/圆角/模糊/阴影），皮肤色板仍由 theme 决定（Q1）。 */
   const readerMaterial = settings.uiMaterial
   const cachePercent = Math.min(100, Math.round((cacheStatus.cached / Math.max(1, cacheStatus.total || currentBook.chapters.length)) * 100))
+
+  if (!chapter) {
+    return (
+      <main className={`reader-workspace ${themeClassNames(settings).join(' ')}`}>
+        <div className="reader-status" role="status">
+          <p>没有可阅读章节</p>
+          <button type="button" className="reader-error-retry" onClick={onClose}>返回</button>
+        </div>
+      </main>
+    )
+  }
 
   /**
    * 工具栏按钮由 `settings.menuItems` 决定（显示与顺序都在设置抽屉的「工具栏」里配）。

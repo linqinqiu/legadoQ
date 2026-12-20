@@ -73,6 +73,8 @@ test('阅读设置抽屉里那一档只对着手上这本', () => {
   assert.match(panel, /按这条规则重新识别目录/, '有"重切"这个动作，不是选了不生效')
   const tocMaintenance = read('../src/features/reader/hooks/useReaderTocMaintenance.ts')
   assert.match(tocMaintenance, /api\.reparseLocalBook/, '重切真的打到服务端')
+  assert.match(tocMaintenance, /if \(!chapters\.length\) return '按所选规则没有切出章节/,
+    '重切出空目录时保留原目录并说明原因')
   assert.match(tocMaintenance, /setShelfTocRule\(result\.tocRuleUsed/, '重切之后把服务端说的那条回填进面板，界面不沿用旧值')
   // 缓存状态同步那一支搬进了 hook（0.2.37 之后的第一刀），回填书架记录里的规则仍要在。
   const cacheHook = read('../src/features/reader/useReaderCacheStatus.ts')

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, BookDetails, BookshelfItem, SearchResult, SourceSummary } from './lib/api'
 import { getAccessToken } from './lib/accessToken'
@@ -8,6 +8,7 @@ import { ContextMenuLayer } from './components/ContextMenu'
 // 阅读器整支按需加载：2294 行 + 它拖着的 content/dialogs/tts 一大片，不该压在首屏。
 const ReaderScreen = lazy(() => import('./features/reader/ReaderScreen').then(m => ({ default: m.ReaderScreen })))
 import type { OpenBook } from './lib/openBook'
+import { parseReaderSnapshot, type ReaderSnapshot } from './lib/readerSnapshot'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { activeSkin, isDarkSkin, loadReaderSettings, ReaderSettings, saveReaderSettings, themeClassNames } from './features/reader/settingsPanel/readerSettings'
 import { resolveResumeIndex } from './features/reader/content/chapterIdentity'
@@ -83,6 +84,17 @@ export { extractSourcesFromRaw, parseSourceJsonText, sanitizeImageUrl }
 export type { SourceChoice, SourceChoiceStatus }
 const PAGE_DIALOG_TITLES: Record<PageDialogKind, string> = { rules: '替换净化规则' }
 const readerStorageKey = 'legado-open-book-v1'
+const readStoredReaderSnapshot = (): ReaderSnapshot | null => {
+  try {
+    const raw = sessionStorage.getItem(readerStorageKey)
+    if (raw === null) return null
+    const snapshot = parseReaderSnapshot(raw)
+    if (!snapshot) sessionStorage.removeItem(readerStorageKey)
+    return snapshot
+  } catch {
+    return null
+  }
+}
 /**
  * 惰性 chunk 的加载占位：复用 app-loading 那对已在样式表里登记的类（UiContract 门禁要求
  * 类名有真实 CSS 规则，别自造）。只转个小圈，不铺满屏 —— 页面/阅读器容器自己会画底色。
@@ -181,7 +193,10 @@ function App() {
     const canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas || '#f8f9f7')
   }, [skinClasses])
-  const [page, setPage] = useState<Page>(pageFromHash)
+  const [page, setPage] = useState<Page>(() => {
+    const initial = pageFromHash()
+    return initial === 'reader' && !readStoredReaderSnapshot() ? 'library' : initial
+  })
   // 阅读器里的选区（划出来的那段）：存放在组件之外（lib/selectionStore），
   // 因为 AI 悬浮球与阅读器是两棵独立的树，靠 props 传要一路穿下来。
   const currentSelection = useSyncExternalStore(subscribeSelection, getSelection, getSelection)
@@ -199,13 +214,9 @@ function App() {
   /** 修订号对应的短 sha，用于定位具体提交（只进 tooltip，不占界面）。 */
   const [serverSha, setServerSha] = useState('')
   const [selected, setSelected] = useState<SourceSummary | null>(null)
-  const [reader, setReader] = useState<{ book: OpenBook; index: number } | null>(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(readerStorageKey) ?? 'null')
-    } catch {
-      return null
-    }
-  })
+  const [reader, setReader] = useState<ReaderSnapshot | null>(() => readStoredReaderSnapshot())
+  const readerRef = useRef<ReaderSnapshot | null>(reader)
+  readerRef.current = reader
 
   /**
    * 设计内核接线之一：**封面取色 → M3 配色 → 覆盖皮肤**（`src/ui/README.md`）。
@@ -491,7 +502,15 @@ function App() {
       }
       const dialog = dialogFromHash()
       setPageDialog(dialog)
-      if (!dialog) setPage(pageFromHash())
+      if (!dialog) {
+        const next = pageFromHash()
+        if (next === 'reader' && !readerRef.current) {
+          setPage('library')
+          history.replaceState(null, '', '#library')
+          return
+        }
+        setPage(next)
+      }
     }
     addEventListener('hashchange', sync)
     // 首次挂载也跑一次：直接打开 `/#backup` 这类深链时没有 hashchange 事件，
@@ -501,7 +520,7 @@ function App() {
   }, [])
 
   const navigate = (next: Page) => {
-    if (next === 'reader' && !reader) return
+    if (next === 'reader' && (!readerRef.current || !readerRef.current.book.chapters.length)) return
     location.hash = `#${next}`
     setPage(next)
   }
@@ -562,6 +581,13 @@ function App() {
   }, [page, openModal])
 
   const openReader = (book: OpenBook, index: number, origin: Page = 'library') => {
+    if (!book.chapters.length) {
+      toast.error(`无法打开《${book.details.name || '这本书'}》：没有可阅读章节`)
+      return
+    }
+    const safeIndex = Number.isSafeInteger(index) && index >= 0
+      ? Math.min(index, book.chapters.length - 1)
+      : 0
     const fallbackCover = book.details.coverUrl || book.details.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
     void api.addToBookshelf({
       sourceId: book.details.sourceId,
@@ -575,7 +601,7 @@ function App() {
       // 静默吞掉的后果是"书读着、进度却写到一本不在书架上的书"——至少要让人知道加架没成
       toast.error(`《${book.details.name}》没能加入书架：${error instanceof Error ? error.message : '未知原因'}`)
     })
-    const value = { book, index }
+    const value = { book, index: safeIndex }
     setReader(value)
     setReaderReturnPage(origin)
     sessionStorage.setItem(readerStorageKey, JSON.stringify(value))
@@ -607,10 +633,19 @@ function App() {
     }
 
     try {
-      const [chapters, progress] = await Promise.all([
+      const [firstChapters, progress] = await Promise.all([
         api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
         api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
       ])
+      // 书架条目存的 tocUrl 可能已失效；再按书页地址取一次，目录为空时不要把空数组送进阅读器。
+      let chapters = firstChapters
+      if (!chapters.length && safeDetails.tocUrl !== item.bookUrl) {
+        chapters = await api.chapters(safeDetails.sourceId, item.bookUrl)
+      }
+      if (!chapters.length) {
+        toast.error(`无法打开《${item.name}》：没有可阅读章节`)
+        return
+      }
       // 续读落点：目录重排后 chapterIndex 会漂移，章节 URL 才是稳定身份（G1-02 审计 S1）。
       // 注意这里必须用「当前目录」重新求下标，不能把持久化里的旧序号直接当起点。
       const resumeIdx = resolveResumeIndex(chapters, progress, item.chapterIndex).index

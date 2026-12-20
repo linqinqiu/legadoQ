@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { PAGES, PRIMARY_PAGES, pageFromHash } from '../src/lib/pageMeta.ts'
 
+const mainSource = fs.readFileSync(path.resolve(import.meta.dirname, '../src/main.tsx'), 'utf8')
+
 /**
  * 路由表的判据。
  *
@@ -37,7 +39,16 @@ test('hash 解析由表驱动：每个 key 都能往返，不认识的回书库'
 })
 
 test('主壳不再自己写 hash 三元链', () => {
-  const main = fs.readFileSync(path.resolve(import.meta.dirname, '../src/main.tsx'), 'utf8')
-  assert.doesNotMatch(main, /location\.hash === '#(sources|subscriptions|shelf|explore|reader|settings)'/,
+  assert.doesNotMatch(mainSource, /location\.hash === '#(sources|subscriptions|shelf|explore|reader|settings)'/,
     '路由解析应只住在 lib/pageMeta.ts')
+})
+
+test('阅读器入口：坏快照回落，空目录不写入', () => {
+  assert.match(mainSource, /parseReaderSnapshot\(raw\)/, 'sessionStorage 快照必须经过校验')
+  assert.match(mainSource, /if \(!snapshot\) sessionStorage\.removeItem\(readerStorageKey\)/, '坏快照要及时清掉')
+  assert.match(mainSource, /if \(next === 'reader' && !readerRef\.current\)/, '#reader 无有效快照时回落')
+  assert.match(mainSource, /if \(!book\.chapters\.length\)/, 'openReader 必须在加架与写快照前拦住空目录')
+  assert.match(mainSource, /let chapters = firstChapters[\s\S]{0,260}api\.chapters\(safeDetails\.sourceId, item\.bookUrl\)/,
+    '第一次目录为空时要按书页地址重试')
+  assert.match(mainSource, /if \(!chapters\.length\) \{\s*toast\.error\(`无法打开/, '重试后仍为空要明确提示')
 })

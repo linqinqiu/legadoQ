@@ -26,7 +26,7 @@ import { buildSelectionDraft as buildSelectionDraftFromRange } from './content/s
 export interface UseReaderNotesDeps {
   currentBook: OpenBook
   bookName: string
-  chapter: Chapter
+  chapter: Chapter | undefined
   content: string
   paragraphStarts: number[]
   positionChecksum: string
