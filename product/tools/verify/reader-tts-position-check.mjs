@@ -161,6 +161,44 @@ try {
     JSON.stringify(before),
   )
 
+  const locate = await page.evaluate(() => {
+    const viewport = document.querySelector('.reader-paginated-viewport')
+    if (!viewport) return { error: 'missing viewport' }
+    const viewportRect = viewport.getBoundingClientRect()
+    const selector = '.reader-paginated-column-body .reader-page-chapter[data-chapter-index="1"]'
+    const matches = [...viewport.querySelectorAll(selector)]
+    const chapter = matches[0]
+    const paragraph = index => chapter?.querySelector(`[data-paragraph-index="${index}"]`)
+    const describe = node => {
+      if (!node) return null
+      const rect = node.getBoundingClientRect()
+      return {
+        text: node.textContent?.trim().slice(0, 40) ?? '',
+        rect: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+        clientRects: [...node.getClientRects()].map(value => ({
+          top: value.top,
+          bottom: value.bottom,
+          left: value.left,
+          right: value.right,
+        })),
+      }
+    }
+    return {
+      viewport: {
+        top: viewportRect.top,
+        bottom: viewportRect.bottom,
+        left: viewportRect.left,
+        right: viewportRect.right,
+      },
+      matchCount: matches.length,
+      parentClasses: matches.map(node => node.parentElement?.className ?? ''),
+      chapter: describe(chapter),
+      paragraph0: describe(paragraph(0)),
+      paragraph18: describe(paragraph(18)),
+      trackTransform: getComputedStyle(chapter?.closest('.reader-paginated-track') ?? viewport).transform,
+    }
+  })
+
   stage = '从 head 页开始朗读'
   await page.evaluate(() => document.querySelector('button[aria-label="朗读本章"]')?.click())
   await delay(800)
@@ -171,7 +209,7 @@ try {
   check(
     '朗读不从 head 章的段号起跳',
     spoken.length > 0 && !firstSpoken.includes(`TWO-${String(before.oldHeadIndex).padStart(2, '0')}`),
-    firstSpoken.slice(0, 120),
+    `${firstSpoken.slice(0, 120)} · ${JSON.stringify(locate)}`,
   )
   check(
     '当前章不可见时回到本章开头',
