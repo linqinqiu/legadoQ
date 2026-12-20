@@ -23,6 +23,8 @@ function findPanel(node: ReactNode): PanelElement | undefined {
 function subscriptionPage(refreshSources: () => void) {
   const context: PageContext = {
     sources: [],
+    sourcesState: 'ready',
+    sourcesError: null,
     selected: null,
     settings: defaultReaderSettings,
     settingsSections: [],

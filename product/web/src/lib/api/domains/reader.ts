@@ -1,5 +1,5 @@
 /** 阅读器、书架、笔记、缓存、分章规则、封面、本地书相关 API。 */
-import { ApiRequestError, request, requestBlob } from '../client'
+import { ApiRequestError, request, requestBlob, requestWithMeta } from '../client'
 import type {
   BackupImportSummary,
   BookshelfItem,
@@ -24,6 +24,34 @@ import type {
   LocalBookReparseResult,
 } from '../types'
 
+export type BookshelfUrlImportResult = {
+  item: BookshelfItem
+  outcome: 'added' | 'existing'
+}
+
+const BOOKSHELF_URL_IMPORT_OUTCOME_HEADER = 'X-Legado-Bookshelf-Import'
+
+async function addBookFromUrl(
+  url: string,
+  sourceId?: string,
+  signal?: AbortSignal,
+): Promise<BookshelfUrlImportResult> {
+  const { data, headers } = await requestWithMeta<BookshelfItem>('/api/bookshelf/from-url', {
+    method: 'POST',
+    body: JSON.stringify({
+      url,
+      ...(sourceId?.trim() ? { sourceId: sourceId.trim() } : {}),
+    }),
+    ...(signal ? { signal } : {}),
+  })
+  return {
+    item: data,
+    outcome: headers.get(BOOKSHELF_URL_IMPORT_OUTCOME_HEADER)?.trim().toLowerCase() === 'existing'
+      ? 'existing'
+      : 'added',
+  }
+}
+
 /** 书架。 */
 export const bookshelf = {
   list: async () => {
@@ -40,6 +68,10 @@ export const bookshelf = {
       method: 'POST',
       body: JSON.stringify(book),
     }),
+  addFromUrl: async (url: string, sourceId?: string, signal?: AbortSignal) =>
+    (await addBookFromUrl(url, sourceId, signal)).item,
+  addFromUrlWithOutcome: (url: string, sourceId?: string, signal?: AbortSignal) =>
+    addBookFromUrl(url, sourceId, signal),
   remove: (sourceId: string, bookUrl: string) =>
     request<void>(
       `/api/bookshelf?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`,

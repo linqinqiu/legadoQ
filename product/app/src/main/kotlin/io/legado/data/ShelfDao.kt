@@ -43,6 +43,36 @@ fun Database.saveBookshelf(request: BookshelfWriteRequest, cover: CachedCover?):
     } catch (error: Throwable) { throw error } finally {  }
 }
 
+data class SaveBookshelfIfAbsentResult(
+    val item: BookshelfItem,
+    val inserted: Boolean,
+)
+
+/**
+ * 只在复合主键不存在时插入；并发写入由 SQLite 唯一约束裁决，已有条目保持原样。
+ * 供链接导入这类“抓到详情后再落库”的路径使用，不能替换普通加书接口的覆盖更新语义。
+ */
+fun Database.saveBookshelfIfAbsent(request: BookshelfWriteRequest, cover: CachedCover?): SaveBookshelfIfAbsentResult = transaction { db ->
+    val now = System.currentTimeMillis()
+    val altJson = request.alternateSources?.let { Json.encodeToString(it) }
+    val inserted = db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources) values(?,?,?,?,?,?,?,?,?)
+        on conflict(source_id,book_url) do nothing""").use {
+        it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, cover?.key); it.setLong(8, now); it.setString(9, altJson); it.executeUpdate() == 1
+    }
+    if (!inserted) {
+        return@transaction SaveBookshelfIfAbsentResult(getBookshelf(db, request.sourceId, request.bookUrl)!!, false)
+    }
+
+    clearShelfTombstone(db, request.sourceId, request.bookUrl)
+    cover?.let { value ->
+        db.prepareStatement("insert into cover_cache(cache_key,content_type) values(?,?) on conflict(cache_key) do update set content_type=excluded.content_type").use {
+            it.setString(1, value.key); it.setString(2, value.contentType); it.executeUpdate()
+        }
+    }
+    ContentIdentityMigration.ensureIdentity(db, request.sourceId, request.bookUrl, request.name, request.author)
+    SaveBookshelfIfAbsentResult(getBookshelf(db, request.sourceId, request.bookUrl)!!, true)
+}
+
 fun Database.updateBookshelfCover(sourceId: String, bookUrl: String, coverKey: String, contentType: String = "image/*"): Boolean = write { db ->
     val exists = db.prepareStatement("select 1 from book_shelf where source_id=? and book_url=?").use { stmt ->
         stmt.setString(1, sourceId)

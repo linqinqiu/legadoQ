@@ -1141,6 +1141,18 @@
     },
     {
       "method": "POST",
+      "path": "/api/bookshelf/from-url",
+      "write": true,
+      "group": "书架",
+      "purpose": "粘贴书籍详情页链接，自动匹配启用书源、抓取详情并加入书架；响应头 X-Legado-Bookshelf-Import=added|existing 区分本次新增与已在书架",
+      "body": {
+        "url": "书籍详情页链接（必填，HTTP/HTTPS）",
+        "sourceId": "可选，指定启用书源地址；缺省时按 URL origin 参数、站点地址、bookUrlPattern 顺序匹配"
+      },
+      "response": "书架项 BookshelfItem；已存在同 sourceId+bookUrl 书架项时直接返回且不抓取详情；非法链接 400，无匹配启用书源 404，候选书源详情全部失败 502"
+    },
+    {
+      "method": "POST",
       "path": "/api/bookshelf/import-local",
       "write": true,
       "group": "书架",
@@ -1803,5 +1815,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 158
+  "count": 159
 }

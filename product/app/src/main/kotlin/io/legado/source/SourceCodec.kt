@@ -262,13 +262,16 @@ object SourceCodec {
         }
 
         /*
-         * 与上面同一类：存得下、编辑器可改，但服务端没有对应入口/执行点。
-         * 依据 `docs/compatibility.md` §6 的字段级对账（2026-12-08，80 字段里这 3 个属于
-         * 「配了也不执行」的顶层字段）。只提示、不改 valid 结论。
+         * `bookUrlPattern` 已由 `POST /api/bookshelf/from-url` 执行；仍提示正则方言差异，
+         * 因为 Android/Java 正则里少数写法与 Kotlin/JVM `Regex` 不完全同名。
+         * 空值、`NONE` 与无法编译的正则在匹配时跳过，不影响书源导入。
          */
-        if (!obj.string("bookUrlPattern").isNullOrBlank()) {
-            warnings += "配置了 bookUrlPattern（上游用于「粘贴书籍链接→自动匹配书源」）：本服务端没有这个入口，" +
-                "该匹配模式不执行；加书请先选书源再给 bookUrl。"
+        val bookUrlPattern = obj.string("bookUrlPattern")
+        if (!bookUrlPattern.isNullOrBlank() && !bookUrlPattern.equals("NONE", ignoreCase = true)) {
+            val invalid = runCatching { Regex(bookUrlPattern) }.isFailure
+            if (invalid) {
+                warnings += "配置了 bookUrlPattern，但当前正则无法编译：/api/bookshelf/from-url 匹配时会跳过它。"
+            }
         }
         val downloadUrls = obj["downloadUrls"]
         val hasDownloadUrls = when (downloadUrls) {

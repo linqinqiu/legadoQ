@@ -53,6 +53,7 @@ import type { SearchStreamEvent } from './types'
 
 export { request }
 export * from './types'
+export type { BookshelfUrlImportResult } from './domains/reader'
 export type { FeedbackCategory, FeedbackInput, FeedbackItem } from './domains/feedback'
 
 export {
@@ -199,6 +200,7 @@ export const api = {
   // bookshelf
   bookshelf: bookshelf.list,
   addToBookshelf: bookshelf.add,
+  addToBookshelfFromUrl: bookshelf.addFromUrl,
   removeFromBookshelf: bookshelf.remove,
   batchDeleteBooks: bookshelf.batchDelete,
   batchMoveToGroup: bookshelf.batchMoveToGroup,

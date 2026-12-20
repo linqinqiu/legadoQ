@@ -54,6 +54,13 @@ fun Route.apiRoutes(container: AppContainer) {
             container.coverCache,
             container.config.localBooksDirectory,
         )
+        bookUrlImportRoutes(
+            container.database,
+            container.bookCache,
+            container.coverCache,
+            container.config.localBooksDirectory,
+            container.runner,
+        )
         tocRulesRoutes(container.database, container.backupKeep, container.config.localBooksDirectory)
         prefsRoutes(container.uiPrefs)
         mediaRoutes(

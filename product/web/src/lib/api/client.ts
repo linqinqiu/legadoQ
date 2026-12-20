@@ -91,7 +91,29 @@ export async function request<T>(
 ): Promise<T> {
   return withMutationActivity(init, async () => {
     const response = await requestResponse(path, init, opts)
-    return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>)
+    return parseJsonResponse<T>(response)
+  })
+}
+
+async function parseJsonResponse<T>(response: Response): Promise<T> {
+  return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>)
+}
+
+/**
+ * 读取 JSON 响应体和响应头。需要区分同一状态码下的不同结果时使用；
+ * 超时、身份、非 2xx 错误处理仍与 [request] 共用同一条链路。
+ */
+export async function requestWithMeta<T>(
+  path: string,
+  init: RequestInit = {},
+  opts: RequestOptions = {},
+): Promise<{ data: T; headers: Headers }> {
+  return withMutationActivity(init, async () => {
+    const response = await requestResponse(path, init, opts)
+    return {
+      data: await parseJsonResponse<T>(response),
+      headers: response.headers,
+    }
   })
 }
 

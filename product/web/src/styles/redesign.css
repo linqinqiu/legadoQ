@@ -273,7 +273,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   /* 椤舵爮宸茬粡鏈夐〉鍚嶏紝宸ュ叿鏍忛噷涓嶅啀閲嶅銆屼功鏋?N 鏈€嶁€斺€旇鏁板湪椤电閲屽悇甯︿竴涓€?*/
   .shelf-bar > h1 { display: none; }
   .shelf-tabs { margin: 0; }
-  .shelf-header-actions { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .shelf-header-actions { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .shelf-header-actions > * { flex: 0 0 auto; }
   /* 宸ュ叿琛屽彸渚ф帶浠剁粺涓€ 36 楂橈紝閬垮厤銆屾寜閽?30銆佷笅鎷?34銆佽緭鍏?38銆嶅弬宸€?*/
   .shelf-header-actions button,

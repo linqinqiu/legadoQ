@@ -190,7 +190,7 @@ export function Select({ value, options, onChange, ariaLabel, placeholder = '请
     if (!open) { setFilter(''); return }
     if (wantSearch) searchRef.current?.focus()
     else menuRef.current?.focus()
-  }, [open, wantSearch])
+  }, [open, wantSearch, placement])
 
   const pick = (option: SelectOption) => {
     if (option.disabled) return

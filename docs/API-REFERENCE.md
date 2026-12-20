@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：158 · 生成时间：2026-12-14
+> 版本：0.5.0 · 端点数：159 · 生成时间：2026-12-20
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -27,14 +27,14 @@
 | RSS | 7 |
 | 阅读 | 7 |
 | 净化规则 | 10 |
-| 书架 | 15 |
+| 书架 | 16 |
 | 分章规则 | 7 |
 | 离线缓存 | 5 |
 | 图片与媒体 | 6 |
 | 进度与笔记 | 11 |
 | 朗读 | 9 |
 | 反馈 | 2 |
-| **合计** | **158** |
+| **合计** | **159** |
 
 ## 目录（1）
 
@@ -199,12 +199,13 @@
 | POST | `/api/replace-rules/import` | 是 | 一批导入净化规则（吃 GET /api/replace-rules/export 吐出来的那种字符串数组）；请求体：sources=["每条是规则的 JSON 字符串"] |
 | POST | `/api/replace-rules/preview` | 否 | 拿一段文本试规则（不落库、不发消息；它是只算一次的本地判定，所以不过写门）；请求体：text=要试的正文，rule=可选，整条规则对象（字段同 POST /api/replace-rules），不是规则字符串 —— 给它字符串会 400 invalid_request，bookName=可选，按书筛规则，sourceUrl=可选，按源筛 |
 
-## 书架（15）
+## 书架（16）
 
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
 | GET | `/api/bookshelf` | 否 | 书架清单（按最后阅读时间倒序） |
 | POST | `/api/bookshelf` | 是 | 把一本书加进书架（同一 sourceId+bookUrl 再来一次是更新，不会重复）；请求体：sourceId=书源地址，bookUrl=书页地址，name=书名，author=可选，tocUrl=目录地址，coverUrl=可选 |
+| POST | `/api/bookshelf/from-url` | 是 | 粘贴书籍详情页链接，自动匹配启用书源、抓取详情并加入书架；响应头 X-Legado-Bookshelf-Import=added\|existing 区分本次新增与已在书架；请求体：url=书籍详情页链接（必填，HTTP/HTTPS），sourceId=可选，指定启用书源地址；缺省时按 URL origin 参数、站点地址、bookUrlPattern 顺序匹配 |
 | POST | `/api/bookshelf/import-local` | 是 | 导入本机文件（txt/epub 等，multipart 一次一批）；query：tocRule=可选，用哪条分章规则；不给就走自动判定；请求体：file=multipart 文件字段，可多个 |
 | GET | `/api/bookshelf/groups` | 否 | 书架上的分组清单（那个虚拟的「未分组」不在这份里，它是 groupId=0） |
 | POST | `/api/bookshelf/groups` | 是 | 新建一个书架分组；请求体：name=分组名 |
