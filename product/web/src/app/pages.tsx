@@ -10,6 +10,7 @@ const SourcesPage = lazy(() => import('../features/source-editor/SourcesPage').t
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 import type { SettingsSection } from '../features/settings/SettingsPage'
 import type { BookshelfItem, SearchResult, SourceSummary } from '../lib/api'
+import type { SourceCatalogViewStatus } from '../lib/sourceCatalog'
 import type { OpenBook } from '../lib/openBook'
 import type { ReaderSettings } from '../features/reader/settingsPanel/readerSettings'
 import type { AppModal, Page, PageDialogKind } from '../lib/nav'
@@ -26,6 +27,8 @@ import type { AppModal, Page, PageDialogKind } from '../lib/nav'
  */
 export type PageContext = {
   sources: SourceSummary[]
+  sourcesState: SourceCatalogViewStatus
+  sourcesError: string | null
   selected: SourceSummary | null
   settings: ReaderSettings
   /** 设置页的分区表：宿主已按当前动作接好线。 */
@@ -57,6 +60,9 @@ export function renderPage(page: Page, ctx: PageContext): React.ReactNode {
       return (
         <ShelfPage
           sources={ctx.sources}
+          sourcesState={ctx.sourcesState}
+          sourcesError={ctx.sourcesError}
+          onRetrySources={ctx.refreshSources}
           onOpen={ctx.openShelfItem}
           txtTocRule={ctx.settings.txtTocRule}
           onTxtTocRuleChange={value => ctx.onSettingsChange({ ...ctx.settings, txtTocRule: value })}

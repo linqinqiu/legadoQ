@@ -63,10 +63,13 @@ class AddBookToShelfUseCaseTest {
         url: String = "https://book.example/1",
         tocUrl: String = "$url/toc",
         coverUrl: String? = null,
+        name: String = "探针书",
+        author: String? = null,
     ) = BookshelfWriteRequest(
         sourceId = SOURCE,
         bookUrl = url,
-        name = "探针书",
+        name = name,
+        author = author,
         tocUrl = tocUrl,
         coverUrl = coverUrl,
     )
@@ -143,6 +146,63 @@ class AddBookToShelfUseCaseTest {
             }
             assertNotNull("后台任务应在有界时间内把封面写回书架记录", backfilled)
             assertFalse(backfilled!!.isBlank())
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
+    fun `普通加书继续覆盖已有条目元数据`() {
+        val f = fixture("shelf-add-update")
+        try {
+            assertTrue(
+                f.useCase.execute(request(name = "原书名", author = "原作者")) is AddBookToShelfOutcome.Added,
+            )
+
+            val outcome = f.useCase.execute(
+                request(
+                    name = "新书名",
+                    author = "新作者",
+                    tocUrl = "https://book.example/1/updated-toc",
+                ),
+            )
+
+            assertTrue(outcome is AddBookToShelfOutcome.Added)
+            val stored = f.database.listBookshelf().single()
+            assertEquals("新书名", stored.name)
+            assertEquals("新作者", stored.author)
+            assertEquals("https://book.example/1/updated-toc", stored.tocUrl)
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
+    fun `仅新建模式遇到已有条目时返回原项且不覆盖`() {
+        val f = fixture("shelf-add-if-absent-existing")
+        try {
+            assertTrue(
+                f.useCase.execute(request(name = "原书名", author = "原作者")) is AddBookToShelfOutcome.Added,
+            )
+
+            val outcome = f.useCase.executeIfAbsent(
+                request(
+                    name = "导入书名",
+                    author = "导入作者",
+                    tocUrl = "https://book.example/1/imported-toc",
+                ),
+            )
+
+            assertTrue(outcome is AddBookToShelfOutcome.Existing)
+            val existing = (outcome as AddBookToShelfOutcome.Existing).item
+            val stored = f.database.listBookshelf().single()
+            assertEquals("原书名", stored.name)
+            assertEquals("原作者", stored.author)
+            assertEquals("https://book.example/1/toc", stored.tocUrl)
+            assertEquals(SOURCE, existing.sourceId)
+            assertEquals("原书名", existing.name)
+            assertEquals("原作者", existing.author)
+            assertEquals("https://book.example/1/toc", existing.tocUrl)
         } finally {
             f.close()
         }

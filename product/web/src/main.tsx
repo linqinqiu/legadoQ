@@ -35,7 +35,7 @@ import type { UiContext } from './lib/uiContext'
 import { getSelection, subscribeSelection } from './lib/selectionStore'
 import { cleanAuthor, cleanTitle } from './lib/searchFilters'
 import { loadSourceBook, SourceChoice, SourceChoiceStatus, useSearchSlice } from './lib/searchStore'
-import { sourceCatalog } from './lib/sourceCatalog'
+import { sourceCatalog, sourceCatalogViewStatus } from './lib/sourceCatalog'
 import { ReplaceRulesModal } from './components/ReplaceRulesModal'
 import { PageDialog } from './components/PageDialog'
 import { Select } from './components/Select'
@@ -728,6 +728,8 @@ function App() {
    */
   const pageContext: PageContext = {
     sources,
+    sourcesState: sourceCatalogViewStatus(sourceSnapshot.status),
+    sourcesError: sourceSnapshot.error,
     selected,
     settings,
     settingsSections: buildSettingsSections({

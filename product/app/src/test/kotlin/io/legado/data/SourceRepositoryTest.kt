@@ -277,8 +277,8 @@ class SourceRepositoryTest {
     }
 
     /**
-     * 上游客户端专属、服务端没有执行点的三个顶层字段（`docs/compatibility.md` §6，
-     * 2026-12-08 字段对账）：导入时要点名说出来，不能让人以为「源坏了」。
+     * 仍无执行点的两个顶层字段要在导入时点名说明；`bookUrlPattern` 已接入
+     * `/api/bookshelf/from-url`，不应再被报成“没有入口”。
      */
     @Test
     fun `导入回传客户端专属字段告警`() {
@@ -291,9 +291,10 @@ class SourceRepositoryTest {
             assertEquals(1, imported.imported)
             val warnings = imported.warnings
             assertTrue("告警应带书源名：$warnings", warnings.any { it.contains("客户端字段源") })
-            for (field in listOf("bookUrlPattern", "downloadUrls", "canReName")) {
+            for (field in listOf("downloadUrls", "canReName")) {
                 assertTrue("$field 要单独告警：$warnings", warnings.any { it.contains(field) })
             }
+            assertTrue("bookUrlPattern 已实现，不该再报没有入口：$warnings", warnings.none { it.contains("bookUrlPattern") })
             assertTrue("canReName 要说明不生效：$warnings", warnings.any { it.contains("canReName") && it.contains("不生效") })
         } finally {
             fixture.close()

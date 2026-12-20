@@ -101,7 +101,6 @@
 
 | 字段 | 语料 | 为什么不动 |
 | --- | --- | --- |
-| `bookUrlPattern` | 1,639 | 用于「粘贴书籍链接→自动匹配书源」。本服务端没有这个入口：`SourcesRoutes` 没有匹配路由，`ShelfRoutes` 的 `POST /bookshelf` 要求调用方先给出 `sourceId`（2026-12-09：导入会点名告警，编辑器提示语已改为「本服务端不执行」） |
 | `enabledCookieJar` | 3,741 | Cookie 由 `RuleHttp` 的 Cookie 追踪统一处理，不按源区分；该开关不生效 |
 | `respondTime` | 7,000 | 体检结果写在独立的 `source_health` 表（`SourceHealth`），不回写书源 JSON |
 | `downloadUrls` | 223 | 客户端「下载全本」规则，服务端没有下载队列（按章缓存是另一套语义；导入会告警） |
@@ -115,8 +114,16 @@
 **已收口**（2026-12-09）：`enabledExplore`（181 源显式 `false`）不再属于本表——发现页源列表
 （`SourcesDao.listExploreSourcesFromDb`）已加谓词 `coalesce(json_extract(payload, '$.enabledExplore'), 1) <> 0`
 （缺省 true，与上游字段默认值一致），判据见 `DatabaseTest`「discovery listing skips sources with enabledExplore false」。
-另 `bookUrlPattern` / `downloadUrls` / `canReName` 三个客户端字段仍不执行，但导入时已逐条点名告警
+另 `downloadUrls` / `canReName` 两个客户端字段仍不执行，但导入时已逐条点名告警
 （`SourceCodec.scanIncompatibilities`，判据 `SourceRepositoryTest`「导入回传客户端专属字段告警」）。
+`bookUrlPattern` 已于 2026-12-20 收口：`POST /api/bookshelf/from-url` 按显式 `sourceId`、
+URL 尾部 `,{"origin":...}` 参数、同站点启用书源、声明了非空且非 `NONE` 的 `bookUrlPattern`
+启用书源的顺序匹配；正则按 Kotlin/JVM `Regex` 完整匹配，非法正则会给出告警并跳过。
+匹配受字符读取预算约束：单条正则 25,000 次、整次匹配 100,000 次；
+候选详情按书源顺序逐个尝试，首个成功即加入书架。匹配后、发起网络请求前先按
+`sourceId + bookUrl` 复合书架身份查重，命中既有条目时直接返回且不抓取详情；
+同一 `bookUrl` 挂在其他书源下仍是独立条目。细节见
+`BookUrlSourceMatcher`、`BookUrlImportUseCase` 与 `BookUrlImportRoutes`。
 `isPay`（23 源）也已不再属于本表：`RuleRunner.chaptersImpl` 按与 `isVip` 相同的布尔语义读取
 （取不到 / `null` / `false` / `0` / `""` 都算非付费），并随章节 JSON 输出；目录元数据三件套
 （`isVolume` / `isVip` / `isPay` / `updateTime`）的**规则取值**判据见 `CompatGoldenTest`

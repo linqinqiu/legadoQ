@@ -60,6 +60,7 @@ fun Route.shelfRoutes(
                 AddBookToShelfOutcome.Invalid ->
                     call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "书架数据无效"))
                 is AddBookToShelfOutcome.Added -> call.respond(outcome.item)
+                is AddBookToShelfOutcome.Existing -> call.respond(outcome.item)
             }
         }
         post("/bookshelf/import-local") {

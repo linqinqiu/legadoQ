@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
  */
 sealed interface AddBookToShelfOutcome {
     data class Added(val item: BookshelfItem) : AddBookToShelfOutcome
+    data class Existing(val item: BookshelfItem) : AddBookToShelfOutcome
     data object Invalid : AddBookToShelfOutcome
 }
 
@@ -53,6 +54,19 @@ class AddBookToShelfUseCase(
         val item = repository.addOrUpdateBook(request)
         backfillCoverIfMissing(request)
         return AddBookToShelfOutcome.Added(item)
+    }
+
+    /**
+     * 仅新建语义：抓取详情期间若被其他请求抢先加入，返回已有条目，
+     * 且不覆盖元数据、不补封面、不重排缓存。
+     */
+    fun executeIfAbsent(request: BookshelfWriteRequest): AddBookToShelfOutcome {
+        if (!isValid(request)) return AddBookToShelfOutcome.Invalid
+
+        val saved = repository.addIfAbsent(request)
+        if (!saved.inserted) return AddBookToShelfOutcome.Existing(saved.item)
+        backfillCoverIfMissing(request)
+        return AddBookToShelfOutcome.Added(saved.item)
     }
 
     /** 与路由原先的内联判断完全等价（含空白串判定）。 */

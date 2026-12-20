@@ -19,20 +19,28 @@ import { toast } from '../../components/Toast'
 import { openSourceMenu } from '../../components/SourceChoiceList'
 import { BookDetailModal } from '../../components/BookDetailModal'
 import { BookManageModal } from './BookManageModal'
+import { AddByUrlModal } from './AddByUrlModal'
 import { resolveShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitle } from '../../lib/shelfSourceFallback'
 import { bookKey } from '../../lib/bookKey'
 import { confirmSwitchImpact } from '../../lib/switchImpactConfirm'
 import { describeSwitchMigration, switchSuccessMessage, toTocHints } from '../../lib/switchMigration'
+import type { SourceCatalogViewStatus } from '../../lib/sourceCatalog'
 
 export function ShelfPage({
   onOpen,
   sources,
+  sourcesState,
+  sourcesError,
+  onRetrySources,
   txtTocRule,
   onTxtTocRuleChange,
   tocRulesSignal,
 }: {
   onOpen: (item: BookshelfItem) => void
   sources: SourceSummary[]
+  sourcesState: SourceCatalogViewStatus
+  sourcesError: string | null
+  onRetrySources: () => void
   txtTocRule: string
   onTxtTocRuleChange: (value: string) => void
   /** 从「设置 → TXT 分章规则」过来的"去开一下"信号（0 = 还没人点过）。 */
@@ -153,6 +161,7 @@ export function ShelfPage({
   
   const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const [showAddByUrl, setShowAddByUrl] = useState(false)
   /** 「本地书分章规则」弹窗：从书架的导入动作旁边打开，不在外观浮层里。 */
   const [showTocRules, setShowTocRules] = useState(false)
   // 「设置」页那一行点过来时信号会 +1；第一次挂载（0）不弹，否则刷新一下页面就跳出弹窗
@@ -516,6 +525,15 @@ export function ShelfPage({
               }
             }}
           />
+          <button
+            type="button"
+            className="shelf-import-btn"
+            onClick={() => setShowAddByUrl(true)}
+            title="粘贴书籍详情页链接，自动匹配书源并加入书架"
+          >
+            <Icon name="globe" />
+            <span>从链接添加</span>
+          </button>
           <button
             type="button"
             className="shelf-import-btn is-primary"
@@ -988,6 +1006,22 @@ export function ShelfPage({
             setShowTocRules(false)
             fileInputRef.current?.click()
           }}
+        />
+      )}
+      {showAddByUrl && (
+        <AddByUrlModal
+          sources={sources}
+          sourcesState={sourcesState}
+          sourcesError={sourcesError}
+          onRetrySources={onRetrySources}
+          onAdded={item => {
+            setItems(values => [
+              item,
+              ...values.filter(value => value.sourceId !== item.sourceId || value.bookUrl !== item.bookUrl),
+            ])
+            void load()
+          }}
+          onClose={() => setShowAddByUrl(false)}
         />
       )}
     </main>

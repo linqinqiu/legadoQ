@@ -225,6 +225,11 @@ import kotlinx.serialization.Serializable
     val coverUrl: String? = null,
     val alternateSources: List<SearchResult>? = null,
 )
+/** 粘贴详情页链接加书；`sourceId` 为空时由服务端按站点地址与 `bookUrlPattern` 自动匹配。 */
+@Serializable data class BookshelfFromUrlRequest(
+    val url: String,
+    val sourceId: String? = null,
+)
 @Serializable data class BookshelfSourceSwitchRequest(
     val oldSourceId: String,
     val oldBookUrl: String,

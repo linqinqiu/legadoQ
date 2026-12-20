@@ -17,6 +17,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * `BookshelfRepository` 的判据。
@@ -319,6 +322,49 @@ class BookshelfRepositoryTest {
             assertEquals(workId, fixture.database.listBookshelf().single().workId)
             assertEquals(Triple(1, 1, 1), fixture.database.identityCounts())
         } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `并发仅新建写入只接受一个条目且不覆盖先写入的元数据`() {
+        val fixture = fixture("legado-repo-insert-if-absent-race")
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val ready = CountDownLatch(2)
+            val start = CountDownLatch(1)
+            fun submit(name: String) = executor.submit<SaveBookshelfIfAbsentResult> {
+                ready.countDown()
+                start.await(5, TimeUnit.SECONDS)
+                fixture.database.saveBookshelfIfAbsent(
+                    BookshelfWriteRequest(
+                        sourceId = SOURCE,
+                        bookUrl = "$SOURCE/book/race",
+                        name = name,
+                        author = "作者-$name",
+                        tocUrl = "$SOURCE/book/race/$name",
+                    ),
+                    null,
+                )
+            }
+
+            val first = submit("先完成者")
+            val second = submit("后完成者")
+            assertTrue("两个写线程应同时就绪", ready.await(5, TimeUnit.SECONDS))
+            start.countDown()
+            val results = listOf(
+                first.get(10, TimeUnit.SECONDS),
+                second.get(10, TimeUnit.SECONDS),
+            )
+            val stored = fixture.database.listBookshelf().single()
+            val inserted = results.single { it.inserted }.item
+            val existing = results.single { !it.inserted }.item
+            assertEquals(inserted.name, stored.name)
+            assertEquals(inserted.author, stored.author)
+            assertEquals(inserted.tocUrl, stored.tocUrl)
+            assertEquals(stored, existing)
+        } finally {
+            executor.shutdownNow()
             fixture.close()
         }
     }

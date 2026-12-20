@@ -2,6 +2,11 @@ import { sources } from './api/domains/sources'
 import type { SourceSummary } from './api/types'
 
 export type SourceCatalogStatus = 'idle' | 'loading' | 'ready' | 'failed'
+export type SourceCatalogViewStatus = Exclude<SourceCatalogStatus, 'idle'>
+
+export function sourceCatalogViewStatus(status: SourceCatalogStatus): SourceCatalogViewStatus {
+  return status === 'idle' ? 'loading' : status
+}
 
 export type SourceCatalogSnapshot = {
   status: SourceCatalogStatus

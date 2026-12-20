@@ -82,6 +82,20 @@ class BookshelfRepository(
         
         return item
     }
+
+    /**
+     * 导入专用：已有条目原样返回，不覆盖元数据，也不重复排队离线缓存。
+     */
+    fun addIfAbsent(request: BookshelfWriteRequest): SaveBookshelfIfAbsentResult {
+        validateBookRequest(request)
+
+        val immediateCover = tryFindCachedCover(coverCache, request.coverUrl, request.alternateSources)
+        val result = database.saveBookshelfIfAbsent(request, immediateCover)
+        if (result.inserted) {
+            bookCache.enqueue(CachedBookRequest(request.sourceId, request.bookUrl, request.tocUrl))
+        }
+        return result
+    }
     
     /**
      * 后台补封面落库：抓取由用例层完成，仓库只负责写这一列。
