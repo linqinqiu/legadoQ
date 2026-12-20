@@ -2,7 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { bookStats, dayLabel, formatDuration, groupByDay, READING_LOG_RANGES, summarize } from '../src/plugins/reading-log/ReadingLogPage'
+import {
+  authorsByBook,
+  bookStats,
+  dayLabel,
+  filterReadingLog,
+  formatDuration,
+  groupByDay,
+  READING_LOG_RANGES,
+  summarize,
+} from '../src/plugins/reading-log/ReadingLogPage'
 import type { ReadingLogEntry } from '../src/lib/api'
 
 /**
@@ -141,9 +150,15 @@ test('bookStats：按书累计、取最大章号、按累计时长降序', () =>
 test('接线：页面把汇总与「读到第几章」真的画出来', () => {
   const page = fs.readFileSync(path.resolve(import.meta.dirname, '../src/plugins/reading-log/ReadingLogPage.tsx'), 'utf8')
   assert.match(page, /summarize\(entries\)/, '汇总要走纯函数')
-  assert.match(page, /bookStats\(entries\)/, '按书统计要走纯函数')
+  assert.match(page, /bookStats\(filtered\)/, '按书列表走纯函数，并跟随搜索筛选')
   assert.match(page, /读到第 \{book\.maxChapterIndex \+ 1\} 章/, '章号 0 起，展示时 +1')
   assert.match(page, /streakDays/, '连续阅读要出现在汇总里')
+  assert.match(page, /api\.bookshelf\(\)/, '作者关联要读取当前书架')
+  assert.match(page, /authorsByBook\(list\)/)
+  assert.match(page, /filterReadingLog\(entries, authors, query\)/)
+  assert.match(page, /type="search"/)
+  assert.match(page, /aria-label="搜索阅读记录"/)
+  assert.match(page, /author \? ` · \$\{author\}` : ''/, '时间轴命中作者时要让用户看见作者')
 })
 
 test('统计范围：30 / 90 / 365 三档可切，切了要按新窗口重新取数', () => {
@@ -155,4 +170,34 @@ test('统计范围：30 / 90 / 365 三档可切，切了要按新窗口重新取
   assert.doesNotMatch(page, /最近 30 天/, '窗口文案要跟着 range 变，不能写死')
   assert.match(page, /aria-pressed=/, '切换按钮要暴露选中态')
   assert.match(page, /role="group"/, '三档按钮是一组')
+})
+
+test('authorsByBook：用书源 + 书籍 URL 关联作者，去掉空白并忽略空作者', () => {
+  const authors = authorsByBook([
+    { sourceId: 'a', bookUrl: 'book', author: '  作者甲  ' },
+    { sourceId: 'b', bookUrl: 'book', author: '作者乙' },
+    { sourceId: 'a', bookUrl: 'other', author: '   ' },
+    { sourceId: 'a', bookUrl: 'missing' },
+  ])
+  assert.equal(authors.get('a\u0000book'), '作者甲')
+  assert.equal(authors.get('b\u0000book'), '作者乙', '同一本书 URL 在不同书源下不能串作者')
+  assert.equal(authors.has('a\u0000other'), false)
+  assert.equal(authors.has('a\u0000missing'), false)
+})
+
+test('filterReadingLog：书名或书架作者都能命中，忽略大小写与首尾空白', () => {
+  const entries = [
+    logEntry('2026-10-12', 'a', 30, 0, 'Night Train'),
+    logEntry('2026-10-12', 'b', 60, 0, '无名书'),
+    { ...logEntry('2026-10-12', 'c', 20, 0, '已下架'), sourceId: 'src' },
+  ]
+  const authors = authorsByBook([
+    { sourceId: 'src', bookUrl: 'a', author: 'Alice Writer' },
+    { sourceId: 'src', bookUrl: 'b', author: '张三' },
+  ])
+  assert.equal(filterReadingLog(entries, authors, '  alice  ').length, 1)
+  assert.equal(filterReadingLog(entries, authors, '张三')[0].bookUrl, 'b')
+  assert.equal(filterReadingLog(entries, authors, 'train')[0].bookUrl, 'a')
+  assert.equal(filterReadingLog(entries, authors, '已下架')[0].bookUrl, 'c', '不在当前书架的书仍能按书名搜索')
+  assert.equal(filterReadingLog(entries, authors, ''), entries, '空查询不复制、不改顺序')
 })

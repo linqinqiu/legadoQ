@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, ReadingLogEntry } from '../../lib/api'
+import { api, BookshelfItem, ReadingLogEntry } from '../../lib/api'
 import { bookKey } from '../../lib/bookKey'
 
 /**
@@ -25,6 +25,32 @@ export function formatDuration(seconds: number): string {
 /** 统计窗口：后端把 days 夹在 1..365，这里只给三档常用值。 */
 export type ReadingLogRange = 30 | 90 | 365
 export const READING_LOG_RANGES: readonly ReadingLogRange[] = [30, 90, 365]
+
+export type ReadingLogAuthorSource = Pick<BookshelfItem, 'sourceId' | 'bookUrl' | 'author'>
+
+/** 阅读记录不存作者：用「书源 + 书籍 URL」关联当前书架，缺失时只返回空作者。 */
+export function authorsByBook(books: readonly ReadingLogAuthorSource[]): ReadonlyMap<string, string> {
+  const authors = new Map<string, string>()
+  for (const book of books) {
+    const author = book.author?.trim()
+    if (author) authors.set(bookKey(book.sourceId, book.bookUrl), author)
+  }
+  return authors
+}
+
+/** 按书名或当前书架作者筛选阅读记录；空白查询保持原数组不变。 */
+export function filterReadingLog(
+  entries: ReadingLogEntry[],
+  authors: ReadonlyMap<string, string>,
+  query: string,
+): ReadingLogEntry[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return entries
+  return entries.filter(entry => {
+    const author = authors.get(bookKey(entry.sourceId, entry.bookUrl)) ?? ''
+    return entry.bookName.toLowerCase().includes(needle) || author.toLowerCase().includes(needle)
+  })
+}
 
 export type ReadingDay = { day: string; seconds: number; books: ReadingLogEntry[] }
 
@@ -154,6 +180,8 @@ export function ReadingLogPage() {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [entries, setEntries] = useState<ReadingLogEntry[]>([])
   const [range, setRange] = useState<ReadingLogRange>(30)
+  const [authors, setAuthors] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -163,6 +191,17 @@ export function ReadingLogPage() {
       .catch(() => { if (alive) setState('error') })
     return () => { alive = false }
   }, [range])
+
+  useEffect(() => {
+    let alive = true
+    api.bookshelf()
+      .then(list => { if (alive) setAuthors(authorsByBook(list)) })
+      .catch(() => { if (alive) setAuthors(new Map()) })
+    return () => { alive = false }
+  }, [])
+
+  const authorOf = (sourceId: string, bookUrl: string) =>
+    authors.get(bookKey(sourceId, bookUrl))
 
   const rangePicker = (
     <div className="segmented-control reading-log-range" role="group" aria-label="统计范围">
@@ -197,8 +236,7 @@ export function ReadingLogPage() {
     )
   }
 
-  const days = groupByDay(entries)
-  if (days.length === 0) {
+  if (entries.length === 0) {
     return (
       <>
         {rangePicker}
@@ -207,11 +245,29 @@ export function ReadingLogPage() {
     )
   }
 
+  const filtered = filterReadingLog(entries, authors, query)
   const summary = summarize(entries)
-  const books = bookStats(entries)
+  const books = bookStats(filtered)
+  const filteredDays = groupByDay(filtered)
   return (
     <div className="reading-log">
       {rangePicker}
+      <input
+        type="search"
+        aria-label="搜索阅读记录"
+        placeholder="搜索书名或作者"
+        value={query}
+        onChange={event => setQuery(event.target.value)}
+        style={{
+          width: '100%',
+          marginBottom: 'var(--s-4)',
+          padding: '0 var(--s-3)',
+          border: '1px solid var(--line)',
+          borderRadius: 'var(--r-1)',
+          background: 'var(--surface-muted)',
+          color: 'var(--ink)',
+        }}
+      />
       <div className="reading-log-summary">
         <div className="reading-log-stat">
           <span className="reading-log-stat-value">{formatDuration(summary.totalSeconds)}</span>
@@ -236,42 +292,55 @@ export function ReadingLogPage() {
           <strong>{formatDuration(summary.bestDay.seconds)}</strong>。
         </p>
       )}
-
-      <section className="reading-log-section">
-        <h3 className="reading-log-section-title">按书</h3>
-        <ul className="reading-log-book-list">
-          {books.map(book => (
-            <li key={bookKey(book.sourceId, book.bookUrl)} className="reading-log-book-row">
-              <span className="reading-log-book-name">{book.bookName || '（未知书名）'}</span>
-              <span className="reading-log-book-meta">
-                读到第 {book.maxChapterIndex + 1} 章 · {book.days} 天 · 累计 {formatDuration(book.seconds)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="reading-log-section">
-        <h3 className="reading-log-section-title">按天</h3>
-        <ol className="reading-log-timeline">
-          {days.map(day => (
-            <li key={day.day} className="reading-log-day">
-              <div className="reading-log-day-head">
-                <span className="reading-log-day-label">{dayLabel(day.day)}</span>
-                <span className="reading-log-day-total">{formatDuration(day.seconds)}</span>
-              </div>
-              <ul className="reading-log-books">
-                {day.books.map(book => (
-                  <li key={bookKey(book.sourceId, book.bookUrl)} className="reading-log-book">
+      {filtered.length === 0 ? (
+        <p style={{ color: 'var(--muted)' }}>没有找到匹配「{query.trim()}」的阅读记录。</p>
+      ) : (
+        <>
+          <section className="reading-log-section">
+            <h3 className="reading-log-section-title">按书</h3>
+            <ul className="reading-log-book-list">
+              {books.map(book => {
+                const author = authorOf(book.sourceId, book.bookUrl)
+                return (
+                  <li key={bookKey(book.sourceId, book.bookUrl)} className="reading-log-book-row">
                     <span className="reading-log-book-name">{book.bookName || '（未知书名）'}</span>
-                    <span className="reading-log-book-time">{formatDuration(book.seconds)}</span>
+                    <span className="reading-log-book-meta">
+                      {author ? `${author} · ` : ''}读到第 {book.maxChapterIndex + 1} 章 · {book.days} 天 · 累计 {formatDuration(book.seconds)}
+                    </span>
                   </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ol>
-      </section>
+                )
+              })}
+            </ul>
+          </section>
+
+          <section className="reading-log-section">
+            <h3 className="reading-log-section-title">按天</h3>
+            <ol className="reading-log-timeline">
+              {filteredDays.map(day => (
+                <li key={day.day} className="reading-log-day">
+                  <div className="reading-log-day-head">
+                    <span className="reading-log-day-label">{dayLabel(day.day)}</span>
+                    <span className="reading-log-day-total">{formatDuration(day.seconds)}</span>
+                  </div>
+                  <ul className="reading-log-books">
+                    {day.books.map(book => {
+                      const author = authorOf(book.sourceId, book.bookUrl)
+                      return (
+                        <li key={bookKey(book.sourceId, book.bookUrl)} className="reading-log-book">
+                          <span className="reading-log-book-name">
+                            {book.bookName || '（未知书名）'}{author ? ` · ${author}` : ''}
+                          </span>
+                          <span className="reading-log-book-time">{formatDuration(book.seconds)}</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </>
+      )}
     </div>
   )
 }
