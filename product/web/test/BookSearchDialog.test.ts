@@ -13,6 +13,7 @@ const SRC = path.resolve(import.meta.dirname, '../src')
 const render = () => renderToStaticMarkup(createElement(BookSearchDialog, {
   sourceId: 'loc_book',
   bookUrl: 'local://probe',
+  currentChapterIndex: 2,
   onJump: () => {},
   onClose: () => {},
 } as never))
@@ -39,6 +40,13 @@ test('搜索本书弹层：未检索时既不算「检索中」也不算「没�
   const html = render()
   assert.ok(!html.includes('检索中…'))
   assert.ok(!html.includes('没有命中'))
+})
+
+test('搜索本书弹层：默认全书，并提供当前章范围', () => {
+  const html = render()
+  assert.match(html, /role="group"[^>]*aria-label="检索范围"/)
+  assert.match(html, /aria-pressed="true">全书<\/button>/)
+  assert.match(html, /aria-pressed="false">当前章<\/button>/)
 })
 
 test('搜索本书：换词会中止上一发，旧结果不再盖回新词', () => {

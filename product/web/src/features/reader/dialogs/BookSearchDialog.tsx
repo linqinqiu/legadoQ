@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type BookSearchHit } from '../../../lib/api'
 import { useEscapeClose } from '../../../lib/useEscapeClose'
 import { useFocusTrap } from '../../../lib/useFocusTrap'
+import {
+  filterBookSearchHits,
+  readBookSearchScope,
+  writeBookSearchScope,
+  type BookSearchScope,
+} from '../bookSearchScope'
 import { splitByTerm } from '../searchTerm'
 
 /**
@@ -13,15 +19,17 @@ import { splitByTerm } from '../searchTerm'
  * 复用既有的 `.overlay-backdrop` + `.dialog-shell.size-m` + `.dialog-head` 一档外壳
  * （UiContract 要求几何走这一档，不另写），只新增内容样式，不新增令牌。
  */
-export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
+export function BookSearchDialog({ sourceId, bookUrl, currentChapterIndex, onJump, onClose }: {
   sourceId: string
   bookUrl: string
+  currentChapterIndex: number
   /** 跳到命中处：调用方负责切章、滚到那一段并高亮；term 是这次检索的关键词。 */
   onJump: (hit: BookSearchHit, term: string) => void
   onClose: () => void
 }) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<BookSearchHit[]>([])
+  const [allResults, setAllResults] = useState<BookSearchHit[]>([])
+  const [scope, setScope] = useState<BookSearchScope>(() => readBookSearchScope())
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -39,6 +47,10 @@ export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
    * 每章命中几处：同一章回多条时要标「第 k 处」，否则列表里几行长得一模一样。
    * 章节内顺序由后端保证（按出现位置），这里只数序号。
    */
+  const results = useMemo(
+    () => filterBookSearchHits(allResults, scope, currentChapterIndex),
+    [allResults, scope, currentChapterIndex],
+  )
   const ordinals = useMemo(() => {
     const seen = new Map<number, number>()
     return results.map(hit => {
@@ -53,7 +65,7 @@ export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
     return counts
   }, [results])
   useEffect(() => {
-    if (!debounced) { setResults([]); setDone(false); setLoading(false); return }
+    if (!debounced) { setAllResults([]); setDone(false); setLoading(false); return }
     // 输入变了就把上一发的搜索中止掉：旧结果晚到不能盖回新词（之前的注释说了竞态守卫，代码却没做）。
     const controller = new AbortController()
     const handle = window.setTimeout(async () => {
@@ -62,11 +74,11 @@ export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
         const hits = await api.bookSearch(sourceId, bookUrl, debounced, controller.signal)
         // 仅当这次的结果对应最新一次输入时才落状态（避免竞态把旧结果盖回新词）。
         if (controller.signal.aborted) return
-        setResults(hits)
+        setAllResults(hits)
         setDone(true)
       } catch {
         if (controller.signal.aborted) return
-        setResults([])
+        setAllResults([])
         setDone(true)
       } finally {
         if (!controller.signal.aborted) setLoading(false)
@@ -74,6 +86,11 @@ export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
     }, 300)
     return () => { window.clearTimeout(handle); controller.abort() }
   }, [debounced, sourceId, bookUrl])
+
+  const chooseScope = (next: BookSearchScope) => {
+    setScope(next)
+    writeBookSearchScope(next)
+  }
 
   return (
     <div className="overlay-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="搜索本书">
@@ -94,12 +111,35 @@ export function BookSearchDialog({ sourceId, bookUrl, onJump, onClose }: {
               onChange={event => setQuery(event.target.value)}
             />
           </div>
+          <div className="reader-book-search-scopes" role="group" aria-label="检索范围">
+            <button
+              type="button"
+              className={`reader-book-search-scope${scope === 'all' ? ' is-active' : ''}`}
+              aria-pressed={scope === 'all'}
+              onClick={() => chooseScope('all')}
+            >
+              全书
+            </button>
+            <button
+              type="button"
+              className={`reader-book-search-scope${scope === 'chapter' ? ' is-active' : ''}`}
+              aria-pressed={scope === 'chapter'}
+              disabled={currentChapterIndex < 0}
+              onClick={() => chooseScope('chapter')}
+            >
+              当前章
+            </button>
+          </div>
           {loading && <p className="reader-book-search-status">检索中…</p>}
           {!loading && done && results.length > 0 && (
-            <p className="reader-book-search-status">共 {results.length} 处命中（每章最多 5 处）。</p>
+            <p className="reader-book-search-status">
+              {scope === 'chapter' ? '当前章' : '全书'}共 {results.length} 处命中（每章最多 5 处）。
+            </p>
           )}
           {!loading && done && results.length === 0 && (
-            <p className="reader-book-search-status">没有命中。可能这一章还没缓存，或换个词试试。</p>
+            <p className="reader-book-search-status">
+              {scope === 'chapter' ? '当前章没有命中。' : '没有命中。'}可能这一章还没缓存，或换个词试试。
+            </p>
           )}
           {!debounced && <p className="reader-book-search-status">输入关键词开始检索。</p>}
           <ul className="reader-book-search-list">

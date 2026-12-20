@@ -196,6 +196,7 @@ export function ReaderOverlays({ dialogs, book, reader, actions }: ReaderOverlay
         <BookSearchDialog
           sourceId={details.sourceId}
           bookUrl={bookUrl}
+          currentChapterIndex={chapterIndex}
           onJump={actions.onJumpSearchHit}
           onClose={actions.onCloseBookSearch}
         />
