@@ -110,6 +110,40 @@ test('R2-01 缓存：失败不写缓存，下次重试仍会回源', async () =>
   assert.equal(attempt, 2)
 })
 
+test('正文校验：空文本不是成功缓存，重试会重新回源', async () => {
+  let attempt = 0
+  const cache = new ChapterContentCache(async () => {
+    attempt += 1
+    return attempt === 1
+      ? { content: '  \n\t', mediaUrl: null }
+      : { content: '恢复后的正文', mediaUrl: null }
+  })
+
+  assert.equal(await cache.request(identity()), null)
+  assert.equal(cache.has(identity()), false, '空正文不能留下成功缓存')
+  assert.equal((await cache.request(identity()))?.content, '恢复后的正文')
+  assert.equal(attempt, 2)
+})
+
+test('正文校验：纯媒体章允许空文本，并保留 mediaUrl', async () => {
+  let loads = 0
+  const cache = new ChapterContentCache(async () => ({
+    content: '',
+    mediaUrl: `  https://media.test/chapter.mp3?load=${++loads}  `,
+  }))
+
+  assert.deepEqual(await cache.request(identity()), {
+    content: '',
+    mediaUrl: 'https://media.test/chapter.mp3?load=1',
+  })
+  assert.equal(cache.has(identity()), true)
+  assert.deepEqual(await cache.request(identity()), {
+    content: '',
+    mediaUrl: 'https://media.test/chapter.mp3?load=1',
+  }, '命中缓存必须保留媒体地址，不能第二次变成空章')
+  assert.equal(loads, 1, '第二次必须命中缓存')
+})
+
 test(`R2-01 缓存：只留最近 ${PRELOAD_CAPACITY} 条，长书不会无界增长`, async () => {
   const cache = new ChapterContentCache(async id => ({ content: id.chapterUrl, mediaUrl: null }))
   const urls = Array.from({ length: PRELOAD_CAPACITY + 2 }, (_, index) => `https://book.test/ch/${index}`)

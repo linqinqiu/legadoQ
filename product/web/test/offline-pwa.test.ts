@@ -28,9 +28,11 @@ class MockIDBCursor {
   records: any[]
   index = 0
   req: MockIDBRequest
-  constructor(records: any[], req: MockIDBRequest) {
+  tx: MockIDBTransaction | null
+  constructor(records: any[], req: MockIDBRequest, tx: MockIDBTransaction | null) {
     this.records = records
     this.req = req
+    this.tx = tx
   }
   get value() {
     return this.records[this.index]
@@ -48,6 +50,7 @@ class MockIDBCursor {
         this.req.result = null
       }
       this.req.onsuccess?.({ target: this.req })
+      if (this.req.result === null) this.tx?.opEnd()
     }, 0)
   }
 }
@@ -56,9 +59,11 @@ class MockIDBKeyCursor {
   rows: { key: any[]; primaryKey: any }[]
   pos = 0
   req: MockIDBRequest
-  constructor(rows: { key: any[]; primaryKey: any }[], req: MockIDBRequest) {
+  tx: MockIDBTransaction | null
+  constructor(rows: { key: any[]; primaryKey: any }[], req: MockIDBRequest, tx: MockIDBTransaction | null) {
     this.rows = rows
     this.req = req
+    this.tx = tx
   }
   get key() {
     return this.rows[this.pos].key
@@ -71,6 +76,7 @@ class MockIDBKeyCursor {
     setTimeout(() => {
       this.req.result = this.pos < this.rows.length ? this : null
       this.req.onsuccess?.({ target: this.req })
+      if (this.req.result === null) this.tx?.opEnd()
     }, 0)
   }
 }
@@ -101,6 +107,8 @@ class MockIDBIndex {
    * clearOfflineBook 就是靠它取一本书的全部章节主键。
    */
   openKeyCursor(range?: any) {
+    const tx = this.store.tx
+    tx?.opStart()
     this.store.keyCursorCalls++
     const req = new MockIDBRequest()
     const keyPath = this.store.indexes.get(this.name)
@@ -119,8 +127,9 @@ class MockIDBIndex {
       rows.sort((a, b) => compareIndexKeys(a.key, b.key))
     }
     setTimeout(() => {
-      req.result = rows.length > 0 ? new MockIDBKeyCursor(rows, req) : null
+      req.result = rows.length > 0 ? new MockIDBKeyCursor(rows, req, tx) : null
       req.onsuccess?.({ target: req })
+      if (req.result === null) tx?.opEnd()
     }, 0)
     return req
   }
@@ -132,6 +141,7 @@ let quotaFailuresLeft = 0
 class MockIDBObjectStore {
   data = new Map<string, any>()
   indexes = new Map<string, string[]>()
+  tx: MockIDBTransaction | null = null
   indexNames = {
     contains: (name: string) => this.indexes.has(name)
   }
@@ -146,48 +156,60 @@ class MockIDBObjectStore {
     this.indexes.set(name, Array.isArray(keyPath) ? keyPath : [keyPath])
   }
   put(value: any, key?: any) {
+    const tx = this.tx
+    tx?.opStart()
     const actualKey = key ?? value.key ?? `${value.sourceId}_${value.bookUrl}_${value.chapterUrl}`
     const req = new MockIDBRequest()
     if (quotaFailuresLeft > 0) {
       // 模拟设备存储配额已满：第一次写失败，逼出「淘汰别的书 → 重试」这条恢复路径
       quotaFailuresLeft -= 1
       req.error = { name: 'QuotaExceededError' }
-      setTimeout(() => req.onerror?.({ target: req }), 0)
+      setTimeout(() => { req.onerror?.({ target: req }); tx?.opEnd() }, 0)
       return req
     }
     this.data.set(String(actualKey), value)
     req.result = actualKey
-    setTimeout(() => req.onsuccess?.({ target: req }), 0)
+    setTimeout(() => { req.onsuccess?.({ target: req }); tx?.opEnd() }, 0)
     return req
   }
   get(key: any) {
+    const tx = this.tx
+    tx?.opStart()
     const req = new MockIDBRequest()
     req.result = this.data.get(String(key))
-    setTimeout(() => req.onsuccess?.({ target: req }), 0)
+    setTimeout(() => { req.onsuccess?.({ target: req }); tx?.opEnd() }, 0)
     return req
   }
   delete(key: any) {
+    const tx = this.tx
+    tx?.opStart()
     this.data.delete(String(key))
     const req = new MockIDBRequest()
-    setTimeout(() => req.onsuccess?.({ target: req }), 0)
+    setTimeout(() => { req.onsuccess?.({ target: req }); tx?.opEnd() }, 0)
     return req
   }
   clear() {
+    const tx = this.tx
+    tx?.opStart()
     this.data.clear()
     const req = new MockIDBRequest()
-    setTimeout(() => req.onsuccess?.({ target: req }), 0)
+    setTimeout(() => { req.onsuccess?.({ target: req }); tx?.opEnd() }, 0)
     return req
   }
   index(name: string) {
     return new MockIDBIndex(this, name)
   }
   count() {
+    const tx = this.tx
+    tx?.opStart()
     const req = new MockIDBRequest()
     req.result = this.data.size
-    setTimeout(() => req.onsuccess?.({ target: req }), 0)
+    setTimeout(() => { req.onsuccess?.({ target: req }); tx?.opEnd() }, 0)
     return req
   }
   openCursor(range?: any) {
+    const tx = this.tx
+    tx?.opStart()
     this.fullCursorCalls++
     const req = new MockIDBRequest()
     let records = Array.from(this.data.values())
@@ -197,11 +219,12 @@ class MockIDBObjectStore {
     }
     setTimeout(() => {
       if (records.length > 0) {
-        req.result = new MockIDBCursor(records, req)
+        req.result = new MockIDBCursor(records, req, tx)
       } else {
         req.result = null
       }
       req.onsuccess?.({ target: req })
+      if (req.result === null) tx?.opEnd()
     }, 0)
     return req
   }
@@ -209,11 +232,37 @@ class MockIDBObjectStore {
 
 class MockIDBTransaction {
   store: MockIDBObjectStore
+  oncomplete: ((e: any) => void) | null = null
+  onerror: ((e: any) => void) | null = null
+  onabort: ((e: any) => void) | null = null
+  error: any = null
+  private pending = 0
+  private completionScheduled = false
   constructor(store: MockIDBObjectStore) {
     this.store = store
   }
   objectStore(_name: string) {
+    this.store.tx = this
     return this.store
+  }
+  opStart() {
+    this.pending++
+    this.completionScheduled = false
+  }
+  opEnd() {
+    this.pending--
+    if (this.pending <= 0) this.scheduleComplete()
+  }
+  private scheduleComplete() {
+    if (this.completionScheduled) return
+    this.completionScheduled = true
+    setTimeout(() => {
+      if (this.pending > 0) {
+        this.completionScheduled = false
+        return
+      }
+      this.oncomplete?.({ target: this })
+    }, 0)
   }
 }
 

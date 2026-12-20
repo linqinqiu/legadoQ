@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Chapter } from '../../lib/api'
 import {
   ChapterContentCache,
@@ -71,7 +71,7 @@ export function useReaderChapterContent({
    * 主加载另有自己的 controller（useLayoutEffect），这里只收后台预取，两者互不连累。
    */
   const preloadAbortRef = useRef<AbortController | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     preloadAbortRef.current?.abort()
     preloadAbortRef.current = new AbortController()
     return () => {
@@ -92,12 +92,14 @@ export function useReaderChapterContent({
     cacheRef.current!.request({ sourceId, bookUrl, chapterUrl: url }, signal), [bookUrl, sourceId])
 
   const preload = useCallback((index: number, step: 1 | -1) => {
+    const controller = preloadAbortRef.current
+    if (!controller || controller.signal.aborted) return
     let j = index + step
     while (j >= 0 && j < chapters.length && (chapters[j].isVolume || !chapters[j].url)) j += step
     const target = chapters[j]
     if (!target || !target.url) return
     // 预取属于「这一本书的这一代」后台流量：换书/关阅读器就一起掐掉，别让它在切走后继续占连接。
-    void fetchContent(target.url, preloadAbortRef.current?.signal)
+    void fetchContent(target.url, controller.signal)
   }, [chapters, fetchContent])
 
   const preloadNextChapter = useCallback((index: number) => preload(index, 1), [preload])
