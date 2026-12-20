@@ -1873,24 +1873,57 @@ class RuleExecutionException(message: String) : RuntimeException(message)
 // ---------------------------------------------------------------- 裸键列表规则（JSON 响应）
 
 /**
- * JSON 响应上的「裸键」列表规则要不要补 `$.` 前缀，返回可直接交给 JsonPath 的路径。
+ * JSON 响应上的列表规则返回可直接交给 JsonPath 的路径。
  *
- * 字段规则早就支持裸键（`RuleValue.valueJson` 会把 `songName` 补成 `$.songName`），
- * 列表规则却没补：`bookList: list` 被当成 CSS 标签名，在 `{"list":[…]}` 上一个都选不中，
- * 整源搜索 0 条 —— 而界面上只有一句"一条都没有"，看不出是规则方言的问题。
- *
- * 只认「整条就是键路径」的形态（`list` / `data.list`）：带 `@`、`<js>`、`$`、空格或
- * 选择器语法的规则一律不碰，避免把 CSS 规则误判成 JSONPath。
+ * 上游 sfacg api 源同时用到前导点（`.novels[*]`）、递归下降（`..name`）和裸键（`list`）。
+ * 这些写法在字段规则、列表规则与 `init` 中应保持同一套判据；带 `$` 的路径已由调用方直接处理，
+ * JS / 指令规则以及 HTML 响应仍走原链路。
  */
 internal fun bareJsonListPath(body: String, rule: String): String? {
     val head = body.trimStart()
     if (!head.startsWith("{") && !head.startsWith("[")) return null
-    if (rule.startsWith("$") || rule.startsWith("@") || rule.startsWith("<")) return null
-    if (!BARE_JSON_LIST_KEY.matches(rule)) return null
-    return "\$.$rule"
+    val path = rule.trim()
+    if (path.startsWith("$") || path.startsWith("@") || path.startsWith("<")) return null
+    if (!looksLikeJsonPath(path)) return null
+    return normalizeJsonPath(path)
 }
 
-private val BARE_JSON_LIST_KEY = Regex("[A-Za-z_][\\w-]*(\\.[A-Za-z_][\\w-]*)*")
+/**
+ * 把 Legado / JSONPath 的相对路径归一化：
+ * - `$...` 原样；
+ * - `..x` → `$..x`（递归下降）；
+ * - `.x` 原样（Jayway 的前导点全局扫描）；
+ * - `x` / `a.b` → `$.x` / `$.a.b`。
+ */
+internal fun normalizeJsonPath(raw: String): String {
+    val path = raw.trim()
+    return when {
+        path.startsWith("$") -> path
+        path.startsWith("..") -> "\$$path"
+        path.startsWith(".") -> path
+        path.startsWith("[") -> "\$$path"
+        else -> "\$.$path"
+    }
+}
+
+/**
+ * 判断规则主干是否是 JSONPath，而不是 CSS、JS 或含中文/空白/emoji 的字面量模板。
+ * 判据与上游一致，并补上数组段可出现在属性链中间的形式（如 `.novels[*].name`）。
+ */
+internal fun looksLikeJsonPath(raw: String): Boolean {
+    val path = raw.trim()
+    if (path.isEmpty()) return false
+    if (path.startsWith("$")) return true
+    if (path.any { it.isWhitespace() || it.code > 0x7F }) return false
+    if (path.startsWith("..")) return true
+    if (JSON_PATH_ROOT_ARRAY.matches(path)) return true
+    return JSON_PATH_BODY.matches(path)
+}
+
+private const val JSON_PATH_KEY = "[A-Za-z_][A-Za-z0-9_\\-]*"
+private const val JSON_PATH_ARRAY = "\\[(?:\\*|\\d+)?]"
+private val JSON_PATH_ROOT_ARRAY = Regex(JSON_PATH_ARRAY)
+private val JSON_PATH_BODY = Regex("(?:\\.{0,2}$JSON_PATH_KEY)(?:\\.$JSON_PATH_KEY|$JSON_PATH_ARRAY)*")
 
 /**
  * ruleData（跨调用复用的 `@put` 变量表）的存储：**按最近使用淘汰**、线程安全。

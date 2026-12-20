@@ -1,8 +1,12 @@
 package io.legado
 
 import io.legado.rules.bareJsonListPath
+import io.legado.rules.looksLikeJsonPath
+import io.legado.rules.normalizeJsonPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -23,11 +27,19 @@ class BareJsonListRuleTest {
     @Test
     fun `JSON 数组开头也认`() {
         assertEquals("$.list", bareJsonListPath("""[{"list":[]}]""", "list"))
+        assertEquals("$[0]", bareJsonListPath("""[{"list":[]}]""", "[0]"))
+    }
+
+    @Test
+    fun `JSON 响应上的前导点与递归路径交给 JsonPath`() {
+        assertEquals(".novels[*]", bareJsonListPath("""{"data":{"novels":[]}}""", ".novels[*]"))
+        assertEquals("$..tagName", bareJsonListPath("""{"data":{"tagName":[]}}""", "..tagName"))
     }
 
     @Test
     fun `HTML 响应不动它，继续走 CSS`() {
         assertNull(bareJsonListPath("<html><body><ul class=\"list\"></ul></body></html>", "list"))
+        assertNull(bareJsonListPath("<html><body><article class=\"novels\"></article></body></html>", ".novels[*]"))
     }
 
     @Test
@@ -40,11 +52,37 @@ class BareJsonListRuleTest {
         assertNull(bareJsonListPath("""{"list":[]}""", "<js>result=[]</js>"))
         assertNull(bareJsonListPath("""{"list":[]}""", "@js:[]"))
         assertNull(bareJsonListPath("""{"list":[]}""", "@json:$.list"))
-        assertNull(bareJsonListPath("""{"list":[]}""", ".view_tit"))
+    }
+
+    @Test
+    fun `字面量模板与地址不当作 JSONPath`() {
+        assertNull(bareJsonListPath("""{"list":[]}""", "VIP\n连载"))
+        assertNull(bareJsonListPath("""{"list":[]}""", "🏷️ 标签"))
+        assertNull(bareJsonListPath("""{"list":[]}""", "https://example.com/list"))
     }
 
     @Test
     fun `空白与前后缩进不影响判断`() {
         assertEquals("$.list", bareJsonListPath("   \n\t{\"list\":[]}", "list"))
+    }
+
+    @Test
+    fun `JSONPath 归一化保留前导点和递归语义`() {
+        assertEquals("$.novelId", normalizeJsonPath("novelId"))
+        assertEquals("$.data.novels", normalizeJsonPath("data.novels"))
+        assertEquals(".novels[*]", normalizeJsonPath(".novels[*]"))
+        assertEquals("$..tagName", normalizeJsonPath("..tagName"))
+        assertEquals("$.novelId", normalizeJsonPath("$.novelId"))
+    }
+
+    @Test
+    fun `JSONPath 判断排除中文空白和普通地址`() {
+        assertTrue(looksLikeJsonPath("novelName"))
+        assertTrue(looksLikeJsonPath("data.novels[0].name"))
+        assertTrue(looksLikeJsonPath(".novels[*]"))
+        assertTrue(looksLikeJsonPath("$..tagName"))
+        assertFalse(looksLikeJsonPath("🏷️ 标签"))
+        assertFalse(looksLikeJsonPath("VIP\n连载"))
+        assertFalse(looksLikeJsonPath("https://example.com/list"))
     }
 }

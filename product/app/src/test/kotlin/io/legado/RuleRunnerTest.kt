@@ -86,6 +86,66 @@ class RuleRunnerTest {
     }
 
     @Test
+    fun `JSON list rules accept leading-dot paths and zero-based page expressions`() {
+        val source = """{
+            "bookSourceUrl":"https://api.sfacg.com",
+            "bookSourceName":"sfacg-api",
+            "searchUrl":"/search/novels/result/new?q={{key}}&size=20&page={{page-1}}&expand=typeName",
+            "ruleSearch":{
+                "bookList":".novels[*]",
+                "bookUrl":"/novels/{{$.novelId}}?expand=typeName",
+                "name":"novelName",
+                "author":"authorName",
+                "coverUrl":"novelCover"
+            }
+        }"""
+        val requested = mutableListOf<String>()
+        val runner = RuleRunner { url ->
+            requested += url
+            """{"status":{"httpCode":200},"data":{"novels":[{"novelId":403929,"novelName":"满级魔帝","authorName":"致命足球","novelCover":"https://img.example/c.jpg"}]}}"""
+        }
+
+        val results = runner.search(source, "全")
+
+        assertEquals(
+            "https://api.sfacg.com/search/novels/result/new?q=%E5%85%A8&size=20&page=0&expand=typeName",
+            requested.single(),
+        )
+        assertEquals(1, results.size)
+        assertEquals("满级魔帝", results.single().name)
+        assertEquals("致命足球", results.single().author)
+        assertEquals("https://img.example/c.jpg", results.single().coverUrl)
+        assertEquals("https://api.sfacg.com/novels/403929?expand=typeName", results.single().bookUrl)
+    }
+
+    @Test
+    fun `JSON init accepts bare path before bare field rules and templates`() {
+        val source = """{
+            "bookSourceUrl":"https://api.sfacg.com",
+            "bookSourceName":"sfacg-api",
+            "ruleBookInfo":{
+                "init":"data",
+                "name":"novelName",
+                "author":"authorName",
+                "coverUrl":"novelCover",
+                "tocUrl":"/novels/{{$.novelId}}/dirs"
+            }
+        }"""
+        val bookUrl = "https://api.sfacg.com/novels/773281?expand=typeName"
+        val runner = RuleRunner { url ->
+            assertEquals(bookUrl, url)
+            """{"status":{},"data":{"novelId":773281,"novelName":"卧底魔法少女，咱怎么成首席了？","authorName":"白家小芷","novelCover":"https://img.example/1.jpg"}}"""
+        }
+
+        val details = runner.details(source, bookUrl)
+
+        assertEquals("卧底魔法少女，咱怎么成首席了？", details.name)
+        assertEquals("白家小芷", details.author)
+        assertEquals("https://img.example/1.jpg", details.coverUrl)
+        assertEquals("https://api.sfacg.com/novels/773281/dirs", details.tocUrl)
+    }
+
+    @Test
     fun `json-prefixed rules are stripped and evaluated as JSONPath`() {
         // 原版支持 @Json: 显式前缀（大写不敏感），去前缀后走 JSONPath。真实 JSON 源偶尔这么写。
         val source = """{

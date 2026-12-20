@@ -398,7 +398,7 @@ internal class NodeValue private constructor(
     /** `{{…}}` 里的内容是取值路径还是一段 JS：带调用括号、或从 `java.`/`cookie.`/`result` 等起手即为 JS。 */
     private fun isJsExpression(inner: String): Boolean {
         val text = inner.trim()
-        return !text.startsWith("$") && !text.startsWith("..") && !BARE_JSON_KEY.matches(text) &&
+        return !looksLikeJsonPath(text) &&
             (text.contains('(') || JS_IDENT_PREFIX.matches(text))
     }
 
@@ -469,8 +469,10 @@ internal class NodeValue private constructor(
     }
 
     fun at(rule: String?): NodeValue {
-        if (json == null || rule.isNullOrBlank() || !rule.trimStart().startsWith("$")) return this
-        return runCatching { NodeValue.json(readJson(rule)) }.getOrDefault(this)
+        if (json == null || rule.isNullOrBlank()) return this
+        val path = rule.trim()
+        if (!looksLikeJsonPath(path)) return this
+        return runCatching { NodeValue.json(readJson(path)) }.getOrDefault(this)
     }
 
 
@@ -531,16 +533,13 @@ internal class NodeValue private constructor(
         val pathPart = rule.substringBefore("##").trim()
         val template = BRACE_TEMPLATE.replace(pathPart) { match ->
             val inner = match.groupValues[1].trim()
-            unwrapJsonValue(readJson(inner)) ?: ""
+            val innerPath = inner.substringBefore("##").trim()
+            unwrapJsonValue(readJson(innerPath))?.let { applyRegexReplace(it, inner) } ?: ""
         }
-        // Legado 的裸键简写：JSON 规则里写 `book_name` 等价于 `$.book_name`（番茄等官方接口源大量使用）。
-        // 不展开的话这里会把规则文本本身当成值返回，详情书名变成「book_name」、章节标题变成「title」。
-        val path = when {
-            template.startsWith("$") || template.startsWith("@") -> template
-            BARE_JSON_KEY.matches(template) -> "\$.$template"
-            else -> return applyRegexReplace(template, rule).takeIf { it.isNotBlank() }
-        }
-        val raw = unwrapJsonValue(readJson(path)) ?: return null
+        // JSON 文档里，裸键、前导点路径与 `$.x` 都按 JSONPath 处理；模板展开后带中文/空格的
+        // 字面量仍按文本返回，不能被误当成路径。
+        if (!looksLikeJsonPath(template)) return applyRegexReplace(template, rule).takeIf { it.isNotBlank() }
+        val raw = unwrapJsonValue(readJson(template)) ?: return null
         return applyRegexReplace(raw, rule).takeIf { it.isNotBlank() }
     }
 
@@ -590,14 +589,10 @@ internal class NodeValue private constructor(
     }
 
     private fun readJson(path: String): Any? = runCatching {
-        val clean = path.trim()
-        val normalized = if (clean.startsWith("$")) clean else if (clean.startsWith("..")) "$.$clean" else "$.$clean"
-        JsonPath.read<Any>(json, normalized)
+        JsonPath.read<Any>(json, normalizeJsonPath(path))
     }.getOrNull()
 
     companion object {
-        /** Legado JSON 规则里的裸键简写（`book_name` == `$.book_name`）。 */
-        private val BARE_JSON_KEY = Regex("[A-Za-z_][\\w-]*(\\.[A-Za-z_][\\w-]*)*")
         /** `{{单段标识符}}`：变量表未命中时即为空，不再当作 JSON 裸键回退。 */
         private val SIMPLE_VAR_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
         /**
