@@ -34,3 +34,21 @@ export function moveWithin<T>(list: T[], from: number, insertAt: number): T[] {
   next.splice(target, 0, moved)
   return next
 }
+
+/** 在完整清单里把 movedKey 移到 targetKey 前/后，其余项目的相对顺序不变。 */
+export function moveRelativeTo<T, K>(
+  allItems: T[],
+  movedKey: K,
+  targetKey: K,
+  after: boolean,
+  keySelector: (item: T) => K,
+): T[] {
+  if (movedKey === targetKey) return allItems
+  const from = allItems.findIndex(item => keySelector(item) === movedKey)
+  if (from < 0 || !allItems.some(item => keySelector(item) === targetKey)) return allItems
+  const next = [...allItems]
+  const [moved] = next.splice(from, 1)
+  const target = next.findIndex(item => keySelector(item) === targetKey)
+  next.splice(target + (after ? 1 : 0), 0, moved)
+  return next
+}

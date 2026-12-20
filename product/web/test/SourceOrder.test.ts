@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { allCss } from './css-corpus.ts'
+import { planFilteredSourceMove } from '../src/features/source-editor/sourceOrder'
+import type { SourceSummary } from '../src/lib/api/types'
 
 /**
  * 「自定义书源排序，优化书源编辑功能」（用户 2026-10-02）。
@@ -13,19 +15,93 @@ const read = (...parts: string[]) => fs.readFileSync(path.resolve(import.meta.di
 // 0.8.2 拆组：书源页从 main.tsx 搬进 pages/SourcesPage.tsx；这三条读的书源页代码都在那里。
 // 相对 import 因层级变化（./shelf → ../shelf），正则收两种写法，断言的事实不变。
 const sourcesPage = () => read('../src/features/source-editor/SourcesPage.tsx')
+const source = (id: string, sortOrder: number | null): SourceSummary => ({
+  id,
+  name: id,
+  url: `https://${id}.test/`,
+  enabled: true,
+  isJsSource: false,
+  hasLogin: false,
+  updatedAt: 0,
+  version: 1,
+  sortOrder,
+})
 
-test('顺序只有一个来源：服务端排，客户端只做原位回填', () => {
+test('顺序只有一个来源：筛选后拖动只移动被拖项，不重排隐藏项', () => {
   const main = sourcesPage()
   assert.doesNotMatch(main, /filteredSources[\s\S]{0,200}\.sort\(/,
     '客户端不写第二套比较器 —— 中文书名上 SQLite 的 nocase 与 localeCompare 本来就会分歧')
-  assert.match(main, /const queue = \[\.\.\.ordered\]/,
-    '松手后要就地回填，否则"拖了但那一行没动"，只有刷新才看得见结果')
-  assert.match(main, /if \(!rank\.has\(item\.id\)\) return item/, '没在这一列里的源保持原位，不跟着重排')
-  assert.match(main, /items: visibleSources,\s*\n\s*onReorder: applySourceOrder/, '拖的是屏幕上这一列，写的也是这一列')
+  assert.match(main, /import \{ planFilteredSourceMove \} from '\.\/sourceOrder'/)
+  assert.match(main, /const plan = planFilteredSourceMove\(current, ordered, moved\)/)
+  assert.match(main, /api\.reorderSources\(plan\.persistIds\)/, '只回写需要显式钉位的前缀')
+  assert.doesNotMatch(main, /api\.reorderSources\(ordered\.map\(item => item\.id\)\)/,
+    '不能把筛选后的可见区当成完整清单重新编号')
+  assert.match(main, /items: visibleSources,\s*\n\s*onReorder: applySourceOrder/, '拖的是屏幕上这一列')
   // 0.8.2 DAO 拆组：这条 SQL 住在 SourcesDao.kt（Database.kt 只剩连接/建表/迁移）
   const server = read('../../app/src/main/kotlin/io/legado/data/SourcesDao.kt')
   assert.match(server, /order by sort_order is null, sort_order, name collate nocase/,
     '排过序的在前、没排过的按名称跟在后面（全 NULL 时等价于原来的按名称排）')
+})
+
+test('筛选拖动保留隐藏书源相对顺序，只钉住必要前缀', () => {
+  const a = source('a', 1)
+  const b = source('b', 2)
+  const c = source('c', null)
+  const hidden = source('hidden', null)
+  const e = source('e', null)
+  const all = [a, b, c, hidden, e]
+
+  const plan = planFilteredSourceMove(all, [e, a, c], e)
+
+  assert.deepEqual(plan.items.map(item => item.id), ['e', 'a', 'b', 'c', 'hidden'])
+  assert.deepEqual(plan.persistIds, ['e', 'a', 'b'])
+  assert.deepEqual(plan.items.map(item => item.sortOrder), [1, 2, 3, null, null])
+})
+
+test('全空位时只钉住被拖的一项，其余继续按名称排在后面', () => {
+  const all = ['a', 'b', 'c', 'd', 'e'].map(id => source(id, null))
+
+  const plan = planFilteredSourceMove(all, [all[4], all[0], all[2]], all[4])
+
+  assert.deepEqual(plan.items.map(item => item.id), ['e', 'a', 'b', 'c', 'd'])
+  assert.deepEqual(plan.persistIds, ['e'])
+  assert.equal(plan.items[0].sortOrder, 1)
+  assert.ok(plan.items.slice(1).every(item => item.sortOrder === null))
+})
+
+test('只回写前缀后按服务端规则重载，筛选拖动结果不会弹回', () => {
+  const a = source('a', 1)
+  const b = source('b', 2)
+  const c = source('c', null)
+  const hidden = source('hidden', null)
+  const e = source('e', null)
+  const all = [a, b, c, hidden, e]
+  const plan = planFilteredSourceMove(all, [e, a, c], e)
+  const ranks = new Map(plan.persistIds.map((id, index) => [id, index + 1]))
+  const reloaded = all.map(item => ({
+    ...item,
+    sortOrder: ranks.get(item.id) ?? item.sortOrder,
+  })).sort((left, right) => {
+    const leftEmpty = left.sortOrder == null
+    const rightEmpty = right.sortOrder == null
+    if (leftEmpty !== rightEmpty) return leftEmpty ? 1 : -1
+    if (!leftEmpty && !rightEmpty && left.sortOrder !== right.sortOrder) {
+      return (left.sortOrder ?? 0) - (right.sortOrder ?? 0)
+    }
+    return left.name.localeCompare(right.name)
+  })
+
+  assert.deepEqual(reloaded.map(item => item.id), plan.items.map(item => item.id))
+})
+
+test('跨越空位边界时补足前缀，避免刷新后顺序弹回', () => {
+  const all = [source('a', 1), source('b', 2), source('c', null), source('d', null), source('e', null)]
+
+  const plan = planFilteredSourceMove(all, [all[2], all[4], all[0]], all[0])
+
+  assert.deepEqual(plan.items.map(item => item.id), ['b', 'c', 'd', 'e', 'a'])
+  assert.deepEqual(plan.persistIds, ['b', 'c', 'd', 'e', 'a'])
+  assert.deepEqual(plan.items.map(item => item.sortOrder), [1, 2, 3, 4, 5])
 })
 
 test('书源拖动与书架共用同一份手势，且批量模式让路', () => {

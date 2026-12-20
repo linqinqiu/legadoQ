@@ -16,6 +16,7 @@ import { decodeImportText, fetchImportText } from '../../lib/importFromUrl'
 import { showContextMenu } from '../../components/ContextMenu'
 import { toast } from '../../components/Toast'
 import { useDragSort } from '../../lib/dragSort'
+import { planFilteredSourceMove } from './sourceOrder'
 import { loadBaseline, useHealthRun } from './sourceHealthRun'
 import { useSearchStore } from '../../lib/searchStore'
 import { splitSourceGroups } from '../../lib/sourceGrouping'
@@ -267,19 +268,13 @@ export function SourcesPage({ selected, onSelect }: {
     客户端再排一遍就会有第二个事实来源，两边一漂，界面顺序和刷新后的顺序就不一样。
   */
   const sourceListRef = useRef<HTMLElement | null>(null)
-  const applySourceOrder = useCallback((ordered: SourceSummary[]) => {
-    const rank = new Map(ordered.map((item, index) => [item.id, index + 1]))
-    // 就地回填：可见那几条按新顺序换回来，没在这一列里的保持原位。
-    // 这里**不写比较器** —— 顺序是服务端排的（`sort_order is null, sort_order, name`），
-    // 客户端再排一遍就有两套规则，中文书名上 SQLite 的 nocase 与 localeCompare 本来就会分歧。
+  const applySourceOrder = useCallback((ordered: SourceSummary[], moved: SourceSummary) => {
     const current = sourceCatalog.getSnapshot().items
-    const queue = [...ordered]
-    sourceCatalog.replace(current.map(item => {
-      if (!rank.has(item.id)) return item
-      const next = queue.shift()
-      return next ? { ...next, sortOrder: rank.get(next.id) ?? null } : item
-    }))
-    void api.reorderSources(ordered.map(item => item.id)).catch(() => {
+    // 筛选/分页里只动了 moved 一项：在完整清单里移动它，再只回写前缀，隐藏项不重排也不钉位。
+    const plan = planFilteredSourceMove(current, ordered, moved)
+    if (plan.persistIds.length === 0) return
+    sourceCatalog.replace(plan.items)
+    void api.reorderSources(plan.persistIds).catch(() => {
       setNotice('书源顺序没能保存，刷新后会回到原来的顺序')
       void refreshSources()
     })

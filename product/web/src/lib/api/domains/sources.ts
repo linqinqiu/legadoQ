@@ -35,7 +35,7 @@ const fetchSources = (query = '') => {
   return sourcesInflight
 }
 
-/** 书源自定义排序：屏幕上这一列按新顺序整段回传。 */
+/** 书源自定义排序：只回传需要显式钉位的前缀，其余空位继续按名称排在后面。 */
 export const sources = {
   list: (query = '') => fetchSources(query),
   get: (id: string) => request<SourceRecord>(`/api/sources/${encodeURIComponent(id)}`),

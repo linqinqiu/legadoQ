@@ -11,8 +11,8 @@ const EDGE_SCROLL = 56
 export type DragSortState = { from: number; at: number } | null
 
 /**
- * 长按拖动排序。只负责"手势 → 落点下标"，顺序怎么落库、乐观更新都交给调用方，
- * 因为可拖的清单是**筛选后**的那一列，服务端要的是这一列的新顺序而不是全库。
+ * 长按拖动排序。只负责"手势 → 落点下标"，顺序怎么落库、乐观更新都交给调用方；
+ * 回调同时带上被拖项目，调用方才能在筛选视图里只移动这一项，而不重排隐藏项目。
  * 书架与书源列表共用这一份：各写一遍手势，只会一个修了另一个忘修。
  */
 export function useDragSort<T>(options: {
@@ -21,7 +21,7 @@ export function useDragSort<T>(options: {
   /** 参与拖动的子元素选择器（书架是 `.shelf-card`，书源列表是 `.source-list-item`） */
   itemSelector: string
   items: T[]
-  onReorder: (ordered: T[]) => void
+  onReorder: (ordered: T[], moved: T) => void
 }) {
   const { enabled, gridRef, itemSelector, items, onReorder } = options
   const [drag, setDrag] = useState<DragSortState>(null)
@@ -62,7 +62,7 @@ export function useDragSort<T>(options: {
       if (!current) return
       const ordered = moveWithin(items, current.from, current.at)
       // moveWithin 原地不动时返回同一个数组，靠引用相等挡住什么都没变的写库
-      if (ordered !== items) onReorder(ordered)
+      if (ordered !== items) onReorder(ordered, items[current.from])
       // 拖完这一下不能再被当成"点开这本书"，否则一松手就跳进阅读器
       suppressClickRef.current = true
       window.setTimeout(() => { suppressClickRef.current = false }, 0)
