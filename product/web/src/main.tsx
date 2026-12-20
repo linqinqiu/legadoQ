@@ -602,6 +602,7 @@ function App() {
       toast.error(`《${book.details.name}》没能加入书架：${error instanceof Error ? error.message : '未知原因'}`)
     })
     const value = { book, index: safeIndex }
+    readerRef.current = value
     setReader(value)
     setReaderReturnPage(origin)
     sessionStorage.setItem(readerStorageKey, JSON.stringify(value))
