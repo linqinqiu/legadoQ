@@ -24,6 +24,7 @@ import { findFirstFullyVisibleParagraphIndex, ViewportBounds } from '../interact
 import { ttsSessionKey, TtsEngineType, type ReaderSettings } from '../settingsPanel/readerSettings'
 import type { SleepTimerOption } from './TtsSettingsModal'
 import type { Chapter } from '../../../lib/api'
+import { findTtsChapter } from './ttsChapterScope'
 
 export type ReaderTtsDeps = {
   /** 当前章（用于取标题做朗读分片、以及"音频章"判定）。 */
@@ -249,12 +250,13 @@ export function useReaderTts({
       viewportBounds = { top: topBarHeight, bottom: window.innerHeight, left: 0, right: window.innerWidth }
     }
 
+    const scope = settings.pageMode === 'paginate'
+      ? viewportRef.current ?? document
+      : document
+    const chapterEl = findTtsChapter(scope, settings.pageMode, chapter?.index ?? chapterIndex)
+
     // 1. Check if chapter title <h1> is fully visible on the current screen
-    const h1El = document.querySelector(
-      settings.pageMode === 'paginate'
-        ? '.reader-paginated-column-body h1'
-        : '.reading-content h1'
-    ) as HTMLElement | null
+    const h1El = chapterEl?.querySelector<HTMLElement>('h1') ?? null
 
     if (h1El) {
       const h1Rect = h1El.getBoundingClientRect()
@@ -269,15 +271,9 @@ export function useReaderTts({
       }
     }
 
-    // 2. Query all paragraph elements with data-paragraph-index
-    //    滚动模式要限定在**锚点那一章**里：连续流里续接进来的下一章也带 data-paragraph-index，
-    //    从 0 重新编号，全局查会挑到别的章（朗读起始句与高亮跟读都会错段）。
+    // 2. 标题与段落共用当前章的 section，避免续接章从 0 开始的段号冒充本章。
     const paragraphEls = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        settings.pageMode === 'paginate'
-          ? '.reader-paginated-column-body .reader-page-chapter:first-of-type [data-paragraph-index]'
-          : '.reading-content .reader-flow-chapter:first-of-type [data-paragraph-index]'
-      )
+      chapterEl?.querySelectorAll<HTMLElement>('[data-paragraph-index]') ?? [],
     )
 
     if (paragraphEls.length === 0) return 0
@@ -295,7 +291,7 @@ export function useReaderTts({
 
     const targetChunk = ttsData.chunks.find(c => c.paragraphIndex === targetPIndex)
     return targetChunk ? targetChunk.globalIndex : 0
-  }, [ttsData.chunks, settings.pageMode, viewportRef])
+  }, [chapter?.index, chapterIndex, ttsData.chunks, settings.pageMode, viewportRef])
 
   const toggleTts = useCallback(() => {
     // 音频/视频/文件章节的"正文"是媒体地址，朗读没有意义（念一串 URL 只会干扰）—— 直接不响应。
