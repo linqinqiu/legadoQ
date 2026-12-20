@@ -92,6 +92,7 @@ export function useReaderTocMaintenance({
     try {
       const result = await api.reparseLocalBook(currentBook.details.sourceId, currentBook.bookUrl, ruleKey)
       const chapters = await api.chapters(currentBook.details.sourceId, currentBook.bookUrl)
+      if (!chapters.length) return '按所选规则没有切出章节，请换一条规则再试'
       const next = { ...currentBook, chapters }
       setCurrentBook(next)
       goToChapter(0)

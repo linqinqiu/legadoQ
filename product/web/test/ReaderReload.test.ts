@@ -58,4 +58,15 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
     2,
     '续接窗口与向前接章两处都要走 fetchContent（各一次），不许再裸调 api.content',
   )
+
+  // 空目录（2026-12-20）：没有章节时清掉旧章状态、不发请求，重试也不能拿着 undefined 去查缓存。
+  assert.match(hook, /chapter: Chapter \| undefined/, '章节可选，空目录不能把 undefined 当章节用')
+  assert.match(hook, /if \(!chapter\) \{[\s\S]{0,260}setLoadedChapterUrl\(''\)[\s\S]{0,260}setLoading\(false\)/,
+    '没有章节时要清空正文、媒体与已加载章标记，并结束加载态')
+  assert.match(hook, /const reload = useCallback\(\(\) => \{\s*if \(!chapter\) return/, '没有章节时重试直接返回')
+  assert.match(screen, /const chapter: Chapter \| undefined = currentBook\.chapters\[chapterIndex\]/)
+  assert.match(screen, /if \(!chapter\) \{\s*return \(/, '空目录要渲染空态而不是继续访问 chapter')
+  assert.match(screen, /没有可阅读章节/, '空态要说明没有可阅读章节')
+  assert.match(screen, /const handleSwitchSource = async[\s\S]{0,220}if \(!chosen\.chapters\.length\)/,
+    '换源拿到空目录时要在写入前拦住')
 })

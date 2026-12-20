@@ -15,7 +15,7 @@ export interface ReaderChapterProgress {
 }
 
 export interface ReaderChapterContentOptions {
-  chapter: Chapter
+  chapter: Chapter | undefined
   chapters: Chapter[]
   sourceId: string
   bookUrl: string
@@ -116,14 +116,24 @@ export function useReaderChapterContent({
    * （失败时通常是空的，但"正文加载到一半被取消"这类也会留一条）。
    */
   const reload = useCallback(() => {
+    if (!chapter) return
     forgetCachedContent(chapter.url)
     setReloadToken(token => token + 1)
-  }, [chapter.url, forgetCachedContent])
+  }, [chapter?.url, forgetCachedContent])
 
   useLayoutEffect(() => {
     let cancelled = false
     setLoading(true)
     setMessage('')
+    if (!chapter) {
+      setContent('')
+      setMediaUrl(null)
+      setLoadedChapterUrl('')
+      setLoading(false)
+      return () => {
+        cancelled = true
+      }
+    }
     const apply = (nextContent: string, nextMediaUrl: string | null) => {
       if (cancelled) return
       setContent(nextContent)
