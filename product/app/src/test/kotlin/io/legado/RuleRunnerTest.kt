@@ -1336,6 +1336,30 @@ class RuleRunnerTest {
     }
 
     @Test
+    fun `默认请求头各只发送一次`() {
+        val runner = RuleRunner { "" }
+        val request = runner.buildRequest(java.net.URI("https://8.8.8.8/api"), null, null, null, null)
+
+        assertEquals(listOf("legadoQ/0.1"), request.headers().allValues("User-Agent"))
+        assertEquals(listOf("gzip, deflate"), request.headers().allValues("Accept-Encoding"))
+    }
+
+    @Test
+    fun `书源显式请求头覆盖默认值且不重复`() {
+        val runner = RuleRunner { "" }
+        val options = RuleRunner.UrlOptions(
+            headers = mapOf(
+                "user-agent" to "Custom/1.0",
+                "accept-encoding" to "identity",
+            ),
+        )
+        val request = runner.buildRequest(java.net.URI("https://8.8.8.8/api"), options, null, null, null)
+
+        assertEquals(listOf("Custom/1.0"), request.headers().allValues("User-Agent"))
+        assertEquals(listOf("identity"), request.headers().allValues("Accept-Encoding"))
+    }
+
+    @Test
     fun `显式 Content-Type 不被自动补的 JSON 头覆盖`() {
         val runner = RuleRunner { "" }
         val (url, options) = runner.splitUrlOptions(

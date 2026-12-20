@@ -210,13 +210,19 @@ internal fun RuleRunner.buildRequest(
     validateTarget(initial)
     val builder = HttpRequest.newBuilder(initial)
         .timeout(Duration.ofSeconds(20))
-        .header("Accept-Encoding", "gzip, deflate")
     val headers = effectiveHeaders(initial, options, sourceId, db, useCookieJar)
-    // 书源给了 User-Agent 就**别再加我们自己的**：`HttpRequest.Builder.header()` 是**追加**不是覆盖，
-    // 两个 UA 会一起发出去，站点按第一个判 —— 懒人听书的详情接口因此返回空数据
-    // （45 字节 `{"data":{}}`，搜索却照常出结果，极易误判成"书源坏了"）。
-    if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
-        builder.header("User-Agent", "legadoQ/0.1")
+    // 默认头只在书源（含登录头与 URL 尾部 options）没有同名项时补上。
+    // `HttpRequest.Builder.header()` 是追加而不是覆盖：此前先写默认 Accept-Encoding 再写书源头，
+    // 会实际发出 `[gzip, deflate, identity]` 两行；User-Agent 同理。这里统一走 setHeader，
+    // 所有请求头在最终请求中都只出现一次，且显式值优先于默认值。
+    val defaultHeaders = linkedMapOf(
+        "User-Agent" to "legadoQ/0.1",
+        "Accept-Encoding" to "gzip, deflate",
+    )
+    defaultHeaders.forEach { (name, value) ->
+        if (headers.keys.none { it.equals(name, ignoreCase = true) }) {
+            builder.setHeader(name, value)
+        }
     }
     // Java HttpClient 禁止设置这几个头，书源里 `"Connection": "keep-alive"` 极常见 ——
     // 原样传进去直接抛 `IllegalArgumentException：restricted header name`，整个搜索/正文全废
@@ -226,7 +232,7 @@ internal fun RuleRunner.buildRequest(
         // JDK HttpClient 只收可打印 ASCII 的 header 值：书源 header 脚本拼出中文
         // （外站脚本路径作 Referer 最常见）时会在发请求前抛「invalid header value」，
         // 整条搜索/正文直接失败。未越界的值原样发出，只有非 ASCII 与控制字符按 UTF-8 百分号编码。
-        .forEach { (name, value) -> builder.header(name, headerSafe(value)) }
+        .forEach { (name, value) -> builder.setHeader(name, headerSafe(value)) }
     val method = options?.method?.uppercase() ?: "GET"
     val body = options?.body
     if (method != "GET" && body != null) {
