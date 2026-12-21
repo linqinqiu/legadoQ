@@ -155,15 +155,13 @@ class AddBookToShelfUseCaseTest {
     fun `普通加书继续覆盖已有条目元数据`() {
         val f = fixture("shelf-add-update")
         try {
-            assertTrue(
-                f.useCase.execute(request(name = "原书名", author = "原作者")) is AddBookToShelfOutcome.Added,
-            )
+            assertTrue(f.useCase.execute(request(name = "原书名", author = "原作者")) is AddBookToShelfOutcome.Added)
 
             val outcome = f.useCase.execute(
                 request(
                     name = "新书名",
                     author = "新作者",
-                    tocUrl = "https://book.example/1/updated-toc",
+                    tocUrl = "https://book.example/1/new-toc",
                 ),
             )
 
@@ -171,7 +169,7 @@ class AddBookToShelfUseCaseTest {
             val stored = f.database.listBookshelf().single()
             assertEquals("新书名", stored.name)
             assertEquals("新作者", stored.author)
-            assertEquals("https://book.example/1/updated-toc", stored.tocUrl)
+            assertEquals("https://book.example/1/new-toc", stored.tocUrl)
         } finally {
             f.close()
         }
@@ -181,9 +179,7 @@ class AddBookToShelfUseCaseTest {
     fun `仅新建模式遇到已有条目时返回原项且不覆盖`() {
         val f = fixture("shelf-add-if-absent-existing")
         try {
-            assertTrue(
-                f.useCase.execute(request(name = "原书名", author = "原作者")) is AddBookToShelfOutcome.Added,
-            )
+            assertTrue(f.useCase.execute(request(name = "原书名", author = "原作者")) is AddBookToShelfOutcome.Added)
 
             val outcome = f.useCase.executeIfAbsent(
                 request(

@@ -94,6 +94,10 @@ class BookshelfRepositoryTest {
             // 整批被记成失败 —— 这条断言就是拦它的。
             assertNull("批量删除不该整批失败：${result.error}", result.error)
             assertEquals("两本都删掉了，deleted 就该是 2", 2, result.deleted)
+            assertEquals(
+                listOf(BookIdentifier(SOURCE, "$SOURCE/book/1"), BookIdentifier(SOURCE, "$SOURCE/book/2")),
+                result.deletedBooks,
+            )
             assertEquals(0, result.failed)
             assertTrue("书架该空了", fixture.database.listBookshelf().isEmpty())
         } finally {
@@ -116,6 +120,7 @@ class BookshelfRepositoryTest {
 
             assertNull("批量删除不该整批失败：${result.error}", result.error)
             assertEquals(1, result.deleted)
+            assertEquals(listOf(BookIdentifier(SOURCE, "$SOURCE/book/1")), result.deletedBooks)
             assertEquals(1, result.failed)
             assertEquals(listOf(BookIdentifier(SOURCE, "$SOURCE/book/ghost")), result.failedBooks)
             assertEquals(2, result.total)
@@ -352,10 +357,13 @@ class BookshelfRepositoryTest {
             val second = submit("后完成者")
             assertTrue("两个写线程应同时就绪", ready.await(5, TimeUnit.SECONDS))
             start.countDown()
+
             val results = listOf(
                 first.get(10, TimeUnit.SECONDS),
                 second.get(10, TimeUnit.SECONDS),
             )
+            assertEquals(1, results.count { it.inserted })
+
             val stored = fixture.database.listBookshelf().single()
             val inserted = results.single { it.inserted }.item
             val existing = results.single { !it.inserted }.item

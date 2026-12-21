@@ -90,6 +90,8 @@ import kotlinx.serialization.Serializable
     // 所以这里以既有契约为准，不按内部命名习惯改成 `deletedCount`。
     val deleted: Int,
     val total: Int,
+    /** 真正从书架删掉的标识。前端只能清这些书的浏览器离线正文，不能按请求列表一把清光。 */
+    val deletedBooks: List<BookIdentifier> = emptyList(),
     val failed: Int = 0,
     val error: String? = null,
     val failedBooks: List<BookIdentifier> = emptyList(),

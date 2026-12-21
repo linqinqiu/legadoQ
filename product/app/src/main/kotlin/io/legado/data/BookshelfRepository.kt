@@ -111,6 +111,10 @@ class BookshelfRepository(
      */
     fun removeBook(sourceId: String, bookUrl: String): Boolean {
         validateBookIdentifier(sourceId, bookUrl)
+
+        // removeBookshelf 返回的是被顺带回收的孤儿封面，不能拿它判断这本书是否真的在架上。
+        // 先确认记录存在，既让路由能如实返回 404，也避免对不存在的书取消任务、删本地文件或立墓碑。
+        if (database.shelfBook(sourceId, bookUrl) == null) return false
         
         // 取消缓存任务
         bookCache.cancel(sourceId, bookUrl)
@@ -150,6 +154,7 @@ class BookshelfRepository(
         require(books.isNotEmpty()) { "书籍列表不能为空" }
 
         var deletedCount = 0
+        val deletedBooks = mutableListOf<BookIdentifier>()
         val failedBooks = mutableListOf<BookIdentifier>()
 
         try {
@@ -170,11 +175,13 @@ class BookshelfRepository(
                 val orphanCover = database.removeBookshelf(book.sourceId, book.bookUrl)
                 orphanCover?.let { coverCache.delete(it) }
                 deletedCount++
+                deletedBooks.add(book)
             }
 
             return BatchDeleteResult(
                 deleted = deletedCount,
                 total = books.size,
+                deletedBooks = deletedBooks,
                 failed = failedBooks.size,
                 failedBooks = failedBooks.take(10) // 只返回前 10 个失败案例
             )
@@ -182,6 +189,7 @@ class BookshelfRepository(
             return BatchDeleteResult(
                 deleted = deletedCount,
                 total = books.size,
+                deletedBooks = deletedBooks,
                 failed = failedBooks.size,
                 error = e.message ?: "未知错误"
             )
@@ -288,9 +296,9 @@ class BookshelfRepository(
     /**
      * 启用离线缓存
      */
-    fun enableOfflineCache(request: BookCacheRangeRequest): CacheQueueStatus {
+    fun enableOfflineCache(request: BookCacheRangeRequest): CacheQueueStatus? {
         val book = database.shelfBook(request.sourceId, request.bookUrl)
-            ?: throw IllegalArgumentException("书籍不在书架中")
+            ?: return null
         
         bookCache.enqueue(CachedBookRequest(
             book.sourceId,

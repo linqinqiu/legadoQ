@@ -32,6 +32,8 @@ import io.legado.model.LocalBookImportItem
 import io.legado.model.LocalBookImportResponse
 import io.legado.model.LocalBookUpload
 import io.legado.model.SourceSwitchResponse
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
 /**
@@ -74,7 +76,14 @@ fun Route.shelfRoutes(
             call.receiveMultipart().forEachPart { part ->
                 if (part is PartData.FileItem) {
                     val filename = part.originalFileName ?: "book.txt"
-                    val bytes = runCatching { part.streamProvider().use { it.readBytes() } }.getOrNull()
+                    // 必须在 IO 线程上边读边判：`streamProvider().readBytes()` 是阻塞读，
+                    // 在 Netty event loop 上读大文件会等不到后续数据 —— 1.3MB 的 TXT 就能把
+                    // 整个导入请求挂死（实测 2026-12-17，线程卡在 toInputStream.blockingWait）。
+                    val bytes = runCatching {
+                        withContext(Dispatchers.IO) {
+                            readBounded(part.streamProvider(), BodyLimits.LOCAL_BOOK_BYTES, "book_too_large", "本地书籍")
+                        }
+                    }.getOrNull()
                     // Kotlin 没有 `ByteArray?.isNullOrEmpty()`（那个重载只给 CharSequence/Array），
                     // 且空文件没有导入价值，直接过滤掉。
                     if (bytes != null && bytes.isNotEmpty()) uploads.add(LocalBookUpload(filename, bytes))
@@ -151,6 +160,10 @@ fun Route.shelfRoutes(
             if (!call.requireSameOriginWrite()) return@post
             val request = call.receive<BookCacheRangeRequest>()
             repository.enableOfflineCache(request)
+                ?: return@post call.respond(
+                    HttpStatusCode.NotFound,
+                    ApiError("not_found", "书籍不在书架中"),
+                )
             call.respond(HttpStatusCode.Accepted, mapOf("status" to "queued"))
         }
         
@@ -312,7 +325,7 @@ fun Route.shelfRoutes(
                 return@post
             }
             val result = repository.batchDeleteBooks(request.books)
-            call.respond(mapOf("deleted" to result.deleted, "total" to result.total))
+            call.respond(result)
         }
         
         // 批量操作：移动多本书籍到指定分组

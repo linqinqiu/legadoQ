@@ -14,8 +14,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 「加入书架」用例的结果。用 **sealed** 而不是 `BookshelfItem?`：
- * 调用方必须显式处理「参数不合法」与「纯参数错误以外」两种分支，
- * 否则以后往这里加第三种结局（如源不存在）时，路由会静默按成功响应。
+ * 调用方必须显式处理参数不合法、真正新建和仅新建模式下命中已有条目三种结果，
+ * 避免以后继续加入新结局时被路由静默按成功响应。
  */
 sealed interface AddBookToShelfOutcome {
     data class Added(val item: BookshelfItem) : AddBookToShelfOutcome
@@ -57,8 +57,8 @@ class AddBookToShelfUseCase(
     }
 
     /**
-     * 仅新建语义：抓取详情期间若被其他请求抢先加入，返回已有条目，
-     * 且不覆盖元数据、不补封面、不重排缓存。
+     * 与 [execute] 并行存在的导入语义：只在目标条目不存在时新建。
+     * 抓取详情期间若被其他请求抢先加入，返回已有条目，且不覆盖元数据、不补封面、不重排缓存。
      */
     fun executeIfAbsent(request: BookshelfWriteRequest): AddBookToShelfOutcome {
         if (!isValid(request)) return AddBookToShelfOutcome.Invalid
