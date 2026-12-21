@@ -177,4 +177,42 @@ class DbSnapshotTest {
         assertFalse(DbSnapshot.scheduleRestore(dbPath, snap.fileName.toString()))
         assertFalse("拒绝时不应写待恢复标记", Files.exists(dir.resolve("backups/.pending-restore")))
     }
+
+    @Test
+    fun `落库复制失败，旧库与 -wal 回到原路径`() {
+        val dir = Files.createTempDirectory("legado-snap-fail")
+        val (conn, dbPath) = seededDb(dir)
+        val snap = DbSnapshot.run(conn, dbPath, keep = 5)!!
+        // 保留现场：崩溃留下的 -wal 也要跟着回位，否则回退后少最后一批写入。
+        val walPath = java.nio.file.Paths.get("$dbPath-wal")
+        val walStash = dir.resolve("stashed-wal.bin")
+        Files.copy(walPath, walStash, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        conn.close()
+        Files.copy(walStash, walPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        Files.deleteIfExists(walStash)
+
+        val failure = DbSnapshot.installSnapshot(
+            DbSnapshot.backupsDirOf(dbPath),
+            snap,
+            java.nio.file.Paths.get(dbPath).toAbsolutePath(),
+            stamp = 42L,
+        ) { _, _ -> throw java.io.IOException("disk full") }
+
+        assertNotNull("复制失败应返回原因", failure)
+        assertTrue("旧库应回到原路径", Files.isRegularFile(java.nio.file.Paths.get(dbPath)))
+        assertTrue("旧库的 -wal 应一并回位", Files.exists(walPath))
+        val leftovers = Files.list(DbSnapshot.backupsDirOf(dbPath)).use { s ->
+            s.map { it.fileName.toString() }.filter { it.startsWith("pre-restore-") }.toList()
+        }
+        assertTrue("回位后不应残留 pre-restore 半成品，实得 $leftovers", leftovers.isEmpty())
+        // 回位的库仍能打开，数据还在
+        DriverManager.getConnection("jdbc:sqlite:$dbPath").use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("select v from t").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("hello", rs.getString(1))
+                }
+            }
+        }
+    }
 }

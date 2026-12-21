@@ -91,26 +91,63 @@ object DbSnapshot {
 
         val target = Paths.get(dbPath).toAbsolutePath()
         val stamp = System.currentTimeMillis()
-        return runCatching {
+        installSnapshot(dir, snap, target, stamp)?.let { return bail("落库失败，原库保持原样：${it.message}") }
+        runCatching { Files.deleteIfExists(marker) }
+        System.err.println("已按启动快照恢复库：$name（存在旧库时已留作 $PRE_RESTORE_PREFIX$stamp$SUFFIX，可回退）")
+        return true
+    }
+
+    /**
+     * 把快照落成主库；失败时先把旧库与 `-wal` 移回原路径，再返回失败原因（成功返回 null）。
+     *
+     * 顺序：移走旧主库 → 移走 `-wal` → 删 `-shm` → 复制快照。复制失败如果只改个标记，
+     * 原路径上就空了——应用下次启动面对的是一个缺失的主库，bail 那句「当前库保持不变」也就是假话。
+     * 所以回位是 bail 的前提：先让旧库回到原路径，再承认失败。
+     *
+     * `copy` 是给故障注入用例的接缝（见 `DbSnapshotTest`），生产恒为文件复制。
+     */
+    internal fun installSnapshot(
+        dir: Path,
+        snapshot: Path,
+        target: Path,
+        stamp: Long,
+        copy: (Path, Path) -> Unit = { from, to ->
+            Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING)
+            Unit
+        },
+    ): Throwable? {
+        val backupMain = dir.resolve("$PRE_RESTORE_PREFIX$stamp$SUFFIX")
+        val backupWal = dir.resolve("$PRE_RESTORE_PREFIX$stamp$SUFFIX-wal")
+        val wal = Paths.get("$target-wal")
+        var movedMain = false
+        var movedWal = false
+        fun restoreOld() {
+            runCatching { Files.deleteIfExists(target) }
+            if (movedMain) runCatching { Files.move(backupMain, target, StandardCopyOption.REPLACE_EXISTING) }
+            if (movedWal) runCatching { Files.move(backupWal, wal, StandardCopyOption.REPLACE_EXISTING) }
+            if (movedMain && !Files.exists(target)) {
+                System.err.println("旧库回位失败：原路径仍缺失，请手工从 $backupMain 拷回")
+            }
+        }
+        return try {
             if (Files.exists(target)) {
-                Files.move(target, dir.resolve("$PRE_RESTORE_PREFIX$stamp$SUFFIX"), StandardCopyOption.REPLACE_EXISTING)
+                Files.move(target, backupMain, StandardCopyOption.REPLACE_EXISTING)
+                movedMain = true
                 // 当前库的 -wal 里可能还有没合并进主库的写入。这里若直接删掉，pre-restore 副本就只是
                 // 「当时的旧主库文件」——日志会写着「原库可回退」，实际退回去却少掉最后那批写入。
                 // 所以连 -wal 一起搬走（-shm 只是索引，SQLite 打开时会重建，删掉无害）。
-                runCatching {
-                    Files.move(
-                        Paths.get("$target-wal"),
-                        dir.resolve("$PRE_RESTORE_PREFIX$stamp$SUFFIX-wal"),
-                        StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }
+                movedWal = runCatching {
+                    Files.move(wal, backupWal, StandardCopyOption.REPLACE_EXISTING)
+                    true
+                }.getOrDefault(false)
                 runCatching { Files.deleteIfExists(Paths.get("$target-shm")) }
             }
-            Files.copy(snap, target, StandardCopyOption.REPLACE_EXISTING)
-            Files.deleteIfExists(marker)
-            System.err.println("已按启动快照恢复库：$name（原库留作 $PRE_RESTORE_PREFIX$stamp$SUFFIX，可回退）")
-            true
-        }.getOrElse { bail("落库失败：${it.message}") }
+            copy(snapshot, target)
+            null
+        } catch (error: Throwable) {
+            restoreOld()
+            error
+        }
     }
 
     /**

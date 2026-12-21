@@ -148,6 +148,24 @@ private fun Throwable.deepBadRequestMessage(): String? {
         }
 }
 
+/**
+ * 启动数据层的**唯一顺序入口**：先消费待恢复标记，再初始化日志库。
+ *
+ * 两件事都碰同一个库文件，顺序不能反：`LogService.initialize` 会 `Database(path)` 并建
+ * `log_entry`，一开库就带出 `-wal`；之后再让 [DbSnapshot.applyPendingRestore] 把主库与
+ * `-wal` 搬去 `pre-restore-*`、换上快照，活连接指向的文件已经不在原路径。
+ * `openLogging` 是给单测的接缝（生产恒为 [LogService.initialize]），
+ * 见 `DataLayerStartupTest`：它断言日志开库那一刻，恢复标记已经消费完。
+ */
+internal fun initializeDataLayer(
+    databasePath: String,
+    openLogging: (String) -> Unit = { LogService.initialize(it) },
+): Boolean {
+    val restored = DbSnapshot.applyPendingRestore(databasePath)
+    openLogging(databasePath)
+    return restored
+}
+
 fun Application.legadoApplication(
     config: ServerConfig = ServerConfig.fromEnvironment(),
     cdsDump: Boolean = false,
@@ -161,8 +179,10 @@ fun Application.legadoApplication(
     val externalBind = requireLoopbackBind(config.host, config.allowExternalBind)
     // 同源闸门比对的是"服务自己是谁"，不是请求头里那个可被 DNS 重绑定摆布的 Host（见 Guard.kt）
     ServerIdentity.init(config.host, config.port)
+    // 数据层的第一步：**先消费待恢复标记，再开日志库**（顺序由 initializeDataLayer 收口）。
+    // 反序会先建出 -wal 与一个空库，随后恢复把库文件搬走/替换，活连接就指向了已不存在的路径。
+    val restored = initializeDataLayer(config.databasePath)
     // 初始化结构化日志系统
-    LogService.initialize(config.databasePath)
     logSystem("legadoQ 服务器启动", mapOf("version" to BuildInfo.version, "host" to config.host, "port" to config.port.toString()))
     if (externalBind) {
         // 放行不等于安全：把"边界已经交给部署方"这句话写进日志，而不是静默运行。
@@ -174,11 +194,9 @@ fun Application.legadoApplication(
             ),
         )
     }
-    
-    // 待恢复标记在**打开库文件之前**消费：服务运行时绝不覆盖已打开的 SQLite（WAL/SHM 一致性）。
-    // applyPendingRestore 内部先校验快照 SHA-256、把当前库移作 pre-restore 安全副本再落快照，失败即放弃不动原库。
-    if (DbSnapshot.applyPendingRestore(config.databasePath)) {
-        log.info("已按待恢复标记还原数据库（下次启动生效的一次性操作，原库已留 pre-restore 副本）")
+
+    if (restored) {
+        log.info("已按待恢复标记还原数据库（下次启动生效的一次性操作，存在旧库时已留 pre-restore 副本）")
     }
     val container = AppContainer.create(config, feedbackService) { message -> log.info(message) }
 
