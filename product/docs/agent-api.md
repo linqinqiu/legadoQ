@@ -2,9 +2,11 @@
 
 > **⚠ 这份文档描述的是「挪走前」的接口，当前构建里没有这些端点。**
 > 2026-11-17 按「附属额外功能暂且移除」的决定，AI 那一整套（`ai/` 包 + `/api/agent` 路由 + 前端 AI 面板）
-> 已整体移到 `product/experimental/ai/`，不在任何 Gradle / 前端源码集里，`./gradlew build` 与 `npm run build`
-> 都不碰它；`resources/agent-api.json` 里的 agent 端点也已同步删除（当前 147 条 / 19 组，为阅读器主线与匿名反馈）。
-> 恢复步骤见 [`experimental/README.md`](../experimental/README.md)。下面内容只在把 AI 挪回源码树之后才成立。
+> 已整体移出构建，`resources/agent-api.json` 里的 agent 端点也已同步删除。2026-12-21 该套代码进一步从
+> `product/experimental/ai/` 归档到仓外 `E:/legado-out/archive/legadoQ-experimental-ai-2026-12-21/`，
+> 后续不从这里恢复；处置记录见
+> [`experimental-ai-retirement-2026-12-21.md`](../../docs/archive/experimental-ai-retirement-2026-12-21.md)。
+> 下面内容是**归档前**的历史接口说明，不能作为当前可调用契约。
 
 > 本文原名 `product/AGENTS.md`，2026-11-11 迁入 `product/docs/`，以免被 AI 工具按目录自动加载
 > （约 890 行，日常编码用不到）。**端点与字段以 `GET /api/catalog` 与 `resources/agent-api.json` 为准**；

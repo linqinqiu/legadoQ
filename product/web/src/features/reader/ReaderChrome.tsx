@@ -1,6 +1,5 @@
 import type { BookNote, Chapter, TocRuleOption } from '../../lib/api'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { ExtensionSlot } from '../../plugins/ExtensionSlot'
 import { Md3BottomBar, Md3TopBar } from './Md3Chrome'
 import { ReaderCatalog } from './ReaderCatalog'
 import { ReaderHeader } from './ReaderHeader'
@@ -166,9 +165,6 @@ export function ReaderChrome({
         onResetTtsBar={resetTtsBarPosition}
         onToggleBookmark={actions.onToggleBookmark}
       />}
-
-      {/* 扩展槽位：第三方/用户可在此注入自定义组件（如统计卡片、快捷工具等）。 */}
-      <ExtensionSlot name="reader.toolbar.right" />
 
       {/* v5：桌面底栏（上一章 / 朗读 / 下一章 + 章节进度 + 字号 / 设置 / 全屏） */}
       {readerUiMode === 'v5' && <Md3BottomBar

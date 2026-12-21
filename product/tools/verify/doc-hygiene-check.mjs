@@ -8,7 +8,7 @@
 //      `product/gradle`、`product/plugins`、`product/.githooks`、`docs/development` 全部实际存在
 //      且在用，职责表里查不到，"新增文件放哪里"就只能靠猜。
 //   ③ 根目录散文件——STRUCTURE 原则 3 写着"根目录只放入口"，但没有任何机器口径，加不加全靠自觉。
-//   ④ 文档里的相对链接指向已迁移的文件——`ai/` 整迁到 `product/experimental/ai/` 之后旧路径原地失效。
+//   ④ 文档里的相对链接指向已迁移或已归档的文件，旧路径原地失效。
 // 人肉 review 抓不住这四类（漏一次就是永久漏掉），所以钉成门禁。
 //
 // 口径说明（不写清楚，门禁只会制造噪音）：
@@ -188,7 +188,7 @@ const INDEX_BLOB = INDEX_FILES.map(read).join('\n')
   check(
     '④ 非快照区文档的相对链接全部可达',
     broken.length === 0,
-    broken.length ? `\n      ${broken.slice(0, 12).join('\n      ')}${broken.length > 12 ? `\n      …共 ${broken.length} 条` : ''}\n      修法：改成迁移后的现路径（AI 那套在 product/experimental/ai/）；确属历史叙述就把文档归进快照区。` : `扫了 ${checkedLinks} 条真链接`,
+      broken.length ? `\n      ${broken.slice(0, 12).join('\n      ')}${broken.length > 12 ? `\n      …共 ${broken.length} 条` : ''}\n      修法：改成迁移后的现路径；确属历史叙述就把文档归进快照区。` : `扫了 ${checkedLinks} 条真链接`,
   )
 }
 

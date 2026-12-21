@@ -68,17 +68,16 @@ Kotlin JVM 17 + Ktor 3.4 + SQLite（WAL）。前端 React 19 + TypeScript + Vite
 - **本地书**：TXT / EPUB 导入，26 条分章规则可选、可新建、可编辑，也能让程序读文件头打分自动挑一条；已经在读的那本可以换规则重切目录。
 - **手机备份包**：见下面单独一节。
 - **写操作保护**：浏览器发出的跨站写请求一定带 `Origin`，与本机 Host 不一致就 403。抓取侧对重定向后的地址复验，拒绝内网与链路本地目标；正文进界面前做净化，图片走代理。
-- **AI（实验型，当前构建不含）**：AI 网关（对话 / 工具调用 / 外部模型接入 / MCP）2026-11-17 已整体移出主线，代码在 `experimental/ai/`，不参与编译与打包，界面上也没有入口。见下面单独一节。
+- **AI（已归档，当前构建不含）**：AI 网关（对话 / 工具调用 / 外部模型接入 / MCP）2026-11-17 已整体移出主线，2026-12-21 进一步从仓库当前树归档到仓外；不参与编译与打包，界面上也没有入口。见下面单独一节。
 
-## AI 相关能力（实验型，当前构建不含）
+## AI 相关能力（已归档，当前构建不含）
 
 AI 那一套（进程内网关、内置工具、openai-compatible 连接、MCP、技能与提示词）2026-11-17 按
-「附属额外功能暂且移除」的决定整体挪到 `experimental/ai/`：不在任何 Gradle / 前端源码集里，
-`./gradlew build` 与 `npm run build` 都不碰它 —— 所以**当前这个包没有 AI 面板，也没有相应端点**。
-
-想恢复：按 [`experimental/README.md`](experimental/README.md) 的「当前内容」表把后端与前端各挪回源码树、
-接回装配（`Application.kt` 与 `Routes.kt` 各留了一行注释指路），再把对应端点加回 `agent-api.json`。
-历史接口说明仍在 [`docs/agent-api.md`](docs/agent-api.md)，但那是**挪走前**的口径，不能照着调。
+「附属额外功能暂且移除」的决定整体移出构建；2026-12-21 又从 `product/experimental/ai/` 归档到仓外
+`E:/legado-out/archive/legadoQ-experimental-ai-2026-12-21/`。**当前这个包没有 AI 面板，也没有相应端点**，
+后续如需 AI 能力会重新设计，不从旧实现恢复。处置记录见
+[`experimental-ai-retirement-2026-12-21.md`](../docs/archive/experimental-ai-retirement-2026-12-21.md)，
+历史接口说明仍在 [`docs/agent-api.md`](docs/agent-api.md)，但那是**归档前**的口径，不能照着调。
 
 ## 环境要求
 
@@ -239,7 +238,7 @@ Dockerfile           多阶段构建（前端 + 服务端）
 | 我的书源能不能跑、哪些字段真被执行、和上游 App 差在哪 | [`docs/compatibility.md`](docs/compatibility.md) |
 | 整体架构与模块边界 | [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) |
 | 部署（jar / Docker / Compose / 桌面程序） | [`docs/deploy.md`](docs/deploy.md) |
-| AI 接入（**实验型，当前构建不含**）：为什么挪走、怎么恢复 | [`experimental/README.md`](experimental/README.md) · 挪走前的接口说明在 [`docs/agent-api.md`](docs/agent-api.md) |
+| AI 接入（**已归档，当前构建不含**）：历史处置记录 | [`../docs/archive/experimental-ai-retirement-2026-12-21.md`](../docs/archive/experimental-ai-retirement-2026-12-21.md) · 归档前的接口说明在 [`docs/agent-api.md`](docs/agent-api.md) |
 | 插件系统长什么样（**已移除**，仅历史参考） | [`../docs/archive/plugins/`](../docs/archive/plugins/)（两份文档开头都有逐项核对表：`io.legado.plugin.*` 已删，示例照抄编译不过） |
 | **反代书源**（自有中转服务访问目标站） | [docs/reverse-proxy-source-guide.md](docs/reverse-proxy-source-guide.md) |
 | 前端命名与文件组织规范 | [docs/frontend-conventions.md](docs/frontend-conventions.md) |

@@ -24,7 +24,6 @@
 | `product/gradle/` | Gradle wrapper 与版本目录（`libs.versions.toml`） | 依赖升级的手工改动（走 dependabot） |
 | `product/.githooks/` | 仓库内提交的 git 钩子（`npm --prefix product run hooks:install` 装进 `.git/hooks`） | 任何 CI 才该做的强制校验（钩子可被绕过） |
 | `product/web/` | 内置 Web UI 源码与测试 | 独立前端实验 |
-| `product/experimental/` | 试验型代码（当前 `ai/`，2026-11-17 从 `app/src/main/kotlin/io/legado/ai/` 与测试目录整体挪入）**不参与编译与打包**；放置与恢复规则见其 README | 任何被构建引用的源码、需要出包的东西 |
 | `product/extensions/` | 浏览器扩展（当前 `chrome/`：Cookie 同步），随仓库分发但不参与构建 | 后端/前端源码 |
 | `product/examples/` | 已废弃的示例插件（`plugin-hello`，机制 2026-10-26 移除，仅为历史链接保留） | 任何被构建引用的源码 |
 | `product/plugins/` | 已废弃的插件投放目录说明（装载机制已整删，目录本身不再被读取） | 新扩展点设计（走 `docs/research/`） |

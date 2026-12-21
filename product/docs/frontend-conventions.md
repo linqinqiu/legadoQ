@@ -83,8 +83,7 @@ web/src/
 │   ├── rss/           RSS 与书源订阅（含 RssPage / RssPanel）
 │   ├── settings/      设置
 │   └── source-editor/ 书源编辑
-├── plugins/      扩展：注册机制（extensionRegistry / slotRegistry / ExtensionSlot）
-│                  + 每个扩展自带的浮层与其内容页
+├── plugins/      产品自带页面级功能（about / backup / changelog / reading-log / source-health）
 ├── components/   共享组件
 ├── lib/          无 UI 的模块（api、store、工具函数）
 ├── i18n/         文案集中表

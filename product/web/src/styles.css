@@ -5314,11 +5314,6 @@ html[data-wallpaper="on"][data-wallpaper-reader="on"] .reader-workspace { backgr
 .source-item:hover,
 .shelf-card:hover { background: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
 
-/* 扩展槽位：槽本身不产生盒子，挂进来的组件直接参与父级布局。
-   没有规则时浏览器会把它当块级 div，阅读器工具条那一行会被撑出一层空白。 */
-.extension-slot {
-  display: contents;
-}
 /* 提示词的「生效范围」：一个 fieldset 把任务勾选圈起来，避免和「启用」那行混成一片。 */
 .ai-task-scope { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 /* 技能展开后的「专用提示词」：与正文分开一段，勾选区一行排开。 */

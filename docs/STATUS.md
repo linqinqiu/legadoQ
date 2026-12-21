@@ -39,7 +39,6 @@
 | `AppContainer.kt` | 应用组合根：创建并持有数据库、规则引擎、缓存、订阅、TTS、浏览器登录、备份与反馈依赖；统一后台任务启动和幂等关闭，路由只接收容器 |
 | `data/` | 表级 DAO，全部写成 `Database` 的扩展函数；`Database.kt` 是领域门面并委托 `:core:data`。业务版本迁移在 `data/SchemaVersion.kt`，历史补列在 `data/db/Migration.kt`，Cookie 工具在 `data/db/CookieUtil.kt` |
 | `reading/` | 阅读域收口 `ReadingRepository`：进度 / 阅读记录 / 笔记划线书签 / 本书检索 / 章节窗口 |
-| `experimental/ai/` | AI 网关（**不参与编译/打包**，`/api/agent` 不注册）：2026-11-17 从 `app/src/main/kotlin/io/legado/ai/` 移到 `product/experimental/ai/`，恢复方式见该目录 README |
 | `rules/` | 书源规则引擎（Rhino 沙箱、正文/目录/搜索规则、loginUi V1/V2 渲染与动作）；`RuleRunner` 的取值/HTTP/登录段已拆成 `RuleHttp`/`RuleValue`/`RuleLogin` 等同包扩展文件。**`RuleProcessor` 扩展点已于 2026-11-21 整删**（`3650952`：产品内零处理器、包外 import 0，机制空转），不要再照 0.2.34 的说法找它 |
 | `source/` | 书源模型与登录链路（真浏览器登录、跨域凭据抓取、Cookie 罐） |
 | `cache/` | 正文缓存、封面缓存、缓存任务调度 |
@@ -96,7 +95,7 @@
 | `features/source-editor/` | 书源页 + 编辑器面板、字段表单、健康体检、登录浮层、换源弹窗、订阅面板 |
 | `features/settings/` | 设置页 + 分区表（数据权威源 `settingsSections.ts`）、Cookie、壁纸分区 |
 | `features/rss/` | RSS 页与文章阅读 |
-| `plugins/` | 页面级插件：`about` `backup` `changelog` `reading-log` `source-health`，以及 Slot/Extension 外壳（`slotRegistry`、`extensionRegistry`、`attachmentStore`、`ExtensionSlot`） |
+| `plugins/` | 产品自带页面级功能：`about` `backup` `changelog` `reading-log` `source-health` |
 | `lib/api/` | 按域拆分的 API 客户端：`client.ts` + `types.ts` + `domains/*`；`lib/api.ts` 保留旧 `api` 对象形状作兼容层 |
 | `lib/` 其余 | 品牌 store、导航、离线存储、拖拽排序、字号/字体库、命名忙碌源与反馈令牌等；`sourceCatalog` 统一持有书源全量清单、请求合流、缓存、失效与乐观排序 |
 | `components/` | 通用弹层与控件（ContextMenu、Select、Toast、各类 Modal），22 个文件 |

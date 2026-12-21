@@ -57,7 +57,7 @@ import './styles.css'
 // 切分由 product/scripts/audit/css-split.mjs 完成：只搬"单特性独占"的整条规则，
 // 跨特性共用、@media 混块、以及搬走会翻转同属性优先级的那 10 条都留在 styles.css。
 // 顺序 = 原文件内首次出现顺序，保证迁移前后同一特性内部相对次序不变。
-// AI 前端已迁入 product/experimental/ai/web；其样式不随生产入口进包，以免为无入口的实验界面付费。
+// AI 前端已移出构建并归档到仓外；其样式不随生产入口进包。
 import './features/sources/sources.css'
 import './features/shelf/shelf.css'
 import './features/reader/reader.css'

@@ -246,7 +246,6 @@ flowchart TB
 | `product/app/src/main/kotlin/io/legado/backup/` | 备份 | `BackupImporter.kt`、`BackupStore.kt`、`LegacyBackup.kt` |
 | `product/app/src/main/kotlin/io/legado/subscription/` | 书源订阅与 RSS | `SubscriptionService.kt` |
 | `product/app/src/main/kotlin/io/legado/reading/` | 阅读域收口 | `ReadingRepository.kt`（进度 / 阅读记录 / 笔记划线书签 / 本书检索 / 章节窗口） |
-| `product/experimental/ai/` | 实验型 AI 网关，不参与当前构建 | `main/` 原 AI 实现 · `tests/` 原测试 · `web/` 原前端面板；恢复方式见 `product/experimental/README.md` |
 | `product/app/src/main/kotlin/io/legado/port/` | 规则内核窄接口 | `PortBundle.kt`、`StorePorts.kt`（`rules/` 不直接依赖 `data/`） |
 | `product/app/src/main/kotlin/io/legado/ops/` | 出站闸门与运维面 | `NetworkSecurity.kt`、`PinnedProxy.kt`、`GuardedHttpClient.kt`、`ProxyHeaders.kt`、`ServerIdentity.kt`、`LogService.kt`、`LogRedaction.kt`、`UpdateCheck.kt`、`Metrics.kt`、`UiPrefsStore.kt` |
 | `product/app/src/main/kotlin/io/legado/data/` | 建表、迁移、连接池 + 各数据面 | `Database.kt` 装配点 + 13 个 `<面>Dao.kt`（同包扩展函数）+ `SourceRepository.kt` |
@@ -567,36 +566,11 @@ pageSpans（章节 → 页区间） + pageFillers（双栏奇偶垫白）→ pag
 
 ---
 
-## 7. AI 网关（进程内）
+## 7. AI 网关（已归档）
 
-> **当前构建不含这一段。** 2026-11-17 按「附属额外功能暂且移除」的决定，AI 整套（`ai/` 包 +
-> `/api/agent` 路由 + 前端 AI 面板）已移到 `product/experimental/ai/`，不在任何 Gradle / 前端源码集里，
-> `agent-api.json` 里的 agent 端点也已删除。下面描述的是**挪走前**的实现；恢复步骤见
-> [`product/experimental/README.md`](../product/experimental/README.md)。
-
-`ai/Agent.kt` 是**网关实现**，`AgentConnection` 是句柄，`AgentRoutes` 只是薄收口（解析 HTTP → 委派 → 包响应）。它不开端口、不注册路由，与 `/api/agent/*` 是一对一映射。
-
-```
-AgentRoutes（HTTP）
-  → AgentConnection（句柄）
-      → Agent
-          ├ toolManifest()     能力清单（含每个工具的 origin：builtin / 外部注册）
-          ├ runTool(id, args)  工具分发
-          ├ comprehend(text,…) 阅读理解（必须有外部模型；无连接 409，外呼失败 502）
-          └ chat(messages)     多轮对话（工具调用循环，最多 AppConfig.aiMaxToolRounds 轮，
-                                单次工具结果超过 AppConfig.aiMaxToolData 字符则截断并明说"不是全部"）
-```
-
-**扩展点（四个，全部在宿主代码里保留）**：
-
-| 扩展点 | 实现 | 用途 |
-|---|---|---|
-| 工具注册表 | `ToolRegistry` | 内置工具 + 宿主 `register()` 注册的工具 |
-| 生命周期钩子 | `ToolHooks` | 工具调用前后 |
-| 模型提供方 | `LlmProviderRegistry`（内置 `OpenAiCompatibleProvider`） | 换协议/换后端 |
-| 连接选择策略 | `ConnectionSelectorRegistry`（默认 `FirstProfileSelector`） | 多连接时选哪个；默认取配置文件第一条，不自动 failover |
-
-**外呼安全**：`OpenAiCompatibleProvider` 先过 `NetworkSecurity`（拒内网/回环），要用本机 Ollama/LM Studio 需服务侧 `LEGADO_AI_ALLOW_LOOPBACK_BASEURL=1` 显式放行，且**仍硬拒打回服务自己**（否则不带 Origin 的出站请求等于绕过唯一的写保护）。
+AI 网关、`/api/agent/*` 路由与前端 AI 面板已于 2026-11-17 移出构建，并于 2026-12-21 从仓库当前树归档到仓外。
+当前架构不包含 AI 子系统；处置依据见
+[`experimental-ai-retirement-2026-12-21.md`](archive/experimental-ai-retirement-2026-12-21.md)。
 
 ---
 
@@ -641,7 +615,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 ### 8.4 边界与开关
 
 - 默认只绑回环；非回环绑定必须 `LEGADO_ALLOW_EXTERNAL_BIND=1` 显式放行（启动闸门 `requireLoopbackBind`），否则拒绝启动。
-- 插件系统已于 2026-10-26 整体移除：没有 `plugin/` 包、没有 jar 扫描开关。AI 工具代码已移到 `product/experimental/ai/`，当前构建不注册。
+- 插件系统已于 2026-10-26 整体移除：没有 `plugin/` 包、没有 jar 扫描开关。AI 代码已归档，当前构建不注册。
 
 ---
 
@@ -695,7 +669,6 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | 新表/新列 | `data/Database.kt` 建表 + `migrate*` | 老库迁移必须只加不改 |
 | 新业务查询 | `data/*Dao.kt`（表级）→ `reading/ReadingRepository`（组合） | 不许 Route 拼 SQL |
 | 新设置项 | `web/src/features/settings/settingsSections.ts` | `SettingsSections.test.ts`（动作数从 actions 派生，不写死） |
-| 新 AI 工具 | `ai/BuiltinTools.kt` 或宿主 `ToolRegistry.register()` | 工具要带 `origin` 与 `writes` 标记 |
 | 新前端页面 | `web/src/features/<域>/` + `app/pages.tsx` | 路由与导航：`lib/nav.ts` + `app/pages.tsx` |
 | 新颜色 / 新主题来源 | `web/src/ui/color/` + `web/src/ui/theme/apply.ts` | 输出**只喂现有 16 个皮肤令牌**（`--canvas`…`--shadow`），不新增第 17 个；`ui/index.ts` 门面同步 |
 | 新动效曲线 | `web/src/ui/motion/spring.ts` 的 `SPRINGS` | `styles.css` 末尾那份 `--spring-*` 兜底要同名同步；`DesignMotionSpring.test.ts` 钉住 |

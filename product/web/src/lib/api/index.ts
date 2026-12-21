@@ -145,11 +145,6 @@ export const api = {
   import: sources.import,
   validate: sources.validate,
   debugStreamUrl: sources.debugStreamUrl,
-  // cookies
-  cookies: cookies.list,
-  detail: cookies.detail,
-  removeCookie: cookies.remove,
-  writeCookie: cookies.write,
   // sourceLogin
   getSourceLoginUi: sourceLogin.getUi,
   saveSourceLoginInfo: sourceLogin.saveInfo,
@@ -163,13 +158,8 @@ export const api = {
   checkSourceLogin: sourceLogin.check,
   sourceCredential: sourceLogin.credential,
   // sourceBrowser
-  createSourceBrowserSession: sourceBrowser.createSession,
-  closeSourceBrowserSession: sourceBrowser.closeSession,
   sourceBrowserCookies: sourceBrowser.cookies,
   removeSourceCookie: sourceBrowser.removeCookie,
-  sourceBrowserPageUrl: sourceBrowser.pageUrl,
-  registerSourceBrowserInline: sourceBrowser.registerInline,
-  sourceBrowserInlineUrl: sourceBrowser.inlineUrl,
   // externalLogin
   externalLoginStart: externalLogin.start,
   externalLoginStatus: externalLogin.status,
@@ -180,7 +170,6 @@ export const api = {
   exploreTabs: sourcesExplore.tabs,
   explore: sourcesExplore.run,
   // search
-  search: search.run,
   streamSearch,
   // book
   details: book.details,
@@ -200,18 +189,15 @@ export const api = {
   // bookshelf
   bookshelf: bookshelf.list,
   addToBookshelf: bookshelf.add,
-  addToBookshelfFromUrl: bookshelf.addFromUrl,
   removeFromBookshelf: bookshelf.remove,
   batchDeleteBooks: bookshelf.batchDelete,
   batchMoveToGroup: bookshelf.batchMoveToGroup,
   batchMarkAsRead: bookshelf.batchMarkAsRead,
   cacheBookshelfBook: cache.book,
-  cacheBookshelfRange: cache.range,
   getCachedChapters: cache.getCachedChapters,
   cachedChapterExport: cache.cachedChapterExport,
   bookExport: cache.bookExport,
   notesExport: cache.notesExport,
-  clearBookCacheData: cache.clearData,
   cancelBookCache: cache.cancel,
   setBookshelfCompleted: bookshelf.setCompleted,
   updateBookshelfInfo: bookshelf.updateInfo,
@@ -237,7 +223,6 @@ export const api = {
   refreshBookImage: cover.refresh,
   // book image / media
   bookImage: bookImage.url,
-  refreshBookImageAlias: cover.refresh,
   bookMedia: bookMedia.url,
   // backup
   importBackupFile: backup.importFile,
@@ -249,11 +234,9 @@ export const api = {
   restoreBackupSnapshot: backup.restoreSnapshot,
   // replace rules
   getReplaceRules: replaceRules.list,
-  getReplaceRule: replaceRules.get,
   createReplaceRule: replaceRules.create,
   updateReplaceRule: replaceRules.update,
   deleteReplaceRule: replaceRules.remove,
-  deleteReplaceRulesBatch: replaceRules.removeBatch,
   toggleReplaceRules: replaceRules.toggle,
   importReplaceRulesText: replaceRules.importText,
   importReplaceRulesUrl: replaceRules.importUrl,
@@ -264,7 +247,6 @@ export const api = {
   appendTtsSessionChunk: tts.appendChunk,
   controlTtsSession: tts.control,
   deleteTtsSession: tts.delete,
-  fetchTtsAudioBlob: tts.speak,
   // system
   logs: system.logs,
   clearLogs: system.clearLogs,

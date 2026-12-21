@@ -200,8 +200,8 @@ fun Application.legadoApplication(
     }
     val container = AppContainer.create(config, feedbackService) { message -> log.info(message) }
 
-    // AI 那一整套（ai/ 包 + /api/agent 路由）2026-11-17 已挪到 product/experimental/ai/ 做实验型，
-    // 不参与编译与打包；要恢复的话把它挪回 app/src/main/kotlin/io/legado/ai/ 并接回这两处。
+    // AI 那一整套（ai/ 包 + /api/agent 路由）2026-11-17 已移出构建，2026-12-21 从仓库当前树归档到仓外；
+    // 当前不参与编译与打包，后续如需 AI 能力重新设计，不从旧实现恢复。
 
     // 插件系统已移除（用户 2026-10-26：不再做插件）。
     // 工具注册表 / 钩子仍在 ai/ 里，宿主代码可以直接 register() 挂工具 —— 那属于 AI 能力面，不是「插件」。
