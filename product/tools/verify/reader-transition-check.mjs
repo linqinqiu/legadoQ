@@ -24,6 +24,7 @@ const puppeteer = require('puppeteer-core')
 
 const STAMP = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13)
 const SETTINGS_KEY = 'legado-reader-settings-v2'
+const PROBE_NAME = `过渡探针-${STAMP}`
 const results = []
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail })
 const note = (name, detail) => results.push({ name, ok: true, detail: `NOTE ${detail}` })
@@ -32,7 +33,31 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 let browser = null
 let progressBefore = null
 let picked = null
+let probeBookUrl = ''
+let probeCleanupChecked = false
 const errors = []
+
+const syntheticBook = () => Array.from({ length: 12 }, (_, index) => {
+  const paragraphs = Array.from({ length: 12 }, (_, part) =>
+    `过渡正文 ${String.fromCharCode(0x4e00 + index * 20 + part)}。${'这一句写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`,
+  ).join('\n\n')
+  return `第${index + 1}章 过渡探针${index + 1}\n\n${paragraphs}`
+}).join('\n\n')
+
+const importProbeBook = async () => {
+  const form = new FormData()
+  form.append('file', new Blob([syntheticBook()], { type: 'text/plain; charset=utf-8' }), `${PROBE_NAME}.txt`)
+  const response = await fetch(`${BASE}/api/bookshelf/import-local?tocRule=builtin`, { method: 'POST', body: form })
+  const body = await response.json().catch(() => null)
+  return { status: response.status, item: body?.results?.[0] ?? null }
+}
+
+const removeProbeBook = async () => {
+  if (!probeBookUrl) return true
+  await fetch(`${BASE}/api/bookshelf?sourceId=loc_book&bookUrl=${encodeURIComponent(probeBookUrl)}`, { method: 'DELETE' })
+  const shelf = await fetch(`${BASE}/api/bookshelf`).then(response => response.json()).catch(() => [])
+  return !(shelf ?? []).some(item => item.bookUrl === probeBookUrl)
+}
 
 const api = async (page, method, p, body) => page.evaluate(async ({ method, p, body }) => {
   const res = await fetch(p, { method, headers: body ? { 'content-type': 'application/json', Origin: location.origin } : {}, body: body ? JSON.stringify(body) : undefined })
@@ -88,7 +113,22 @@ try {
   const page = await browser2.newPage()
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
   page.on('pageerror', err => errors.push(String(err.message || err)))
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+  page.on('console', msg => {
+    if (msg.type() !== 'error') return
+    const location = msg.location()
+    const source = location.url ? ` @ ${location.url}:${location.lineNumber ?? 0}:${location.columnNumber ?? 0}` : ''
+    errors.push(`${msg.text()}${source}`)
+  })
+  page.on('response', response => {
+    const contentType = response.headers()['content-type'] ?? ''
+    const url = response.url()
+    if (response.status() >= 400 || (contentType.includes('text/html') && /\.(?:m?js|css)(?:[?#]|$)/.test(url))) {
+      errors.push(`HTTP ${response.status()} ${contentType || '(no content-type)'} ${url}`)
+    }
+  })
+  page.on('requestfailed', request => {
+    errors.push(`请求失败 ${request.url()} · ${request.failure()?.errorText ?? 'unknown'}`)
+  })
 
   // Service Worker 会把导航与 bundle 钉在上一版上：先注销再测，否则量的可能是旧包。
   await page.goto(BASE, { waitUntil: 'domcontentloaded' })
@@ -99,12 +139,20 @@ try {
     await Promise.all(keys.map(k => caches.delete(k)))
   })
 
-  // 挑一本"已缓存全本"的书：正文由服务端缓存直出，测的是界面过渡而不是外网快慢。
+  // 自己造一本"已缓存全本"的本地书：正文由服务端缓存直出，测的是界面过渡而不是外网快慢，
+  // 也不读写用户书架上的书。本地书导入会同时写目录、正文和 cacheState=ready。
+  const imported = await importProbeBook()
+  probeBookUrl = imported.item?.bookUrl ?? ''
+  check('缓存过渡探针书已导入', imported.status === 200 && imported.item?.success && probeBookUrl,
+    `${imported.status} · ${imported.item?.name ?? ''} · ${imported.item?.totalChapters ?? 0} 章`)
+  if (!probeBookUrl) throw new Error('缓存过渡探针书导入失败')
+
+  // 只挑刚导入的探针书，避免门禁依赖或改写用户书架状态。
   const list = await api(page, 'GET', '/api/bookshelf')
   const shelf = JSON.parse(list.text || '[]')
-  picked = shelf.find(item => item.cacheState === 'ready' && (item.totalChapters ?? 0) > 4)
+  picked = shelf.find(item => item.bookUrl === probeBookUrl && item.cacheState === 'ready' && (item.totalChapters ?? 0) > 4)
   if (!picked) {
-    note('没有可用的缓存书', '书架上没有 cacheState=ready 且章节数 >4 的书，过渡实测无法进行；本门禁不判红')
+    check('探针书已进入缓存就绪状态', false, '导入后没有在书架上找到 cacheState=ready 且章节数 >4 的探针书')
   } else {
     const before = await api(page, 'GET', `/api/reading-progress?sourceId=${encodeURIComponent(picked.sourceId)}&bookUrl=${encodeURIComponent(picked.bookUrl)}`)
     if (before.status === 200 && before.text.trim().startsWith('{')) progressBefore = JSON.parse(before.text)
@@ -286,16 +334,20 @@ try {
       `回到第 ${current.chapterIndex} 章（进门时第 ${progressBefore.chapterIndex} 章）`)
   }
 
+  check('缓存过渡探针书已清理', await removeProbeBook(), probeBookUrl)
+  probeCleanupChecked = true
   check('全程没有页面异常', errors.length === 0, errors.slice(0, 3).join(' | '))
 } catch (error) {
   check('探针脚本自身异常', false, error.message)
 } finally {
   if (browser) await browser.close().catch(() => null)
+  if (!probeCleanupChecked) {
+    check('缓存过渡探针书已清理', await removeProbeBook(), probeBookUrl || '未导入')
+  }
   fs.mkdirSync(OUT, { recursive: true })
   fs.writeFileSync(path.join(OUT, `reader-transition-${STAMP}.json`), JSON.stringify({ stamp: STAMP, results }, null, 2))
   const failed = results.filter(r => !r.ok)
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? '   [' + r.detail + ']' : ''}`)
   console.log(`\n${results.length - failed.length}/${results.length} 通过`)
   if (failed.length) process.exitCode = 1
-  process.exit(process.exitCode || 0)
 }

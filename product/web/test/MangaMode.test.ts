@@ -6,6 +6,7 @@ import {
   MANGA_SPREAD_MIN_WIDTH,
   mangaFraction,
   mangaIndexAtOffset,
+  mangaJumpIndex,
   mangaNextStart,
   mangaPageLabel,
   mangaPages,
@@ -98,6 +99,27 @@ test('存档的字符偏移换回页号：落在两页之间取前一张', () =>
   assert.equal(mangaIndexAtOffset(starts, pages, starts[3]), 1, '夹在第二、三张之间的文字仍算第二张')
   assert.equal(mangaIndexAtOffset(starts, pages, starts[4] + 99), 2, '末张之后夹到末张')
   assert.equal(mangaIndexAtOffset([], pages, 100), 0, '没有正文时退回第一张')
+  assert.equal(mangaJumpIndex({
+    currentChapterUrl: 'chapter-1',
+    targetChapterUrl: 'chapter-1',
+    starts,
+    pages,
+    charOffset: starts[pages[2].paragraph],
+  }), 2, '目标属于当前章时返回真实图片下标')
+  assert.equal(mangaJumpIndex({
+    currentChapterUrl: 'chapter-1',
+    targetChapterUrl: 'chapter-2',
+    starts,
+    pages,
+    charOffset: starts[pages[2].paragraph],
+  }), null, '旧章正文不能冒充目标章落点')
+  assert.equal(mangaJumpIndex({
+    currentChapterUrl: 'chapter-1',
+    targetChapterUrl: 'chapter-1',
+    starts: [],
+    pages,
+    charOffset: 0,
+  }), null, '正文位置还没准备好时不报告跳转成功')
 })
 
 test('角标与章内进度', () => {
@@ -117,9 +139,11 @@ test('接线：双页顺序、按屏翻页、页进度都接上了', () => {
   assert.match(screen, /mangaSpreadPages\(mangaStart, mangaSpread, mangaImages\.length, settings\.mangaDirection\)/)
   assert.match(screen, /const next = mangaNextStart\(mangaIndex, mangaSpread, mangaImages\.length\)/, '按屏前进')
   assert.match(screen, /const prev = mangaPrevStart\(mangaIndex, mangaSpread\)/, '按屏后退')
-  assert.match(screen, /if \(isMangaMode\) mangaTargetRef\.current = targetPage === 'last' \? 'last' : 'first'/, '跨章落点')
+  assert.match(screen, /if \(isMangaMode\) \{\s*const pending = pendingNoteJumpRef\.current/, '待跳转目标优先于普通跨章落点')
   assert.match(screen, /if \(isMangaMode\) \{\s*const page = mangaRef\.current\.pages\[mangaRef\.current\.start\]/, '页号换成字符偏移落库')
   assert.match(screen, /mangaIndexAtOffset\(paragraphStarts, mangaPageList, saved\.charOffset\)/, '重开回到上次那一屏')
+  assert.match(screen, /if \(isMangaMode\) \{\s*if \(!isCurrentChapterLoaded \|\| !chapter\) return null\s*const page = mangaRef\.current\.pages/, '漫画视口也能记录返回位置')
+  assert.match(screen, /if \(pending && currentBook\.chapters\[pending\.chapterIndex\]\?\.url === url\)/, '待跳转目标不被普通恢复抢先覆盖')
   assert.match(screen, /reportProgress\(\{ chapterIndex, total: currentBook\.chapters\.length, fraction: position \}\)/, '漫画按屏上报进度')
   assert.match(screen, /paginate: settings\.pageMode === 'paginate' \|\| isMangaMode/, '滚动模式下漫画也按屏翻（交给 tapIntent 时同样按屏翻）')
   assert.match(screen, /manga-page-spread/, '双页要挂得上去')

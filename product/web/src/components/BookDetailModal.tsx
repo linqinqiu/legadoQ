@@ -21,6 +21,7 @@ import { resolveShelfSourceFallback, shelfFallbackActionLabel, shelfFallbackTitl
 import { useEscapeClose } from '../lib/useEscapeClose'
 import { useFocusTrap } from '../lib/useFocusTrap'
 import { bookKey } from '../lib/bookKey'
+import { removeBookFromShelfAndDevice } from '../lib/shelfRemoval'
 
 export function BookDetailModal({
   book,
@@ -190,9 +191,13 @@ export function BookDetailModal({
     setShelfBusy(true)
     try {
       if (inShelf) {
-        await api.removeFromBookshelf(book.details.sourceId, book.bookUrl)
+        const result = await removeBookFromShelfAndDevice(book.details.sourceId, book.bookUrl)
         setInShelf(false)
-        toast.info(`《${book.details.name}》已移出书架`)
+        if (result.offlineFailures.length > 0) {
+          toast.warning(`《${book.details.name}》已移出书架，但浏览器离线正文未清理`)
+        } else {
+          toast.info(`《${book.details.name}》已移出书架`)
+        }
       } else {
         const fallbackCover = book.details.coverUrl || choices.find(c => c.result.coverUrl?.trim())?.result.coverUrl?.trim()
         await api.addToBookshelf({

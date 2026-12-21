@@ -32,3 +32,12 @@ test('书架两模态外移：结构归位，Esc 让位选择器真的命中编�
   assert.ok(info.includes(`className="dialog-shell size-s ${blocked[1]}"`),
     '编辑弹窗根上必须有让位选择器对应的类，否则一次 Esc 会连管理带编辑两层一起关')
 })
+
+test('书籍管理弹窗跟随书架轮询更新缓存终态，不能卡在 caching', () => {
+  const shelf = read('../src/features/bookshelf/ShelfPage.tsx')
+  assert.match(
+    shelf,
+    /setItems\(list\)[\s\S]{0,800}setManagingItem\(current => \{[\s\S]{0,300}list\.find\(item => item\.sourceId === current\.sourceId && item\.bookUrl === current\.bookUrl\)/,
+    '书架轮询拿到 ready/failed 后，已经打开的管理弹窗必须换成同一本书的新快照',
+  )
+})

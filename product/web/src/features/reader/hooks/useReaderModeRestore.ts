@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { offsetToParagraph, paragraphAnchor, type LogicalPosition } from '../content/logicalPosition'
 import type { ScrollLanding } from '../core/viewportAnchor'
+import { onReaderScroll, readReaderScrollMetrics, readerViewportOffset } from '../core/readerViewport'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
 type PageStart = { chapterIndex: number; charOffset: number }
@@ -17,6 +18,7 @@ type Options = {
   /** 分页测量的首屏恢复位（`usePaginationMeasurement` 读它会落到对应页）。 */
   initialLogicalPositionRef: { current: FramePosition | null }
   logicalMetaRef: { current: { starts: number[]; checksum: string } }
+  readerMainRef: RefObject<HTMLElement | null>
   readViewportPosition: () => FramePosition | null
   scrollToLogicalPosition: (position: FramePosition) => ScrollLanding
   setTailTarget: (updater: (target: number) => number) => void
@@ -48,6 +50,7 @@ export function useReaderModeRestore({
   pendingModePositionRef,
   initialLogicalPositionRef,
   logicalMetaRef,
+  readerMainRef,
   readViewportPosition,
   scrollToLogicalPosition,
   setTailTarget,
@@ -91,13 +94,13 @@ export function useReaderModeRestore({
       })
     }
     sample()
-    window.addEventListener('scroll', sample, { passive: true })
+    const unsubscribe = onReaderScroll(sample, readerMainRef.current)
     return () => {
-      window.removeEventListener('scroll', sample)
+      unsubscribe()
       if (frame !== null) window.cancelAnimationFrame(frame)
       if (timer !== null) window.clearTimeout(timer)
     }
-  }, [pageMode, readViewportPosition])
+  }, [pageMode, readerMainRef, readViewportPosition])
 
   // 滚动 → 分页：必须用 layout effect，抢在 `usePaginationMeasurement` 的测量之前。
   useLayoutEffect(() => {
@@ -149,11 +152,11 @@ export function useReaderModeRestore({
           `.reading-content [data-chapter-index="${pending.chapterIndex}"] [data-paragraph-index="${anchorMatch[1]}"]`,
         )
         : null
-      const top = el?.getBoundingClientRect().top ?? null
+      const top = el ? readerViewportOffset(el) : null
       // 目标段在视口下方且已经滚到文档底：不是定位错，是文档还不够高。再挂一章。
       if (top !== null && top > 48) {
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-        if (window.scrollY >= maxScroll - 2) setTailTarget(target => Math.min(target + 1, 6))
+        const metrics = readReaderScrollMetrics(readerMainRef.current)
+        if (metrics.top >= metrics.max - 2) setTailTarget(target => Math.min(target + 1, 6))
       }
       if (top !== null && top <= 48 && top >= -16) {
         // 到位后别立刻撒手：后面还会有一两次重排（续接章挂上、锚点内容的 suspense 落地），
@@ -174,5 +177,5 @@ export function useReaderModeRestore({
     }
     frame = window.requestAnimationFrame(attempt)
     return () => window.cancelAnimationFrame(frame)
-  }, [pageMode, loading, content, flowTail, scrollToLogicalPosition, pendingModePositionRef, setTailTarget])
+  }, [pageMode, loading, content, flowTail, readerMainRef, scrollToLogicalPosition, pendingModePositionRef, setTailTarget])
 }

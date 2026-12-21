@@ -177,6 +177,15 @@ export function SourcesPage({ selected, onSelect }: {
     window.addEventListener('touchstart', stop, { passive: true })
   }
 
+  const openImportPanel = () => {
+    setImportOpen(true)
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>('#source-import-panel')
+      panel?.querySelector<HTMLInputElement>('input:not([type="file"])')?.focus({ preventScroll: true })
+      panel?.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+    })
+  }
+
   // 从别处（书籍详情的换源行）右键跳过来时，把目标填进搜索框并选中它
   useEffect(() => {
     const name = takePendingSourceFocus()
@@ -817,6 +826,19 @@ export function SourcesPage({ selected, onSelect }: {
             selected={selected}
             creating={creating}
             summary={sourceStats}
+            groups={groupStats.groups.map(([name, count]) => ({ name, count }))}
+            ungrouped={groupStats.ungrouped}
+            attention={{
+              disabled: sourceStats.total - sourceStats.enabled,
+              noRules: noRulesCount,
+              webview: sources.filter(source => webviewIds.has(source.id)).length,
+            }}
+            loading={sourcesState === 'loading' && sources.length === 0}
+            failed={sourcesState === 'failed' && sources.length === 0}
+            activeGroup={groupFilter}
+            onOpenHealth={() => setShowHealthModal(true)}
+            onFilterGroup={value => setGroupFilter(value)}
+            onRetry={() => void refreshSources()}
             onSaved={() => void refreshSources()}
             onCreateCancel={() => setCreating(false)}
             onCreated={source => {
@@ -827,6 +849,8 @@ export function SourcesPage({ selected, onSelect }: {
             onOpenDebug={source => setDebugModalSource(source)}
             onSearchInLibrary={searchInLibrary}
             onDelete={source => void deleteSource(source)}
+            onCreate={() => { setCreating(true); onSelect(null); revealEditorOnPhone() }}
+            onImport={openImportPanel}
           />
         </section>
       </div>

@@ -76,9 +76,11 @@ check('外站页面驱动浏览器写本机被拒（403 且说明原因）', cro
 const wrongPort = await req('POST', '/api/replace-rules', { name: '端口冒名', pattern: 'ggg', replacement: 'hhh', scope: 'probe-origin' }, { Origin: `http://${hostname}:9999` })
 check('Origin 端口不一致也算跨站', wrongPort.status === 403, `${wrongPort.status} ${wrongPort.text.slice(0, 60)}`)
 
-// 6) Host 被改写（走反代或 DNS 重绑时才会出现）：不能算同源
-const hostSpoof = await req('POST', '/api/replace-rules', { name: 'Host 冒名', pattern: 'iii', replacement: 'jjj', scope: 'probe-origin' }, { Origin: `http://${HOST}`, Host: 'attacker.example' })
-check('Origin 与 Host 不一致不算同源', hostSpoof.status === 403, `${hostSpoof.status} ${hostSpoof.text.slice(0, 60)}`)
+// 6) DNS 重绑定：攻击者控制域名让它解析到 127.0.0.1。此时页面的 Origin 与浏览器发出的
+// Host 都写攻击域名；拿两者互比会一起冒名成功，必须对服务端真实绑定身份判断。
+const reboundHost = `attacker.example:${port}`
+const rebinding = await req('POST', '/api/replace-rules', { name: 'DNS 重绑定', pattern: 'iii', replacement: 'jjj', scope: 'probe-origin' }, { Origin: `http://${reboundHost}`, Host: reboundHost })
+check('DNS 重绑定域名的 Origin 与 Host 一致也拒绝', rebinding.status === 403, `${rebinding.status} ${rebinding.text.slice(0, 60)}`)
 
 // 7) 两个"能被驱动去发外呼/抓内网"的接口同样受闸门管着
 const probe = await req('POST', '/api/sources/health-check', { ids: [SRC], timeoutMs: 1000 }, { Origin: 'http://evil.example' })

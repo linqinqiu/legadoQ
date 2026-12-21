@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { api } from '../lib/api'
+import { coverTintBackground } from '../lib/coverTint'
 import { cleanTitle } from '../lib/searchFilters'
 
 /**
@@ -11,7 +12,7 @@ export function CoverFallback({ name, author, compact }: { name: string; author?
   const title = cleanTitle(name) || name
   if (compact) return <span className="cover-fallback cover-fallback-compact"><span>{title.slice(0, 2)}</span></span>
   return (
-    <span className="cover-fallback">
+    <span className="cover-fallback" style={{ background: coverTintBackground(title) }}>
       <span className="cover-fallback-title">{title}</span>
       <span className="cover-fallback-author">{author?.trim() || '佚名'}</span>
     </span>

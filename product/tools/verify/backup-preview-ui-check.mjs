@@ -223,8 +223,10 @@ try {
     if (url.origin === base && url.pathname.startsWith('/api/backup/')) requests.push({ method: request.method(), path: url.pathname + url.search })
   })
   await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 90_000 })
-  await page.waitForSelector('nav[aria-label="主导航"] button')
-  await click('设置', 'nav[aria-label="主导航"]')
+  await page.waitForSelector('nav[aria-label="侧边导航"] button')
+  // 1280px 视口使用桌面侧栏；顶栏的水平导航仍保留在 DOM 中供窄屏使用，但为 display:none。
+  // 点击隐藏节点会得到 0×0 的矩形并把侧栏误报成遮挡，因此这里明确操作可见入口。
+  await click('设置6', 'nav[aria-label="侧边导航"]')
   await page.waitForSelector('.settings-page')
   await click('打开备份', '.settings-page')
   await page.waitForSelector('input[type="file"][accept*=".zip"]')

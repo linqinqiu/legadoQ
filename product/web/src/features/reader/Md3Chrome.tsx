@@ -54,12 +54,14 @@ function TopAction({ id, ...props }: { id: ReaderMenuAction } & ActionProps) {
   }
 }
 
-export function Md3TopBar({ bookName, bookAuthor, chapterTitle, menuItems, v4 = false, onBack, onToggleToc, onBookSearch, onToggleNotes, notesCount, ...action }: {
+export function Md3TopBar({ bookName, bookAuthor, chapterTitle, menuItems, v4 = false, v5 = false, onBack, onToggleToc, onBookSearch, onToggleNotes, notesCount, ...action }: {
   bookName: string
   bookAuthor: string
   chapterTitle: string | null
   /** v4（桌面端原型）排版：书名为主、作者·章节为辅，目录移到右侧动作排。默认 false，v3 逐像素不变。 */
   v4?: boolean
+  /** v5（turn4 原型）：右侧多一颗「专注」主按钮，其余沿用 v4 排版。 */
+  v5?: boolean
   menuItems: ReaderMenuAction[]
   onBack: () => void
   onToggleToc: () => void
@@ -82,7 +84,7 @@ export function Md3TopBar({ bookName, bookAuthor, chapterTitle, menuItems, v4 = 
       </>}
     </div>
     <div className="md3-topbar-side md3-topbar-actions">
-      {v4 && <button className="md3-icon-btn md3-topbar-toc" aria-label="目录" title="目录" onClick={onToggleToc}><Icon name="list" /></button>}
+      {(v4 || v5) && <button className="md3-icon-btn md3-topbar-toc" aria-label="目录" title="目录" onClick={onToggleToc}><Icon name="list" /></button>}
       <button
         type="button"
         className="md3-icon-btn md3-topbar-search"
@@ -105,6 +107,18 @@ export function Md3TopBar({ bookName, bookAuthor, chapterTitle, menuItems, v4 = 
         onClick={onToggleNotes}
       ><Icon name="edit" /></button>
       {menuItems.map(id => <TopAction key={id} id={id} {...action} />)}
+      {v5 && (
+        <button
+          type="button"
+          className="md3-primary-btn md3-topbar-focus"
+          aria-label="专注阅读"
+          title="专注阅读：隐藏外壳，只留正文"
+          onClick={action.onToggleFullscreen}
+        >
+          <Icon name="eye" width={15} height={15} />
+          <span>专注</span>
+        </button>
+      )}
     </div>
   </header>
 }
@@ -119,15 +133,58 @@ export function Md3TopBar({ bookName, bookAuthor, chapterTitle, menuItems, v4 = 
  * 笔记 pill 用 `edit` 图标：目录头的「加入书架」是 `bookmark`，同一个书签图标挨在一起
  * 看着像同一件事（用户 2026-11-02 的截图里就是在问这批重复入口）。
  */
-export function Md3BottomBar({ notesCount, ttsActive, onToggleToc, onToggleNotes, onToggleTts, onToggleSettings, onBookSearch }: {
+export function Md3BottomBar({ notesCount, ttsActive, onToggleToc, onToggleNotes, onToggleTts, onToggleSettings, onBookSearch, v5 = false, chapterIndex = 0, totalChapters = 0, fontSize = 17, isFullscreen = false, onPrevChapter, onNextChapter, onFontStep, onToggleFullscreen }: {
   notesCount: number
   ttsActive: boolean
   onToggleToc: () => void
-  onToggleNotes: () => void
+  /** 只有旧 pill 行渲染「笔记」；v5 底栏没有这颗键，所以可选。 */
+  onToggleNotes?: () => void
   onToggleTts: () => void
   onToggleSettings: () => void
-  onBookSearch: () => void
+  /** 同上：v5 底栏的搜书入口在顶栏，不重复。 */
+  onBookSearch?: () => void
+  /** v5 桌面底栏：章节导航 + 进度 + 字号 + 全屏（原型 `.wbottom`）。 */
+  v5?: boolean
+  chapterIndex?: number
+  totalChapters?: number
+  fontSize?: number
+  isFullscreen?: boolean
+  onPrevChapter?: () => void
+  onNextChapter?: () => void
+  onFontStep?: (delta: number) => void
+  onToggleFullscreen?: () => void
 }) {
+  if (v5) {
+    const percent = totalChapters > 1 ? Math.round((chapterIndex / (totalChapters - 1)) * 100) : 0
+    return <footer className="md3-bottombar md3-bottombar-v5" data-testid="reader-bottombar">
+      <div className="md3-bb-nav">
+        <button className="md3-icon-btn" aria-label="上一章" title="上一章" onClick={onPrevChapter} disabled={chapterIndex <= 0}>
+          <Icon name="arrowLeft" width={16} height={16} />
+        </button>
+        <button className={`md3-bottombar-main${ttsActive ? ' is-active' : ''}`} aria-label={ttsActive ? '停止朗读' : '朗读本章'} onClick={onToggleTts}>
+          <Icon name="volume2" width={16} height={16} />
+          <span>{ttsActive ? '朗读中' : '朗读'}</span>
+        </button>
+        <button className="md3-icon-btn" aria-label="下一章" title="下一章" onClick={onNextChapter} disabled={totalChapters > 0 && chapterIndex >= totalChapters - 1}>
+          <Icon name="arrowRight" width={16} height={16} />
+        </button>
+      </div>
+      <div className="md3-bb-progress" title={`第 ${chapterIndex + 1} / ${totalChapters} 章`}>
+        <span className="md3-bb-percent">{percent}%</span>
+        <span className="md3-bb-track" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
+        <span className="md3-bb-chapters">{chapterIndex + 1}/{totalChapters || '—'}</span>
+      </div>
+      <div className="md3-bb-tools">
+        <button className="md3-font-step" aria-label="减小字号" title="减小字号" onClick={() => onFontStep?.(-1)}>A<small>−</small></button>
+        <button className="md3-font-step" aria-label="增大字号" title="增大字号" onClick={() => onFontStep?.(1)}>A<small>+</small></button>
+        <span className="md3-bb-fontsize" aria-hidden="true">{fontSize}</span>
+        <span className="md3-bb-sep" aria-hidden="true" />
+        <button className="md3-pill" aria-label="目录" onClick={onToggleToc}><Icon name="list" width={15} height={15} /><span>目录</span></button>
+        <button className="md3-pill" aria-label="阅读设置" onClick={onToggleSettings}><Icon name="settings" width={15} height={15} /><span>设置</span></button>
+        <button className="md3-pill md3-bb-fullscreen" aria-label={isFullscreen ? '退出全屏' : '全屏阅读'} onClick={onToggleFullscreen}><Icon name="expand" width={15} height={15} /><span>全屏</span></button>
+      </div>
+    </footer>
+  }
   return <footer className="md3-bottombar" data-testid="reader-bottombar">
     <div className="md3-actions-row">
       <button className="md3-pill" aria-label="目录" onClick={onToggleToc}><Icon name="list" /><span>目录</span></button>

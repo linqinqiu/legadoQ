@@ -120,7 +120,7 @@ export function SourceSubscriptionPanel({ onSourcesChange, onClose }: {
           <EmptyGuide
             icon="globe"
             title="还没有订阅地址"
-            body={<>填一个能直接打开书源 JSON 的地址即可开始同步；只想临时加几个源，用「导入 JSON」直接导一份也行。要读文章类的订阅源（RSS），在顶栏「订阅」那一页。</>}
+            body={<>填一个能直接打开书源 JSON 的地址即可开始同步；只想临时加几个源，用「导入 JSON」直接导一份也行。要读文章类的订阅源（RSS），请用下方「RSS 订阅源」。</>}
             actions={[
               { label: '填一个订阅地址', onClick: focusInput, primary: true, icon: 'plus' },
               ...(onClose ? [{ label: '收起这一档', onClick: onClose }] : []),

@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import type { LogicalPosition } from '../content/logicalPosition'
 import type { ReaderSettings } from '../settingsPanel/readerSettings'
 import type { ScrollLanding } from '../core/viewportAnchor'
+import { onReaderScroll } from '../core/readerViewport'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
 
@@ -11,6 +12,7 @@ type Options = {
   isMangaMode: boolean
   /** 换一章要重新采一次：段起点表是按章给的。 */
   content: string
+  readerMainRef: RefObject<HTMLElement | null>
   readViewportPosition: () => FramePosition | null
   scrollToLogicalPosition: (position: FramePosition) => ScrollLanding
 }
@@ -39,6 +41,7 @@ export function useWindowResizeAnchor({
   loading,
   isMangaMode,
   content,
+  readerMainRef,
   readViewportPosition,
   scrollToLogicalPosition,
 }: Options) {
@@ -66,14 +69,14 @@ export function useWindowResizeAnchor({
       if (timer) window.clearTimeout(timer)
       timer = window.setTimeout(sample, SAMPLE_IDLE_MS)
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    const unsubscribe = onReaderScroll(onScroll, readerMainRef.current)
     // 入场也采一次（滚动监听不会立刻触发）。载入中不采：那时正文还是上一章或空的。
     sample()
     return () => {
-      window.removeEventListener('scroll', onScroll)
+      unsubscribe()
       if (timer) window.clearTimeout(timer)
     }
-  }, [pageMode, isMangaMode, loading, content, readViewportPosition])
+  }, [pageMode, isMangaMode, loading, content, readerMainRef, readViewportPosition])
 
   // 还原：宽度真的变了才动，连续 resize 停稳 180ms 后滚回锚点段。
   useEffect(() => {

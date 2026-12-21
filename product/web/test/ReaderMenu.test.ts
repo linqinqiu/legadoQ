@@ -78,7 +78,8 @@ test('桌面端目录是普通覆盖式抽屉：没有固定侧栏与拖宽', ()
   assert.doesNotMatch(styles, /sidebar-pinned|reader-sidebar-resizer/, '样式里不再有固定侧栏与拖宽')
   const shell = read('../src/features/reader/ReaderChrome.tsx')
   const tocToggles = shell.match(/onToggleToc=\{actions\.onToggleToc\}/g) ?? []
-  assert.equal(tocToggles.length, 3, '顶栏（新旧两套）与底栏的目录键都只切换覆盖式抽屉')
+  // 顶栏（v3 左、v4/v5 右动作排）+ 旧底栏 + v5 底栏：共 4 个入口，全部只切换同一个覆盖式抽屉。
+  assert.equal(tocToggles.length, 4, '顶栏（新旧两套）与两套底栏的目录键都只切换覆盖式抽屉')
   assert.match(shell, /activeDrawer === 'toc' \|\| !uiV2/, '目录抽屉打开时始终有遮罩')
 })
 

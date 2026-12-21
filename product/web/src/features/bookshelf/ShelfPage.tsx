@@ -200,6 +200,13 @@ export function ShelfPage({
         previousStateRef.current.set(key, curr.cacheState)
       })
       setItems(list)
+      // 管理弹窗拿到的是打开那一刻的一份 `BookshelfItem`，不会自动跟着书架轮询更新。
+      // 缓存从 caching → ready 后若这里不同步，弹窗会一直停在「正在离线缓存全本」，
+      // 「重新缓存 / 校验全本」永远不出现。只替换同一本书，不碰用户已经切到的另一本。
+      setManagingItem(current => {
+        if (!current) return current
+        return list.find(item => item.sourceId === current.sourceId && item.bookUrl === current.bookUrl) ?? current
+      })
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法载入书架')
     } finally {

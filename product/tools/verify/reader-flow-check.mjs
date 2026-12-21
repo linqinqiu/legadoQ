@@ -49,20 +49,25 @@ function probeTxt() {
 
 /** 当前画面：锚点章、视口顶上那一章、渲染了几节、有没有「下一章」按钮。 */
 const readScreen = page => page.evaluate(() => {
+  const root = document.querySelector('.reader-main[data-reader-scroll-root]')
+    ?? document.querySelector('.reader-main')
+  const scrollTop = root ? root.scrollTop : window.scrollY
+  const viewportTop = root ? root.getBoundingClientRect().top : 0
+  const viewport = root ? root.clientHeight : window.innerHeight
   const nodes = [...document.querySelectorAll('.reading-content .reader-flow-chapter')]
   const anchor = nodes[0]
   const anchorRect = anchor?.getBoundingClientRect()
   // "屏幕顶上那一段"用的是视口顶部往下 4px：标题该报的就是它（用户正在读的那一章）。
   const top = [...document.querySelectorAll('.reading-content p')]
-    .find(node => { const rect = node.getBoundingClientRect(); return rect.top <= 4 && rect.bottom >= 4 })
-  const mid = window.innerHeight * 0.55
+    .find(node => { const rect = node.getBoundingClientRect(); return rect.top <= viewportTop + 4 && rect.bottom >= viewportTop + 4 })
+  const mid = viewportTop + viewport * 0.55
   const middle = [...document.querySelectorAll('.reading-content p')]
     .find(node => { const rect = node.getBoundingClientRect(); return rect.top <= mid && rect.bottom >= mid })
   const topSection = top?.closest('.reading-content .reader-flow-chapter')
   return {
-    scrollY: Math.round(window.scrollY),
-    viewport: window.innerHeight,
-    docHeight: document.documentElement.scrollHeight,
+    scrollY: Math.round(scrollTop),
+    viewport,
+    docHeight: root ? root.scrollHeight : document.documentElement.scrollHeight,
     sections: nodes.length,
     anchorIndex: anchor ? Number(anchor.getAttribute('data-chapter-index')) : null,
     anchorTitle: anchor?.querySelector('h1')?.textContent?.trim() ?? '',
@@ -86,36 +91,49 @@ const readScreen = page => page.evaluate(() => {
  * 都可能整段属于被摘走的那一章 —— 那本来就该消失，拿它当"画面空洞"是判据自己冤枉产品。
  */
 const stepAndSample = page => page.evaluate(({ step, floor, tailGap }) => new Promise(resolve => {
+  const root = document.querySelector('.reader-main[data-reader-scroll-root]')
+    ?? document.querySelector('.reader-main')
+  const scrollTop = () => root ? root.scrollTop : window.scrollY
+  const viewportTop = root ? root.getBoundingClientRect().top : 0
+  const viewport = root ? root.clientHeight : window.innerHeight
+  const scrollBy = delta => root ? root.scrollBy(0, delta) : window.scrollBy(0, delta)
   const at = text => [...document.querySelectorAll('.reading-content p')]
     .find(node => (node.textContent ?? '').startsWith(text))
   const probe = [...document.querySelectorAll('.reading-content p')].find(node => {
     const top = node.getBoundingClientRect().top
-    return top >= floor && top <= window.innerHeight - tailGap
+    return top >= viewportTop + floor && top <= viewportTop + viewport - tailGap
   })
   const marker = probe ? (probe.textContent ?? '').slice(0, 14) : ''
-  const before = probe?.getBoundingClientRect().top ?? null
-  const maxScroll = document.documentElement.scrollHeight - window.innerHeight
-  const clamped = before !== null && window.scrollY + step > maxScroll
+  // 两个坐标不能混算：成品 `top` 是相对 `.reader-main` 视口顶边的，期望值也必须先扣掉
+  // 这 53px 的壳层偏移；直接拿浏览器窗口坐标作差，产品没动也会固定红 53px。
+  const before = probe ? probe.getBoundingClientRect().top - viewportTop : null
+  const maxScroll = root ? Math.max(0, root.scrollHeight - root.clientHeight) : document.documentElement.scrollHeight - window.innerHeight
+  const clamped = before !== null && scrollTop() + step > maxScroll
   const frames = []
-  window.scrollBy(0, step)
+  scrollBy(step)
   const start = performance.now()
   const tick = () => {
     const node = marker ? at(marker) : undefined
     const anchor = document.querySelector('.reading-content .reader-flow-chapter')
+    const currentViewportTop = root ? root.getBoundingClientRect().top : 0
     frames.push({
-      top: node ? Math.round(node.getBoundingClientRect().top) : null,
+      top: node ? Math.round(node.getBoundingClientRect().top - currentViewportTop) : null,
       // 尖峰到底出在"内容自己动了"还是"滚动位置动了"，把两个量都记下来才分得开
-      y: Math.round(window.scrollY),
-      anchorTop: anchor ? Math.round(anchor.getBoundingClientRect().top) : null,
+      y: Math.round(scrollTop()),
+      rootTop: Math.round(currentViewportTop),
+      anchorTop: anchor ? Math.round(anchor.getBoundingClientRect().top - currentViewportTop) : null,
       sections: document.querySelectorAll('.reading-content .reader-flow-chapter').length,
       anchor: Number(anchor?.getAttribute('data-chapter-index') ?? -1),
+      indexes: [...document.querySelectorAll('.reading-content .reader-flow-chapter')]
+        .map(section => section.getAttribute('data-chapter-index')).join(','),
     })
     if (performance.now() - start < 600) window.requestAnimationFrame(tick)
     else resolve({
       marker,
       before: before === null ? null : Math.round(before),
+      viewportTop: Math.round(viewportTop),
       clamped,
-      series: frames.slice(0, 10).map(frame => `${frame.top ?? 'x'}/y${frame.y}/顶${frame.anchorTop ?? 'x'}`).join(' '),
+      series: frames.slice(0, 10).map(frame => `${frame.top ?? 'x'}/y${frame.y}/根${frame.rootTop}/顶${frame.anchorTop ?? 'x'}`).join(' '),
       frames,
     })
   }
@@ -127,13 +145,19 @@ const stepAndSample = page => page.evaluate(({ step, floor, tailGap }) => new Pr
  * 判"有没有字"用的是一个带而不是一条线：段与段之间本来就有间距，卡在间距上会被误判成空洞。
  */
 const jumpAndSample = (page, delta) => page.evaluate(({ delta }) => new Promise(resolve => {
+  const root = document.querySelector('.reader-main[data-reader-scroll-root]')
+    ?? document.querySelector('.reader-main')
+  const scrollTop = () => root ? root.scrollTop : window.scrollY
+  const viewportTop = root ? root.getBoundingClientRect().top : 0
+  const viewport = root ? root.clientHeight : window.innerHeight
+  const scrollBy = delta => root ? root.scrollBy(0, delta) : window.scrollBy(0, delta)
   const nodes = [...document.querySelectorAll('.reading-content .reader-flow-chapter')]
-  const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+  const maxScroll = root ? Math.max(0, root.scrollHeight - root.clientHeight) : document.documentElement.scrollHeight - window.innerHeight
   // 默认按当前这节的高度算："跨过两章"这件事必须由几何决定，写死一个像素数会随字号失效
-  const step = delta > 0 ? delta : Math.min(maxScroll - window.scrollY, Math.round((nodes[0]?.offsetHeight ?? 800) * 2 + 400))
+  const step = delta > 0 ? delta : Math.min(maxScroll - scrollTop(), Math.round((nodes[0]?.offsetHeight ?? 800) * 2 + 400))
   const snap = () => {
-    const top = window.innerHeight * 0.42
-    const bottom = window.innerHeight * 0.68
+    const top = viewportTop + viewport * 0.42
+    const bottom = viewportTop + viewport * 0.68
     const anchor = document.querySelector('.reading-content .reader-flow-chapter')
     return {
       anchor: Number(anchor?.getAttribute('data-chapter-index') ?? -1),
@@ -142,11 +166,11 @@ const jumpAndSample = (page, delta) => page.evaluate(({ delta }) => new Promise(
         const rect = node.getBoundingClientRect()
         return rect.top <= bottom && rect.bottom >= top
       }),
-      y: Math.round(window.scrollY),
+      y: Math.round(scrollTop()),
     }
   }
   const frames = [snap()]
-  window.scrollBy(0, step)
+  scrollBy(step)
   const start = performance.now()
   const tick = () => {
     frames.push(snap())
@@ -255,6 +279,7 @@ try {
   let worstQuietSpread = 0
   let worstDrift = 0
   let vanishedFrames = 0
+  const vanishedSteps = []
   let jumpedToTop = false
   const mismatched = []
   const log = []
@@ -268,7 +293,26 @@ try {
     const advanced = next.anchorIndex > screen.anchorIndex
     if (sampled.marker && !sampled.clamped) {
       tracked += 1
-      vanishedFrames += sampled.frames.length - tops.length
+      const vanished = sampled.frames.length - tops.length
+      vanishedFrames += vanished
+      if (vanished) {
+        vanishedSteps.push({
+          step: i,
+          marker: sampled.marker,
+          before: sampled.before,
+          from: screen.anchorIndex,
+          to: next.anchorIndex,
+          afterTop: next.topMarker,
+          frames: sampled.frames.slice(0, 6).map(frame => ({
+            top: frame.top,
+            y: frame.y,
+            rootTop: frame.rootTop,
+            anchor: frame.anchor,
+            sections: frame.sections,
+            indexes: frame.indexes,
+          })),
+        })
+      }
       // 跨章那一步与不跨章那一步分开量：界面顶栏在第一次下滚时自己收起，那是另一件事
       // （它动的是所有帧，不是"只有换章那一跳"），混进同一条判据里就会把产品判红在界面上。
       if (advanced) {
@@ -298,7 +342,9 @@ try {
     `锚点第 ${screen.anchorIndex + 1} / ${lastIndex + 1} 章 · 盯了 ${tracked} 步 · scrollY ${screen.scrollY}`)
   check('确实发生了跨章推进（没推进的话下面几条都是空判）', promotions > 0, `跨章 ${promotions} 次 · ${log.slice(0, 3).join('；')}`)
   check('跨章时画面不跳：被盯着那一段每一帧都还在屏幕上', vanishedFrames === 0,
-    vanishedFrames ? `${vanishedFrames} 帧里那段文字整块消失了` : `${tracked} 步逐帧都在`)
+    vanishedFrames
+      ? `${vanishedFrames} 帧里那段文字整块消失了 · ${JSON.stringify(vanishedSteps.slice(0, 1))}`
+      : `${tracked} 步逐帧都在`)
   check('跨章那一两帧之间没有尖峰（摘除与校正同一帧完成）', worstSpread <= TOLERANCE,
     `跨章步逐帧最大散布 ${worstSpread}px（容差 ${TOLERANCE}px；不跨章的步散布 ${worstQuietSpread}px 是顶栏收起带来的整体位移，不是换章的跳）· ${worstSpreadSeries}`)
   check('滚一步之后那段文字停在该停的位置（校正不多不少）', worstDrift <= TOLERANCE,
@@ -314,13 +360,16 @@ try {
   // 原来 `onPointerDown/onPointerUp` 不判鼠标按钮，右键也走"上/中/下"那三区 ——
   // 于是"叫出菜单再取消"之后页面已经往上滚了一屏。挑最坏那一格判（上三分之一 = 上一页）。
   const screenState = () => ({
-    y: Math.round(window.scrollY),
+    y: Math.round((document.querySelector('.reader-main[data-reader-scroll-root]')
+      ?? document.querySelector('.reader-main'))?.scrollTop ?? window.scrollY),
     top: (document.querySelector('.reading-content')?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 40),
     menu: !!document.querySelector('.context-menu'),
   })
   const beforeRight = await page.evaluate(screenState)
   const spot = await page.evaluate(() => {
-    const rect = document.querySelector('.reading-content').getBoundingClientRect()
+    const rect = (document.querySelector('.reader-main[data-reader-scroll-root]')
+      ?? document.querySelector('.reader-main')
+      ?? document.querySelector('.reading-content')).getBoundingClientRect()
     return { x: Math.round(rect.left + rect.width * 0.5), y: Math.round(rect.top + rect.height * 0.12) }
   })
   await page.mouse.click(spot.x, spot.y, { button: 'right' })
@@ -347,10 +396,18 @@ try {
   }).then(res => res.json()).catch(() => [])
   const secondChapterUrl = toc[1]?.url ?? ''
   const cleared = await clearOfflineChapters(page, probeBookUrl)
+  // 先把阅读器页真正离开，等它的 pagehide 续读保存落完，再把进度改回第 1 章。
+  // 反过来做会被旧页面的 pagehide 用离开前那章覆盖，重进时落在不了第 1 章。
+  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => !!document.querySelector(`[aria-label="继续阅读 ${name}"]`), { timeout: 45000 }, bookName)
+  await sleep(1200)
   await fetch(`${BASE}/api/reading-progress`, {
     method: 'PUT', headers: { 'content-type': 'application/json', Origin: BASE },
     body: JSON.stringify({ sourceId: 'loc_book', bookUrl: probeBookUrl, chapterUrl: toc[0]?.url ?? '', chapterIndex: 0, scrollPosition: 0 }),
   })
+  // 书架是在改进度前载入的，重载一次让它拿到第 1 章进度。
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(name => !!document.querySelector(`[aria-label="继续阅读 ${name}"]`), { timeout: 45000 }, bookName)
   await page.setRequestInterception(true)
   let refused = 0
   let seen = 0
@@ -364,8 +421,6 @@ try {
     }
     request.continue().catch(() => {})
   })
-  await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(name => !!document.querySelector(`[aria-label="继续阅读 ${name}"]`), { timeout: 45000 }, bookName)
   await page.evaluate(name => document.querySelector(`[aria-label="继续阅读 ${name}"]`)?.click(), bookName)
   await page.waitForSelector('.reading-content .reader-flow-chapter', { timeout: 45000 })
   // 同样先等正文挂上（别量骨架屏），再留原来的 2500ms 让被拦掉的续接请求落成章末提示条。

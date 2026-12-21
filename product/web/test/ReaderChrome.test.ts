@@ -37,10 +37,14 @@ test('底栏那行进度条彻底删除：DOM 与样式都不许再出现', () =
 })
 
 test('MD3 顶栏不再摆上一章/下一章（翻页键/点按区/键盘/目录已经覆盖）', () => {
-  assert.doesNotMatch(chrome, /onPrevChapter|onNextChapter/, 'Md3TopBar 不该再接章节回调')
-  assert.doesNotMatch(chrome, /aria-label="上一章"|aria-label="下一章"/, '顶栏不该再有这两颗键')
-  assert.doesNotMatch(chrome, /disabled=\{atStart\}|disabled=\{atEnd\}/, '章节禁用态判据一起走')
-  assert.doesNotMatch(chrome, /chapterIndex|totalChapters/, '章节序号不再进顶栏 props')
+  // v5 桌面底栏（Md3BottomBar 的 v5 分支）确实带「上一章 / 下一章」，那是桌面第三入口；
+  // 这里判的是顶栏：把断言收在 Md3TopBar 的函数体里，别让底栏的合法 props 误伤。
+  const topBar = /export function Md3TopBar\(([\s\S]*?)\n}\n/.exec(chrome)?.[1] ?? ''
+  assert.ok(topBar.length > 200, '找不到 Md3TopBar 函数体（正则会退化成对空串断言）')
+  assert.doesNotMatch(topBar, /onPrevChapter|onNextChapter/, 'Md3TopBar 不该再接章节回调')
+  assert.doesNotMatch(topBar, /aria-label="上一章"|aria-label="下一章"/, '顶栏不该再有这两颗键')
+  assert.doesNotMatch(topBar, /disabled=\{atStart\}|disabled=\{atEnd\}/, '章节禁用态判据一起走')
+  assert.doesNotMatch(topBar, /chapterIndex|totalChapters/, '章节序号不再进顶栏 props')
   // 反向对照：顶栏不是空壳，返回与目录仍在（删过头会只剩标题）。
   assert.match(chrome, /aria-label="返回书架"/, '返回书架仍在')
   assert.match(chrome, /aria-label="目录"/, '目录仍在')
@@ -64,9 +68,10 @@ test('ReaderScreen 只把章节导航交给 legacy 顶栏，并沿用旧的先�
   const md3Call = /<Md3TopBar([\s\S]*?)\/>/.exec(shell)?.[1] ?? ''
   assert.ok(md3Call, '找不到 Md3TopBar 调用（正则会退化成对空串断言）')
   assert.doesNotMatch(md3Call, /chapterIndex|totalChapters|onPrevChapter|onNextChapter/, 'MD3 顶栏不该再接章节导航')
-  // 回退档那一份还在；计数写死一次，避免复制粘贴出第二个入口。
-  assert.equal((shell.match(/onPrevChapter=\{actions\.onPrevChapter\}/g) ?? []).length, 1, '上一章只该接给 legacy 顶栏')
-  assert.equal((shell.match(/onNextChapter=\{actions\.onNextChapter\}/g) ?? []).length, 1, '下一章只该接给 legacy 顶栏')
+  // 两份入口：legacy 顶栏（旧回退档）与 v5 桌面底栏（原型 .wbottom）。计数写死，
+  // 避免复制粘贴出第三份；v5 底栏那一份由 MD3 外壳自己的用例盯。
+  assert.equal((shell.match(/onPrevChapter=\{actions\.onPrevChapter\}/g) ?? []).length, 2, '上一章只该接给 legacy 顶栏与 v5 底栏')
+  assert.equal((shell.match(/onNextChapter=\{actions\.onNextChapter\}/g) ?? []).length, 2, '下一章只该接给 legacy 顶栏与 v5 底栏')
   assert.match(screen, /const goPrevChapter = useCallback\(\(\) => \{\s*if \(chapterIndex <= 0\) return\s*persist\(\)/, '上一章：首章直接返回，否则先落进度')
   assert.match(screen, /const goNextChapter = useCallback\(\(\) => \{\s*if \(chapterIndex >= currentBook\.chapters\.length - 1\) return\s*persist\(\)/, '下一章：末章直接返回，否则先落进度')
   // 底栏不再传被删掉的 props
@@ -135,13 +140,16 @@ test('窄屏顶栏不重复底栏动作，且隐藏规则排在图标基础样�
     '隐藏规则排在 .md3-icon-btn 前面会被它的 display:grid 盖回去（2026-11-02 实拍确认过）')
 })
 
-test('v4 顶栏按原型排版：书名为主、作者·章节为辅、目录并入右侧动作排', () => {
+test('v4/v5 顶栏按原型排版：书名为主、作者·章节为辅、目录并入右侧动作排', () => {
   // 结构判据（无 jsdom，与上面几条同一套办法）：v4 分支必须真的接进组件与样式。
   const shell = read('features', 'reader', 'ReaderChrome.tsx')
   assert.match(shell, /bookAuthor=\{bookAuthor\}/, 'v4 顶栏需要作者，副标题才有内容')
-  assert.match(shell, /v4=\{readerUiMode === 'v4'\}/, 'ReaderChrome 要把界面代号传下去')
+  // v5 是 v4 顶栏的加宽版：同一套标题/动作排，另外加 v5 专属底栏。两个代号都要传下去。
+  assert.match(shell, /v4=\{readerUiMode === 'v4' \|\| readerUiMode === 'v5'\}/,
+    'ReaderChrome 要把 v4/v5 顶栏代号传下去')
+  assert.match(shell, /v5=\{readerUiMode === 'v5'\}/, 'ReaderChrome 要把 v5 代号传给底栏')
   assert.match(chrome, /\{!v4 && <button className="md3-icon-btn md3-topbar-toc"/, 'v3 目录仍在左侧')
-  assert.match(chrome, /\{v4 && <button className="md3-icon-btn md3-topbar-toc"/, 'v4 目录移到右侧动作排')
+  assert.match(chrome, /\{\(v4 \|\| v5\) && <button className="md3-icon-btn md3-topbar-toc"/, 'v4/v5 目录移到右侧动作排')
   assert.match(chrome, /\[bookAuthor, chapterTitle\]\.filter\(Boolean\)\.join\(' · '\)/, 'v4 副标题是「作者 · 章节」')
   assert.match(styles, /\.reader-desktop \.md3-topbar-actions \{/, 'v4 动作排左分隔线要在样式里')
   // 反向对照：v3 的副标题仍是书名，老排版不许被顺手改掉。
@@ -160,5 +168,19 @@ test('B4：v4 划词条与设置 tab 换成分段控件，且样式块不接管�
   assert.ok(segment.includes('color-mix'), '分段控件的底应来自 color-mix 而不是硬编码色')
   assert.doesNotMatch(segment, /position\s*:|left\s*:|top\s*:/, '贴边定位归 markingMenuPlacement.ts，样式块不许接管')
   assert.ok(styles.includes('.reader-desktop .settings-tab.selected'), 'v4 设置 tab 选中态缺失')
+})
+
+test('目录页脚只报真实章节进度，不编造剩余时间', () => {
+  const catalog = read('features', 'reader', 'ReaderCatalog.tsx')
+  const catalogView = catalog
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+  assert.match(catalog, /className="drawer-footer reader-toc-footer"/, '目录抽屉底部要有页脚')
+  assert.match(catalog, /role="progressbar"[\s\S]{0,160}?aria-valuenow=\{summary\.percent\}/, '进度条要带可访问的当前值')
+  assert.match(catalog, /进度 \{summary\.percent\}% · 第 \{summary\.chapter\} \/ \{summary\.total\} 章/, '文案只报章节进度')
+  assert.match(catalog, /<TocProgressFooter chapterIndex=\{chapterIndex\} total=\{chapters\.length\} \/>/, '页脚要接当前章与总章数')
+  assert.doesNotMatch(catalogView, /剩余|小时|分钟|字\/分钟|阅读速度/, '没有总字数与速度数据，不许出现剩余时间估算')
+  assert.match(styles, /\.reader-toc-progress \{/, '进度条样式要存在')
+  assert.match(styles, /\.reader-toc-progress-text \{/, '进度文案样式要存在')
 })
 

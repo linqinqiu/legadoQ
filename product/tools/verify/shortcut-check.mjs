@@ -219,5 +219,5 @@ try {
   fs.writeFileSync(path.join(OUT, `shortcut-${STAMP}.json`), JSON.stringify({ stamp: STAMP, base: BASE, results }, null, 2))
   for (const row of results) console.log(`${row.ok ? 'PASS' : 'FAIL'}  ${row.name}${row.detail ? '   [' + row.detail + ']' : ''}`)
   console.log(`\n${results.length - failed.length}/${results.length} PASS · 详情 tools/verify/out/shortcut-${STAMP}.json`)
-  process.exit(failed.length ? 1 : 0)
+  process.exitCode = failed.length ? 1 : 0
 }

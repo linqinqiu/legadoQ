@@ -32,7 +32,8 @@ export function HlsVideo({ src }: { src: string }) {
       }
     }
 
-    void import('hls.js').then(({ default: Hls }) => {
+    // light 构建保留常规 HLS（TS/fMP4、AES、音视频、Worker），省掉 DRM/字幕/多音轨等扩展。
+    void import('hls.js/light').then(({ default: Hls }) => {
       if (cancelled) return
       if (!Hls.isSupported()) {
         video.src = src

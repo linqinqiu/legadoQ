@@ -186,6 +186,20 @@ test('ReaderPagination - MultiColumn: calculatePaginationLayout auto mode transi
   assert.equal(wideLayout.stride, 940) // 2 * (430 + 40) = 940
 })
 
+test('ReaderPagination - MultiColumn: columnBoxWidth excludes horizontal padding', () => {
+  const layout = calculatePaginationLayout({
+    viewportWidth: 1000,
+    columnBoxWidth: 720,
+    totalScrollWidth: 2840,
+    columnGap: 40,
+    columnMode: 'double',
+  })
+
+  assert.equal(layout.isDoubleColumn, true)
+  assert.equal(layout.columnWidth, 340)
+  assert.equal(layout.stride, 760)
+})
+
 test('ReaderPagination - Math: Page progress calculation and restoration mapping', () => {
   // Single page chapter
   const pageCount1 = 1

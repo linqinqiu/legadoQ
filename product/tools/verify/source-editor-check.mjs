@@ -162,7 +162,7 @@ say(`ℹ 草稿 JSON ${jsonAfterRule.length} 字符`)
 await p.evaluate(() => [...document.querySelectorAll('.editor-actions button')].find(e => e.innerText.trim() === '校验')?.click())
 await wait(1200)
 const validateStatus = await p.$eval('.source-editor footer', el => el.innerText.trim())
-check('「校验」对未保存草稿给出结论', validateStatus.includes('校验通过') || validateStatus.includes('；'), validateStatus)
+check('「校验」对未保存草稿给出结论', validateStatus.includes('校验通过') && validateStatus.includes('兼容性提示'), validateStatus)
 
 // 存盘
 await p.evaluate(() => [...document.querySelectorAll('.editor-actions button')].find(e => e.innerText.trim() === '保存')?.click())
@@ -304,11 +304,26 @@ check('点开开关才出现密码框（折叠不等于没有这个能力）', p
 
 // ---------- 8. 体检进度条：静态取证 ----------
 // 弹窗一挂载就自动开测整库（这里 4,800+ 源），不能在自检脚本里点开，
-// 所以只验编译产物里进度条已改成按 progress.checked 计算，而不是恒 100%。
+// 所以验编译产物里进度条已改成按 progress.checked 计算，而不是恒 100%。
+// 书源页已拆分到懒加载 chunk，不能只扫首页入口包；这里逐个拉取当前 dist 里的
+// 全部 JS chunk（且必须真由 BASE 提供），否则会把正常拆包误报成产物没更新。
 const bundleHtml = await (await fetch(`${BASE}/`)).text()
 const bundleName = /assets\/(index-[\w-]+\.js)/.exec(bundleHtml)?.[1]
-const bundleJs = bundleName ? await (await fetch(`${BASE}/assets/${bundleName}`)).text() : ''
-check('前端产物已更新（含 progressbar 语义）', bundleJs.includes('progressbar') && bundleJs.includes('source-create-btn'))
+const assetDir = path.join(ROOT, 'web/dist/assets')
+const assetNames = fs.existsSync(assetDir)
+  ? fs.readdirSync(assetDir).filter(name => name.endsWith('.js'))
+  : []
+const servedChunks = await Promise.all(assetNames.map(async name => {
+  const res = await fetch(`${BASE}/assets/${encodeURIComponent(name)}`)
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('javascript')) return ''
+  return res.text()
+}))
+const bundleJs = servedChunks.join('\n')
+check(
+  '前端实际提供的 JS 产物已更新（含 progressbar 与工作台新建入口）',
+  Boolean(bundleName) && bundleJs.includes('progressbar') && bundleJs.includes('source-create-btn'),
+  `入口=${bundleName ?? '未找到'} · ${servedChunks.filter(Boolean).length}/${assetNames.length} 个 chunk`,
+)
 check('体检改成分批推进（源码里进度条不再写死 100%）', !/running \? '100%' : '100%'/.test(fs.readFileSync(path.join(ROOT, 'web/src/features/source-editor/SourceHealthModal.tsx'), 'utf8')))
 
 // ---------- 9. 清理：删掉这次造的源 ----------
@@ -324,16 +339,14 @@ const removed = await p.evaluate(name => {
 }, TEST_NAME)
 await wait(1200)
 if (removed === 'selected') {
-  // 「删除书源」这一档在**页头**（`.page-title-actions`）里，不在编辑器面板里 ——
-  // 只翻 `.editor-actions` 会一条都找不到，于是清理静默失败、库里留下 `界面自检临时源`，
-  // 下一次跑就被自己上一条"残留"判红（AGENTS §3 ②：崩溃/失败的那一次会留下探针）。
+  // 删除入口在编辑器自己的操作行（`.editor-actions .editor-delete-btn`），不在页头 ——
+  // 只翻 `.page-title-actions` 会一条都找不到，于是清理静默失败、库里留下 `界面自检临时源`。
   //
-  // ⚠ 这里**不能用 `p.$$(...)` 拿句柄再 `btn.click()`**：选中行之后 React 会重渲染页头，
+  // ⚠ 这里**不能用 `p.$$(...)` 拿句柄再 `btn.click()`**：选中行之后 React 会重渲染编辑器，
   // 句柄指向的是已被卸载的旧节点，`btn.click()` 静默无效（实测：dialogs 一个都没弹，
   // 删除请求根本没发）。必须在页面里**现查现点**，拿当前挂着的那个节点。
   const deleteClicked = await p.evaluate(() => {
-    const btn = [...document.querySelectorAll('.page-title-actions button')]
-      .find(n => (n.textContent ?? '').includes('删除书源'))
+    const btn = document.querySelector('.editor-actions .editor-delete-btn')
     if (!btn) return 'no-button'
     btn.click()
     return 'clicked'
@@ -359,6 +372,7 @@ if (removed !== 'selected' || stillThere) {
     rows: document.querySelectorAll('.source-list button').length,
     rowTexts: [...document.querySelectorAll('.source-list button')].slice(0, 5).map(n => n.innerText.replace(/\s+/g, ' ').trim().slice(0, 24)),
     titleActions: [...document.querySelectorAll('.page-title-actions button')].map(n => n.textContent.trim()),
+    editorActions: [...document.querySelectorAll('.editor-actions button')].map(n => n.textContent.trim()),
     hasTemp: document.body.innerText.includes(name),
   }), TEST_NAME)
   say(`ℹ 清理现场：${JSON.stringify(scene)}`)

@@ -46,11 +46,13 @@ class MockIDBCursor {
     setTimeout(() => {
       if (this.index < this.records.length) {
         this.req.result = this
+        this.req.onsuccess?.({ target: this.req })
       } else {
         this.req.result = null
+        this.req.onsuccess?.({ target: this.req })
+        // 游标走完才算这次事务的操作结束；回调里可能同步开新的 delete（再占一个 pending）。
+        this.tx?.opEnd()
       }
-      this.req.onsuccess?.({ target: this.req })
-      if (this.req.result === null) this.tx?.opEnd()
     }, 0)
   }
 }
@@ -224,6 +226,7 @@ class MockIDBObjectStore {
         req.result = null
       }
       req.onsuccess?.({ target: req })
+      // 有游标时由 last continue() 收尾；空结果当场结束。
       if (req.result === null) tx?.opEnd()
     }, 0)
     return req

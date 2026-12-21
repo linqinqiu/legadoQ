@@ -16,6 +16,9 @@ const env = fs.existsSync(envFile)
   : {};
 // 端口不写死：环境变量 > .env > 本机默认 1234。
 const PORT = Number(process.env.LEGADO_PORT || env.LEGADO_PORT || 1234);
+// 直接读库的对账必须跟被测服务使用同一份数据库。只给 LEGADO_PORT 指到隔离实例、
+// 却仍去读 ROOT/data/legado.sqlite，会拿日常 profile 和空实例做对照，既误报又会碰用户数据。
+const DB_PATH = path.resolve(process.env.LEGADO_DB || path.join(ROOT, 'data/legado.sqlite'));
 const rows = [];
 const skips = [];
 const ok = (n, p, d = '') => { rows.push([n, p, d]); console.log(`${p ? 'PASS' : 'FAIL'}  ${n}${d ? '   [' + d + ']' : ''}`); };
@@ -75,7 +78,7 @@ const localWrite = await raw('POST', '/api/replace-rules', { id: 'selfcheck-writ
 ok('本机写请求被业务层受理（400 空模式，不是被鉴权挡）', localWrite.status === 400 && /invalid_rule/.test(localWrite.text), `${localWrite.status} ${localWrite.text.slice(0, 60)}`);
 
 // —— C 数据面（直接读库，不信序列化）
-const dbPath = path.join(ROOT, 'data/legado.sqlite');
+const dbPath = DB_PATH;
 const db = fs.existsSync(dbPath) ? new DatabaseSync(dbPath, { readOnly: true }) : null;
 if (!db) skipped('数据面直读（书源 / 替换规则 / 书架）', `没有 ${dbPath}：服务还没建库，这一组查不了`);
 const q = (s) => (db ? db.prepare(s).all() : []);
@@ -212,7 +215,7 @@ if (chain) {
   ok('在线正文确实经过净化管道（加规则后的新章节逗号数 0）', commaAfter === 0, `规则前另一章 ${commaBefore} 个 / 规则后 ${commaAfter} 个`);
 }
 ok('自检规则已清理', removed.status === 204, `${removed.status}`);
-const db2 = new DatabaseSync(path.join(ROOT, 'data/legado.sqlite'), { readOnly: true });
+const db2 = new DatabaseSync(DB_PATH, { readOnly: true });
 const leftovers = db2.prepare("select id from replace_rule where id like 'selfcheck%'").all();
 db2.close();
 ok('自检没有在库里留下任何残留规则', leftovers.length === 0, leftovers.map((r) => r.id).join(',') || '无 selfcheck* 记录');
@@ -295,14 +298,29 @@ ok('局域网地址连不上', !res.some((x) => x.endsWith('OPEN!!')), res.join(
 try {
   let proc;
   if (onWindows) {
+    const expectedPid = Number(process.env.LEGADO_EXPECT_PID || 0);
+    const listeners = execSync('netstat -ano -p tcp', { encoding: 'buffer' })
+      .toString('latin1').split(/\r?\n/)
+      .filter((line) => new RegExp(`:${PORT}\\s`).test(line) && /LISTENING/i.test(line))
+      .map((line) => Number(line.trim().split(/\s+/).pop()))
+      .filter((pid) => Number.isInteger(pid) && pid > 0);
+    const listenerPids = new Set(listeners);
     const psOut = execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'java.exe\'\\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"', { encoding: 'utf8' }).trim();
     const javaProcs = JSON.parse(psOut.startsWith('[') ? psOut : `[${psOut}]`);
-    proc = javaProcs.filter((p) => /legado.*-all\.jar/.test(p.CommandLine ?? '')).map((p) => 'PID ' + p.ProcessId);
+    proc = javaProcs
+      .filter((p) => listenerPids.has(Number(p.ProcessId)))
+      .filter((p) => !expectedPid || Number(p.ProcessId) === expectedPid)
+      .filter((p) => /legado.*-all\.jar/.test(p.CommandLine ?? ''))
+      .map((p) => 'PID ' + p.ProcessId);
   } else {
     const psOut = execSync('ps -eo pid=,args=', { encoding: 'utf8' });
-    proc = psOut.split('\n').filter((l) => /legado.*-all\.jar/.test(l)).map((l) => 'PID ' + l.trim().split(/\s+/)[0]);
+    const expectedPid = Number(process.env.LEGADO_EXPECT_PID || 0);
+    proc = psOut.split('\n')
+      .filter((l) => /legado.*-all\.jar/.test(l))
+      .filter((l) => !expectedPid || Number(l.trim().split(/\s+/)[0]) === expectedPid)
+      .map((l) => 'PID ' + l.trim().split(/\s+/)[0]);
   }
-  ok('只有一个服务进程，且跑的是本地构建 jar', proc.length === 1, proc.join(',') || '无 legado 进程');
+  ok('目标端口只有一个服务进程，且跑的是本地构建 jar', proc.length === 1, proc.join(',') || '无监听目标端口的 legado jar 进程');
 } catch (error) {
   skipped('只有一个服务进程', `进程枚举不可用：${error.message}`);
 }

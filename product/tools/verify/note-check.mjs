@@ -256,39 +256,79 @@ try {
   await clickByText('.reader-notes-tab', '全部')
 
   // ③ 点笔记要能跳回去。翻页之后笔记高亮必须挪出视口，点那条笔记后必须回到视口里。
-  //    分页模式是横向排栏的，所以左右边界也要卡；「挪开」用首个高亮的横向位置变化来判（容器滚动不算数）。
+  //    滚动模式看正文滚动量，分页模式看页码；高亮变化只作补充判据。
   const rectsOf = () => page.evaluate(() => [...document.querySelectorAll('.reader-note-highlight')]
     .map(el => { const rect = el.getBoundingClientRect(); return [Math.round(rect.left), Math.round(rect.top)] }))
   const highlightVisible = async () => (await rectsOf())
     .some(([left, top]) => left >= 0 && left < (page.viewport()?.width ?? 1280) && top >= 0 && top < (page.viewport()?.height ?? 800))
+  const readerPosition = () => page.evaluate(() => ({
+    scrollY: Math.round(window.scrollY),
+    page: document.querySelector('.reader-paginated-pagecount')?.textContent?.trim() ?? '',
+    chapter: document.querySelector('.reader-workspace')?.getAttribute('data-session-index') ?? '',
+  }))
   const beforeRects = await rectsOf()
+  const beforePosition = await readerPosition()
   await page.keyboard.press('Escape')
   await page.keyboard.press('PageDown')
   await new Promise(resolve => setTimeout(resolve, 600))
   await page.keyboard.press('PageDown')
   await new Promise(resolve => setTimeout(resolve, 1200))
   const afterRects = await rectsOf()
-  const moved = beforeRects.length > 0 && afterRects.length > 0
-    && Math.abs((afterRects[0]?.[0] ?? 0) - (beforeRects[0]?.[0] ?? 0)) > 100
+  const afterPosition = await readerPosition()
+  const moved = Math.abs(afterPosition.scrollY - beforePosition.scrollY) > 100
+    || afterPosition.page !== beforePosition.page
+    || afterPosition.chapter !== beforePosition.chapter
+    || (beforeRects.length > 0 && afterRects.length > 0
+      && Math.abs((afterRects[0]?.[0] ?? 0) - (beforeRects[0]?.[0] ?? 0)) > 100)
   check('先翻两页，笔记高亮的位置确实挪开了（否则下一步是空判）', moved,
-    `${JSON.stringify(beforeRects[0])} → ${JSON.stringify(afterRects[0])}`)
-  await page.evaluate(() => {
-    const button = document.querySelector('.md3-topbar-notes')
-      ?? document.querySelector('.md3-bottombar button[aria-label^="笔记"]')
-    button?.click()
+    `${JSON.stringify(beforePosition)} ${JSON.stringify(beforeRects[0])} → ${JSON.stringify(afterPosition)} ${JSON.stringify(afterRects[0])}`)
+  // 浮动笔记面板在翻页后仍然可以开着。无条件点一次会在“已开”状态把它关掉，
+  // 后面的等待只看到旧 DOM 一闪而过，真正点击时列表已经空了。
+  const panelWasOpen = await page.evaluate(() => !!document.querySelector('.reader-note-item'))
+  if (!panelWasOpen) {
+    await page.evaluate(() => {
+      const button = document.querySelector('.md3-topbar-notes')
+        ?? document.querySelector('.md3-bottombar button[aria-label^="笔记"]')
+      button?.click()
+    })
+  }
+  await page.waitForFunction(() => [...document.querySelectorAll('.reader-note-item')]
+    .some(item => !item.querySelector('.reader-note-badge') && item.querySelector('.reader-note-item-main')),
+  { timeout: 8000 }).catch(() => null)
+  // 书签不画正文高亮，拿它验“高亮回到视口”必然是假红。明确挑一条非书签笔记，
+  // 同时把点中的摘录和跳转后位置带进失败信息，避免再靠猜。
+  const clickedNote = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.reader-note-item')]
+    const row = rows.find(item => !item.querySelector('.reader-note-badge') && item.querySelector('.reader-note-item-main'))
+      ?? rows.find(item => item.querySelector('.reader-note-item-main'))
+    row?.querySelector('.reader-note-item-main')?.click()
+    return {
+      found: !!row,
+      all: rows.map(item => ({
+        badge: !!item.querySelector('.reader-note-badge'),
+        excerpt: item.querySelector('.reader-note-item-excerpt')?.textContent?.trim() ?? '',
+        meta: item.querySelector('.reader-note-item-meta')?.textContent?.trim() ?? '',
+      })),
+      excerpt: row?.querySelector('.reader-note-item-excerpt')?.textContent?.trim() ?? '',
+      meta: row?.querySelector('.reader-note-item-meta')?.textContent?.trim() ?? '',
+    }
   })
-  await page.waitForFunction(() => !!document.querySelector('.reader-note-item-main'), { timeout: 8000 }).catch(() => null)
-  await page.evaluate(() => document.querySelector('.reader-note-item-main')?.click())
   await new Promise(resolve => setTimeout(resolve, 1500))
-  check('点笔记跳回之后，笔记高亮重新出现在视口里', await highlightVisible())
   const landedRects = await rectsOf()
+  const landedPosition = await readerPosition()
+  check('点笔记跳回之后，笔记高亮重新出现在视口里', clickedNote.found && await highlightVisible(),
+    `${JSON.stringify(clickedNote)} → ${JSON.stringify(landedPosition)} ${JSON.stringify(landedRects.slice(0, 3))}`)
   await page.keyboard.press('PageDown')
   await new Promise(resolve => setTimeout(resolve, 1000))
   const afterTurnRects = await rectsOf()
-  const keepsTurning = landedRects.length > 0 && afterTurnRects.length > 0
-    && Math.abs((afterTurnRects[0]?.[0] ?? 0) - (landedRects[0]?.[0] ?? 0)) > 100
+  const afterTurnPosition = await readerPosition()
+  const keepsTurning = Math.abs(afterTurnPosition.scrollY - landedPosition.scrollY) > 100
+    || afterTurnPosition.page !== landedPosition.page
+    || afterTurnPosition.chapter !== landedPosition.chapter
+    || (landedRects.length > 0 && afterTurnRects.length > 0
+      && Math.abs((afterTurnRects[0]?.[0] ?? 0) - (landedRects[0]?.[0] ?? 0)) > 100)
   check('跳回之后还能继续翻页（键盘焦点没丢）', keepsTurning,
-    `${JSON.stringify(landedRects[0])} → ${JSON.stringify(afterTurnRects[0])}`)
+    `${JSON.stringify(landedPosition)} ${JSON.stringify(landedRects[0])} → ${JSON.stringify(afterTurnPosition)} ${JSON.stringify(afterTurnRects[0])}`)
 
 
   check('全程没有页面异常', errors.length === 0, errors.slice(0, 2).join(' | '))

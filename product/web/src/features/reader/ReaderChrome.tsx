@@ -129,7 +129,8 @@ export function ReaderChrome({
       {uiV2 ? <Md3TopBar
         bookName={bookName}
         bookAuthor={bookAuthor}
-        v4={readerUiMode === 'v4'}
+        v4={readerUiMode === 'v4' || readerUiMode === 'v5'}
+        v5={readerUiMode === 'v5'}
         chapterTitle={chapter?.title ? convert(chapter.title) : null}
         menuItems={settings.menuItems}
         isFullscreen={isFullscreen}
@@ -169,8 +170,26 @@ export function ReaderChrome({
       {/* 扩展槽位：第三方/用户可在此注入自定义组件（如统计卡片、快捷工具等）。 */}
       <ExtensionSlot name="reader.toolbar.right" />
 
+      {/* v5：桌面底栏（上一章 / 朗读 / 下一章 + 章节进度 + 字号 / 设置 / 全屏） */}
+      {readerUiMode === 'v5' && <Md3BottomBar
+        v5
+        notesCount={notesCount}
+        ttsActive={ttsActive}
+        chapterIndex={chapterIndex}
+        totalChapters={totalChapters}
+        fontSize={settings.fontSize}
+        isFullscreen={isFullscreen}
+        onPrevChapter={actions.onPrevChapter}
+        onNextChapter={actions.onNextChapter}
+        onFontStep={delta => actions.onSettingsChange({ ...settings, fontSize: Math.max(10, Math.min(48, settings.fontSize + delta)) })}
+        onToggleToc={actions.onToggleToc}
+        onToggleTts={actions.onToggleTts}
+        onToggleSettings={actions.onToggleSettings}
+        onToggleFullscreen={actions.onToggleFullscreen}
+      />}
+
       {/* MD3 底栏：只剩窄屏那一排动作 pill（宽屏整条不渲染）。 */}
-      {uiV2 && <Md3BottomBar
+      {uiV2 && readerUiMode !== 'v5' && <Md3BottomBar
         notesCount={notesCount}
         ttsActive={ttsActive}
         onToggleToc={actions.onToggleToc}

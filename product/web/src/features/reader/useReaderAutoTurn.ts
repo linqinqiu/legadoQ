@@ -10,6 +10,7 @@ import {
   type AutoTurnMode,
   type AutoTurnState,
 } from './content/autoTurn'
+import { readReaderScrollMetrics, scrollReaderBy } from './core/readerViewport'
 
 type Options = {
   seconds: number
@@ -118,12 +119,12 @@ export function useReaderAutoTurn({
         seconds,
         pageMode,
         isMangaMode,
-        remainingScroll: Math.max(0, document.documentElement.scrollHeight - window.scrollY - window.innerHeight),
-        viewportHeight: window.innerHeight,
+        remainingScroll: readReaderScrollMetrics().remaining,
+        viewportHeight: readReaderScrollMetrics().viewport,
       })
       if (next.kind === 'nextPage') goNextPage()
       else if (next.kind === 'nextChapter') changeChapter(chapterIndex + 1, 'first')
-      else if (next.kind === 'scrollBy') window.scrollBy({ top: next.delta, behavior: 'smooth' })
+      else if (next.kind === 'scrollBy') scrollReaderBy(next.delta, 'smooth')
     }, intervalMs)
     return () => window.clearInterval(id)
   }, [continuous, seconds, pageMode, isMangaMode, chapterIndex, changeChapter, goNextPage])
@@ -168,13 +169,13 @@ export function useReaderAutoTurn({
           const whole = Math.trunc(scrollRemainder)
           if (whole > 0) {
             scrollRemainder -= whole
-            const remaining = document.documentElement.scrollHeight - window.scrollY - window.innerHeight
+            const remaining = readReaderScrollMetrics().remaining
             if (remaining <= 1) {
               scrollRemainder = 0
               chapterSwitchPending = true
               changeChapterRef.current(chapterIndex + 1, 'first')
             } else {
-              window.scrollBy(0, whole)
+              scrollReaderBy(whole)
             }
           }
         }

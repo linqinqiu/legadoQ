@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useState } from 'react'
+import React, { useDeferredValue, useMemo, useState, useSyncExternalStore } from 'react'
 import { filterToc, orderToc, readStoredTocReverse, storeTocReverse } from './content/tocFilter'
 import type { BookNote, Chapter } from '../../lib/api'
 import { Icon } from '../../icons'
@@ -6,6 +6,7 @@ import { NotesPanel } from './notes/NotesPanel'
 import { TocDrawerHeader } from './dialogs/TocDrawerHeader'
 import { VirtualChapterList } from './VirtualChapterList'
 import { TOC_ROW_HEIGHT } from './interaction/readerInteractions'
+import { getProgress, subscribeProgress, tocProgressSummary } from './content/readerProgress'
 import type { NoteExportMeta } from './notes/noteExport'
 
 /**
@@ -51,6 +52,34 @@ export interface ReaderCatalogProps {
 
   /** 抽屉打开时置 1，让列表把当前章滚进视野。 */
   autoScrollKey: number
+}
+
+/**
+ * 目录底部进度条（原型 `.tocfoot`）。
+ *
+ * 只展示真实的章节位置进度；全书总字数与可靠阅读速度都没有数据来源，
+ * 因此这里不显示“剩余约 N 小时”这类估算。进度自订阅 store，随滚动/翻页更新，
+ * 不让整张虚拟目录跟着重渲染。
+ */
+function TocProgressFooter({ chapterIndex, total }: { chapterIndex: number; total: number }) {
+  const progress = useSyncExternalStore(subscribeProgress, getProgress, getProgress)
+  const summary = tocProgressSummary(progress, chapterIndex, total)
+  if (summary.total <= 0) return null
+  return (
+    <div className="drawer-footer reader-toc-footer" title="按章节位置估算，不代表字数比例">
+      <div
+        className="reader-toc-progress"
+        role="progressbar"
+        aria-label="阅读进度"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={summary.percent}
+      >
+        <i style={{ width: `${summary.percent}%` }} />
+      </div>
+      <span className="reader-toc-progress-text">进度 {summary.percent}% · 第 {summary.chapter} / {summary.total} 章</span>
+    </div>
+  )
 }
 
 export function ReaderCatalog({
@@ -134,6 +163,7 @@ export function ReaderCatalog({
             convertTitle={convertTitle}
             autoScrollKey={autoScrollKey}
           />
+          <TocProgressFooter chapterIndex={chapterIndex} total={chapters.length} />
         </>
       )}
     </aside>

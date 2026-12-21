@@ -158,6 +158,15 @@ export const SourceEditor: React.FC<{
   /** 新建模式：左侧列表不选中任何书源，编辑器填一份空模板，保存时才落库。 */
   creating: boolean
   summary?: { total: number; enabled: number; login: number; groups: number }
+  groups?: Array<{ name: string; count: number }>
+  ungrouped?: number
+  attention?: { disabled: number; noRules: number; webview: number }
+  loading?: boolean
+  failed?: boolean
+  activeGroup?: string
+  onOpenHealth?: () => void
+  onFilterGroup?: (value: string) => void
+  onRetry?: () => void
   onSaved: () => void
   onCreateCancel: () => void
   onCreated: (source: SourceSummary) => void
@@ -170,7 +179,31 @@ export const SourceEditor: React.FC<{
    * 标题栏那位置离"要删的是哪一条"隔着整块版面，红色按钮又挂在页头，看着像在删这一页。
    */
   onDelete?: (source: SourceSummary) => void
-}> = ({ selected, creating, summary, onSaved, onCreateCancel, onCreated, onOpenLogin, onOpenDebug, onSearchInLibrary, onDelete }) => {
+  onCreate?: () => void
+  onImport?: () => void
+}> = ({
+  selected,
+  creating,
+  summary,
+  groups,
+  ungrouped,
+  attention,
+  loading,
+  failed,
+  activeGroup,
+  onOpenHealth,
+  onFilterGroup,
+  onRetry,
+  onSaved,
+  onCreateCancel,
+  onCreated,
+  onOpenLogin,
+  onOpenDebug,
+  onSearchInLibrary,
+  onDelete,
+  onCreate,
+  onImport,
+}) => {
   const [record, setRecord] = useState<SourceRecord | null>(null)
   const [text, setText] = useState('')
   const [status, setStatus] = useState('')
@@ -308,7 +341,13 @@ export const SourceEditor: React.FC<{
     try {
       // 送当前编辑内容而不是书源 id：否则校验的是上一次落库的旧版本，改坏了也看不出。
       const result = await api.validate(creating ? declaredSourceId(json) || 'draft' : selected!.id, text)
-      setStatus(result.valid ? result.warnings.join('；') || '结构校验通过' : result.errors.join('；'))
+      if (result.valid) {
+        setStatus(result.warnings.length
+          ? `校验通过，有 ${result.warnings.length} 条兼容性提示：${result.warnings.join('；')}`
+          : '校验通过：结构完整，未发现兼容性问题')
+      } else {
+        setStatus(`校验未通过，共 ${result.errors.length} 项错误：${result.errors.join('；') || '请检查书源 JSON 内容'}`)
+      }
     } catch (error) {
       setStatus(error instanceof Error ? error.message : '校验失败')
     }
@@ -359,21 +398,191 @@ export const SourceEditor: React.FC<{
     }
   }, [json, searching])
 
-  if (!selected && !creating) return (
-    <section className="source-editor empty-editor">
-      <Icon name="book" />
-      <h2>选择一个书源</h2>
-      <p>从书源列表里挑一条，或新建一条、导入一个 JSON 文件。</p>
-      {summary && (
-        <dl className="source-summary">
-          <div><dt>书源</dt><dd>{summary.total}</dd></div>
-          <div><dt>已启用</dt><dd>{summary.enabled}</dd></div>
-          <div><dt>支持登录</dt><dd>{summary.login}</dd></div>
-          <div><dt>分组</dt><dd>{summary.groups}</dd></div>
-        </dl>
-      )}
-    </section>
-  )
+  if (!selected && !creating) {
+    if (loading || failed) return (
+      <section className="source-editor source-workbench">
+        {loading ? (
+          <div className="source-list-state" role="status">
+            <Icon name="refresh" />
+            <span>正在载入书源清单…</span>
+          </div>
+        ) : (
+          <div className="source-list-state is-error" role="alert">
+            <Icon name="info" />
+            <span>书源清单载入失败</span>
+            {onRetry && (
+              <button type="button" className="subtle-button" onClick={onRetry}>重试</button>
+            )}
+          </div>
+        )}
+      </section>
+    )
+
+    const groupList = groups ?? []
+    const shownGroups = groupList.slice(0, 8)
+    const activeNamedGroup = activeGroup && activeGroup !== '__none__' && activeGroup !== '__norules__'
+      ? groupList.find(group => group.name === activeGroup)
+      : undefined
+    if (activeNamedGroup && !shownGroups.some(group => group.name === activeNamedGroup.name)) {
+      shownGroups.push(activeNamedGroup)
+    }
+    const hiddenGroupCount = groupList.length - shownGroups.length
+    const hasGroups = groupList.length > 0 || (ungrouped ?? 0) > 0 || (attention?.noRules ?? 0) > 0
+    const hasAttention = Boolean(attention && (attention.disabled > 0 || attention.noRules > 0 || attention.webview > 0))
+    const hasActions = Boolean(onCreate || onImport || onOpenHealth)
+    const empty = summary?.total === 0
+
+    return (
+      <section className="source-editor source-workbench">
+        <div className="source-workbench-intro">
+          <span className="section-kicker">书源工作台</span>
+          <h2>{empty ? '还没有书源' : '挑选一个书源开始'}</h2>
+          <p>
+            {empty
+              ? '当前书源库是空的。先从下方新建一条，或导入本地 JSON / 地址；保存后会出现在左侧列表。'
+              : summary
+                ? `左侧有 ${summary.total} 条书源。选中任意一条即可查看和编辑规则与字段，也可以从下方新建、导入或批量体检。`
+                : '从左侧挑选一条书源查看和编辑规则；也可以从下方新建、导入，或批量检查现有书源。'}
+          </p>
+        </div>
+
+        {hasActions && (
+          <div className="settings-section">
+            <h2>常用操作</h2>
+            <div className="settings-rows">
+              {onCreate && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <strong>新建书源</strong>
+                    <small>从空白模板开始，保存后进入左侧书源列表。</small>
+                  </div>
+                  <button type="button" className="primary-button" onClick={onCreate}>新建书源</button>
+                </div>
+              )}
+              {onImport && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <strong>导入 JSON / 地址</strong>
+                    <small>载入本地 JSON 文件，或粘贴能返回书源 JSON 的地址。</small>
+                  </div>
+                  <button type="button" className="subtle-button" onClick={onImport}>导入 JSON</button>
+                </div>
+              )}
+              {onOpenHealth && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <strong>批量体检</strong>
+                    <small>批量联网试搜一轮，把搜索结果异常的源标出来。</small>
+                  </div>
+                  <button type="button" className="subtle-button" onClick={onOpenHealth}>批量体检</button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {hasAttention && attention && (
+          <div className="settings-section">
+            <h2>需要关注</h2>
+            <div className="settings-rows">
+              {attention.disabled > 0 && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <strong>未启用 · {attention.disabled} 条</strong>
+                    <small>这些书源已关闭，不会参与搜索与发现。</small>
+                  </div>
+                </div>
+              )}
+              {attention.noRules > 0 && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <strong>无规则 · {attention.noRules} 条</strong>
+                    <small>只有元数据，没有搜索、目录或正文规则，搜书时会直接跳过。</small>
+                  </div>
+                  {onFilterGroup && (
+                    <button type="button" className="subtle-button" onClick={() => onFilterGroup('__norules__')}>查看无规则</button>
+                  )}
+                </div>
+              )}
+              {attention.webview > 0 && (
+                <div className="settings-row">
+                  <div className="settings-row-main">
+                    <strong>需页面渲染 · {attention.webview} 条</strong>
+                    <small>最近一次体检标为需 WebView；本机服务端无法直接执行，建议在支持浏览器插件的环境使用。</small>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {hasGroups && (
+          <div className="settings-section">
+            <h2>按分组浏览</h2>
+            <div className="explore-tabs" role="group" aria-label="按分组筛选书源">
+              {summary && (
+                <button
+                  type="button"
+                  className={`explore-tab${activeGroup === '' ? ' active' : ''}`}
+                  aria-pressed={activeGroup === ''}
+                  onClick={() => onFilterGroup?.('')}
+                >
+                  <span>全部</span>
+                  <span className="explore-tab-count">{summary.total}</span>
+                </button>
+              )}
+              {shownGroups.map(group => (
+                <button
+                  key={group.name}
+                  type="button"
+                  className={`explore-tab${activeGroup === group.name ? ' active' : ''}`}
+                  aria-pressed={activeGroup === group.name}
+                  onClick={() => onFilterGroup?.(group.name)}
+                >
+                  <span title={group.name}>{group.name}</span>
+                  <span className="explore-tab-count">{group.count}</span>
+                </button>
+              ))}
+              {(ungrouped ?? 0) > 0 && (
+                <button
+                  type="button"
+                  className={`explore-tab${activeGroup === '__none__' ? ' active' : ''}`}
+                  aria-pressed={activeGroup === '__none__'}
+                  onClick={() => onFilterGroup?.('__none__')}
+                >
+                  <span>未分组</span>
+                  <span className="explore-tab-count">{ungrouped}</span>
+                </button>
+              )}
+              {(attention?.noRules ?? 0) > 0 && (
+                <button
+                  type="button"
+                  className={`explore-tab${activeGroup === '__norules__' ? ' active' : ''}`}
+                  aria-pressed={activeGroup === '__norules__'}
+                  onClick={() => onFilterGroup?.('__norules__')}
+                >
+                  <span>无规则</span>
+                  <span className="explore-tab-count">{attention!.noRules}</span>
+                </button>
+              )}
+            </div>
+            {hiddenGroupCount > 0 && (
+              <small>其余 {hiddenGroupCount} 组可在左侧分组筛选查看。</small>
+            )}
+          </div>
+        )}
+
+        {summary && (
+          <dl className="source-summary">
+            <div><dt>书源</dt><dd>{summary.total}</dd></div>
+            <div><dt>已启用</dt><dd>{summary.enabled}</dd></div>
+            <div><dt>支持登录</dt><dd>{summary.login}</dd></div>
+            <div><dt>分组</dt><dd>{summary.groups}</dd></div>
+          </dl>
+        )}
+      </section>
+    )
+  }
 
   return (
     <section className="source-editor source-editor-form">

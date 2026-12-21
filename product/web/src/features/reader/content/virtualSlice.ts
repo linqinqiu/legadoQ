@@ -12,6 +12,8 @@ export interface VirtualWindowConfig {
   scrollTop: number
   viewportHeight: number
   overscan?: number
+  paddingTop?: number
+  paddingBottom?: number
 }
 
 export interface VirtualWindow {
@@ -43,19 +45,23 @@ export function computeVirtualWindow(config: VirtualWindowConfig): VirtualWindow
   const itemHeight = finiteOr(config.itemHeight, 0)
   const viewportHeight = Math.max(0, finiteOr(config.viewportHeight, 0))
   const overscan = Math.max(0, Math.floor(finiteOr(config.overscan ?? DEFAULT_OVERSCAN, DEFAULT_OVERSCAN)))
+  const paddingTop = Math.max(0, finiteOr(config.paddingTop ?? 0, 0))
+  const paddingBottom = Math.max(0, finiteOr(config.paddingBottom ?? 0, 0))
 
   if (totalCount === 0 || itemHeight <= 0) {
     return { totalHeight: 0, startIndex: 0, endIndex: 0, renderedCount: 0, offsetY: 0, bottomSpacer: 0 }
   }
 
-  const totalHeight = totalCount * itemHeight
+  const contentHeight = totalCount * itemHeight
+  const totalHeight = paddingTop + contentHeight + paddingBottom
   const maxScroll = Math.max(0, totalHeight - viewportHeight)
   const scrollTop = Math.max(0, Math.min(maxScroll, finiteOr(config.scrollTop, 0)))
+  const contentScrollTop = Math.max(0, scrollTop - paddingTop)
 
-  const rawStart = Math.floor(scrollTop / itemHeight) - overscan
+  const rawStart = Math.floor(contentScrollTop / itemHeight) - overscan
   const startIndex = Math.max(0, Math.min(totalCount - 1, rawStart))
 
-  const rawEnd = Math.ceil((scrollTop + viewportHeight) / itemHeight) + overscan
+  const rawEnd = Math.ceil((contentScrollTop + viewportHeight) / itemHeight) + overscan
   const endIndex = Math.min(totalCount, Math.max(startIndex, rawEnd))
 
   return {
@@ -77,11 +83,15 @@ export function computeCenterScrollOffset(
   itemHeight: number,
   viewportHeight: number,
   totalCount: number,
+  paddingTop = 0,
+  paddingBottom = 0,
 ): number {
   if (totalCount <= 0 || itemHeight <= 0 || viewportHeight <= 0) return 0
-  const totalHeight = totalCount * itemHeight
+  const safePaddingTop = Math.max(0, finiteOr(paddingTop, 0))
+  const safePaddingBottom = Math.max(0, finiteOr(paddingBottom, 0))
+  const totalHeight = safePaddingTop + totalCount * itemHeight + safePaddingBottom
   const maxScroll = Math.max(0, totalHeight - viewportHeight)
   const clampedIndex = Math.max(0, Math.min(totalCount - 1, Math.floor(finiteOr(chapterIndex, 0))))
-  const targetTop = clampedIndex * itemHeight - (viewportHeight / 2 - itemHeight / 2)
+  const targetTop = safePaddingTop + clampedIndex * itemHeight - (viewportHeight / 2 - itemHeight / 2)
   return Math.max(0, Math.min(maxScroll, Math.round(targetTop)))
 }

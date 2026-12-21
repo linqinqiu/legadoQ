@@ -652,6 +652,7 @@ try {
   const longImported = await uploadLong()
   const longFirst = longImported.body?.results?.[0]
   longBookUrl = longFirst?.bookUrl ?? ''
+  const longTotal = Number(longFirst?.totalChapters) || 61
   check('长目录探针书已导入', longImported.status === 200 && !!longFirst?.success, `${longFirst?.name ?? ''} · ${longFirst?.totalChapters ?? 0} 章`)
   await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
@@ -672,6 +673,66 @@ try {
   check('长目录：虚拟列表只挂载视口附近的行',
     virtual.rows > 0 && virtual.rows < 60 && virtual.scrollHeight > virtual.clientHeight * 2,
     `${virtual.rows} 行，${virtual.scrollHeight}/${virtual.clientHeight}，首行「${virtual.first.slice(0, 12)}」`)
+  const geometry = await page.evaluate((total) => {
+    const nav = document.querySelector('.reader-chapters')
+    const row = nav?.querySelector('.reader-chapter-item, .reader-chapter-volume')
+    if (!nav || !row) return null
+    const navStyle = getComputedStyle(nav)
+    const rowHeight = Number.parseFloat(getComputedStyle(row).height)
+    const paddingTop = Number.parseFloat(navStyle.paddingTop) || 0
+    const paddingBottom = Number.parseFloat(navStyle.paddingBottom) || 0
+    return {
+      rowHeight,
+      paddingTop,
+      paddingBottom,
+      scrollHeight: nav.scrollHeight,
+      expectedScrollHeight: paddingTop + total * rowHeight + paddingBottom,
+    }
+  }, longTotal)
+  check('长目录：总滚动高度按实际行高与内边距计算',
+    !!geometry && geometry.rowHeight > 0
+      && Math.abs(geometry.scrollHeight - geometry.expectedScrollHeight) <= 2,
+    geometry
+      ? `行高 ${geometry.rowHeight}px · 内边距 ${geometry.paddingTop}/${geometry.paddingBottom}px · 实际 ${geometry.scrollHeight} / 预期 ${geometry.expectedScrollHeight}`
+      : '读不到目录几何')
+
+  const targetChapter = 35
+  await page.evaluate(({ index, rowHeight }) => {
+    const nav = document.querySelector('.reader-chapters')
+    if (nav) nav.scrollTop = Math.max(0, index * rowHeight - nav.clientHeight / 2)
+  }, { index: targetChapter, rowHeight: geometry?.rowHeight ?? 40 })
+  await new Promise(resolve => setTimeout(resolve, 700))
+  const clickedMiddle = await page.evaluate((index) => {
+    const rows = [...document.querySelectorAll('.reader-chapters .reader-chapter-item')]
+    const row = rows.find(node => new RegExp(`^第${index}章(?:\\s|$)`).test(node.textContent?.trim() ?? ''))
+    row?.click()
+    return row?.textContent?.trim() ?? null
+  }, targetChapter)
+  check('长目录：能滚到并点击中部章节', !!clickedMiddle, clickedMiddle ?? '未找到目标行')
+  await new Promise(resolve => setTimeout(resolve, 1800))
+  const tocStillOpen = await page.evaluate(() => document.querySelector('.reader-drawer-left')?.classList.contains('open') ?? false)
+  if (tocStillOpen) {
+    await page.keyboard.press('d')
+    await new Promise(resolve => setTimeout(resolve, 300))
+  }
+  await page.keyboard.press('d')
+  await new Promise(resolve => setTimeout(resolve, 900))
+  const centered = await page.evaluate(() => {
+    const nav = document.querySelector('.reader-chapters')
+    const current = nav?.querySelector('.reader-chapter-item.current')
+    const sample = nav?.querySelector('.reader-chapter-item, .reader-chapter-volume')
+    if (!nav || !current || !sample) return null
+    const navRect = nav.getBoundingClientRect()
+    const currentRect = current.getBoundingClientRect()
+    return {
+      text: current.textContent?.trim() ?? '',
+      rowHeight: Number.parseFloat(getComputedStyle(sample).height),
+      centerOffset: (currentRect.top + currentRect.bottom) / 2 - (navRect.top + navRect.bottom) / 2,
+    }
+  })
+  check('长目录：重开目录后当前章按真实行高居中',
+    !!centered && Math.abs(centered.centerOffset) <= 2,
+    centered ? `${centered.text.slice(0, 16)} · 行高 ${centered.rowHeight}px · 中心偏差 ${centered.centerOffset.toFixed(1)}px` : '读不到当前行')
   await page.evaluate(() => { const nav = document.querySelector('.reader-chapters'); nav.scrollTop = nav.scrollHeight })
   await new Promise(resolve => setTimeout(resolve, 700))
   const bottom = await page.evaluate(() => {
@@ -752,8 +813,13 @@ try {
   await page.type('.reader-book-search-input input', '这一句', { delay: 20 })
   await page.waitForFunction(() => document.querySelectorAll('.reader-book-search-item').length > 0, { timeout: 20000 })
   const hitCount = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
-  const firstHitChapter = await page.evaluate(() => document.querySelector('.reader-book-search-chapter')?.textContent?.trim() ?? '')
+  const allHitChapters = await page.evaluate(() => [...document.querySelectorAll('.reader-book-search-chapter')]
+    .map(node => node.textContent?.trim() ?? ''))
+  const firstHitChapter = allHitChapters[0] ?? ''
   check('书内搜索：输入关键词后列出命中', hitCount > 0, `${hitCount} 处 · 首条「${firstHitChapter.slice(0, 16)}」`)
+  check('书内搜索：全书命中覆盖多个章节',
+    new Set(allHitChapters).size > 1,
+    `${hitCount} 处 · ${new Set(allHitChapters).size} 章`)
   const currentChapterIndex = (await readProgress())?.chapterIndex
   if (!Number.isInteger(currentChapterIndex)) throw new Error('书内搜索范围判据读不到当前章进度')
   await page.evaluate(() => {
@@ -770,24 +836,44 @@ try {
     const rows = [...document.querySelectorAll('.reader-book-search-chapter')]
     return rows.length > 0 && rows.every(node => (node.textContent ?? '').includes(`第 ${index + 1} 章 ·`))
   }, { timeout: 8000 }, currentChapterIndex).then(() => true, () => false)
-  const scopedHitCount = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
+  const chapterScope = await page.evaluate(() => ({
+    count: document.querySelectorAll('.reader-book-search-item').length,
+    labels: [...document.querySelectorAll('.reader-book-search-chapter')]
+      .map(node => node.textContent?.trim() ?? ''),
+    stored: localStorage.getItem('legado.reader.bookSearchScope'),
+  }))
   check('书内搜索：当前章范围只显示当前章命中',
-    chapterScopeSelected && currentChapterRowsOnly &&
-      Number.isInteger(currentChapterIndex) && scopedHitCount > 0 && scopedHitCount < hitCount,
-    `当前第 ${Number(currentChapterIndex) + 1} 章 ${scopedHitCount} 处，全书 ${hitCount} 处`)
+    chapterScopeSelected && currentChapterRowsOnly && new Set(chapterScope.labels).size === 1 &&
+      Number.isInteger(currentChapterIndex) && chapterScope.count > 0 && chapterScope.count < hitCount,
+    `当前第 ${Number(currentChapterIndex) + 1} 章 ${chapterScope.count} 处，全书 ${hitCount} 处`)
+  check('书内搜索：范围选择写入本地记忆', chapterScope.stored === 'chapter', `stored=${chapterScope.stored}`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.reader-book-search'), { timeout: 10000 })
+  await openBookSearch()
+  await page.waitForSelector('.reader-book-search', { timeout: 15000 })
+  const rememberedScope = await page.evaluate(() => {
+    const active = [...document.querySelectorAll('.reader-book-search-scope')]
+      .find(node => node.getAttribute('aria-pressed') === 'true')
+    return active?.textContent?.trim() ?? ''
+  })
+  check('书内搜索：重新打开仍记住上次范围', rememberedScope === '当前章', `当前「${rememberedScope}」`)
   await page.evaluate(() => {
     const all = [...document.querySelectorAll('.reader-book-search-scope')]
-      .find(node => (node.textContent ?? '').trim() === '全书')
+      .find(node => node.textContent?.trim() === '全书')
     all?.click()
   })
-  const allScopeSelected = await page.waitForFunction(expected => {
+  await page.waitForFunction(() => {
     const all = [...document.querySelectorAll('.reader-book-search-scope')]
-      .find(node => (node.textContent ?? '').trim() === '全书')
-    return all?.getAttribute('aria-pressed') === 'true' &&
-      document.querySelectorAll('.reader-book-search-item').length === expected
-  }, { timeout: 8000 }, hitCount).then(() => true, () => false)
+      .find(node => node.textContent?.trim() === '全书')
+    return all?.getAttribute('aria-pressed') === 'true'
+  }, { timeout: 8000 })
+  await page.type('.reader-book-search-input input', '这一句', { delay: 20 })
+  const allScopeRestored = await page.waitForFunction(expected =>
+    document.querySelectorAll('.reader-book-search-item').length === expected,
+  { timeout: 20000 }, hitCount).then(() => true, () => false)
   const allHitCountAfter = await page.evaluate(() => document.querySelectorAll('.reader-book-search-item').length)
-  check('书内搜索：切回全书恢复全部命中', allScopeSelected && allHitCountAfter === hitCount, `${hitCount} 处`)
+  check('书内搜索：切回全书恢复全部命中',
+    allScopeRestored && allHitCountAfter === hitCount, `${hitCount} 处`)
   await page.evaluate(() => document.querySelector('.reader-book-search-main')?.click())
   await page.waitForFunction(() => !document.querySelector('.reader-book-search'), { timeout: 15000 })
   await page.waitForFunction(() => !!document.querySelector('.reader-search-hit'), { timeout: 20000 })

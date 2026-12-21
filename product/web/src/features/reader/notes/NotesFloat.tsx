@@ -29,11 +29,12 @@ function readSavedRect(viewport: { width: number; height: number }, height: numb
  *
  * 几何全在 `floatPlacement.ts`，这里只管手势与持久化（`legado.notesFloatRect`）。
  */
-export function NotesFloat({ notes, onJump, meta, onClose }: {
+export function NotesFloat({ notes, onJump, meta, onClose, onBookmarkHere }: {
   notes: BookNote[]
   onJump: (note: BookNote) => void
   meta?: NoteExportMeta
   onClose: () => void
+  onBookmarkHere?: () => void
 }) {
   const [rect, setRect] = useState<FloatRect>(() =>
     readSavedRect({ width: window.innerWidth, height: window.innerHeight }, Math.round(window.innerHeight * 0.5)),
@@ -80,7 +81,7 @@ export function NotesFloat({ notes, onJump, meta, onClose }: {
         <button className="icon-btn" onClick={onClose} aria-label="收起浮动笔记">×</button>
       </div>
       <div className="reader-notes-float-body">
-        <NotesPanel notes={notes} onJump={onJump} meta={meta} />
+        <NotesPanel notes={notes} onJump={onJump} meta={meta} onBookmarkHere={onBookmarkHere} />
       </div>
     </aside>
   )

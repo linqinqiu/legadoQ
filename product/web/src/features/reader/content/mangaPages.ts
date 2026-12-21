@@ -72,6 +72,20 @@ export function mangaIndexAtOffset(starts: number[], pages: MangaPage[], charOff
   return found
 }
 
+/** 跳转只有在目标确属当前章、页码可算且仍在图片范围内时才给出可执行下标。 */
+export function mangaJumpIndex(params: {
+  currentChapterUrl?: string
+  targetChapterUrl?: string
+  starts: number[]
+  pages: MangaPage[]
+  charOffset: number
+}): number | null {
+  const { currentChapterUrl, targetChapterUrl, starts, pages, charOffset } = params
+  if (!currentChapterUrl || currentChapterUrl !== targetChapterUrl || !starts.length || !pages.length) return null
+  const index = mangaIndexAtOffset(starts, pages, charOffset)
+  return Number.isInteger(index) && index >= 0 && index < pages.length ? index : null
+}
+
 /** 角标：`3–4 / 60`（双页）或 `3 / 60`（单页，含末屏只剩一张）。 */
 export function mangaPageLabel(start: number, size: 1 | 2, total: number): string {
   const shown = Math.max(0, Math.min(size, total - start))

@@ -55,11 +55,21 @@ export function VirtualChapterList({
   const containerRef = useRef<HTMLElement | null>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [containerHeight, setContainerHeight] = useState(600)
+  const [cssRowHeight, setCssRowHeight] = useState<number | null>(null)
+  const [padding, setPadding] = useState({ top: 0, bottom: 0 })
 
   useLayoutEffect(() => {
     const el = containerRef.current
     if (!el) return
     setContainerHeight(el.clientHeight || 600)
+    const style = getComputedStyle(el)
+    const declared = Number.parseFloat(style.getPropertyValue('--row-h-list'))
+    if (Number.isFinite(declared) && declared > 0) {
+      setCssRowHeight(previous => previous !== null && Math.abs(previous - declared) < 0.01 ? previous : declared)
+    }
+    const top = Number.parseFloat(style.paddingTop) || 0
+    const bottom = Number.parseFloat(style.paddingBottom) || 0
+    setPadding(previous => previous.top === top && previous.bottom === bottom ? previous : { top, bottom })
 
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
@@ -72,18 +82,27 @@ export function VirtualChapterList({
     return () => observer.disconnect()
   }, [])
 
+  const rowHeight = cssRowHeight ?? itemHeight
+
   const scrollToActive = useCallback((behavior: ScrollBehavior = 'auto') => {
     const el = containerRef.current
     if (!el) return
     const targetIndex = chapters.findIndex(c => c.index === activeChapterIndex)
     if (targetIndex < 0) return
 
-    const finalScroll = computeCenterScrollOffset(targetIndex, itemHeight, el.clientHeight, chapters.length)
+    const finalScroll = computeCenterScrollOffset(
+      targetIndex,
+      rowHeight,
+      el.clientHeight,
+      chapters.length,
+      padding.top,
+      padding.bottom,
+    )
 
     if (Math.abs(el.scrollTop - finalScroll) > 1) {
       el.scrollTo({ top: finalScroll, behavior })
     }
-  }, [activeChapterIndex, chapters, itemHeight])
+  }, [activeChapterIndex, chapters, rowHeight, padding.top, padding.bottom])
 
   useEffect(() => {
     const timer = window.requestAnimationFrame(() => {
@@ -99,10 +118,12 @@ export function VirtualChapterList({
   const count = chapters.length
   const slice = computeVirtualWindow({
     totalCount: count,
-    itemHeight,
+    itemHeight: rowHeight,
     scrollTop,
     viewportHeight: containerHeight,
     overscan,
+    paddingTop: padding.top,
+    paddingBottom: padding.bottom,
   })
   const { startIndex, endIndex } = slice
   const topSpacer = slice.offsetY
@@ -131,7 +152,7 @@ export function VirtualChapterList({
           return (
             <div
               key={`vol-${chapter.index}`}
-              style={{ height: itemHeight }}
+              style={{ height: rowHeight }}
               className="reader-chapter-volume"
             >
               {convertTitle(chapter.title)}
@@ -145,7 +166,7 @@ export function VirtualChapterList({
         return (
           <button
             key={`${chapter.index}-${chapter.url}`}
-            style={{ height: itemHeight }}
+              style={{ height: rowHeight }}
             className={`reader-chapter-item ${chapter.index === activeChapterIndex ? 'current' : ''} ${chapter.index < activeChapterIndex ? 'read' : ''} ${isCached ? 'cached' : ''}`}
             aria-current={chapter.index === activeChapterIndex ? 'page' : undefined}
             onClick={() => onSelect(chapter.index)}

@@ -225,57 +225,59 @@ test('Challenger 1: Search Filtering Speed Benchmark across 5,000 and 20,000 cha
 
   const testQueries = ['100', '2500', '4999', '宇宙星神', '第3888章', '不存在的关键字', '']
 
-  // Pre-test warm up
-  for (const q of testQueries) {
-    executeChapterFilter(chapters5k, q)
-  }
-
-  // 5,000 这一档不再单独判绝对毫秒，只把数记下来给 20,000 那一档做比值分母
-  const msAt5k = new Map<string, number>()
-  for (const q of testQueries) {
-    const times: number[] = []
-    let result: Chapter[] = []
-    for (let iter = 0; iter < 5; iter++) {
-      const start = performance.now()
-      result = executeChapterFilter(chapters5k, q)
-      times.push(performance.now() - start)
-    }
-    const avgTime = times.reduce((a, b) => a + b, 0) / times.length
-    msAt5k.set(q, avgTime)
-
-    if (q === '100') {
-      // Should match chapter index 99 (title has 100), index 100 (numQuery-1 or numQuery)
-      assert.ok(result.length > 0)
-    } else if (q === '2500') {
-      assert.ok(result.some(c => c.index === 2499 || c.index === 2500))
-    }
-  }
-
-  // Extreme stress: 20,000 chapters
   const chapters20k: Chapter[] = Array.from({ length: 20000 }, (_, i) => ({
     index: i,
     title: `第${i + 1}章 绝世神通·万古长青第${i + 1}章`,
     url: `/book/mock/c-${i}`,
   }))
 
+  // Pre-test warm up（两档都热一遍，避免 5k 冷编译抬高比值分母）
   for (const q of testQueries) {
-    const times: number[] = []
-    let result: Chapter[] = []
-    for (let iter = 0; iter < 5; iter++) {
-      const start = performance.now()
-      result = executeChapterFilter(chapters20k, q)
-      times.push(performance.now() - start)
+    executeChapterFilter(chapters5k, q)
+    executeChapterFilter(chapters20k, q)
+  }
+
+  /**
+   * 取 N 轮里**最快**的一轮，而不是平均：平均会被 GC、V8 去优化、以及门禁并行时的
+   * CPU 抢占抬高，而这些噪声只会把时间往大推、从不会让算法变快。取最小值仍能区分
+   * 线性（≈4×）与平方（≈16×）——这正是这条用例要判的东西。
+   * 两档在同一个循环里交替测，机器负载漂移对分子分母同时生效，比值不动。
+   */
+  const ROUNDS = 9
+  const msAt5k = new Map<string, number>()
+  const msAt20k = new Map<string, number>()
+  const sample5k = new Map<string, Chapter[]>()
+  const sample20k = new Map<string, Chapter[]>()
+  for (const q of testQueries) {
+    let best5k = Number.POSITIVE_INFINITY
+    let best20k = Number.POSITIVE_INFINITY
+    for (let iter = 0; iter < ROUNDS; iter++) {
+      const start5k = performance.now()
+      sample5k.set(q, executeChapterFilter(chapters5k, q))
+      best5k = Math.min(best5k, performance.now() - start5k)
+
+      const start20k = performance.now()
+      sample20k.set(q, executeChapterFilter(chapters20k, q))
+      best20k = Math.min(best20k, performance.now() - start20k)
     }
-    const avgTime = times.reduce((a, b) => a + b, 0) / times.length
-    
+    msAt5k.set(q, best5k)
+    msAt20k.set(q, best20k)
+
+    if (q === '100') {
+      // Should match chapter index 99 (title has 100), index 100 (numQuery-1 or numQuery)
+      assert.ok((sample5k.get(q) ?? []).length > 0)
+    } else if (q === '2500') {
+      assert.ok((sample5k.get(q) ?? []).some(c => c.index === 2499 || c.index === 2500))
+    }
+
     // 数据 4 倍 → 时间允许到 12 倍（线性是 4 倍，平方会到 16 倍）：见 web/test/perfCriteria.ts
     assertScalesLinearly({
       name: '目录过滤 5,000→20,000「' + q + '」',
-      smallMs: msAt5k.get(q) ?? 0,
-      bigMs: avgTime,
+      smallMs: best5k,
+      bigMs: best20k,
       dataFactor: 4,
     })
-    assert.ok(Array.isArray(result))
+    assert.ok(Array.isArray(sample20k.get(q)))
   }
 })
 

@@ -106,18 +106,21 @@ export type PaginationLayout = {
 
 export function calculatePaginationLayout({
   viewportWidth,
+  columnBoxWidth = viewportWidth,
   totalScrollWidth,
   columnGap = 40,
   columnMode = 'auto',
 }: {
   viewportWidth: number
+  columnBoxWidth?: number
   totalScrollWidth: number
   columnGap?: number
   columnMode?: 'auto' | 'single' | 'double'
 }): PaginationLayout {
   const isDouble = isDoubleColumnActive(columnMode, viewportWidth)
+  const availableWidth = Math.max(1, columnBoxWidth)
   if (isDouble) {
-    const columnWidth = Math.max(100, Math.floor((viewportWidth - columnGap) / 2))
+    const columnWidth = Math.max(100, Math.floor((availableWidth - columnGap) / 2))
     const stride = 2 * (columnWidth + columnGap)
     const pageCount = Math.max(1, Math.round((totalScrollWidth + columnGap) / stride))
     return {
@@ -127,7 +130,7 @@ export function calculatePaginationLayout({
       pageCount,
     }
   } else {
-    const columnWidth = Math.max(100, viewportWidth)
+    const columnWidth = Math.max(100, availableWidth)
     const stride = columnWidth + columnGap
     const pageCount = Math.max(1, Math.round((totalScrollWidth + columnGap) / (columnWidth + columnGap)))
     return {
@@ -238,7 +241,7 @@ export const isSameSiteAsset = (url: string): boolean => url.startsWith('/api/')
 /**
  * 目录虚拟列表一行的像素高（虚拟化算的是「第 i 行位移 = i × 行高」）。
  *
- * 同一个数还写在 `styles.css` 的 `--row-h-list`。行高与实际渲染不一致时，
- * 5,000 章的目录滚到底会差出整屏，所以两处必须相等 —— 由测试当场钉。
+ * 这是样式表没声明 `--row-h-list` 时的兜底值；实际行高由
+ * `VirtualChapterList` 从当前容器的 `--row-h-list` 计算值读取，v5 可单独收紧密度。
  */
 export const TOC_ROW_HEIGHT = 40

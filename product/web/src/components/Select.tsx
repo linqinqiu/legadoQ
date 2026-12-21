@@ -188,6 +188,7 @@ export function Select({ value, options, onChange, ariaLabel, placeholder = '请
 
   useEffect(() => {
     if (!open) { setFilter(''); return }
+    if (!placement) return
     if (wantSearch) searchRef.current?.focus()
     else menuRef.current?.focus()
   }, [open, wantSearch, placement])

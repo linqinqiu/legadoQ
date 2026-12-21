@@ -78,7 +78,14 @@ export const bookshelf = {
       { method: 'DELETE' },
     ),
   batchDelete: (books: Array<{ sourceId: string; bookUrl: string }>) =>
-    request<{ deleted: number; total: number }>('/api/bookshelf/batch-delete', {
+    request<{
+      deleted: number
+      total: number
+      deletedBooks: Array<{ sourceId: string; bookUrl: string }>
+      failed: number
+      failedBooks: Array<{ sourceId: string; bookUrl: string }>
+      error?: string
+    }>('/api/bookshelf/batch-delete', {
       method: 'POST',
       body: JSON.stringify({ books }),
     }),

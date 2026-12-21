@@ -27,7 +27,15 @@ const contents = chapters.map(chapter => Array.from({ length: 64 }, (_, paragrap
 ).join('\n\n'))
 const details = { sourceId: SOURCE, name: '阅读进度测试夹具', author: '回归脚本', tocUrl: `${BOOK}/toc`, sourceType: 0, coverUrl: '' }
 const openBook = { details, bookUrl: BOOK, chapters }
-const mangaContent = Array.from({ length: 6 }, (_, index) => `![页${index + 1}](/api/reader-progress-check-image/${index}.svg)`).join('\n\n')
+const mangaContent = chapterIndex => Array.from(
+  { length: 6 },
+  (_, index) => `![页${index + 1}](/api/reader-progress-check-image/${chapterIndex}-${index}.svg)`,
+).join('\n\n')
+const mangaOffset = (chapterIndex, pageIndex) => {
+  const content = mangaContent(chapterIndex)
+  const needle = `![页${pageIndex + 1}]`
+  return content.indexOf(needle)
+}
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /**
@@ -73,6 +81,12 @@ function validateProgress(body, chapterIndex = START) {
   }
 }
 
+function validateProgressForChapter(body) {
+  assert.ok(Number.isInteger(body.chapterIndex) && body.chapterIndex >= 0 && body.chapterIndex < chapters.length,
+    '保存的章节 index 不在夹具章节范围')
+  validateProgress(body, body.chapterIndex)
+}
+
 function assertPosition(row, snapshot) {
   assert.ok(row, '必须实际收到 PUT，不能把空请求列表当成功')
   validateProgress(row.body, snapshot.chapterIndex)
@@ -86,6 +100,22 @@ function fixtureModule(mode, progress) {
 policy.httpEquiv = 'Content-Security-Policy';
 policy.content = "worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 document.head.appendChild(policy);
+const readerScrollElement = () =>
+  document.querySelector('.reader-main[data-reader-scroll-root]') || document.querySelector('.reader-main');
+window.__readerProgressScrollMetrics = () => {
+  const candidate = readerScrollElement();
+  const overflowY = candidate ? getComputedStyle(candidate).overflowY : null;
+  const root = candidate && (overflowY === 'auto' || overflowY === 'scroll') ? candidate : null;
+  const rect = root?.getBoundingClientRect();
+  const viewport = root?.clientHeight ?? innerHeight;
+  const height = root?.scrollHeight ?? document.documentElement.scrollHeight;
+  const top = root?.scrollTop ?? scrollY;
+  return {
+    root, top, viewport, height, max: Math.max(0, height - viewport),
+    rootTop: rect?.top ?? 0, rootBottom: rect?.bottom ?? innerHeight,
+    left: rect?.left ?? 0, right: rect?.right ?? innerWidth,
+  };
+};
 // H4 only: pause the real 120ms correction timer after the test arms the gate.
 // clearTimeout still sees the exact handle returned to ReaderScreen, so browser input
 // exercises the production cancellation path rather than a test-only shortcut.
@@ -121,6 +151,7 @@ window.WebSocket = class extends NativeWebSocket {
 };
 const { ReaderScreen } = await import('/src/features/reader/ReaderScreen.tsx');
 const { defaultReaderSettings } = await import('/src/features/reader/settingsPanel/readerSettings.ts');
+const { applyUiVersion } = await import('/src/lib/uiVersion.ts');
 const { default: React } = await import('/node_modules/.vite/deps/react.js');
 const { default: ReactDOM } = await import('/node_modules/.vite/deps/react-dom_client.js');
 // 右键菜单层必须与 ReaderScreen 内部 import 到的是**同一个模块实例**（Vite 可能带 ?t= 时间戳，
@@ -130,7 +161,14 @@ const contextMenuUrl = performance.getEntriesByType('resource')
   .find(name => /\\/src\\/components\\/ContextMenu\\.tsx/.test(name)) || '/src/components/ContextMenu.tsx';
 const { ContextMenuLayer } = await import(contextMenuUrl);
 await import('/src/styles.css');
+await import('/src/features/reader/reader.css');
 await import('/src/ui/material/glass.css');
+await import('/src/styles/ui-v5.css');
+applyUiVersion('v5');
+document.documentElement.style.height = '100%';
+document.body.style.height = '100%';
+document.body.style.margin = '0';
+document.getElementById('root').style.height = '100%';
 const initialBook = ${JSON.stringify({ ...openBook, details: { ...details, sourceType: mode === 'manga' ? 2 : 0 } })};
 if (window.__injectProgress) initialBook.progress = window.__injectProgress;
 function Fixture() {
@@ -198,6 +236,8 @@ class FixtureBrowser {
     this.epoch = 0
     this.conflicts = 0
     this.nextConflict = false
+    /** 漫画跳转场景跨章后会合法保存目标章节；其余场景仍钉死 START。 */
+    this.allowChapterChange = false
   }
 
   holdNext() {
@@ -272,7 +312,8 @@ class FixtureBrowser {
     if (pathname === '/healthz' && method === 'GET') return json({ status: 'ok', version: 'fixture', rev: 0, sha: 'fixture' })
     if (pathname === '/api/auth/status' && method === 'GET') return json({ authenticated: true, csrfToken: 'fixture-only' })
     if (pathname === '/api/reading-progress' && method === 'PUT') {
-      validateProgress(body)
+      if (this.allowChapterChange) validateProgressForChapter(body)
+      else validateProgress(body)
       const ifMatch = req.headers()['if-match'] ?? null
       if (this.nextConflict) {
         this.nextConflict = false
@@ -307,12 +348,31 @@ class FixtureBrowser {
       const chapter = chapters.find(item => item.url === body.chapterUrl)
       assert.ok(chapter, '不允许读取夹具以外的正文')
       this.contentRequests.add(chapter.index)
-      return json({ title: chapter.title, content: this.mode === 'manga' ? mangaContent : contents[chapter.index] })
+      return json({
+        title: chapter.title,
+        content: this.mode === 'manga' ? mangaContent(chapter.index) : contents[chapter.index],
+      })
     }
-    if (/^\/api\/reader-progress-check-image\/[0-5]\.svg$/.test(pathname) && method === 'GET') return req.respond({
+    if (/^\/api\/reader-progress-check-image\/\d+-[0-5]\.svg$/.test(pathname) && method === 'GET') return req.respond({
       status: 200, contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#ddd"/></svg>',
     })
+    if (pathname === '/api/book-search' && method === 'GET') {
+      queryIdentity()
+      const query = url.searchParams.get('q') ?? ''
+      const targets = {
+        'MANGA-SAME': { chapterIndex: START, pageIndex: 4 },
+        'MANGA-CROSS': { chapterIndex: 0, pageIndex: 2 },
+      }
+      const target = targets[query]
+      return json(target ? [{
+        chapterUrl: chapters[target.chapterIndex].url,
+        chapterIndex: target.chapterIndex,
+        title: chapters[target.chapterIndex].title,
+        snippet: `${query} 图片目标`,
+        offset: mangaOffset(target.chapterIndex, target.pageIndex),
+      }] : [])
+    }
     if (pathname === '/api/books/details' && method === 'POST') {
       validateIdentity(body)
       return json({ ...details, sourceType: this.mode === 'manga' ? 2 : 0 })
@@ -363,8 +423,10 @@ class FixtureBrowser {
           && document.querySelector('.manga-page-count')?.textContent === '1 / 6'
       }
       const root = document.querySelector('.reading-content, .reader-paginated-column-body')
+      const pages = document.querySelector('.reader-paginated-pagecount')?.textContent.match(/\d+/g)?.map(Number)
       return window.__readerProgressCheck?.isOpen && root?.querySelectorAll('p').length >= 30
         && root.textContent.includes('〔验证2-1〕') && !document.querySelector('.reader-error')
+        && (mode !== 'paginate' || (pages?.length === 2 && pages[1] > 4))
     }, { timeout: 45000 }, this.mode)
     assert.ok(this.contentRequests.has(START), '必须真实请求 stub 正文，不能依赖缓存空跑')
     await this.quiet()
@@ -381,17 +443,57 @@ class FixtureBrowser {
 
   async scroll(fraction) {
     return this.page.evaluate(async fraction => {
+      const metrics = window.__readerProgressScrollMetrics();
+      const root = metrics.root;
       const section = document.querySelector('.reading-content .reader-flow-chapter')
-      if (!section || section.offsetHeight < innerHeight * 4) throw new Error('滚动夹具必须超过四屏')
+      if (!section || section.offsetHeight < metrics.viewport * 4) {
+        const shell = document.querySelector('.reader-shell-v5')
+        const shellStyle = shell ? getComputedStyle(shell) : null
+        const shellRect = shell?.getBoundingClientRect()
+        const ancestors = ['html', 'body', '#root', '.app-shell', '.app-frame', '.app-frame-body', '.app-main']
+          .map(selector => {
+            const el = document.querySelector(selector)
+            const style = el ? getComputedStyle(el) : null
+            const rect = el?.getBoundingClientRect()
+            return {
+              selector,
+              display: style?.display ?? null,
+              height: rect?.height ?? null,
+              cssHeight: style?.height ?? null,
+              minHeight: style?.minHeight ?? null,
+            }
+          })
+        throw new Error(`滚动夹具必须超过四屏 ${JSON.stringify({
+          hasRoot: !!root,
+          hasSection: !!section,
+          sectionHeight: section?.offsetHeight ?? null,
+          viewport: metrics.viewport,
+          max: metrics.max,
+          scrollHeight: metrics.height,
+          shell: {
+            height: shellRect?.height ?? null,
+            position: shellStyle?.position ?? null,
+            cssHeight: shellStyle?.height ?? null,
+            minHeight: shellStyle?.minHeight ?? null,
+          },
+          ancestors,
+        })}`)
+      }
       const movedAt = Date.now()
-      const top = scrollY + section.getBoundingClientRect().top
-      scrollTo({ top: top + fraction * (section.offsetHeight - innerHeight), behavior: 'instant' })
+      const top = metrics.top + section.getBoundingClientRect().top - metrics.rootTop
+      const targetTop = top + fraction * (section.offsetHeight - metrics.viewport)
+      if (root) root.scrollTo({ top: targetTop, behavior: 'instant' })
+      else scrollTo({ top: targetTop, behavior: 'instant' })
       // The real scroll listener schedules rAF. Do not call any product progress internals.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       const current = document.querySelector('.reading-content .reader-flow-chapter')
-      const currentTop = scrollY + current.getBoundingClientRect().top
-      return { chapterIndex: Number(current.dataset.chapterIndex), movedAt, y: scrollY,
-        fraction: Math.max(0, Math.min(1, (scrollY - currentTop) / (current.offsetHeight - innerHeight))) }
+      const currentMetrics = window.__readerProgressScrollMetrics()
+      const currentTop = currentMetrics.top + current.getBoundingClientRect().top - currentMetrics.rootTop
+      return {
+        chapterIndex: Number(current.dataset.chapterIndex), movedAt, y: currentMetrics.top,
+        fraction: Math.max(0, Math.min(1,
+          (currentMetrics.top - currentTop) / (current.offsetHeight - currentMetrics.viewport))),
+      }
     }, fraction)
   }
 
@@ -420,14 +522,30 @@ class FixtureBrowser {
    */
   async firstVisibleParagraphIndex() {
     return this.page.evaluate(() => {
-      const visible = el => {
-        const r = el.getBoundingClientRect()
-        return r.height > 0 && r.top < window.innerHeight - 4 && r.bottom > 4 && r.left >= -4 && r.left < window.innerWidth - 4
+      const viewport = document.querySelector('.reader-paginated-viewport')?.getBoundingClientRect()
+      const metrics = window.__readerProgressScrollMetrics()
+      const bounds = viewport ?? {
+        top: metrics.rootTop + 4, left: metrics.left + 4, right: metrics.right - 4, bottom: metrics.rootBottom - 4,
       }
-      const rows = [...document.querySelectorAll('.reader-paragraph[data-paragraph-index]')].filter(visible)
+      /*
+        多栏排版里一个段落可以横跨几个栏位，element.getBoundingClientRect() 会把外框并从上一栏
+        开始算，不能代表「这一段在当前页有没有字」。逐条文本碎片判断，既要可见，也保留真实行位。
+      */
+      const visibleRects = el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return [...range.getClientRects()].filter(r => {
+          return r.width > 1 && r.height > 0
+            && r.top < bounds.bottom - 4 && r.bottom > bounds.top + 4
+            && r.left >= bounds.left - 4 && r.left < bounds.right - 4
+        })
+      }
+      const rows = [...document.querySelectorAll('.reader-paragraph[data-paragraph-index]')]
+        .map(el => ({ el, rects: visibleRects(el) }))
+        .filter(row => row.rects.length > 0)
       if (!rows.length) return null
-      rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-      return Number(rows[0].dataset.paragraphIndex)
+      rows.sort((a, b) => a.rects[0].top - b.rects[0].top)
+      return Number(rows[0].el.dataset.paragraphIndex)
     })
   }
 
@@ -436,11 +554,22 @@ class FixtureBrowser {
    * 分页模式下只看落在当前这一页的那一份：rect.left 在视口内才算「用户看得见」。
    */
   async paragraphVisible(index) {
-    return this.page.evaluate(target => [...document.querySelectorAll(`.reader-paragraph[data-paragraph-index="${target}"]`)]
-      .some(el => {
-        const r = el.getBoundingClientRect()
-        return r.height > 0 && r.top < window.innerHeight - 4 && r.bottom > 4 && r.left >= -4 && r.left < window.innerWidth - 4
-      }), index)
+    return this.page.evaluate(target => {
+      const viewport = document.querySelector('.reader-paginated-viewport')?.getBoundingClientRect()
+      const metrics = window.__readerProgressScrollMetrics()
+      const bounds = viewport ?? {
+        top: metrics.rootTop + 4, left: metrics.left + 4, right: metrics.right - 4, bottom: metrics.rootBottom - 4,
+      }
+      return [...document.querySelectorAll(`.reader-paragraph[data-paragraph-index="${target}"]`)].some(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return [...range.getClientRects()].some(r => {
+          return r.width > 1 && r.height > 0
+            && r.top < bounds.bottom - 4 && r.bottom > bounds.top + 4
+            && r.left >= bounds.left - 4 && r.left < bounds.right - 4
+        })
+      })
+    }, index)
   }
 
   /**
@@ -596,7 +725,10 @@ class FixtureBrowser {
     assert.deepEqual(this.errors, [], 'pageerror / unhandled rejection')
     assert.deepEqual(unexpected, [], '不允许非预期 console.error')
     assert.ok(this.saves.length > 0, '本项没有任何进度请求')
-    for (const row of this.saves) validateProgress(row.body)
+    for (const row of this.saves) {
+      if (this.allowChapterChange) validateProgressForChapter(row.body)
+      else validateProgress(row.body)
+    }
     assert.ok(this.peak <= 1, `PUT 最大并发为 ${this.peak}`)
   }
 
@@ -825,6 +957,103 @@ try {
     assert.ok(saved.body.paragraphAnchor)
     await eventually(async () => !(await h.status()).visible, '漫画保存成功隐藏错误条')
     assert.equal(await h.page.$eval('.manga-page-count', el => el.textContent), '4 / 6')
+
+    const snapshot = () => h.page.evaluate(() => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      const main = document.querySelector('main.reader-workspace')
+      return {
+        index: Number(page?.dataset.mangaIndex),
+        count: document.querySelector('.manga-page-count')?.textContent ?? '',
+        src: image?.getAttribute('src') ?? '',
+        chapterIndex: Number(main?.getAttribute('data-session-index')),
+        returnVisible: Boolean(document.querySelector('[data-testid="reader-return-position"]')),
+      }
+    })
+    const source = await snapshot()
+    assert.equal(source.index, 3)
+    assert.ok(source.src.includes(`/api/reader-progress-check-image/${START}-3.svg`))
+    h.allowChapterChange = true
+
+    const searchAndJump = async query => {
+      await h.page.evaluate(() => document.querySelector('.md3-topbar-search')?.click())
+      await h.page.waitForSelector('.reader-book-search', { timeout: 10000 })
+      await h.page.type('.reader-book-search-input input', query, { delay: 5 })
+      await h.page.waitForFunction(() => document.querySelectorAll('.reader-book-search-item').length === 1)
+      await h.page.click('.reader-book-search-main')
+    }
+
+    await searchAndJump('MANGA-SAME')
+    await h.page.waitForFunction(() => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      return Number(page?.dataset.mangaIndex) === 4
+        && image?.getAttribute('src')?.includes('/api/reader-progress-check-image/1-4.svg')
+        && Boolean(document.querySelector('[data-testid="reader-return-position"]'))
+    }, { timeout: 10000 })
+    const sameTarget = await snapshot()
+    assert.equal(sameTarget.chapterIndex, START)
+    assert.equal(sameTarget.index, 4)
+    assert.ok(sameTarget.returnVisible)
+    await h.page.click('.reader-return-position-main')
+    await h.page.waitForFunction(expected => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      return Number(page?.dataset.mangaIndex) === expected.index
+        && image?.getAttribute('src') === expected.src
+        && !document.querySelector('[data-testid="reader-return-position"]')
+    }, { timeout: 10000 }, source)
+    assert.deepEqual(await snapshot(), source, '同章跳转返回原图片与原角标')
+
+    await searchAndJump('MANGA-CROSS')
+    await h.page.waitForFunction(() => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      const main = document.querySelector('main.reader-workspace')
+      return Number(page?.dataset.mangaIndex) === 2
+        && image?.getAttribute('src')?.includes('/api/reader-progress-check-image/0-2.svg')
+        && Number(main?.getAttribute('data-session-index')) === 0
+        && Boolean(document.querySelector('[data-testid="reader-return-position"]'))
+    }, { timeout: 10000 })
+    const crossTarget = await snapshot()
+    assert.equal(crossTarget.chapterIndex, 0)
+    assert.equal(crossTarget.index, 2)
+    assert.ok(crossTarget.returnVisible)
+    await h.page.click('.reader-return-position-main')
+    await h.page.waitForFunction(expected => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      const main = document.querySelector('main.reader-workspace')
+      return Number(page?.dataset.mangaIndex) === expected.index
+        && image?.getAttribute('src') === expected.src
+        && Number(main?.getAttribute('data-session-index')) === expected.chapterIndex
+        && !document.querySelector('[data-testid="reader-return-position"]')
+    }, { timeout: 10000 }, source)
+    assert.deepEqual(await snapshot(), source, '跨章搜索跳转返回原章节与原图片')
+
+    await h.page.keyboard.press('d')
+    await h.page.waitForSelector('.reader-chapter-item', { timeout: 10000 })
+    await h.page.evaluate(() => document.querySelectorAll('.reader-chapter-item')[2]?.click())
+    await h.page.waitForFunction(() => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      const main = document.querySelector('main.reader-workspace')
+      return Number(page?.dataset.mangaIndex) === 0
+        && image?.getAttribute('src')?.includes('/api/reader-progress-check-image/2-0.svg')
+        && Number(main?.getAttribute('data-session-index')) === 2
+        && Boolean(document.querySelector('[data-testid="reader-return-position"]'))
+    }, { timeout: 10000 })
+    await h.page.click('.reader-return-position-main')
+    await h.page.waitForFunction(expected => {
+      const page = document.querySelector('.manga-page')
+      const image = page?.querySelector('.manga-page-image')
+      const main = document.querySelector('main.reader-workspace')
+      return Number(page?.dataset.mangaIndex) === expected.index
+        && image?.getAttribute('src') === expected.src
+        && Number(main?.getAttribute('data-session-index')) === expected.chapterIndex
+        && !document.querySelector('[data-testid="reader-return-position"]')
+    }, { timeout: 10000 }, source)
+    assert.deepEqual(await snapshot(), source, '目录跳转返回原漫画图片屏')
   }, { mode: 'manga' })
   await scenario('10 切模式：滚动 -> 分页后视口首段不许漂', async h => {
     await h.scroll(0.35)
@@ -1144,7 +1373,8 @@ try {
       const el = section?.querySelector(`[data-paragraph-index="${target.index}"]`)
       if (!el) return null
       const rect = el.getBoundingClientRect()
-      return { top: Math.round(rect.top), scrollY: Math.round(window.scrollY) }
+      const metrics = window.__readerProgressScrollMetrics()
+      return { top: Math.round(rect.top - metrics.rootTop), scrollY: Math.round(metrics.top) }
     }, { chapter: row.body.chapterIndex, index })
     assert.ok(landed, `重新打开后第 ${row.body.chapterIndex} 章应有第 ${index} 段`)
     assert.ok(Math.abs(landed.top) <= 80, `目标段应贴视口上沿（top=${landed.top}px）`)
@@ -1173,11 +1403,27 @@ try {
         return window.__readerProgressCheck?.isOpen && root?.querySelectorAll('p').length >= 30
           && !document.querySelector('.reader-error')
       }, { timeout: 45000 })
-      await pause(500)
+      /*
+        完整套件里的首次切换会和其他场景的 Chromium/Vite 工作挤在一起。固定 500ms
+        在单跑时够，连跑时会读到恢复中的中间位置（约 1.9k px），随后才落到段首。
+        等 DOM 真正满足断言再读数；后面的 exact 日志仍单独校验，不能靠比例蒙混。
+      */
+      await h.page.waitForFunction(({ chapter, index }) => {
+        const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
+        const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
+        if (!el) return false
+        const metrics = window.__readerProgressScrollMetrics()
+        return Math.abs(el.getBoundingClientRect().top - metrics.rootTop) <= 80 && metrics.top > 200
+      }, { timeout: TIMEOUT }, { chapter: row.body.chapterIndex, index })
       return h.page.evaluate(({ chapter, index }) => {
         const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
         const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
-        return el ? { top: Math.round(el.getBoundingClientRect().top), scrollY: Math.round(window.scrollY) } : null
+        if (!el) return null
+        const metrics = window.__readerProgressScrollMetrics()
+        return {
+          top: Math.round(el.getBoundingClientRect().top - metrics.rootTop),
+          scrollY: Math.round(metrics.top),
+        }
       }, { chapter: row.body.chapterIndex, index })
     }
 
@@ -1222,16 +1468,26 @@ try {
     }, { timeout: 45000 })
     // 比例是按**恢复那一刻**的容量算的；随后续载把文档拉长，比例会显得偏小，
     // 所以拿刚打开时的 max 作分母，而不是 700ms 后的。
-    const early = await h.page.evaluate(() => ({
-      y: Math.round(window.scrollY),
-      max: Math.round(document.documentElement.scrollHeight - window.innerHeight),
-    }))
+    const early = await h.page.evaluate(() => {
+      const metrics = window.__readerProgressScrollMetrics()
+      return {
+        y: Math.round(metrics.top),
+        max: Math.round(metrics.max),
+        sections: [...document.querySelectorAll('.reading-content .reader-flow-chapter')]
+          .map(node => ({ chapter: node.dataset.chapterIndex, height: Math.round(node.getBoundingClientRect().height) })),
+      }
+    })
     await pause(700)
 
-    const view = await h.page.evaluate(() => ({
-      y: Math.round(window.scrollY),
-      max: Math.round(document.documentElement.scrollHeight - window.innerHeight),
-    }))
+    const view = await h.page.evaluate(() => {
+      const metrics = window.__readerProgressScrollMetrics()
+      return {
+        y: Math.round(metrics.top),
+        max: Math.round(metrics.max),
+        sections: [...document.querySelectorAll('.reading-content .reader-flow-chapter')]
+          .map(node => ({ chapter: node.dataset.chapterIndex, height: Math.round(node.getBoundingClientRect().height) })),
+      }
+    })
     assert.ok(view.max > 1000 && early.max > 1000, '夹具正文应足够长')
     assert.ok(Math.abs(view.y - early.max * 0.25) <= early.max * 0.1,
       `legacy 行应按 scrollPosition=0.25 落点（y=${view.y}, earlyMax=${early.max}, lateMax=${view.max}）`)
@@ -1353,7 +1609,8 @@ try {
       const el = document.querySelector(`.reading-content section[data-chapter-index="${index.chapter}"] [data-paragraph-index="${index.target}"]`)
       if (!el) return null
       const rect = el.getBoundingClientRect()
-      return { top: Math.round(rect.top), y: Math.round(window.scrollY) }
+      const metrics = window.__readerProgressScrollMetrics()
+      return { top: Math.round(rect.top - metrics.rootTop), y: Math.round(metrics.top) }
     }, { chapter, target })
     assert.ok(landed, `第 ${chapter} 章应有第 ${target} 段`)
     assert.ok(Math.abs(landed.top) <= 80, `段落锚点应贴视口上沿（top=${landed.top}px）`)
@@ -1381,37 +1638,39 @@ try {
     }, '精确恢复后的真实 120ms 校正已挂起')
 
     const saveCountBeforeInput = h.saves.length
-    const before = await h.page.evaluate(() => window.scrollY)
+    const before = await h.page.evaluate(() => window.__readerProgressScrollMetrics().top)
     await h.page.keyboard.press('PageDown')
     await eventually(async () => {
       const state = await h.page.evaluate(() => window.__readerProgressCheck.restoreCorrectionState())
       return state.cancelled ? state : null
     }, 'PageDown 键盘输入已取消恢复校正')
     await h.page.evaluate(() => new Promise(resolve => {
+      const root = window.__readerProgressScrollMetrics().root || window
       let settled
       const finish = () => {
-        window.removeEventListener('scroll', reset)
+        root.removeEventListener('scroll', reset)
         resolve()
       }
       const reset = () => {
         clearTimeout(settled)
         settled = setTimeout(finish, 250)
       }
-      window.addEventListener('scroll', reset, { passive: true })
+      root.addEventListener('scroll', reset, { passive: true })
       reset()
       setTimeout(finish, 3000)
     }))
     const snapshot = await h.page.evaluate(() => {
       const section = document.querySelector('.reading-content .reader-flow-chapter')
-      const currentTop = scrollY + section.getBoundingClientRect().top
+      const metrics = window.__readerProgressScrollMetrics()
+      const currentTop = metrics.top + section.getBoundingClientRect().top - metrics.rootTop
       return {
         chapterIndex: Number(section.dataset.chapterIndex),
         movedAt: Date.now(),
         fraction: Math.max(0, Math.min(1,
-          (scrollY - currentTop) / (section.offsetHeight - innerHeight))),
+          (metrics.top - currentTop) / (section.offsetHeight - metrics.viewport))),
       }
     })
-    const after = await h.page.evaluate(() => window.scrollY)
+    const after = await h.page.evaluate(() => window.__readerProgressScrollMetrics().top)
     assert.ok(after > before + 80, `用户滚动应保留（before=${before}, after=${after}）`)
     const grade = lastRestore(h, chapter)
     assert.equal(grade?.grade, 'exact', `恢复必须先到精确落点：${JSON.stringify(grade)}`)

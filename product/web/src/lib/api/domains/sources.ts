@@ -192,9 +192,10 @@ export const sourceLogin = {
     request<SourceLoginCheckResult>(
       `/api/sources/${encodeURIComponent(sourceId)}/login-check`,
     ),
-  credential: (sourceId: string, url: string) =>
+  credential: (sourceId: string, url: string, signal?: AbortSignal) =>
     request<SourceCredentialStatus>(
       `/api/sources/${encodeURIComponent(sourceId)}/credential?u=${encodeURIComponent(url)}`,
+      { signal },
     ),
 }
 

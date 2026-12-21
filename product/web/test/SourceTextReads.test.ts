@@ -54,7 +54,9 @@ function collectSourceTextReads(): { counts: Map<string, number>; testFiles: num
 // 2026-12-11：笔记面板与 useReaderNotes 的文本断言各少 1（NotesPanel 3→2，useReaderNotes 1→0，
 // 笔记状态改由 `notes/reanchor` 的行为判据覆盖），总数 256→254、源文件 88→87。
 // 2026-12-14：取笔记的换书中止只有 `useReaderNotes.ts` 一处实现，登记 1 处（254→255，源文件 87→88）。
-// 136 个测试文件 / 255 处引用 / 88 个源文件。**只许缩小**：拆文件迁移断言时同步挪条目，总数不增。
+// 2026-12-18：BookModals 新增「管理弹窗跟随轮询终态」判据，ShelfPage 7→8（总数 256）。
+// 这条是行为缺失（卡在 caching）的回归锚点，先登记、等 ShelfPage 轮询抽成纯函数后转行为判据再降回来。
+// 136 个测试文件 / 256 处引用 / 88 个源文件。**只许缩小**：拆文件迁移断言时同步挪条目，总数不增。
 const BASELINE: Record<string, number> = {
   'src/app/AppHeader.tsx': 7,
   'src/app/pages.tsx': 2,
@@ -72,7 +74,7 @@ const BASELINE: Record<string, number> = {
   'src/features/bookshelf/BookInfoEditModal.tsx': 1,
   'src/features/bookshelf/BookManageModal.tsx': 1,
   'src/features/bookshelf/LibraryPage.tsx': 2,
-  'src/features/bookshelf/ShelfPage.tsx': 7,
+  'src/features/bookshelf/ShelfPage.tsx': 8,
   'src/features/explore/ExplorePage.tsx': 2,
   'src/features/reader/dialogs/BookSearchDialog.tsx': 3,
   'src/features/reader/dialogs/RefreshChaptersModal.tsx': 1,

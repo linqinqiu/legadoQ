@@ -3,6 +3,7 @@ import { api, type DebugStep } from '../../lib/api'
 import { Icon } from '../../icons'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { useFocusTrap } from '../../lib/useFocusTrap'
+import { parseSourceDebugFatal } from './sourceDebugStream'
 
 
 export interface SourceDebugModalProps {
@@ -43,6 +44,15 @@ export function SourceDebugModal({ sourceId, sourceName, onClose }: SourceDebugM
     stream.addEventListener('step', event => {
       const step = JSON.parse((event as MessageEvent).data) as DebugStep
       setSteps(previous => [...previous, step])
+    })
+    stream.addEventListener('fatal', event => {
+      const message = parseSourceDebugFatal((event as MessageEvent).data)
+      stream.close()
+      if (streamRef.current === stream) {
+        streamRef.current = null
+        setRunning(false)
+        setNote(message)
+      }
     })
     stream.addEventListener('done', () => {
       stream.close()

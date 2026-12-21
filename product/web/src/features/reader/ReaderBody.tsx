@@ -213,7 +213,7 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
   )
 
   return (
-    <section ref={refs.main} className="reader-main" onMouseUp={events.onMouseUp} onPointerDown={events.onPointerDown} onPointerUp={events.onPointerUp} onPointerCancel={events.onPointerCancel} onContextMenu={events.onContextMenu}>
+    <section ref={refs.main} className="reader-main" data-reader-scroll-root onMouseUp={events.onMouseUp} onPointerDown={events.onPointerDown} onPointerUp={events.onPointerUp} onPointerCancel={events.onPointerCancel} onContextMenu={events.onContextMenu}>
       {pageMode === 'paginate' ? (
         <div className="reader-paginated-wrap" onWheel={events.onWheel}>
           <div ref={refs.viewport} className={`reader-paginated-viewport ${pagination.isDoubleColumn ? 'is-double-column' : ''}${pagination.pageAnim === 'fade' && pagination.fading ? ' is-fading' : ''}`}>

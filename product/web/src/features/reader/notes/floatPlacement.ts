@@ -56,6 +56,6 @@ export function defaultNotesFloat(viewport: Viewport, height: number): FloatRect
 /**
  * 宽度是否够浮（桌面/平板横屏）。窄屏与分页模式下仍退回抽屉 —— 浮层在窄屏会挡住正文。
  */
-export function shouldFloatNotes(uiMode: 'v3' | 'v4', viewport: Viewport, pageMode: 'paginate' | 'scroll'): boolean {
-  return uiMode === 'v4' && viewport.width >= 960 && pageMode === 'scroll'
+export function shouldFloatNotes(uiMode: 'v3' | 'v4' | 'v5', viewport: Viewport, pageMode: 'paginate' | 'scroll'): boolean {
+  return uiMode !== 'v3' && viewport.width >= 960 && pageMode === 'scroll'
 }

@@ -106,6 +106,24 @@ test('VirtualChapterList - Tier 1: Auto-scroll viewport centering math', () => {
   assert.equal(bottomOffset, 179500)
 })
 
+test('VirtualChapterList - 带内边距的目录：居中与底部滚动距离都按真实容器高度计算', () => {
+  const offset = computeAutoScrollOffset(75, 34, 590, 121, 6, 6)
+  const rowCenter = 6 + 75 * 34 + 17
+  assert.equal(offset + 590 / 2, rowCenter, '目标行的中心必须落在视口中线')
+
+  const slice = computeVirtualSlice({
+    totalCount: 121,
+    itemHeight: 34,
+    scrollTop: 99999,
+    viewportHeight: 590,
+    paddingTop: 6,
+    paddingBottom: 6,
+  })
+  assert.equal(slice.totalHeight, 6 + 121 * 34 + 6)
+  assert.equal(slice.endIndex, 121)
+  assert.equal(slice.bottomSpacer, 0)
+})
+
 // -----------------------------------------------------------------------------
 // Tier 2: Boundary & Corner Cases
 // -----------------------------------------------------------------------------
@@ -193,37 +211,40 @@ test('VirtualChapterList - Tier 2: Negative/overscroll scrollTop & NaN defense',
 test('VirtualChapterList - Tier 2: Extreme scale benchmark (50,000 chapters)', () => {
   // 预热一轮：第一次跑付 V8 冷编译的账，直接拿它当分母会让比值假性偏小
   for (let i = 0; i < 200; i++) computeVirtualSlice({ totalCount: 50000, itemHeight: 36, scrollTop: i * 36, viewportHeight: 600, overscan: 6 })
-  const start = performance.now()
   const iterations = 1000
-  for (let i = 0; i < iterations; i++) {
-    const scrollTop = (i / iterations) * (50000 * 36 - 600)
-    const slice = computeVirtualSlice({
-      totalCount: 50000,
-      itemHeight: 36,
-      scrollTop,
-      viewportHeight: 600,
-      overscan: 6,
-    })
-    assert.ok(slice.renderedCount <= 32, `Rendered count ${slice.renderedCount} must stay bounded`)
-    assert.ok(slice.startIndex >= 0 && slice.endIndex <= 50000)
+  const run = (count: number) => {
+    for (let i = 0; i < count; i++) {
+      const scrollTop = (i / count) * (50000 * 36 - 600)
+      const slice = computeVirtualSlice({
+        totalCount: 50000,
+        itemHeight: 36,
+        scrollTop,
+        viewportHeight: 600,
+        overscan: 6,
+      })
+      assert.ok(slice.renderedCount <= 32, `Rendered count ${slice.renderedCount} must stay bounded`)
+      assert.ok(slice.startIndex >= 0 && slice.endIndex <= 50000)
+    }
   }
-  const elapsed = performance.now() - start
+  /**
+   * 各跑 3 轮取最小值：1000 次只要 ~10ms，单轮容易撞 GC/JIT/CPU 抢占，
+   * 门禁里曾量出 24.8×（9ms→225ms），而同一实现单跑是 4× 附近。最小值只滤噪声，
+   * 真出现 O(n²) 时 4× 数据仍会涨到十几倍以上，判据不松。
+   */
+  const best = (count: number) => {
+    let min = Number.POSITIVE_INFINITY
+    for (let round = 0; round < 3; round++) {
+      const start = performance.now()
+      run(count)
+      min = Math.min(min, performance.now() - start)
+    }
+    return min
+  }
+  const elapsed = best(iterations)
+  const again = best(iterations * 4)
   // 原来钉的是"1,000 次切片 < 50ms"，那测的是这台机器此刻有多闲（见 web/test/perfCriteria.ts）。
   // 换成量级判据：切片次数 4 倍，时间不许超线性涨；结构性上限（renderedCount <= 32）上面逐次在判。
-  const againStart = performance.now()
-  for (let i = 0; i < iterations * 4; i++) {
-    const scrollTop = (i / (iterations * 4)) * (50000 * 36 - 600)
-    const slice = computeVirtualSlice({
-      totalCount: 50000,
-      itemHeight: 36,
-      scrollTop,
-      viewportHeight: 600,
-      overscan: 6,
-    })
-    assert.ok(slice.renderedCount <= 32, `Rendered count ${slice.renderedCount} must stay bounded`)
-    assert.ok(slice.startIndex >= 0 && slice.endIndex <= 50000)
-  }
-  assertScalesLinearly({ name: '50,000 项虚拟切片 1,000→4,000 次', smallMs: elapsed, bigMs: performance.now() - againStart, dataFactor: 4 })
+  assertScalesLinearly({ name: '50,000 项虚拟切片 1,000→4,000 次', smallMs: elapsed, bigMs: again, dataFactor: 4 })
 })
 
 
@@ -260,12 +281,19 @@ test('目录行带 aria-current="page" 标出正在读的章（读屏能报「�
   assert.ok(activeRow?.includes('aria-current="page"'), '当前章那一行必须带 aria-current')
 })
 
-test('行高只有一个来源：TOC_ROW_HEIGHT 必须等于样式表里的 --row-h-list', () => {
+test('行高只有一个来源：兜底常量等于基础 --row-h-list，v5 通过同一变量收紧而不是另写行高', () => {
   const css = allCss()
   const declared = Number(css.match(/--row-h-list:\s*(\d+(?:\.\d+)?)px/)?.[1])
   assert.ok(declared > 0, '`--row-h-list` 得在样式表里真存在着')
   assert.equal(TOC_ROW_HEIGHT, declared,
     `虚拟化按 ${TOC_ROW_HEIGHT}px 算「第 i 行位移 = i × 行高」，样式却画 ${declared}px —— 5,000 章滚到底会差出整屏`)
+  const v5 = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'styles', 'ui-v5.css'), 'utf8')
+  assert.match(v5, /\.reader-shell-v5\s+\.reader-chapters\s*\{[^}]*--row-h-list:\s*34px/,
+    'v5 的目录行高必须继续写进 --row-h-list，虚拟列表才能读到同一个值')
+  assert.doesNotMatch(v5, /\.reader-chapter-(?:item|volume)[^{]*\{[^}]*height:\s*\d+px\s*!important/,
+    '不要再绕过 --row-h-list 用 !important 硬压行高 —— 虚拟列表会按错的高度铺垫片')
+  const component = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'features', 'reader', 'VirtualChapterList.tsx'), 'utf8')
+  assert.match(component, /getPropertyValue\('--row-h-list'\)/, '虚拟列表必须读取当前容器的真实行高变量')
 })
 
 /**

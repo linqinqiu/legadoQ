@@ -158,9 +158,11 @@ export function LibraryPage({ sources, onSourcesChanged, onOpen }: { sources: So
 
   return (
     <main className="library-page">
+      {/* 顶栏页名在窄屏隐藏；这里补一个只给读屏和窄屏语义树用的页面标题。 */}
+      <h1 className="page-a11y-title">书库</h1>
       <section className="library-hero">
         <span className="section-kicker">在线书库</span>
-        <h1>找一本书，安静地读下去。</h1>
+        <h2>找一本书，安静地读下去。</h2>
         <p>从已配置的书源搜索并继续上次阅读。</p>
         <form onSubmit={handleSearch}>
           <Icon name="search" />

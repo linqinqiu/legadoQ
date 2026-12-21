@@ -5,13 +5,14 @@
 import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
-import { readReaderUiMode } from './readerUiMode'
+import { isDesktopUi, readReaderUiMode } from './readerUiMode'
 import { fitPanelWidth, invalidateEffectivePanelWidth, planPanelEscape, readEffectivePanelWidth, resolveReaderLayout, storePanelWidth, type ReaderPanelId } from './interaction/readerPanelState'
 import { registerAppBusy, READER_BUSY_SOURCE } from '../../lib/appBusy'
 import { ContextMenuItem, showContextMenu } from '../../components/ContextMenu'
 import { matchBestChapter } from '../../components/SourceSwitchModal'
 import { Icon } from '../../icons'
 import { contentImageUrl, findFirstFullyVisibleParagraphIndex, isAtBottomBoundary, isAtTopBoundary, isInteractiveReaderTarget, isSameSiteAsset, isTapGesture, paginateWheelStep, swipeDirection, ViewportBounds } from './interaction/readerInteractions'
+import { onReaderScroll, readReaderScrollMetrics, readerContentCoordinate, readerContentTop, readerViewportCoordinate, readerViewportOffset, scrollReaderBy, scrollReaderTo } from './core/readerViewport'
 import { shouldStartReaderGesture, type ReaderGestureStart } from './interaction/readerGestures'
 import { planPointerUp } from './interaction/pointerUpPlan'
 import { planMarkingMenuDismiss, type MarkingMenuDismissReason } from './interaction/markingMenuDismissal'
@@ -41,7 +42,7 @@ import { ReaderMenuAction } from './interaction/readerMenu'
 import { IDENTITY_CONVERTER, loadScriptConverter, type ScriptConverter } from './content/scriptConvert'
 import { readableIndexTowards } from './core/session'
 import { coverDirection, planNextPage, planPrevPage } from './interaction/pageTurn'
-import { buildWindow } from './core/flow'
+import { buildWindow, normalizeEntryWindow } from './core/flow'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
 import { caretOffsetWithin, checksumText, offsetToParagraph, paragraphAnchor, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
@@ -57,6 +58,7 @@ import { usePaginationMeasurement } from './usePaginationMeasurement'
 import { useReadingLog } from './useReadingLog'
 import { useReaderNotes } from './useReaderNotes'
 import { useReaderPositionJump } from './useReaderPositionJump'
+import { resolveJumpReturnChapter } from './jumpReturn'
 import { useReaderProgress } from './useReaderProgress'
 import { useReaderAutoTurn } from './useReaderAutoTurn'
 import { useReaderTocMaintenance } from './hooks/useReaderTocMaintenance'
@@ -68,6 +70,7 @@ import { useSessionMirror } from './hooks/useSessionMirror'
 import { useReaderImages } from './hooks/useReaderImages'
 import { renderParagraphContent as renderParagraph } from './components/ReaderParagraphContent'
 import { renderContentImage, renderMangaPage, type ReaderImageBlockContext } from './components/ReaderImageBlocks'
+import { removeBookFromShelfAndDevice } from '../../lib/shelfRemoval'
 import { renderNoteHighlights } from './NoteHighlights'
 import { TtsContext } from './tts/ReaderTtsContext'
 import { useReaderTts } from './tts/useReaderTts'
@@ -170,7 +173,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const anchorSectionRef = useRef<HTMLElement | null>(null)
   // 滚动回调是长期存在的闭包，读续接窗口要经 ref（与 currentChapterUrlRef 同一手法）
   const flowTailRef = useRef<{ chapter: Chapter; content: string }[]>([])
-  flowTailRef.current = flowTail
   /**
    * 续接窗口的**前面一半**（用户 2026-10-04：「你只是在两章之间起作用了，往回怎么办」）。
    *
@@ -185,7 +187,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   const [flowHead, setFlowHead] = useState<{ chapter: Chapter; content: string }[]>([])
   const flowHeadRef = useRef<{ chapter: Chapter; content: string }[]>([])
-  flowHeadRef.current = flowHead
   /** 刚把某一章接到窗口前面：先记着是哪一章，量完 DOM 才知道它占几页、页码要后移多少。 */
   const pendingPrependRef = useRef<string | null>(null)
   /** 同一个手法：判断"只能往前顶"要读当前的那一个，不能闭包里那个早就过期的数字。 */
@@ -235,15 +236,34 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * `activeDrawer` 仍取「最上面那层」，所以所有拿它当布尔用的地方（遮罩、翻页屏蔽、
    * 划词菜单、Escape）语义不变：v3 下的行为一个字都没改。
    */
+  const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth))
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const splitReader = resolveReaderLayout(viewportWidth) === 'split'
   const [openPanels, setOpenPanels] = useState<ReaderPanelId[]>([])
   const [activeDrawerV3, setActiveDrawerV3] = useState<ReaderPanelId | null>(null)
   const readerUiMode = useMemo(() => readReaderUiMode(), [])
 
   /** v4 浮动笔记：状态放在这里而不是笔记 hook 里 —— 它只是「显示形态」，不影响笔记数据。 */
   const [notesFloatOpen, setNotesFloatOpen] = useState(false)
-  const activeDrawer = readerUiMode === 'v4'
+  const activeDrawer = isDesktopUi(readerUiMode)
     ? (openPanels[openPanels.length - 1] ?? null)
     : activeDrawerV3
+  /**
+   * v5（原型 `.toc` 那种形态）：目录不是抽屉，而是正文左边常驻的一列，首屏就展开，
+   * 用户按 `.tochead` 的收起按钮才关掉。关掉时 `activeDrawer` 为 null、第一列宽度回 0、
+   * 正文占满。所以拿 `activeDrawer` 当「有面板盖住了」用的地方都要排除「目录已停靠」，
+   * 否则翻页与划词会被自己的目录挡死。
+   */
+  const dockedToc = readerUiMode === 'v5' && splitReader && openPanels.includes('toc')
+  const overlayToc = readerUiMode === 'v5' && !splitReader && openPanels.includes('toc')
+  useEffect(() => {
+    if (readerUiMode !== 'v5') return
+    setOpenPanels(prev => (splitReader ? (prev.length > 0 ? prev : ['toc']) : prev.filter(panel => panel !== 'toc')))
+  }, [readerUiMode, splitReader])
   /**
    * v4 面板宽度：拖动中直接写 state（每帧跟手），抬手才落 localStorage；
    * Escape 回退到拖动前的宽度、不落存储。v3 不渲染手柄，这段状态也不会被用到。
@@ -253,8 +273,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 切换/关闭：v4 走栈（null 只关最上面一层），v3 落到原来的单值 state。 */
   const setActiveDrawer = useCallback(
     (next: ReaderPanelId | null | ((prev: ReaderPanelId | null) => ReaderPanelId | null)) => {
-      if (readerUiMode !== 'v4') {
+      if (!isDesktopUi(readerUiMode)) {
         setActiveDrawerV3(prev => (typeof next === 'function' ? next(prev) : next))
+        return
+      }
+      if (readerUiMode === 'v5' && !splitReader) {
+        setOpenPanels(prev => {
+          const top = prev[prev.length - 1] ?? null
+          const want = typeof next === 'function' ? next(top) : next
+          if (want === null) return []
+          if (want === top) return prev
+          return [want]
+        })
         return
       }
       setOpenPanels(prev => {
@@ -265,7 +295,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         return prev.includes(want) ? prev.filter(panel => panel !== want) : [...prev, want]
       })
     },
-    [readerUiMode],
+    [readerUiMode, splitReader],
   )
   /** 面板自己的 × 关自己那一层 —— 不能复用「关最上面一层」。 */
   const closePanel = useCallback((panel: ReaderPanelId) => {
@@ -329,6 +359,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const writeSkipLoggedRef = useRef(false)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const lastScrollYRef = useRef(0)
+  /**
+   * 比例恢复要跨过一次“短正文首帧 -> 续载后变高”的窗口。
+   * 只在滚动容量真的增长时重放；用户一旦操作立即撤销，避免把读者拽回旧位置。
+   */
+  const pendingProportionRestoreRef = useRef<{
+    ratio: number
+    chapterIndex: number
+    lastMax: number
+    lastTop: number
+    startedAt: number
+  } | null>(null)
   /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
   const pendingModePositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
   const pageStartsRef = useRef<Map<number, { chapterIndex: number; charOffset: number }>>(new Map())
@@ -459,7 +500,19 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     restoredRef.current = true
     currentRef.current = { chapter: loadedChapter, position: position ?? 0 }
-    initialPagePositionRef.current = position
+    const saved = currentBook.progress
+    const hasSavedPosition = saved != null && (
+      Number.isFinite(saved.scrollPosition)
+      || Number.isFinite(saved.charOffset)
+      || Boolean(saved.paragraphAnchor)
+      || Boolean(saved.positionChecksum)
+    )
+    /*
+      `planRestore` 对“没有存档”也返回比例 0。把这个 0 当成待恢复比例会让新书首屏
+      持续持有一次异步比例恢复；用户刚滚开后，续接章挂载又把它拉回章首，甚至提前落一条
+      进度。只有服务端确实带回位置字段时才登记首屏比例。
+    */
+    initialPagePositionRef.current = position !== null && hasSavedPosition ? position : null
   }, [currentBook.details.sourceId, currentBook.progress, setCachedChapterUrls, setChapterWordCounts, settings.scriptMode, startIndex])
 
   const {
@@ -614,12 +667,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const mangaImages = useMemo(() => mangaPageList.map(page => page.url), [mangaPageList])
   const isMangaMode = currentBook.details.sourceType === 2 && settings.mangaSinglePage && mangaImages.length > 0
   const [mangaIndex, setMangaIndex] = useState(0)
-  const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth))
-  useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
   const mangaSpread = mangaSpreadSize(settings.mangaSpread, viewportWidth)
   /** 双页时把页号吸到这一屏的第一张：翻到第 3 张也要从第 2 张开始配对，跨屏不串页。 */
   const mangaStart = mangaSpreadStart(Math.min(mangaIndex, Math.max(0, mangaImages.length - 1)), mangaSpread)
@@ -761,7 +808,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       return
     }
     const url = chapter?.url ?? ''
-    if (mangaRestoredRef.current === url || !mangaImages.length) return
+    if (!isCurrentChapterLoaded || mangaRestoredRef.current === url || !mangaImages.length) return
+    const pending = pendingNoteJumpRef.current
+    if (pending && currentBook.chapters[pending.chapterIndex]?.url === url) {
+      mangaRestoredRef.current = url
+      return
+    }
     mangaRestoredRef.current = url
     const target = mangaTargetRef.current
     mangaTargetRef.current = null
@@ -773,7 +825,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       return
     }
     setMangaIndex(0)
-  }, [chapter?.url, chapter?.index, isMangaMode, mangaImages.length, mangaPageList, paragraphStarts, currentBook.progress])
+  }, [chapter?.url, chapter?.index, currentBook.chapters, currentBook.progress, isCurrentChapterLoaded, isMangaMode, mangaImages.length, mangaPageList, paragraphStarts])
   /** 本书正文检索弹窗（搜索本书 feature，只在已缓存章节正文里找）。 */
   const [bookSearchOpen, setBookSearchOpen] = useState(false)
   /** 段评浮层（只读详情层，第三阶段第一刀）。地址取当前章节，选中文字只是入口。 */
@@ -813,9 +865,23 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 窗口里现在挂着哪些章 —— 顺序必须和 DOM 里 `.reader-page-chapter` 的顺序一致，
    * 因为量出来的 `pageSpansRef` 是按 DOM 排的。前面接的章、锚点、后面续的章三段拼成一条。
    */
+  const visibleFlowWindow = useMemo(() => normalizeEntryWindow(
+    { head: flowHead, current: chapter, tail: flowTail },
+    {
+      entryOf: item => item.chapter,
+      indexOf: item => item.index,
+      keyOf: item => item.url,
+    },
+  ), [chapter, flowHead, flowTail])
+  // 滚动推进、回接和翻页补偿都按 DOM 中的可见窗口取章。原始 head/tail 在换锚点
+  // 的过渡帧里可能仍含重复或倒序项，直接按它算下标会把推进落到错误章节。
+  flowHeadRef.current = visibleFlowWindow.head
+  flowTailRef.current = visibleFlowWindow.tail
   const windowChapters = useMemo(() => buildWindow({
-    head: flowHead.map(item => item.chapter), current: chapter, tail: flowTail.map(item => item.chapter),
-  }), [chapter, flowHead, flowTail])
+    head: visibleFlowWindow.head.map(item => item.chapter),
+    current: visibleFlowWindow.current,
+    tail: visibleFlowWindow.tail.map(item => item.chapter),
+  }), [visibleFlowWindow])
   const windowChaptersRef = useRef<Chapter[]>(windowChapters)
   windowChaptersRef.current = windowChapters
   /**
@@ -874,7 +940,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (!els.length) return null
     const viewport = settings.pageMode === 'paginate'
       ? viewportRef.current?.getBoundingClientRect()
-      : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
+      : (() => {
+          const metrics = readReaderScrollMetrics(readerMainRef.current)
+          const root = metrics.root
+          const bounds = root?.getBoundingClientRect()
+          return {
+            top: bounds?.top ?? metrics.rootTop,
+            bottom: bounds?.bottom ?? metrics.rootTop + metrics.viewport,
+            left: bounds?.left ?? 0,
+            right: bounds?.right ?? window.innerWidth,
+          }
+        })()
     if (!viewport) return null
     const rects = els.map(el => {
       const r = el.getBoundingClientRect()
@@ -916,7 +992,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   const readViewportPosition = useCallback((): (LogicalPosition & { chapterIndex: number }) | null => {
     const meta = logicalMetaRef.current
-    if (!meta.starts.length || !meta.checksum || isMangaMode) return null
+    if (!meta.starts.length || !meta.checksum) return null
+    if (isMangaMode) {
+      if (!isCurrentChapterLoaded || !chapter) return null
+      const page = mangaRef.current.pages[mangaRef.current.start]
+      if (!page) return null
+      return {
+        chapterIndex,
+        charOffset: meta.starts[page.paragraph] ?? 0,
+        paragraphAnchor: paragraphAnchor(page.paragraph),
+        positionChecksum: meta.checksum,
+      }
+    }
     const scope = settings.pageMode === 'paginate'
       ? bodyRef.current
       : document.querySelector<HTMLElement>('.reading-content')
@@ -924,7 +1011,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const viewport: { top: number; bottom: number; left: number; right: number } =
       settings.pageMode === 'paginate'
         ? (viewportRef.current?.getBoundingClientRect() ?? { top: 0, bottom: 0, left: 0, right: 0 })
-        : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
+        : (() => {
+            const metrics = readReaderScrollMetrics(readerMainRef.current)
+            const bounds = metrics.root?.getBoundingClientRect()
+            return {
+              top: bounds?.top ?? metrics.rootTop,
+              bottom: bounds?.bottom ?? metrics.rootTop + metrics.viewport,
+              left: bounds?.left ?? 0,
+              right: bounds?.right ?? window.innerWidth,
+            }
+          })()
     const sections = Array.from(scope.querySelectorAll<HTMLElement>('section[data-chapter-index]'))
     const boxes: ParagraphBox[] = []
     for (const section of sections) {
@@ -940,13 +1036,55 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     const anchorBox = findViewportAnchor(boxes, viewport, settings.pageMode)
     if (!anchorBox) return null
+    const section = sections.find(node => Number(node.dataset.chapterIndex ?? -1) === anchorBox.chapterIndex)
+    const target = section?.querySelector<HTMLElement>(
+      `[data-paragraph-index="${anchorBox.paragraphIndex}"]`,
+    )
+    /*
+      分页正文里一个段落可能从上一页的末栏继续到当前页。元素的整体矩形仍与当前页相交，
+      但矩形左/上边界可能落在上一页；若把锚点记成这个段落的段首，改字号或宽度后就会
+      落回上一页。取当前页内这段文字的可视起点，才能把页内字符位置一起保留下来。
+    */
+    const within = target && settings.pageMode === 'paginate' && settings.scriptMode === 'off'
+      ? (() => {
+          const rect = target.getBoundingClientRect()
+          return caretOffsetWithin(
+            target,
+            Math.max(rect.left, viewport.left) + 2,
+            Math.max(rect.top, viewport.top) + 2,
+          ) ?? 0
+        })()
+      : 0
     return {
       chapterIndex: anchorBox.chapterIndex,
-      charOffset: meta.starts[anchorBox.paragraphIndex] ?? 0,
+      charOffset: (meta.starts[anchorBox.paragraphIndex] ?? 0) + within,
       paragraphAnchor: paragraphAnchor(anchorBox.paragraphIndex),
       positionChecksum: meta.checksum,
     }
-  }, [settings.pageMode, isMangaMode])
+  }, [chapter, chapterIndex, isCurrentChapterLoaded, isMangaMode, settings.pageMode, settings.scriptMode])
+
+  /**
+   * 分页页首的字符位置必须在**这一页可见时**采样。
+   *
+   * `usePaginationMeasurement` 需要在一次排版里生成所有页的首段，但多栏正文的
+   * 离屏页坐标落在视口之外，`caretRangeFromPoint` 对那里返回 null，只能退化成
+   * 段落首字符；窗口一缩，旧页锚点就会提前几段。每次真实翻页后从可见页重采一次，
+   * 覆盖该页的退化值。等过渡结束再采，避免读到还在移动的上一页。
+   */
+  useLayoutEffect(() => {
+    if (settings.pageMode !== 'paginate' || loading || !content || isMangaMode) return
+    const sample = () => {
+      const position = readViewportPosition()
+      if (!position) return
+      pageStartsRef.current.set(pageIndexRef.current, {
+        chapterIndex: position.chapterIndex,
+        charOffset: position.charOffset,
+      })
+    }
+    sample()
+    const timer = window.setTimeout(sample, 320)
+    return () => window.clearTimeout(timer)
+  }, [content, isMangaMode, loading, pageIndex, readViewportPosition, settings.pageMode])
 
   /**
    * 把逻辑位置滚回视口，返回**落点等级**而不是布尔：
@@ -961,9 +1099,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const scope = document.querySelector<HTMLElement>('.reading-content')
     const section = scope?.querySelector<HTMLElement>(`[data-chapter-index="${position.chapterIndex}"]`)
     if (!section) return 'none'
-    const gradeOf = (el: HTMLElement): ScrollLanding => {
-      const rect = el.getBoundingClientRect()
-      return gradeScrollLanding({ top: rect.top, height: rect.height }, window.innerHeight)
+    const gradeOf = (el: HTMLElement, within = 0): ScrollLanding => {
+      const rect = textOffsetRect(el, within) ?? el.getBoundingClientRect()
+      const metrics = readReaderScrollMetrics(readerMainRef.current)
+      return gradeScrollLanding(
+        { top: readerViewportCoordinate(rect.top, readerMainRef.current), height: rect.height },
+        metrics.viewport,
+      )
     }
     // 段落标识优先：`charOffset` 只在内容校验对得上时才有意义，而段号是分页与滚动共用的坐标
     // （`paragraphStarts` 只由本章正文算出，两种模式同一份）。
@@ -971,9 +1113,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (anchored) {
       const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)
       if (el) {
-        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 8)
+        const top = Math.max(0, readerContentTop(el, readerMainRef.current) - 8)
         lastScrollYRef.current = top
-        window.scrollTo({ top, behavior: 'auto' })
+        scrollReaderTo(top, 'auto', readerMainRef.current)
         return gradeOf(el)
       }
     }
@@ -986,11 +1128,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       const before = els.filter(el => Number(el.dataset.paragraphIndex ?? 0) <= index)
       target = before[before.length - 1] ?? els[0]
     }
-    const rect = textOffsetRect(target, within) ?? target.getBoundingClientRect()
-    const top = Math.max(0, rect.top + window.scrollY - 8)
+    const charRect = textOffsetRect(target, within)
+    const top = Math.max(0, readerContentCoordinate(
+      charRect?.top ?? target.getBoundingClientRect().top,
+      readerMainRef.current,
+    ) - 8)
     lastScrollYRef.current = top
-    window.scrollTo({ top, behavior: 'auto' })
-    return gradeOf(target)
+    scrollReaderTo(top, 'auto', readerMainRef.current)
+    return gradeOf(target, within)
   }, [])
 
 
@@ -1059,6 +1204,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     pendingModePositionRef,
     initialLogicalPositionRef,
     logicalMetaRef,
+    readerMainRef,
     readViewportPosition,
     scrollToLogicalPosition,
     setTailTarget,
@@ -1085,6 +1231,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     loading,
     isMangaMode,
     content,
+    readerMainRef,
     readViewportPosition,
     scrollToLogicalPosition,
   })
@@ -1268,7 +1415,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       ? (settings.pageMode === 'paginate' ? 'first' : null)
       : targetPage
     // 漫画同一条规矩：主动换章从章首开始，往回翻跨章落到上一章末屏（原来一律回到第一张）。
-    if (isMangaMode) mangaTargetRef.current = targetPage === 'last' ? 'last' : 'first'
+    if (isMangaMode) {
+      const pending = pendingNoteJumpRef.current
+      const pendingThisChapter = pending
+        && currentBook.chapters[pending.chapterIndex]?.url === currentBook.chapters[nextIndex]?.url
+      mangaTargetRef.current = pendingThisChapter ? null : targetPage === 'last' ? 'last' : 'first'
+    }
     // 既不清 content 也不清 loadedChapterUrl：这两个值成对描述"屏幕上挂的是哪一章"。
     // 历史上这里两者都清，是为了杜绝切章瞬间朗读误读上一章旧正文（AGENTS.md 的跨章竞态守卫）——
     // 那个目的现在由 ttsParagraphs 承担（过渡期间给朗读管线空数组），视觉侧不必跟着挖空。
@@ -1291,7 +1443,15 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   changeChapterRef.current = changeChapter
 
   // 笔记/搜索命中跳转的导航原语收进 useReaderPositionJump（与渲染解耦，降低本组件体量）。
-  const { jumpToNote, jumpToSearchHit } = useReaderPositionJump({
+  const {
+    jumpToNote,
+    jumpToSearchHit,
+    jumpReturn,
+    rememberCurrentPosition,
+    jumpToReturnPosition,
+    dismissJumpReturn,
+  } = useReaderPositionJump({
+    bookUrl: currentBook.bookUrl,
     chapters: currentBook.chapters,
     chapterIndex,
     chapter: chapter ?? null,
@@ -1313,7 +1473,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     bodyRef,
     logicalMetaRef,
     setPageIndex,
+    readViewportPosition,
+    isMangaMode,
+    mangaPageList,
+    setMangaIndex,
   })
+  const jumpReturnChapterIndex = jumpReturn
+    ? resolveJumpReturnChapter(jumpReturn, currentBook.chapters)
+    : null
+  const jumpReturnChapterTitle = jumpReturnChapterIndex === null
+    ? ''
+    : currentBook.chapters[jumpReturnChapterIndex]?.title ?? ''
 
   /**
    * legacy 顶栏的「上一章 / 下一章」：沿用旧底栏进度行那套动作（先落进度、再切章），
@@ -1343,8 +1513,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (chapterIndex >= currentBook.chapters.length - 1) return
       // 连续流里"下一章"本来就挂在下面，跨章由滚动回调顶窗口；这里再翻一次就是重复跳章
       if (flowTailRef.current.length > 0) return
-      const doc = document.documentElement
-      if (doc.scrollHeight - (window.scrollY + window.innerHeight) > 4) return
+      if (readReaderScrollMetrics(readerMainRef.current).remaining > 4) return
       const now = Date.now()
       if (now - autoNextAtRef.current < 1200) return
       autoNextAtRef.current = now
@@ -1358,9 +1527,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     try {
       if (inShelf) {
         if (!confirm(`移出“${bookName}”将清除书架、阅读进度、笔记与书签和缓存封面，确定继续吗？`)) return
-        await api.removeFromBookshelf(currentBook.details.sourceId, currentBook.bookUrl)
+        const result = await removeBookFromShelfAndDevice(currentBook.details.sourceId, currentBook.bookUrl)
         setInShelf(false)
-        toast.info(`《${bookName}》已移出书架`)
+        if (result.offlineFailures.length > 0) {
+          toast.warning(`《${bookName}》已移出书架，但浏览器离线正文未清理`)
+        } else {
+          toast.info(`《${bookName}》已移出书架`)
+        }
         return
       }
       const fallbackCover = currentBook.details.coverUrl || currentBook.details.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
@@ -1552,7 +1725,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (!cancelled) setFlowTail(filled)
     })()
     return () => { cancelled = true }
-  }, [settings.pageMode, chapterIndex, chapter?.url, content, loadedChapterUrl, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, fetchContent, tailTarget])
+  }, [settings.pageMode, chapterIndex, chapter?.url, content, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, fetchContent, tailTarget])
 
   // Scroll mode layout effect to restore position or jump to start/end
   useLayoutEffect(() => {
@@ -1565,9 +1738,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       pendingKeepRef.current = null
       const first = document.querySelector<HTMLElement>('.reading-content .reader-flow-chapter')
       if (first) {
-        const next = holdScroll(window.scrollY, first.getBoundingClientRect().top, keep)
+        const metrics = readReaderScrollMetrics(readerMainRef.current)
+        const next = holdScroll(metrics.top, readerViewportOffset(first, readerMainRef.current), keep)
         lastScrollYRef.current = next
-        window.scrollTo({ top: next, behavior: 'auto' })
+        scrollReaderTo(next, 'auto', readerMainRef.current)
       }
       return
     }
@@ -1582,6 +1756,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const initialLogical = rawLogical && Number.isInteger(anchorIndex) && logicalMetaRef.current.starts[anchorIndex] != null
       ? { ...rawLogical, charOffset: logicalMetaRef.current.starts[anchorIndex] }
       : rawLogical
+    const pendingMode = pendingModePositionRef.current
+    /*
+      续接章挂上后本 effect 会再跑一次。首屏恢复的 ref 已经消费完时若继续落进
+      “没有位置”分支并记录 none，会把刚才真实的 exact 观测覆盖掉；同时也会让后续
+      flowTail 更新反复执行没有工作的恢复。只有确实还有待消费的落点才继续。
+    */
+    if (!targetMode && initialPos === null && !rawLogical && !pendingMode && !pendingProportionRestoreRef.current) return
     /*
       分块章节的首屏恢复：目标段还在后面没挂出来时，先补块再交给 pending 的 effect 精确滚 ——
       直接按 fraction 兜底会落到估出来的高度上，差得远。
@@ -1600,23 +1781,46 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     initialPagePositionRef.current = null
     initialLogicalPositionRef.current = null
 
+    const restoreChapterIndex = currentRef.current?.chapter.index ?? chapterIndex
+    const pendingProportion = pendingProportionRestoreRef.current
+    if (pendingProportion && pendingProportion.chapterIndex !== restoreChapterIndex) {
+      pendingProportionRestoreRef.current = null
+    }
+    if (!targetMode && initialPos !== null && !pendingProportionRestoreRef.current) {
+      pendingProportionRestoreRef.current = {
+        ratio: Math.min(1, Math.max(0, initialPos)),
+        chapterIndex: restoreChapterIndex,
+        lastMax: -1,
+        lastTop: 0,
+        startedAt: performance.now(),
+      }
+    }
+
     // 从分页切过来时，「切模式落点」优先于进度存档：存档被 1.2s 节流落在上一页，
     // 用它会把滚动位置拉回页首的前一段。
-    const pendingMode = pendingModePositionRef.current
     // 「恢复完成」不等于「最后一笔位置定了」：这一拍之后还有一次 120ms 的校正。
     // 真实用户输入要能立刻作废它 —— 用户滚轮/触摸/按键/翻页之后，旧恢复不许再把位置拽回去。
     // 布局重排也会改 scrollY，但不派发这些事件，所以不会误取消正当的校正。
     let correctionTimer: number | null = null
+    let proportionTimer: number | null = null
     const dropCorrection = () => {
       if (correctionTimer !== null) {
         window.clearTimeout(correctionTimer)
         correctionTimer = null
       }
+      if (proportionTimer !== null) {
+        window.clearTimeout(proportionTimer)
+        proportionTimer = null
+      }
     }
-    window.addEventListener('wheel', dropCorrection, { passive: true })
-    window.addEventListener('touchstart', dropCorrection, { passive: true })
-    window.addEventListener('pointerdown', dropCorrection, { passive: true })
-    window.addEventListener('keydown', dropCorrection)
+    const cancelRestore = () => {
+      dropCorrection()
+      pendingProportionRestoreRef.current = null
+    }
+    window.addEventListener('wheel', cancelRestore, { passive: true })
+    window.addEventListener('touchstart', cancelRestore, { passive: true })
+    window.addEventListener('pointerdown', cancelRestore, { passive: true })
+    window.addEventListener('keydown', cancelRestore)
     const scrollToTarget = () => {
       const startedAt = performance.now()
       let last: ScrollLanding = 'none'
@@ -1626,7 +1830,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         console.info('reader-restore ' + JSON.stringify({
           grade,
           chapterIndex: currentRef.current?.chapter.index ?? null,
-          top: Math.round(window.scrollY),
+          top: Math.round(readReaderScrollMetrics(readerMainRef.current).top),
           ms: Math.round(performance.now() - startedAt),
         }))
       }
@@ -1649,28 +1853,69 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       // 否则「节点存在」会挡掉比例兜底 —— 审计 AUD-05 / F14。
       if (!targetMode && pendingMode && land(pendingMode) === 'exact') {
         pendingModePositionRef.current = null
+        pendingProportionRestoreRef.current = null
         report('exact')
         return
       }
       if (!targetMode && initialLogical && positionMatches(initialLogical, contentMeta.identity, positionChecksum)
         && land(initialLogical) === 'exact') {
+        pendingProportionRestoreRef.current = null
         report('exact')
         return
       }
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+      const metrics = readReaderScrollMetrics(readerMainRef.current)
+      const maxScroll = metrics.max
+      const proportion = pendingProportionRestoreRef.current
       let targetScroll = 0
       if (targetMode === 'last') {
         targetScroll = maxScroll
       } else if (targetMode === 'first') {
         targetScroll = 0
-      } else if (initialPos !== null) {
-        targetScroll = Math.round(maxScroll * initialPos)
+      } else if (proportion) {
+        /*
+          scrollPosition 的分母一直是「锚点章自己的可滚高度」，不是整条续接窗口。
+          把下一章也算进去会让同一存档随着预载进度越读越靠后。
+        */
+        const anchor = document.querySelector<HTMLElement>(
+          `.reading-content .reader-flow-chapter[data-chapter-index="${proportion.chapterIndex}"]`,
+        )
+        const anchorTop = anchor ? Math.max(0, readerContentTop(anchor, readerMainRef.current)) : 0
+        const chapterMax = anchor
+          ? Math.max(0, anchor.offsetHeight - metrics.viewport)
+          : maxScroll
+        targetScroll = Math.min(maxScroll, Math.max(0, anchorTop + Math.round(chapterMax * proportion.ratio)))
       } else {
         report(last)
         return
       }
       lastScrollYRef.current = targetScroll
-      window.scrollTo({ top: targetScroll, behavior: 'auto' })
+      scrollReaderTo(targetScroll, 'auto', readerMainRef.current)
+      if (proportion) {
+        const anchor = document.querySelector<HTMLElement>(
+          `.reading-content .reader-flow-chapter[data-chapter-index="${proportion.chapterIndex}"]`,
+        )
+        proportion.lastMax = anchor ? Math.max(0, anchor.offsetHeight - metrics.viewport) : maxScroll
+        proportion.lastTop = anchor ? Math.max(0, readerContentTop(anchor, readerMainRef.current)) : 0
+        if (proportionTimer !== null) window.clearTimeout(proportionTimer)
+        // 续载通常在同一两拍内完成；给最后的容量变化留出稳定窗口，再解除跟踪。
+        proportionTimer = window.setTimeout(() => {
+          proportionTimer = null
+          const current = pendingProportionRestoreRef.current
+          const anchor = current && document.querySelector<HTMLElement>(
+            `.reading-content .reader-flow-chapter[data-chapter-index="${current.chapterIndex}"]`,
+          )
+          const currentMax = current && anchor
+            ? Math.max(0, anchor.offsetHeight - readReaderScrollMetrics(readerMainRef.current).viewport)
+            : -1
+          const currentTop = current && anchor
+            ? Math.max(0, readerContentTop(anchor, readerMainRef.current))
+            : -1
+          if (current && Math.abs(currentMax - current.lastMax) <= 1
+            && Math.abs(currentTop - current.lastTop) <= 1) {
+            pendingProportionRestoreRef.current = null
+          }
+        }, 1200)
+      }
       report('proportion')
     }
 
@@ -1680,12 +1925,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       window.cancelAnimationFrame(rafId)
       // 卸载/换章/重排时待执行的校正必须一起撤掉：120ms 后它还会去动滚动位置。
       dropCorrection()
-      window.removeEventListener('wheel', dropCorrection)
-      window.removeEventListener('touchstart', dropCorrection)
-      window.removeEventListener('pointerdown', dropCorrection)
-      window.removeEventListener('keydown', dropCorrection)
+      window.removeEventListener('wheel', cancelRestore)
+      window.removeEventListener('touchstart', cancelRestore)
+      window.removeEventListener('pointerdown', cancelRestore)
+      window.removeEventListener('keydown', cancelRestore)
     }
-  }, [content, loading, positionChecksum, scrollToLogicalPosition, settings.pageMode])
+  }, [content, chapterIndex, flowTail, loading, positionChecksum, scrollToLogicalPosition, settings.pageMode])
 
   /**
    * 分页模式的跨章也是"顶窗口"（用户 2026-10-02：「竖版做好了，横板还是跳转」）。
@@ -1752,6 +1997,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 自定义字体与内置字体一样改字宽/行高：2026-12-08 之前它不在依赖里，换字体不重量，
     // 页数过期、排版锚点也没人消费（useTypographyAnchor 的签名里已经含它）。
     settings.customFont,
+    // 首次测量可能先发现 columnWidth 还是初始值。hook 更新栏宽后返回；这次依赖变化
+    // 负责在新宽度真正写入 DOM 后再测一遍，并消费拖窗锚点。
+    columnWidth,
     measurePagination,
   ])
 
@@ -1901,7 +2149,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         rafId = null
         const current = currentRef.current
         if (!current) return
-        const currentY = window.scrollY
+        const metrics = readReaderScrollMetrics(readerMainRef.current)
+        const currentY = metrics.top
         const scrollDelta = currentY - lastScrollYRef.current
         if (currentY > 72 && scrollDelta > 12) {
           setToolbarsVisible(false)
@@ -1909,14 +2158,14 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           setToolbarsVisible(true)
         }
         lastScrollYRef.current = currentY
-        const scrollHeight = document.documentElement.scrollHeight
-        const clientHeight = window.innerHeight
+        const scrollHeight = metrics.height
+        const clientHeight = metrics.viewport
         if (settings.pageMode === 'scroll') {
           // 进度仍然按"这一章读了多少"算（契约不变，分母从整篇换成锚点那一节），
           // 顺便判断该不该把窗口往前顶一格 —— 顶格是摘掉顶部那些章 + 补偿滚动，不是 scrollTo。
           const nodes = [...document.querySelectorAll<HTMLElement>('.reading-content .reader-flow-chapter')]
           if (nodes.length > 0) {
-            const boxes = nodes.map(node => ({ top: currentY + node.getBoundingClientRect().top, height: node.offsetHeight }))
+            const boxes = nodes.map(node => ({ top: readerContentTop(node, readerMainRef.current), height: node.offsetHeight }))
             current.position = clampScrollPosition(sectionProgress(boxes[0], currentY, clientHeight))
             // 一帧之内可能跨过多章（拖滚动条、程序化跳转），所以是一次顶过去若干节而不是逐节数。
             const advance = nodes.length > 1 ? flowAdvance(boxes, currentY) : null
@@ -1945,9 +2194,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         scheduleProgress()
       })
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    const unsubscribe = onReaderScroll(onScroll, readerMainRef.current)
     return () => {
-      window.removeEventListener('scroll', onScroll)
+      unsubscribe()
       if (rafId !== null) window.cancelAnimationFrame(rafId)
     }
   }, [persist, scheduleProgress, preloadNextChapter, preloadPrevChapter, settings.pageMode, currentBook.chapters])
@@ -2129,11 +2378,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         }
         const section = anchorSectionRef.current
         if (!section) return
-        const top = window.scrollY + section.getBoundingClientRect().top
-        window.scrollTo({
-          top: Math.max(0, end ? top + section.offsetHeight - window.innerHeight + 24 : top - 24),
-          behavior: 'smooth',
-        })
+        const metrics = readReaderScrollMetrics(readerMainRef.current)
+        const top = readerContentTop(section, readerMainRef.current)
+        scrollReaderTo(Math.max(0, end ? top + section.offsetHeight - metrics.viewport + 24 : top - 24), 'smooth', readerMainRef.current)
       }
       // 名字别叫 stepFontSize：那是纯函数的 import 名，遮蔽它会变成自递归。
       const bumpFontSize = (delta: number) => onSettingsChange({
@@ -2154,14 +2401,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         case 'page-up':
           event.preventDefault()
           if (settings.pageMode === 'paginate' || isMangaMode) goPrevPage()
-          else if (isAtTopBoundary(window.scrollY)) changeChapter(chapterIndex - 1, 'last')
-          else window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' })
+          else if (isAtTopBoundary(readReaderScrollMetrics(readerMainRef.current).top)) changeChapter(chapterIndex - 1, 'last')
+          else scrollReaderBy(-readReaderScrollMetrics(readerMainRef.current).viewport * 0.85, 'smooth', readerMainRef.current)
           break
         case 'page-down':
           event.preventDefault()
           if (settings.pageMode === 'paginate' || isMangaMode) goNextPage()
-          else if (isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight)) changeChapter(chapterIndex + 1, 'first')
-          else window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
+          else {
+            const metrics = readReaderScrollMetrics(readerMainRef.current)
+            if (isAtBottomBoundary(metrics.top, metrics.height, metrics.viewport)) changeChapter(chapterIndex + 1, 'first')
+            else scrollReaderBy(metrics.viewport * 0.85, 'smooth', readerMainRef.current)
+          }
           break
         case 'chapter-prev':
           event.preventDefault()
@@ -2279,7 +2529,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   /** 手柄按下：只有 v4 分栏才允许拖；窄窗单列时 CSS 已隐藏手柄，这里再兜一道。 */
   const onPanelResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (readerUiMode !== 'v4' || resolveReaderLayout(window.innerWidth) !== 'split') return
+    if (!isDesktopUi(readerUiMode) || resolveReaderLayout(window.innerWidth) !== 'split') return
     event.preventDefault()
     setPanelDrag({ startX: event.clientX, startWidth: panelWidth })
   }
@@ -2321,19 +2571,20 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 格子表在 `settings.tapZones`，出厂那张与改动前逐字一致；这里只负责"动作 → 行为"。
    */
   const runTapAction = useCallback((action: TapAction) => {
+    const metrics = readReaderScrollMetrics(readerMainRef.current)
     const intent = tapIntent(action, {
       // 漫画即使开着「连续滚动」也是按屏翻 —— 一屏只有一张图，滚不动，点两侧该翻页而不是滚。
       paginate: settings.pageMode === 'paginate' || isMangaMode,
-      atTop: isAtTopBoundary(window.scrollY),
-      atBottom: isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight),
+      atTop: isAtTopBoundary(metrics.top),
+      atBottom: isAtBottomBoundary(metrics.top, metrics.height, metrics.viewport),
     })
     switch (intent) {
       case 'page-prev': goPrevPage(); return
       case 'page-next': goNextPage(); return
       case 'chapter-prev': changeChapter(chapterIndex - 1, 'last'); return
       case 'chapter-next': changeChapter(chapterIndex + 1, 'first'); return
-      case 'scroll-prev': window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' }); return
-      case 'scroll-next': window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' }); return
+      case 'scroll-prev': scrollReaderBy(-metrics.viewport * 0.85, 'smooth', readerMainRef.current); return
+      case 'scroll-next': scrollReaderBy(metrics.viewport * 0.85, 'smooth', readerMainRef.current); return
       case 'drawer-toc': setActiveDrawer(drawer => (drawer === 'toc' ? null : 'toc')); return
       case 'drawer-settings': setActiveDrawer(drawer => (drawer === 'settings' ? null : 'settings')); return
       case 'toggle-toolbars': setToolbarsVisible(visible => !visible); return
@@ -2401,7 +2652,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 等于没有这个功能。
    */
   const onBodyContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
-    if (settings.pageMode === 'paginate' && activeDrawer) return
+    if (settings.pageMode === 'paginate' && activeDrawer && !dockedToc) return
     const selectedText = (window.getSelection()?.toString() ?? '').trim()
     const built = selectedText ? notesApi.buildSelectionDraft() : null
     const draft = built?.draft ?? null
@@ -2452,7 +2703,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }
 
   const onWheelPaginate = (event: React.WheelEvent) => {
-    if (settings.pageMode !== 'paginate' || activeDrawer) return
+    if (settings.pageMode !== 'paginate' || (activeDrawer && !dockedToc)) return
     const { action, rest } = paginateWheelStep(event.deltaX, event.deltaY, event.deltaMode, wheelAccumRef.current)
     if (action === null) {
       // 还没攒够一格：继续攒，但停手 500ms 就把零头丢掉，免得下次一上手被旧累计量带翻一页。
@@ -2497,12 +2748,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   return (
     <TtsContext.Provider value={ttsCtx}>
-  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''} ${readerUiMode === 'v4' ? 'reader-desktop' : ''}`} data-session-index={sessionMirror.currentIndex} data-reader-ui={readerUiMode} data-reader-density={readerDensity} data-reader-material={readerMaterial} data-note-style={settings.highlightStyle} style={readerStyle}>
+  <main className={`reader-workspace ${themeClassNames(settings).join(' ')} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${activeDrawer ? 'drawer-open' : ''} ${isDesktopUi(readerUiMode) ? 'reader-desktop' : ''} ${readerUiMode === 'v5' ? 'reader-shell-v5' : ''} ${dockedToc ? 'is-toc-docked' : ''} ${overlayToc ? 'is-toc-overlay' : ''}`} data-session-index={sessionMirror.currentIndex} data-reader-ui={readerUiMode} data-reader-density={readerDensity} data-reader-material={readerMaterial} data-note-style={settings.highlightStyle} style={readerStyle}>
     <ReaderChrome
       uiV2={uiV2}
       readerUiMode={readerUiMode}
       activeDrawer={activeDrawer}
-      openPanels={readerUiMode === 'v4' ? openPanels : undefined}
+      openPanels={isDesktopUi(readerUiMode) ? openPanels : undefined}
       onClosePanel={closePanel}
       onCloseAllPanels={closeAllPanels}
       panelResizing={panelDrag !== null}
@@ -2540,7 +2791,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onToggleTts: toggleTts,
         onBookSearch: () => setBookSearchOpen(true),
         onToggleNotes: () => {
-        if (readerUiMode === 'v4' && shouldFloatNotes('v4', { width: window.innerWidth, height: window.innerHeight }, settings.pageMode)) {
+        if (isDesktopUi(readerUiMode) && shouldFloatNotes(readerUiMode, { width: window.innerWidth, height: window.innerHeight }, settings.pageMode)) {
           setNotesFloatOpen(open => !open)
           return
         }
@@ -2550,7 +2801,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onToggleBookmark: () => void toggleBookmark(),
         onPrevChapter: goPrevChapter,
         onNextChapter: goNextChapter,
-        onSelectChapter: index => { changeChapter(index); setActiveDrawer(null) },
+        onSelectChapter: index => {
+          const targetIndex = readableIndexTowards(currentBook.chapters, chapterIndex, index)
+          if (
+            targetIndex >= 0
+            && targetIndex < currentBook.chapters.length
+            && targetIndex !== chapterIndex
+          ) {
+            rememberCurrentPosition({ chapterIndex: targetIndex, charOffset: 0 })
+          }
+          changeChapter(index)
+          if (!dockedToc) setActiveDrawer(null)
+        },
         onCloseDrawer: () => setActiveDrawer(null),
         onBackToToc: () => notesApi.setNotesPanel(false),
         onOpenSourceSwitch: () => { setActiveDrawer(null); setShowSourceSwitch(true) },
@@ -2582,7 +2844,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       refs={{ main: readerMainRef, viewport: viewportRef, body: bodyRef, anchor: anchorSectionRef, sentinel: chunkSentinelRef }}
       events={{
         // 抽屉盖着正文时不弹划词快捷条：菜单会浮在抽屉上面，用户还没看见正文就先看见菜单。
-        onMouseUp: () => { if (canOpenMarkingMenu({ activeDrawer, loading })) notesApi.onReaderMouseUp() },
+        onMouseUp: () => { if (canOpenMarkingMenu({ activeDrawer: dockedToc ? null : activeDrawer, loading })) notesApi.onReaderMouseUp() },
         onPointerDown, onPointerUp, onPointerCancel, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu,
       }}
       pagination={{
@@ -2595,7 +2857,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       }}
       content={{
         chapter, chapterIndex, totalChapters: currentBook.chapters.length,
-        head: flowHead, tail: flowTail, pageFillers,
+        head: visibleFlowWindow.head, tail: visibleFlowWindow.tail, pageFillers,
         shownTitle: shownChapterTitle ?? '', incomingTitle: incomingChapterTitle,
         stale: isStaleContent, loading, hasContent: !!content,
         chapterLoaded: loadedChapterUrl === chapter?.url,
@@ -2616,11 +2878,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         onExit: onClose,
       }}
     >
-      {readerUiMode === 'v4' && notesFloatOpen && (
+      {isDesktopUi(readerUiMode) && notesFloatOpen && (
         <NotesFloat
           notes={notesApi.notes}
           onJump={jumpToNote}
           meta={{ bookName, author: currentBook.details.author ?? '', sourceId: currentBook.details.sourceId }}
+          onBookmarkHere={() => void toggleBookmark()}
           onClose={() => setNotesFloatOpen(false)}
         />
       )}
@@ -2631,6 +2894,36 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         </button>
       </div>}
       {boundaryMessage && <p className="reader-boundary-message" role="status">{boundaryMessage}</p>}
+      {jumpReturn && (
+        <div
+          className={`reader-return-position${settings.pageMode === 'paginate' ? ' is-paginated' : ''}`}
+          role="group"
+          aria-label="跳转前的阅读位置"
+          data-testid="reader-return-position"
+        >
+          <button
+            type="button"
+            className="reader-return-position-main"
+            aria-label="返回跳转前的阅读位置"
+            onClick={jumpToReturnPosition}
+          >
+            <Icon name="arrowLeft" width={16} height={16} />
+            <span>返回原处</span>
+            {jumpReturnChapterTitle && (
+              <span className="reader-return-position-title">{jumpReturnChapterTitle}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="reader-return-position-dismiss"
+            aria-label="不再返回原阅读位置"
+            data-testid="reader-return-position-dismiss"
+            onClick={dismissJumpReturn}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </ReaderBody>
 
     {/* 旧界面的移动底栏：MD3 外壳自己有 `.md3-bottombar`（目录 / 搜书 / 笔记 / 朗读 / 设置）。

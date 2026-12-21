@@ -246,23 +246,24 @@ export const ReplaceRulesModal: React.FC<Props> = ({
 
   if (!isOpen) return null
   return (
-    <div className="overlay-backdrop" onClick={onClose}>
+    <div className="overlay-backdrop replace-rules-stack" onClick={onClose}>
       <div
         ref={shellRef}
-        className="dialog-shell size-l"
+        className="dialog-shell size-l replace-rules-modal"
         role="dialog"
         aria-modal="true"
         aria-label="替换规则"
+        aria-labelledby="replace-rules-title"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <header className="dialog-head">
-          <div className="rules-sidebar-title">
+        <header className="dialog-head replace-rules-head">
+          <h2 id="replace-rules-title" className="rules-sidebar-title">
             <Icon name="sliders" />
             <span>替换净化规则管理</span>
             <span className="rules-count-badge">共 {rules.length} 条</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          </h2>
+          <div className="replace-rules-actions">
             <button
               type="button"
               onClick={() => openAddModal(false)}
@@ -316,19 +317,19 @@ export const ReplaceRulesModal: React.FC<Props> = ({
             >
               <Icon name="download" />
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="overlay-close"
-              aria-label={zh.common.close}
-            >
-              <Icon name="close" />
-            </button>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="overlay-close"
+            aria-label={zh.common.close}
+          >
+            <Icon name="close" />
+          </button>
         </header>
 
         {/* Toolbar & Filters */}
-        <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--line)', background: 'var(--surface-muted)', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div className="replace-rules-toolbar">
           <div className="rules-search-wrap" style={{ flex: '1 1 200px' }}>
             <Icon name="search" />
             <input
@@ -340,7 +341,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="replace-rules-filters">
             {currentBookName && (
               <div style={{ display: 'flex', gap: '4px' }}>
                 <button
@@ -376,7 +377,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
         </div>
 
         {/* Rule List */}
-        <div style={{ flex: '1 1 auto', overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: '8px', minHeight: '260px' }}>
+        <div className="replace-rules-list">
           {loading ? (
             <div style={{ textAlign: 'center', padding: '36px', color: 'var(--muted)', fontSize: '13px' }}>正在加载替换规则…</div>
           ) : filteredRules.length === 0 ? (
@@ -404,7 +405,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <div className="rule-card-actions">
                     <span
                       className={`rule-status-badge ${rule.isEnabled ? 'enabled' : 'disabled'}`}
                       onClick={() => handleToggle(rule)}
@@ -437,7 +438,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <div className="rules-code-grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: '4px' }}>
+                <div className="rules-code-grid">
                   <div className="rules-code-box" style={{ padding: '6px 8px' }}>
                     <span className="rules-code-label">匹配:</span>
                     <span className="rules-code-val pattern-val" style={{ fontSize: '11px', maxHeight: '40px' }}>{rule.pattern}</span>
@@ -453,7 +454,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <footer style={{ padding: '10px 16px max(10px, var(--safe-bottom))', borderTop: '1px solid var(--line)', background: 'var(--surface-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <footer className="replace-rules-footer">
           <small style={{ color: 'var(--muted)', fontSize: '11px' }}>
             规则在抓取、离线下载与朗读时自动生效
           </small>

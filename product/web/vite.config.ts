@@ -165,5 +165,30 @@ export default defineConfig({
   // 显式绑 127.0.0.1（IPv4 回环）：否则默认绑 ::1，127.0.0.1:5174 不通。
   // 代理目标也用 127.0.0.1：后端 LEGADO_HOST=127.0.0.1 只听 IPv4，用 localhost 会解析到 ::1 而超时。
   // 钉死 5174 + strictPort：避免端口被占时静默漂到 5175，导致代理/同源判定失真（AI-2 隔离约定 P0）。
-  server: { host: '127.0.0.1', port: 5174, strictPort: true, fs: { allow: ['.', '..'] }, proxy: { '/api': PROXY_TARGET } },
+  server: {
+    host: '127.0.0.1',
+    port: 5174,
+    strictPort: true,
+    fs: { allow: ['.', '..'] },
+    proxy: {
+      // 后端有同源守卫（写接口会核 Origin，不匹配就 `403 cross_origin`）。dev server 的
+      // Origin 是自己的 5174，直接把请求转过去会被当成「别的页面替我改数据」而拒掉 ——
+      // 所以转发时把 Origin/Referer 改写成后端自己的地址，等价于「页面就是从 1234 打开的」。
+      '/api': {
+        target: PROXY_TARGET,
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', request => {
+            request.setHeader('origin', PROXY_TARGET)
+            request.setHeader('referer', `${PROXY_TARGET}/`)
+          })
+        },
+      },
+      // /healthz 不在 /api 下；不代理会被 Vite 回退成 index.html，启动探活拿不到版本号。
+      '/healthz': {
+        target: PROXY_TARGET,
+        changeOrigin: true,
+      },
+    },
+  },
 })

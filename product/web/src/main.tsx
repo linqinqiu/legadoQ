@@ -57,6 +57,7 @@ import './styles.css'
 // 切分由 product/scripts/audit/css-split.mjs 完成：只搬"单特性独占"的整条规则，
 // 跨特性共用、@media 混块、以及搬走会翻转同属性优先级的那 10 条都留在 styles.css。
 // 顺序 = 原文件内首次出现顺序，保证迁移前后同一特性内部相对次序不变。
+// AI 前端已迁入 product/experimental/ai/web；其样式不随生产入口进包，以免为无入口的实验界面付费。
 import './features/sources/sources.css'
 import './features/shelf/shelf.css'
 import './features/reader/reader.css'
@@ -694,7 +695,10 @@ function App() {
    * 只收集**真实存在**的状态：当前页、打开的浮层、选中的书源、正在读的书与章节。
    * 不做推断、不塞正文（正文让模型用工具去取，那才是插件级功能的用法）。
    *
-   * 阅读器与普通页共用同一份上下文，因此阅读器里也能拿到「正在读这本书第几章」。
+   * 位置说明：这一段**必须在阅读器分支之前**算出来。
+   * 阅读器那一支是提前 `return` 的独立外壳（它自己那层 app-shell，见下），
+   * 上下文原先定义在这个 return 之后，于是阅读器里拿不到「正在读这本书第几章」——
+   * 而阅读恰恰是最需要"在对应地点研究"的地方。所以这里上移，两支共用同一份。
    */
   const currentUiContext: UiContext = {
     page,
@@ -792,7 +796,8 @@ function App() {
           />
           <div className="app-main">
             {page === 'reader' && reader ? (
-              /* 阅读器留在 `.app-main` 里 —— 左侧栏继续在场；窄屏下包裹层摊平，由阅读器自己铺满整屏。 */
+              /* 阅读器留在 `.app-main` 里 —— 左侧栏继续在场（原型 turn4 的 `.wbody`
+                 就长在外壳里）；窄屏下包裹层摊平，由阅读器自己铺满整屏。 */
               <ErrorBoundary region="阅读器" onExit={() => navigate(readerReturnPage)}>
                 <Suspense fallback={<ChunkLoading />}>
                   <ReaderScreen

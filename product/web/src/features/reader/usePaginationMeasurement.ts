@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { calculatePaginationLayout } from './interaction/readerInteractions'
 import { pageAlignmentPads, pageAlignmentStarts, resolveMeasuredPage } from './content/readerFlow'
-import { offsetToParagraph, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
+import { caretOffsetWithin, offsetToParagraph, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
 import { positionMatches, type PositionIdentity } from './content/contentIdentity'
 import { performanceMonitor } from '../../lib/performance'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
@@ -68,8 +68,8 @@ export function usePaginationMeasurement({
   /** 屏幕上真的对齐了吗（按 DOM 量出来的，不是按算术推的）—— 挪窗口的闸门看这个。 */
   const pageAlignedRef = useRef(true)
   const pendingPageRef = useRef<number | null>(null)
-  /** 上一次量到的视口宽度：宽度变了就是重排，页码不能再「原地不动」。 */
-  const measuredViewportWidthRef = useRef<number | null>(null)
+  /** 上一次量到的正文字栏盒宽度：宽度变了就是重排，页码不能再「原地不动」。 */
+  const measuredColumnBoxWidthRef = useRef<number | null>(null)
 
   const measurePagination = useCallback(() => {
     const viewport = viewportRef.current
@@ -79,25 +79,40 @@ export function usePaginationMeasurement({
     if (w <= 0) return
     if (loading || !content) return
 
-    // 窗口宽度变化 = 正文按新宽度重排。沿用旧页码会把读者甩到别处
-    // （实测 1100→760：分页首段 16 → 10）。锚点必须在覆盖 pageStartsRef 之前取。
-    const previousViewportWidth = measuredViewportWidthRef.current
-    const widthChanged = previousViewportWidth !== null && Math.abs(previousViewportWidth - w) > 0.5
-    measuredViewportWidthRef.current = w
-    const previousPageStarts = pageStartsRef.current
-
     const measureStartedAt = performance.now()
     const totalScrollWidth = body.scrollWidth
+    const bodyStyle = window.getComputedStyle(body)
+    const horizontalPadding = (Number.parseFloat(bodyStyle.paddingLeft) || 0)
+      + (Number.parseFloat(bodyStyle.paddingRight) || 0)
+    const bodyWidth = body.clientWidth > 0 ? body.clientWidth : w
+    const columnBoxWidth = Math.max(1, bodyWidth - horizontalPadding)
     const layout = calculatePaginationLayout({
       viewportWidth: w,
+      columnBoxWidth,
       totalScrollWidth,
       columnGap,
       columnMode,
     })
+    /*
+      首屏/切栏/拖窗口时状态里的 columnWidth 可能还是旧值（初始 600px），
+      CSS 分栏会按旧宽度排版；此时直接量出来的总栏数/目标段坐标都不是新布局的，
+      而且会提前消费 initialLogicalPositionRef，第二遍只能沿用错页码。
+      先只更新布局状态，等 DOM 真正套上新 column-width 后再量。
+    */
+    const applied = Number.parseFloat(body.style.columnWidth)
+    if (!Number.isFinite(applied) || Math.abs(applied - layout.columnWidth) > 0.5) {
+      setColumnWidth(layout.columnWidth)
+      setStride(layout.stride)
+      setIsDoubleColumn(layout.isDoubleColumn)
+      return
+    }
 
-    setColumnWidth(layout.columnWidth)
-    setStride(layout.stride)
-    setIsDoubleColumn(layout.isDoubleColumn)
+    // 窗口宽度变化 = 正文按新宽度重排。沿用旧页码会把读者甩到别处
+    // （实测 1100→760：分页首段 16 → 10）。锚点必须在覆盖 pageStartsRef 之前取。
+    const previousColumnBoxWidth = measuredColumnBoxWidthRef.current
+    const widthChanged = previousColumnBoxWidth !== null && Math.abs(previousColumnBoxWidth - columnBoxWidth) > 0.5
+    measuredColumnBoxWidthRef.current = columnBoxWidth
+    const previousPageStarts = pageStartsRef.current
 
     // 每一章在窗口里占哪几页。关键：**先算每一章占几栏（精确整数），再累加出起始栏号**，
     // 最后才除以"一屏几栏"。直接按矩形左缘除 stride 取整会丢掉章节起始列的奇偶。
@@ -107,7 +122,9 @@ export function usePaginationMeasurement({
       const columnsPerPage = layout.isDoubleColumn ? 2 : 1
       // 量栏数不能量 section 的矩形（跨七栏的 section 只报到约两栏宽）；用 Range 量碎片。
       // 左缘还要按 stride 分桶：首行缩进会让一个真栏数出两个左缘。
-      const bodyLeft = body.getBoundingClientRect().left
+      const borderLeft = Number.parseFloat(bodyStyle.borderLeftWidth) || 0
+      const columnInset = borderLeft + (Number.parseFloat(bodyStyle.paddingLeft) || 0)
+      const bodyLeft = body.getBoundingClientRect().left + columnInset
       const measuredStride = layout.columnWidth + columnGap
       const columnCounts = sections.map(node => {
         const range = document.createRange()
@@ -150,14 +167,20 @@ export function usePaginationMeasurement({
       for (const section of sections) {
         const sectionChapter = Number(section.dataset.chapterIndex ?? -1)
         for (const el of Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))) {
-          const rect = el.getBoundingClientRect()
-          if (rect.width <= 1) continue
           const paragraph = Number(el.dataset.paragraphIndex ?? 0)
-          const column = Math.round((rect.left - bodyLeft) / measuredStride)
-          if (column < 0) continue
-          const page = Math.floor(column / columnsPerPage)
-          if (pageStarts.has(page)) continue
-          pageStarts.set(page, { chapterIndex: sectionChapter, charOffset: logicalMetaRef.current.starts[paragraph] ?? 0 })
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          for (const rect of Array.from(range.getClientRects()).filter(item => item.width > 1 && item.height > 1)) {
+            const column = Math.round((rect.left - bodyLeft) / measuredStride)
+            if (column < 0) continue
+            const page = Math.floor(column / columnsPerPage)
+            if (pageStarts.has(page)) continue
+            const within = caretOffsetWithin(el, rect.left + 2, rect.top + 2) ?? 0
+            pageStarts.set(page, {
+              chapterIndex: sectionChapter,
+              charOffset: (logicalMetaRef.current.starts[paragraph] ?? 0) + within,
+            })
+          }
         }
       }
       pageStartsRef.current = pageStarts

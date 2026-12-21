@@ -14,6 +14,54 @@ export interface FlowWindow<T> {
   readonly tail: readonly (T | null | undefined)[]
 }
 
+export interface FlowEntryWindow<Entry, Current = Entry> {
+  readonly head: readonly Entry[]
+  readonly current: Current | null | undefined
+  readonly tail: readonly Entry[]
+}
+
+export interface FlowEntryLookup<Entry, Current = Entry> {
+  /** 从续接项里取出它对应的章节；current 本身就是章节时可直接返回自身。 */
+  readonly entryOf: (value: Entry) => Current
+  /** 章节在全书里的稳定下标；窗口两侧都按它判断先后。 */
+  readonly indexOf: (value: Current) => number
+  /** 同一章可能以不同对象引用短暂出现，URL 是跨这两份状态的身份。 */
+  readonly keyOf: (value: Current) => PropertyKey
+}
+
+/**
+ * 把异步换章时可能短暂重叠的 head/current/tail 收成一个合法窗口。
+ *
+ * `goToChapter` 先让锚点进入新章，续接 effect 要等到下一轮才换掉旧 tail。这中间
+ * 旧 tail 里的当前章会重复，旧 head 甚至可能排在新锚点后面。只是按 key 去重会把
+ * 旧 head 留在更前面，画面仍然会倒退一章，所以先后关系也必须按锚点下标裁掉。
+ */
+export function normalizeEntryWindow<Entry, Current = Entry>(
+  window: FlowEntryWindow<Entry, Current>,
+  lookup: FlowEntryLookup<Entry, Current>,
+): { head: Entry[]; current: Current | null; tail: Entry[] } {
+  const current = window.current ?? null
+  const currentIndex = current ? lookup.indexOf(current) : null
+  const seen = new Set<PropertyKey>()
+  const keep = (value: Entry | null | undefined): value is Entry => {
+    if (!value) return false
+    const key = lookup.keyOf(lookup.entryOf(value))
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  }
+
+  const head = window.head.filter(value => (
+    (currentIndex === null || lookup.indexOf(lookup.entryOf(value)) < currentIndex) && keep(value)
+  ))
+  // current 在裁剪 head 之后登记：同 key 的旧 head 即使下标异常也不会把它挤掉。
+  if (current) seen.add(lookup.keyOf(current))
+  const tail = window.tail.filter(value => (
+    (currentIndex === null || lookup.indexOf(lookup.entryOf(value)) > currentIndex) && keep(value)
+  ))
+  return { head, current, tail }
+}
+
 /**
  * 把三段拼成挂在 DOM 里的章节序列：head → current → tail。
  *

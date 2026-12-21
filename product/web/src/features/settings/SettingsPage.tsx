@@ -34,6 +34,8 @@ export function SettingsPage({ sections }: {
   const nothingMatched = searching && shown.length === 0
   return (
     <main className="settings-page">
+      {/* 顶栏页名在窄屏隐藏；设置页没有可见页名，但读屏仍需要一个页面标题。 */}
+      <h1 className="page-a11y-title">设置</h1>
       {/*
         两栏：左边是分区索引（锚点跳转，不额外存状态——这一页只允许一份 useState），
         右边是搜索 + 分区正文。页名由顶栏承担，不再在页内重复一遍。

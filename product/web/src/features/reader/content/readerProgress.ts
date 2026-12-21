@@ -42,3 +42,32 @@ export function overallProgress(p: ReaderProgress): number {
   const total = Math.max(1, p.total)
   return Math.min(1, Math.max(0, (p.chapterIndex + Math.min(1, Math.max(0, p.fraction))) / total))
 }
+
+export type TocProgressSummary = {
+  /** 按章节位置估算的整体百分比（0..100，四舍五入）。 */
+  percent: number
+  /** 当前是第几章（1 基）。 */
+  chapter: number
+  /** 全书章数；0 表示目录为空，调用方不应渲染页脚。 */
+  total: number
+}
+
+/**
+ * 目录页脚用的进度摘要：按章节位置 + 当前章内比例估算。
+ *
+ * 注意：这不是字数占比，也不能据此推算剩余阅读时间——全书总字数与可靠阅读速度
+ * 目前都没有数据来源（`chapterWordCounts` 只覆盖已缓存章节）。页脚只报这里真实的章节进度。
+ */
+export function tocProgressSummary(progress: ReaderProgress, chapterIndex: number, total: number): TocProgressSummary {
+  const safeTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0
+  if (safeTotal === 0) return { percent: 0, chapter: 0, total: 0 }
+  const rawIndex = Number.isFinite(chapterIndex) ? Math.floor(chapterIndex) : 0
+  const current = Math.min(safeTotal - 1, Math.max(0, rawIndex))
+  // 换章瞬间 store 里可能还留着上一章的 fraction，章序不一致时不能拿来算。
+  const rawProgressIndex = Number.isFinite(progress.chapterIndex) ? Math.floor(progress.chapterIndex) : 0
+  const progressCurrent = Math.min(safeTotal - 1, Math.max(0, rawProgressIndex))
+  const rawFraction = progressCurrent === current && Number.isFinite(progress.fraction) ? progress.fraction : 0
+  const fraction = Math.min(1, Math.max(0, rawFraction))
+  const percent = Math.round(((current + fraction) / safeTotal) * 100)
+  return { percent: Math.min(100, Math.max(0, percent)), chapter: current + 1, total: safeTotal }
+}
