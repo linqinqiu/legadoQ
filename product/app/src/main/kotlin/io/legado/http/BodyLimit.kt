@@ -49,6 +49,13 @@ internal object BodyLimits {
     /** 图标上限引用 `BrandStore` —— 它是 `saveIcon` 的真源，不在这里重复写 5MB。 */
     const val ICON_BYTES = BrandStore.MAX_ICON_BYTES
 
+    /**
+     * 单本本地书原始文件上限。真实语料里有 45.5MB / 6848 章的 TXT（用户 2026-12-17 提供），
+     * 8MB 的 JSON 默认档会在 `onCall` 阶段直接把整本书挡成 413；一次多选导入时一本也可能
+     * 叠到几十 MB。上限只负责"别让一条请求把堆吃穿"，不负责产品意义上的大小筛选。
+     */
+    const val LOCAL_BOOK_BYTES = 256L * 1024 * 1024
+
     data class Limit(val maxBytes: Long, val errorCode: String)
 
     /**
@@ -57,6 +64,7 @@ internal object BodyLimits {
      */
     fun limitFor(path: String): Limit = when (path) {
         "/api/backup/import" -> Limit(BACKUP_BYTES, "backup_too_large")
+        "/api/bookshelf/import-local" -> Limit(LOCAL_BOOK_BYTES, "book_too_large")
         "/brand/icon" -> Limit(ICON_BYTES, "icon_too_large")
         else -> Limit(DEFAULT_JSON_BYTES, "body_too_large")
     }

@@ -14,6 +14,8 @@ import io.legado.http.readBounded
 import io.legado.http.requireSameOriginWrite
 import io.legado.model.Brand
 import io.legado.model.ApiError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -206,8 +208,11 @@ fun Route.staticWeb(homeDirectory: Path = Path.of(".")) {
                 if (file != null && upload == null) {
                     // 边读边判：超限在读取过程中就抛 PayloadTooLargeException（→ 413），
                     // 与备份导入同一把尺子、同一个错误码口径。
+                    // 与备份导入同一条纪律：阻塞读不能占 Netty event loop，否则大图会挂死在读体上。
                     upload = (file.originalFileName ?: "icon") to
-                        readBounded(file.streamProvider(), BodyLimits.ICON_BYTES, "icon_too_large", "图标")
+                        withContext(Dispatchers.IO) {
+                            readBounded(file.streamProvider(), BodyLimits.ICON_BYTES, "icon_too_large", "图标")
+                        }
                 }
             } finally {
                 part.dispose()

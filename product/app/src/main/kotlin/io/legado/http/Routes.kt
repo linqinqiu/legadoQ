@@ -76,7 +76,15 @@ fun Route.apiRoutes(container: AppContainer) {
 }
 
 internal suspend fun ApplicationCall.respondCatching(block: suspend () -> Any) {
-    try { respond(block()) }
+    respondCatchingAction { respond(block()) }
+}
+
+/**
+ * 与 [respondCatching] 共用同一套规则失败分类，但允许块内自行选择状态码。
+ * 用于“服务先返回业务结果，路由再映射 200/404”这类需要保留 HTTP 语义的接口。
+ */
+internal suspend fun ApplicationCall.respondCatchingAction(block: suspend () -> Unit) {
+    try { block() }
     catch (error: CancellationException) { throw error }
     catch (error: Exception) {
         val failure = classifyRuleFailure(error)

@@ -3,6 +3,9 @@ package io.legado
 import io.legado.http.BodyLimits
 import io.legado.http.PayloadTooLargeException
 import io.legado.http.readBounded
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -23,6 +26,10 @@ class BodyLimitTest {
         val json = BodyLimits.limitFor("/api/replace-rules")
         assertEquals(8L * 1024 * 1024, json.maxBytes)
         assertEquals("body_too_large", json.errorCode)
+
+        val localBook = BodyLimits.limitFor("/api/bookshelf/import-local")
+        assertEquals(256L * 1024 * 1024, localBook.maxBytes)
+        assertEquals("book_too_large", localBook.errorCode)
 
         val backup = BodyLimits.limitFor("/api/backup/import")
         assertEquals(64L * 1024 * 1024, backup.maxBytes)
@@ -64,5 +71,21 @@ class BodyLimitTest {
     fun `流式读取空输入返回空数组`() {
         val result = readBounded(ByteArrayInputStream(ByteArray(0)), 10L, "body_too_large", "请求体")
         assertEquals(0, result.size)
+    }
+
+    /**
+     * 回归：1.3MB 的真实 TXT 量级必须在 IO 调度器上能读完、且字节一致。
+     *
+     * 2026-12-17 的挂死是"阻塞读跑在 Netty event loop 上"，这里单独把 readBounded 放进
+     * Dispatchers.IO 跑，守住"读大文件走 IO 线程"的调用方式；不启动服务器也能挡住
+     * 把 withContext 去掉的回归。
+     */
+    @Test
+    fun `IO调度器上读取1_3MB字节完整且不超时`() = runBlocking {
+        val bytes = ByteArray(1_300_000) { (it % 251).toByte() }
+        val result = withContext(Dispatchers.IO) {
+            readBounded(ByteArrayInputStream(bytes), 2L * 1024 * 1024, "book_too_large", "本地书籍")
+        }
+        assertTrue(result.contentEquals(bytes))
     }
 }

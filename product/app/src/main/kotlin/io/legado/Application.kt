@@ -13,6 +13,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sessions.*
 import io.ktor.server.websocket.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.system.exitProcess
@@ -20,10 +21,12 @@ import java.nio.file.Files
 import io.legado.data.core.DbSnapshot
 import io.legado.http.AccessTokenGate
 import io.legado.http.BodyLimits
+import io.legado.http.InvalidRequestBodyException
 import io.legado.http.PayloadTooLargeException
 import io.legado.http.UnauthorizedException
 import io.legado.http.RequestBodyLimit
 import io.legado.http.SameOriginWriteGate
+import io.legado.http.invalidJsonBodyMessage
 import io.legado.ops.ServerIdentity
 import io.legado.http.StrictJsonConverter
 import io.legado.http.apiRoutes
@@ -131,11 +134,19 @@ fun main(args: Array<String>) {
  * （3.4.3 实测是两层）。只取链条上第一个，拿到的正好是最外层那句毫无信息量的类名，
  * 所以要往里走到底 —— 越深越具体。
  */
-private fun Throwable.deepBadRequestMessage(): String? =
-    generateSequence(this as Throwable?) { it.cause }
-        .filterIsInstance<BadRequestException>()
+private fun Throwable.deepBadRequestMessage(): String? {
+    val causes = generateSequence(this as Throwable?) { it.cause }.toList()
+    causes.filterIsInstance<InvalidRequestBodyException>().firstOrNull()?.message?.let { return it }
+    causes.filterIsInstance<SerializationException>().firstOrNull()?.let { return invalidJsonBodyMessage(it) }
+    return causes.filterIsInstance<BadRequestException>()
         .mapNotNull { it.message }
         .lastOrNull()
+        ?.takeUnless { message ->
+            message.startsWith("Failed to convert request body", ignoreCase = true) ||
+                message.contains("kotlinx.serialization", ignoreCase = true) ||
+                message.contains("io.legado.", ignoreCase = true)
+        }
+}
 
 fun Application.legadoApplication(
     config: ServerConfig = ServerConfig.fromEnvironment(),
@@ -257,8 +268,8 @@ fun Application.legadoApplication(
             // 内层才是真正的原因：① StrictJsonConverter 的编码错误（"请按 UTF-8 发送"）；
             // ② kotlinx 的字段校验错误。原样回外层只会把类名念给用户听。
             val detail = cause.deepBadRequestMessage()
-            this@legadoApplication.log.warn("bad request: {}", cause.message)
-            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request", detail ?: cause.message ?: "请求内容无法解析"))
+            this@legadoApplication.log.warn("bad request: ${cause.message}", cause)
+            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request", detail ?: "请求内容无法解析"))
         }
         exception<ContentTransformationException> { call, cause ->
             // 与上面同一条根因的另一种包法（ContentTransformationException）。沿 cause 链找回来归位成 413。
@@ -271,14 +282,15 @@ fun Application.legadoApplication(
             // 报错里写着"请按 UTF-8 发送"）；Ktor 会把它包一层 ContentTransformationException，
             // 原样回 cause.message 只剩一句 "Failed to convert..."，所以先把内层的 BadRequest 捞出来。
             val detail = cause.deepBadRequestMessage()
-            this@legadoApplication.log.warn("request transform failed: {}", cause.message)
+            this@legadoApplication.log.warn("request transform failed: ${cause.message}", cause)
             call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request", detail ?: "请求内容格式错误"))
         }
         exception<SerializationException> { call, cause ->
-            this@legadoApplication.log.warn("request serialization failed: {}", cause.message)
-            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request", "请求内容不符合接口字段要求"))
+            this@legadoApplication.log.warn("request serialization failed: ${cause.message}", cause)
+            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request", invalidJsonBodyMessage(cause)))
         }
         exception<Throwable> { call, cause ->
+            if (cause is CancellationException) throw cause
             this@legadoApplication.log.error("Unhandled request failure", cause)
             call.respond(HttpStatusCode.InternalServerError, ApiError("internal_error", "服务器内部错误"))
         }

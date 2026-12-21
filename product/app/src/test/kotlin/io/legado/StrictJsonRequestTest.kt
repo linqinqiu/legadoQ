@@ -18,6 +18,7 @@ import io.legado.model.ImportRequest
 import io.legado.model.ReplaceRule
 import io.legado.model.SourceSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -159,6 +160,68 @@ class StrictJsonRequestTest {
                 }
                 assertEquals(HttpStatusCode.OK, resp.status)
                 assertEquals(listOf<String?>("体检异常"), client.sourceGroups())
+            }
+        } finally { cleanup(config) }
+    }
+
+    @Test
+    fun `畸形 JSON 返回中文 invalid_request 且不泄露内部异常`() {
+        val config = tempConfig()
+        try {
+            testApplication {
+                application { legadoApplication(config) }
+                val resp = client.post("/api/search") {
+                    header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    setBody("""{"keyword":""")
+                }
+                assertEquals(HttpStatusCode.BadRequest, resp.status)
+                val message = resp.bodyAsText()
+                assertTrue(message.contains("invalid_request"))
+                assertTrue("应是面向用户的中文原因：$message", message.contains("JSON 格式或字段类型不正确"))
+                assertFalse(message.contains("Failed to convert request body"))
+                assertFalse(message.contains("SearchRequest"))
+                assertFalse(message.contains("kotlinx.serialization"))
+            }
+        } finally { cleanup(config) }
+    }
+
+    @Test
+    fun `缺少必填字段时明确指出字段名`() {
+        val config = tempConfig()
+        try {
+            testApplication {
+                application { legadoApplication(config) }
+                val resp = client.post("/api/search") {
+                    header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    setBody("""{"sourceIds":[]}""")
+                }
+                assertEquals(HttpStatusCode.BadRequest, resp.status)
+                val message = resp.bodyAsText()
+                assertTrue(message.contains("invalid_request"))
+                assertTrue("应指出缺少 keyword：$message", message.contains("缺少必填字段：keyword"))
+                assertFalse(message.contains("io.legado.model"))
+                assertFalse(message.contains("SearchRequest"))
+            }
+        } finally { cleanup(config) }
+    }
+
+    @Test
+    fun `字段类型错误返回中文 invalid_request`() {
+        val config = tempConfig()
+        try {
+            testApplication {
+                application { legadoApplication(config) }
+                val resp = client.post("/api/search") {
+                    header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    setBody("""{"keyword":123}""")
+                }
+                assertEquals(HttpStatusCode.BadRequest, resp.status)
+                val message = resp.bodyAsText()
+                assertTrue(message.contains("invalid_request"))
+                assertTrue("应提示 JSON/字段类型问题：$message", message.contains("JSON 格式或字段类型不正确"))
+                assertFalse(message.contains("Failed to convert request body"))
+                assertFalse(message.contains("io.legado.model"))
+                assertFalse(message.contains("SearchRequest"))
             }
         } finally { cleanup(config) }
     }

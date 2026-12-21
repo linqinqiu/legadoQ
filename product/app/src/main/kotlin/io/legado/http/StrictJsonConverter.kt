@@ -13,6 +13,8 @@ import io.legado.decodeStrict
 import kotlinx.io.readByteArray
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.MissingFieldException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -48,7 +50,7 @@ class StrictJsonConverter(private val format: Json) : ContentConverter {
         val text = try {
             decodeStrict(bytes, charset)
         } catch (error: CharacterCodingException) {
-            throw BadRequestException(invalidBodyEncodingMessage(charset))
+            throw InvalidRequestBodyException(invalidBodyEncodingMessage(charset))
         }
         // 不是 kotlinx 能识别的类型（由别的转换器/原始字节负责）时，交回 Ktor 原路径，行为保持不变。
         val serializer = try {
@@ -56,6 +58,39 @@ class StrictJsonConverter(private val format: Json) : ContentConverter {
         } catch (error: IllegalArgumentException) {
             return delegate.deserialize(charset, typeInfo, ByteReadChannel(bytes))
         }
-        return format.decodeFromString(serializer, text)
+        return try {
+            format.decodeFromString(serializer, text)
+        } catch (error: SerializationException) {
+            throw InvalidRequestBodyException(invalidJsonBodyMessage(error))
+        }
     }
+}
+
+/**
+ * 已经转成可对用户展示的中文原因的请求体错误。
+ *
+ * 保留独立类型是为了让 StatusPages 能从 Ktor 的层层 `BadRequestException` /
+ * `ContentTransformationException` 中准确找回这句话，同时不会把 Kotlin 类名、反序列化内部
+ * 英文模板或库异常原文透给客户端。
+ */
+internal class InvalidRequestBodyException(message: String) : BadRequestException(message)
+
+private val JSON_FIELD_PATH = Regex("""at path: (\$[^\s\r\n]*)""")
+
+/** 将 kotlinx.serialization 的失败收敛成中文接口错误，详细 cause 留给服务端日志。 */
+@OptIn(ExperimentalSerializationApi::class)
+internal fun invalidJsonBodyMessage(error: Throwable): String {
+    val causes = generateSequence(error as Throwable?) { it.cause }.toList()
+    val missingFields = causes.filterIsInstance<MissingFieldException>()
+        .flatMap { it.missingFields }
+        .distinct()
+    if (missingFields.isNotEmpty()) {
+        return "缺少必填字段：${missingFields.joinToString("、")}"
+    }
+    val rawMessages = causes.mapNotNull { it.message }
+    val path = rawMessages.firstNotNullOfOrNull { message ->
+        JSON_FIELD_PATH.find(message)?.groupValues?.getOrNull(1)?.takeIf { it != "$" }
+    }
+    val fieldHint = path?.let { "（字段路径 $it）" }.orEmpty()
+    return "请求体 JSON 格式或字段类型不正确$fieldHint，请按接口文档检查字段名、必填项、引号、逗号、括号和值的类型"
 }

@@ -2,7 +2,6 @@ package io.legado.http
 
 import io.ktor.http.charset
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receiveChannel
 import io.ktor.utils.io.readRemaining
@@ -20,13 +19,13 @@ import java.nio.charset.Charset
  * 这个函数给**按原始文本读**的接口（净化规则导入、外部浏览器登录地址）用同一条口径。
  */
 suspend fun ApplicationCall.receiveStrictText(): String {
-    val declared = runCatching { request.contentType()?.charset() }.getOrNull()
+    val declared = runCatching { request.contentType().charset() }.getOrNull()
     val charset = declared ?: Charsets.UTF_8
     val bytes = receiveChannel().readRemaining().readByteArray()
     return try {
         decodeStrict(bytes, charset)
     } catch (error: CharacterCodingException) {
-        throw BadRequestException(invalidBodyEncodingMessage(charset))
+        throw InvalidRequestBodyException(invalidBodyEncodingMessage(charset))
     }
 }
 
