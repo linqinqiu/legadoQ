@@ -2,7 +2,9 @@
 
 > 本路线图基于 2026-11-11 至 2026-11-12 的调查与决策记录。当前发布版本、已完成功能及测试状态以 `docs/STATUS.md` 和 `product/CHANGELOG.md` 为准；路线条目执行前须复核源码与版本。
 
-> **当前基线（2026-11-28 工作树）**：版本为 **0.3.0 / build 56**，HTTP 契约 19 组（总条数不写死，以 `product/app/src/main/resources/agent-api.json` 的 `count` 为准；当时新增手动 WebDAV 列目录、上传和拉取，以及历史书源版本列表、预览和启用共六条 POST；2026-11-24 新增匿名反馈提交与本人查询）。C-01 RSS/Atom 无列表规则直解、C-02 `<1,2,3>` 翻页已随 0.2.39 发布；C-03 段评详情只读后端与阅读器浮层均已接入（`a86a956`，2026-11-14）：选中正文 / 正文右键 → 段评，走 `POST /api/books/reviews`；统计徽章、回复与写操作仍零执行。AI 整套已于 2026-11-17 移到 `product/experimental/ai/`，不参与编译/打包、`/api/agent` 不注册。测试与已知缺口见 `docs/STATUS.md`，用户可见交付以 `product/CHANGELOG.md` 为准。
+> **当前基线（2026-12-21 工作树）**：版本 **0.5.0 / build 59**，`main` 已收口为单线（`56b49096`，领先 `origin/main` 22 个提交、尚未推送），HTTP 契约以 `product/app/src/main/resources/agent-api.json` 的 `count` 与 `product/docs/API-REFERENCE.md` 为准（2026-12-21 `docs:api-check` 通过）。本轮落地：数据层启动顺序——先消费待恢复标记再开日志库（`80e7eb26`）、发版前强制真浏览器全量门禁（`56b49096`）、状态页口径刷新。现状与已知缺口以 `docs/STATUS.md` 为准，用户可见交付以 `product/CHANGELOG.md` 的 Unreleased 段为准。收口过程与后续切片见 `docs/research/研究-现状汇总与下一刀-2026-12-21.md`。
+>
+> **历史基线（2026-11-28 工作树）**：版本为 **0.3.0 / build 56**，HTTP 契约 19 组（总条数不写死，以 `product/app/src/main/resources/agent-api.json` 的 `count` 为准；当时新增手动 WebDAV 列目录、上传和拉取，以及历史书源版本列表、预览和启用共六条 POST；2026-11-24 新增匿名反馈提交与本人查询）。C-01 RSS/Atom 无列表规则直解、C-02 `<1,2,3>` 翻页已随 0.2.39 发布；C-03 段评详情只读后端与阅读器浮层均已接入（`a86a956`，2026-11-14）：选中正文 / 正文右键 → 段评，走 `POST /api/books/reviews`；统计徽章、回复与写操作仍零执行。AI 整套已于 2026-11-17 移到 `product/experimental/ai/`，不参与编译/打包、`/api/agent` 不注册。测试与已知缺口见 `docs/STATUS.md`，用户可见交付以 `product/CHANGELOG.md` 为准。
 >
 > 本文后续借鉴材料和阶段建议采集于 2026-11-11 至 2026-11-12。它们是决策背景，不自动代表当前未完成项；开始工作前先核对 `product/docs/compatibility.md`、当前源码、更新日志和测试。
 

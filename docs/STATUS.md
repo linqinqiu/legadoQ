@@ -4,7 +4,8 @@
 > 更细的命令与时间戳见 `product/docs/restructure/facts.md`。facts.md 是**带日期的快照**，用于复现当时的数字；
 > 当前版本 / 构建号以 `product/app/build.gradle` 与 `/healthz` 为准；版本门禁从 `product/` 执行 `npm run version:check`。
 >
-> 当前仓库版本 **0.5.0 / build 59** ｜ 活跃分支 `main` ｜ 远端 `linqinqiu/legadoQ` ｜ **2026-11-30 当前状态**：非 HTTP 书源体检、内容身份 v2/v3 迁移、目录 `formatJs`、阅读器刷新手势、目录刷新地址链路与桌面便携包说明已进入 `main`；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-30 目录刷新地址链路全量验收：后端 **1,209 项 / 169 suite**（6 跳过），前端 **1,196 项 / 154 文件**，两项类型检查与 33 项脚本测试通过；隔离 fatJar 浏览器验收 **17 项通过**，其目录与正文响应为夹具数据，不等同真实上游端到端验收。2026-11-28 的 **1,157 / 1,188 项**保留为历史快照。当轮 dist 与 fatJar 的 40 个静态文件一致；为避免改动日常实例，构建跳过 1234 活实例检查，本轮未重启日常服务。
+> **当前口径（2026-12-21 22:00）**：仓库版本 **0.5.0 / build 59**（未发新版）｜ 活跃分支 `main` ｜ 远端 `linqinqiu/legadoQ`。`main` 已收口为单线（`56b49096`，领先 `origin/main` 22 个提交、尚未推送）；此前主工作树里未提交的并行改动已随 `codex/consolidate-20261221` 收口进入 `main`，不再单独计为未提交现状。本轮落进 `main` 的三件事：① 数据层启动顺序——先消费待恢复标记再开日志库（`80e7eb26`；定向 `DataLayerStartupTest` 2/2、`DbSnapshotTest` 8/8 通过）；② 版本发布前强制执行真浏览器全量门禁（`56b49096`；`build-jar.yml` 的 `gates` job 调 `gates.yml`、`full: true`，`release` 直接依赖它；main 滚动构建与 PR 不跑全量）；③ 状态口径刷新（本次）。2026-12-21 实跑：`gate-manifest-check` PASS（`tools/verify` 69 个脚本全部登记：66 个无参 full 项 + 3 个 manual 探针）、`delivery-check` SELF TEST **37/37**、`test:scripts` **33/33**、`action-pins-check` **7/7**、`changelog:check` 与 `version:check` 通过。**本轮未重跑后端/前端全量**：最近一次带日期的全量仍是 2026-12-05（后端 1,318 项/176 suite、前端 1,457 项，见 §8）；2026-12-16 另有后端 `:app:test` 1,415 条 0 失败（需 `LEGADO_TEST_TMP`，见 `product/docs/facts/runtime.md`）。当前没有运行中的 1234 实例（`/healthz` 不可达），`product/app/build/libs/legado-0.5.0-all.jar` 是 2026-12-20 07:44 的产物、早于当前 HEAD，不代表现状。
+> **历史快照（2026-11-30）**：非 HTTP 书源体检、内容身份 v2/v3 迁移、目录 `formatJs`、阅读器刷新手势、目录刷新地址链路与桌面便携包说明已进入 `main`；最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。2026-11-30 目录刷新地址链路全量验收：后端 **1,209 项 / 169 suite**（6 跳过），前端 **1,196 项 / 154 文件**，两项类型检查与 33 项脚本测试通过；隔离 fatJar 浏览器验收 **17 项通过**，其目录与正文响应为夹具数据，不等同真实上游端到端验收。2026-11-28 的 **1,157 / 1,188 项**保留为历史快照。当轮 dist 与 fatJar 的 40 个静态文件一致；为避免改动日常实例，构建跳过 1234 活实例检查，本轮未重启日常服务。
 > 历史隔离验收仍按原日期使用：11-28 备份浏览器 **73 项**，11-27 真实手机备份样本 **81 项**。真实供应商账号、NAS 私网、手机 App 恢复和桌面发行包尚未验收；WebDAV 浏览器远端响应仍为模拟。历史书源版本可预览后全局启用，支持显式别名书籍保全关联及强制安全快照；见 facts.md §24–26。
 > 上游核对固定 MD3 与 Luoyacheng 提交，CONNECT 同次写入首包丢失已用修复前超时、修复后通过验证并进入运行 jar；活跃连接关闭/half-close 回收已由 PinnedProxy 的 active 集合 + 单向 EOF 尾响应宽限 + 定时回收修复并通过 12 项判据（含 3 项新增，见 facts.md §31），2026-11-29 重打 fatJar 并重启 1234 后已进入运行 jar（`/healthz sha=daad338`）；非 BMP URL 编码已由 `2b809caa` 修复（逐 `Char` 改按码点编码，`RuleUrlSupportTest` 三条判据实测 BUILD SUCCESSFUL），不再是候选，见 facts.md §33。
 > 本文只写**现在真实具备的能力**，规划中的东西放在最后「已知缺口」一节，且明确标注是缺口。
@@ -129,22 +130,22 @@
 
 | 门禁 | 命令 | 现状 |
 |---|---|---|
-| 后端测试 | 在 `product/` 执行 `./gradlew.bat :app:test --no-daemon --max-workers=1` | **1,209 项 / 169 suite / 0 失败 / 0 错误 / 6 跳过**（2026-11-30 全量实测，10m11s；XML 求和），含目录 `formatJs`、目录刷新地址链路、搜索截止/取消、CONNECT 首包、历史书源版本、备份/WebDAV 回归。本轮未复跑 `:core:data:test`；较早的定向结果不与全量加总 |
+| 后端测试 | 在 `product/` 执行 `./gradlew.bat :app:test --no-daemon --max-workers=1` | **1,209 项 / 169 suite / 0 失败 / 0 错误 / 6 跳过**（2026-11-30 全量实测，10m11s；XML 求和），含目录 `formatJs`、目录刷新地址链路、搜索截止/取消、CONNECT 首包、历史书源版本、备份/WebDAV 回归。本轮未复跑 `:core:data:test`；较早的定向结果不与全量加总。**此行为 2026-11-30 快照，不是 2026-12-21 结果**：最近一次全量见 §8（2026-12-05，1,318 项 / 176 suite）；2026-12-16 的 1,415 条 0 失败见 `product/docs/facts/runtime.md` |
 | 路由组挂载 | `cd product && ./gradlew :app:test --tests '*RouteMountTest'` | 每个 `*Routes.kt` 的入口函数必须在 `Routes.kt` 的 `apiRoutes` 里挂载；反向也不许留没有文件的调用 |
-| Web 测试 | `npm.cmd --prefix product/web test` | **1,196 项 / 154 个文件 / 0 失败、取消或跳过**（2026-11-30 最新全量实测，17,484.899 ms），含目录刷新 API 契约、历史版本入口、预览/确认状态、别名默认不选与 API 回归；保留 WebDAV、迁移、搜索及订阅回归 |
+| Web 测试 | `npm.cmd --prefix product/web test` | **1,457 项 / 0 失败**（2026-12-05 全量，见 facts.md §34.1；2026-11-30 的 1,196 项 / 154 个文件 / 17,484.899 ms 保留为历史），含目录刷新 API 契约、历史版本入口、预览/确认状态、别名默认不选与 API 回归；保留 WebDAV、迁移、搜索及订阅回归 |
 | 类型检查 | `npm.cmd --prefix product/web run check` / `run check:test` | 两项均通过（2026-11-30）；应用 `tsc -b` 与测试类型分别执行 |
-| 交付契约与工具脚本 | `node tools/verify/delivery-check.mjs` / `npm.cmd --prefix product run test:scripts` | **SELF TEST 30/30、交付契约 PASS、脚本用例 33/33（2026-11-28，见 facts.md §30）**；CI 的 quality job 已纳入第六道脚本门禁，release 等待 quality → build → desktop 全链完成 |
+| 交付契约与工具脚本 | `node tools/verify/delivery-check.mjs` / `npm.cmd --prefix product run test:scripts` | **SELF TEST 37/37、交付契约 PASS、脚本用例 33/33（2026-12-21 实跑）**；CI 的 quality job 跑 5 条契约命令（`docs:api-check` / `changelog:check` / `version:check` / `delivery-check` / `test:scripts`）；版本发布的 `release` job 另需 `gates`（真浏览器全量）通过 |
 | 覆盖率 | `:app:jacocoTestReport` / `web: test:coverage` | 后端行 **76.16%**（11,506/15,108；2026-11-28 随全量 `:app:test` 产出的 `jacocoTestReport`）；前端行 **63.51%**（2026-11-09 快照，本轮未重跑 `npm run coverage`） |
 | 端点文档一致 | `cd product && npm run docs:api-check` | 通过：159 条端点、19 个分组与文档一致；备份组 12 条 |
 | 更新日志 | `cd product && npm run changelog:check` | 2026-11-30 已补记目录刷新保存新地址、失败不再回落旧正文缓存；历史全量门禁与检查边界见 facts.md §30，当前结果以 `changelog:check` 与 CI 为准 |
-| 版本单一来源 | `cd product && npm run version:check` | 通过：8 处版本均为 **0.3.0**，build **56** |
-| 真浏览器门禁 | `product/tools/verify/*-check.mjs` | **51** 个 `*-check.mjs`（该目录下共 78 个 `.mjs`，其中约 40 个要活服务 + 真浏览器）：阅读排版、笔记、备份、缓存、登录跨域抓取等多条 |
+| 版本单一来源 | `cd product && npm run version:check` | 通过：8 处版本均为 **0.5.0**，build **59**（2026-12-21 实跑） |
+| 真浏览器门禁 | `product/tools/verify/*-check.mjs` + `gate-manifest-check.mjs` | **69** 个进清单脚本：**66** 个无参 full 项（`gate-manifest-check.mjs --list` 输出，含 65 个 `*-check.mjs` 与 `selfcheck.mjs`）+ **3** 个 manual 探针（`backup-real-sample-check.mjs`、`cache-range-check.mjs`、`shelf-remove-offline-check.mjs`，需真实样本或专用隔离实例，不进无参红线）；清单为 `product/tools/verify/gate-manifest.json`（目录内 `*-check.mjs` 文件共 68 个，`tools/verify` 下 `.mjs` 共 97 个，其余为夹具/工具）。`gates.yml` 的 full job 按 `--list` 逐个跑；`gate-manifest-check` 2026-12-21 PASS |
 | 目录刷新隔离浏览器验收（2026-11-30） | 隔离 fatJar + 本机无头 Chromium + 合成书源/书架 | **17 项通过**；普通 `Chapter[]` 与 force `{chapters,tocUrl}` 请求、新目录地址与章节同步、当前章 URL 保持、正文重取、sessionStorage 恢复、502 失败不破坏已同步状态均通过；40 静态文件 SHA-256 对齐，0 页面异常，临时目录已清理。目录与正文响应为浏览器层夹具，不等同真实上游端到端验收 |
 | 备份隔离浏览器验收（2026-11-28） | `npm.cmd --prefix product run verify:backup-preview-ui` | 最新 fatJar **73 项通过**；真实版本列表/预览/启用、规则与书籍状态保全、verified 安全快照、留档字节不变、重放拒绝及 390px 按钮可达；保留此前备份/WebDAV 流程。40 静态文件 SHA-256 对齐，0 页面异常，临时目录已清理。WebDAV 远端响应模拟，不等同供应商账号验收 |
 | 真实手机备份隔离验收（2026-11-27） | `npm.cmd --prefix product run verify:backup-real-sample -- '<样本路径>'` | **81 项通过**；三个空临时库完成预览/导入/重复导入、六原生域往返及含留档迁移；12 项留档逐字节哈希一致，源证据内容、索引和复用检查通过；三服务无未处理异常，原包未变，临时目录已清理。不是手机 App 恢复验收 |
 | 书源版本与备份定向测试（2026-11-28） | 十一个 suite 的完整命令见 facts.md §26 | **91 项 / 11 suite / 0 失败、错误或跳过**，`BUILD SUCCESSFUL in 9m 6s`；含版本服务 14、HTTP 5、别名保全/真实快照恢复、缓存互斥与既有备份/WebDAV 回归。首轮多 fork 内存不足失败，单 worker 重跑通过；后续 app 全量已通过，见 §30。此前 WebDAV 切点 102/15 的结果见 §25，不与全量加总 |
 
-CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）、`version-gate.yml`（PR 要求代码变更带 CHANGELOG 或版本、Tag 与版本一致）、`contract.yml`（契约 / 文档 / 结构）、`build-jar.yml`（六道质量门禁通过后才打包，发布等待桌面资产）、`gates.yml`（真浏览器门禁）、`coverage.yml`、`docker.yml`。
+CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）、`version-gate.yml`（PR 要求代码变更带 CHANGELOG 或版本、Tag 与版本一致）、`contract.yml`（契约 / 文档 / 结构）、`build-jar.yml`（`quality` 五条契约命令 → `build` → `desktop` → `release`；版本发布路径另先跑 `gates` job 调 `gates.yml`（`full: true`），`release` 的 `if` 要求它成功，仅 main 滚动构建/PR 允许 skipped）、`gates.yml`（真浏览器门禁：push main / PR 跑 smoke，`workflow_dispatch` / `workflow_call` 可传 `full: true` 跑全量；2026-12-21 起不再单独挂 `release: published`，避免发布后才拦截及与调用方同组互消）、`coverage.yml`、`docker.yml`、`prune-ghcr.yml`、`sca.yml`。
 
 ---
 
@@ -234,8 +235,8 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 | 书源体检只看搜索 | 2026-12-01 加 `deep: true` 选项（默认关）：搜索成功且非空后，依次探详情 → 目录 → 首章正文，停在第一个失败环节，结论记 `partial` 并在 `error` 里点名环节；前端体检栏有「深度体检」勾选（`SourceHealthDeepCheckTest` 5 条 + `SourceHealthTest` 10 条回归） | 默认关是因为每源从 1 次请求变 4 次，整库体检耗时约 4 倍；`partial` 只说明「这一条读不了」，是鉴权、临时抖动还是规则失效仍需人判断，所以归「待确认」不参与批量停用 |
 | 图标小尺寸清晰度 | 512 插画细分多，16–24px 仍糊；ICO 尺寸声明已修（按档渲染 16/24/32/48/64/128/256） | 任务栏/托盘辨识度（要根治得换扁平标记，待定） |
 | 可观测性 | 解析/规则求值/出站抓取的分阶段耗时与失败率（`GET /api/diagnostics` 的 `stages`）在运行日志页「运行诊断」里展开（阶段名有中文词表，含 2026-12-01 的 `rate` 限速）；前端「界面性能」可在同一弹窗点「记录此刻」，快照持久化最近 8 份（localStorage，跨刷新保留），控制台 `__legadoPerf.report()` 仍在 | 后端指标只在进程内累计、重启清零，没有历史曲线与告警；前端快照要手动记录，不会自动捕捉偶发卡顿 |
-| 发布链路 | 有打包脚本与手动发布，未做签名 | 产物未签名 |
-| 插件 jar 装载 | 默认关闭、无沙箱 | 有意为之，不是缺陷 |
+| 发布链路 | 有打包脚本与手动发布，未做签名；2026-12-21 起 tag / release / 手动发版前先过 `gates.yml` 真浏览器全量（`release` 直接依赖，失败不发布），main 滚动构建与 PR 只跑 smoke | 产物未签名；全量门禁只覆盖 CI（ubuntu）能跑的 66 个无参脚本，3 个 manual 探针与真实账号仍靠人工补 |
+| 插件 jar 装载 | **机制已整体移除**：`LEGADO_PLUGIN_JAR_SCAN` / `PluginJar` 在 `product/app/src`、`product/web/src` 源码中零引用（2026-12-21 `git grep` 复核）；§3 的 `product/web/src/plugins/` 是前端页面/插槽目录，不是可挂载 jar | 不再是开关；旧配置项即使存在也不生效 |
 
 ---
 
