@@ -27,6 +27,8 @@ import io.legado.model.TocRuleSaveResult
 import io.legado.model.TocRuleToggleRequest
 import io.legado.model.TocRuleToggleResult
 import io.legado.port.logParsing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
 /**
@@ -177,7 +179,10 @@ fun Route.tocRulesRoutes(
                     ApiError("local_file_missing", "本机找不到这本书的原始文件（可能被清理过），重新导入一次才能换规则"),
                 )
             val parsed = try {
-                LocalBookParser.parse(file.name, file.readBytes(), request.ruleKey, bookId)
+                // 45MB 的原始文件 + 全本切章是重活，不能在 event loop 上同步跑完再回包。
+                withContext(Dispatchers.IO) {
+                    LocalBookParser.parse(file.name, file.readBytes(), request.ruleKey, bookId)
+                }
             } catch (error: Throwable) {
                 Unit.logParsing("本地书重切目录失败", mapOf("书名" to existing.name, "规则" to request.ruleKey, "原因" to (error.message ?: "")), error)
                 return@post call.respond(HttpStatusCode.BadGateway, ApiError("reparse_failed", error.message ?: "重切目录失败"))
@@ -206,5 +211,4 @@ fun Route.tocRulesRoutes(
             )
         }
 }
-
 

@@ -542,7 +542,11 @@ object LocalBookParser {
     }
 
     private fun sanitizeTitle(raw: String): String {
-        return raw.replace(Regex("""^[《【\[(]+"""), "")
+        // 下载站的重复副本习惯把 `(1)` 缀在文件名尾部；作者名先被剥掉，这个后缀就会
+        // 留在书名里（"...作者：某人(1).txt" → "… (1"）。书名里没有这种合法写法，
+        // 统一在收尾前去掉，避免同一本书出现"名字带 (1"和"名字不带"两条。
+        return raw.replace(Regex("""\s*\(\d+\)\s*$"""), "")
+            .replace(Regex("""^[《【\[(]+"""), "")
             .replace(Regex("""[》】\])]+$"""), "")
             .trim()
             .ifBlank { "未知书籍" }

@@ -39,6 +39,11 @@ class LocalBookParserTest {
         val (t4, a4) = LocalBookParser.extractTitleAndAuthorFromFilename("三体.epub")
         assertEquals("三体", t4)
         assertNull(a4)
+
+        // 下载副本的 `(1)` 在作者名之后：剥掉作者后它曾残留在书名里（"… (1"）。
+        val (t5, a5) = LocalBookParser.extractTitleAndAuthorFromFilename("洪荒：被三界遗忘的神 作者：融化火(1).txt")
+        assertEquals("洪荒：被三界遗忘的神", t5)
+        assertEquals("融化火", a5)
     }
 
     @Test
