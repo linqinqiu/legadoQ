@@ -103,6 +103,7 @@ NODE_PATH=E:/legado/product/web/node_modules node docs/design/reader-desktop-v0.
 | `evidence/` | 上游主题实现原文（readest / koodo / material-color-utilities 片段） |
 | `AUDIT-R1-reader-desktop-2026-12-10.md` | R1 审计：11 部件现状、面板契约、令牌映射、位置接口、未决 |
 | `BASELINE.md` | 阶段 0 现状基线：真实资产、令牌、断点、映射、风险 |
+| `IMPLEMENTATION-NOTES-2026-12-16-v5.md` | v5 落地记录（2026-12-18 收口）：唯一外壳、令牌、尺寸实测与待决项 |
 | `shots/` | 16 张场景截图 + 3 张尺寸截图 |
 
 ## 边界
