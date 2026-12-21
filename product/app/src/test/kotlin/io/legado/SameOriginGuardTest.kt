@@ -96,6 +96,30 @@ class SameOriginGuardTest {
         assertEquals(HttpStatusCode.Forbidden, response.status)
     }
 
+    /**
+     * DNS 重绑定时攻击页面的 Origin 与浏览器请求的 Host 会一起写成攻击域名。
+     * 这里若退化成 Origin == Host，两者相等反而会放行；判据必须是服务端真实绑定身份。
+     */
+    @Test
+    fun `DNS 重绑定域名的 Origin 与 Host 一致也拒绝`() = testApplication {
+        application { legadoApplication(config()) }
+        val client = createClient {
+            install(ContentNegotiation) { json() }
+            install(HttpCookies)
+        }
+        val response = client.post("/api/replace-rules") {
+            header("Origin", "http://attacker.example:8080")
+            header("Host", "attacker.example:8080")
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"重绑定注入","pattern":"iii","replacement":"jjj","scope":"probe-guard"}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertTrue(
+            "错误码要说清是被同源闸门挡下：${response.bodyAsText()}",
+            response.bodyAsText().contains("cross_origin"),
+        )
+    }
+
     @Test
     fun `读操作不需要任何凭据`() = testApplication {
         application { legadoApplication(config()) }

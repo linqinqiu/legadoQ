@@ -72,9 +72,10 @@
       "write": false,
       "purpose": "读某一个域的凭据原文（编辑前回填用；列表接口故意不回值）",
       "query": {
-        "u": "要读的那个地址或域"
+        "u": "要读的那个地址或域（主参数）",
+        "url": "兼容参数，等同 u"
       },
-      "response": "{domain,cookie,sessionKeys[],droppedKeys[]}；缺 u 参数 400 missing_parameter，该域没有凭据 404 cookie_not_found",
+      "response": "{domain,cookie,sessionKeys[],droppedKeys[]}；缺 u / url 参数 400 missing_parameter，该域没有凭据 404 cookie_not_found",
       "group": "登录与凭据"
     },
     {
@@ -83,9 +84,10 @@
       "write": true,
       "purpose": "撤掉某个域的全部凭据",
       "query": {
-        "url": "要清的那个地址或域"
+        "u": "要清的那个地址或域（主参数）",
+        "url": "兼容参数，等同 u"
       },
-      "response": "{ok,removed}；缺 url 参数 400",
+      "response": "{ok,removed}；缺 u / url 参数 400 missing_parameter",
       "group": "登录与凭据"
     },
     {

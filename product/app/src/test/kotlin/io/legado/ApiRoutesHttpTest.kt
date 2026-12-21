@@ -853,7 +853,25 @@ class ApiRoutesHttpTest {
             val empty = client.get("/api/cookies").body<GlobalCookieListResponse>()
             assertEquals(0, empty.count)
 
-            // 2. 写入：按注册域归桶（www 与裸域同一桶），回合并后的键数
+            // 2. 非法站点输入在 HTTP 边界被拒绝，不能靠数据层的宽容解析写进伪桶
+            for (badUrl in listOf(
+                "not a url",
+                "ftp://example.com",
+                "http://",
+                "https://-bad.example",
+                "https://example..com",
+                "https://example.com:99999",
+            )) {
+                val rejected = client.post("/api/cookies") {
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"url":"$badUrl","cookie":"sid=1"}""")
+                }
+                assertEquals("非法 url 应返回 400：$badUrl", HttpStatusCode.BadRequest, rejected.status)
+                assertTrue(rejected.bodyAsText().contains("invalid_url"))
+            }
+            assertEquals(0, client.get("/api/cookies").body<GlobalCookieListResponse>().count)
+
+            // 3. 写入：按注册域归桶（www 与裸域同一桶），回合并后的键数
             val write = client.post("/api/cookies") {
                 contentType(ContentType.Application.Json)
                 setBody("""{"url":"https://www.example.com/login","cookie":"sid=1; token=2"}""")
@@ -864,18 +882,21 @@ class ApiRoutesHttpTest {
             assertEquals("example.com", written.domain)
             assertEquals(2, written.count)
 
-            // 3. 列表只回域名与键名，不回值
+            // 4. 列表只回域名与键名，不回值
             val listed = client.get("/api/cookies").body<GlobalCookieListResponse>()
             assertEquals(1, listed.count)
             assertEquals("example.com", listed.cookies[0].domain)
             assertEquals(listOf("sid", "token"), listed.cookies[0].keys)
 
-            // 4. 详情回原文（编辑前回填那条路）
+            // 5. 详情回原文，u 与 url 两种参数写法等价
             val detail = client.get("/api/cookies/detail?u=example.com")
             assertEquals(HttpStatusCode.OK, detail.status)
             assertEquals("sid=1; token=2", detail.body<CookieDetailResponse>().cookie)
+            val detailByUrl = client.get("/api/cookies/detail?url=example.com")
+            assertEquals(HttpStatusCode.OK, detailByUrl.status)
+            assertEquals("sid=1; token=2", detailByUrl.body<CookieDetailResponse>().cookie)
 
-            // 5. 再写一次：同名覆盖、其余保留
+            // 6. 再写一次：同名覆盖、其余保留
             val merge = client.post("/api/cookies") {
                 contentType(ContentType.Application.Json)
                 setBody("""{"url":"example.com","cookie":"token=9; extra=3"}""")
@@ -887,7 +908,16 @@ class ApiRoutesHttpTest {
                 client.get("/api/cookies/detail?u=example.com").body<CookieDetailResponse>().cookie,
             )
 
-            // 6. 缺参数 / 解析不出键值对：400
+            // 7. IP + 端口是合法站点；缺参数 / 解析不出键值对：400
+            val ipWrite = client.post("/api/cookies") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"url":"127.0.0.1:8080","cookie":"ip=1"}""")
+            }
+            assertEquals(HttpStatusCode.OK, ipWrite.status)
+            assertEquals("127.0.0.1", ipWrite.body<CookieWriteResponse>().domain)
+            val ipDeleted = client.delete("/api/cookies?url=127.0.0.1")
+            assertEquals(HttpStatusCode.OK, ipDeleted.status)
+            assertTrue(ipDeleted.body<CookieDeleteResponse>().removed)
             assertEquals(HttpStatusCode.BadRequest, client.post("/api/cookies") {
                 contentType(ContentType.Application.Json)
                 setBody("""{"url":"example.com","cookie":"   "}""")
@@ -896,13 +926,24 @@ class ApiRoutesHttpTest {
                 contentType(ContentType.Application.Json)
                 setBody("""{"url":"","cookie":"a=1"}""")
             }.status)
+            assertEquals(HttpStatusCode.BadRequest, client.delete("/api/cookies").status)
 
-            // 7. 删除整桶后：列表清空、详情 404
-            val deleted = client.delete("/api/cookies?u=example.com")
+            // 8. 删除同时兼容 url / u；删完整桶后列表清空、详情 404
+            val deleted = client.delete("/api/cookies?url=example.com")
             assertEquals(HttpStatusCode.OK, deleted.status)
             assertTrue(deleted.body<CookieDeleteResponse>().removed)
             assertEquals(0, client.get("/api/cookies").body<GlobalCookieListResponse>().count)
             assertEquals(HttpStatusCode.NotFound, client.get("/api/cookies/detail?u=example.com").status)
+
+            val rewrite = client.post("/api/cookies") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"url":"example.com","cookie":"sid=2"}""")
+            }
+            assertEquals(HttpStatusCode.OK, rewrite.status)
+            val deletedByU = client.delete("/api/cookies?u=example.com")
+            assertEquals(HttpStatusCode.OK, deletedByU.status)
+            assertTrue(deletedByU.body<CookieDeleteResponse>().removed)
+            assertEquals(0, client.get("/api/cookies").body<GlobalCookieListResponse>().count)
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }

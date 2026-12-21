@@ -73,6 +73,9 @@ import io.legado.source.ProxiedPayload
 import io.legado.source.SourceDebugger
 import io.legado.source.WebViewException
 import io.legado.source.WebViewProxy
+import java.net.IDN
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.URI
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
@@ -131,9 +134,12 @@ fun Route.sourcesRoutes(
         }
         delete("/cookies") {
             if (!call.requireSameOriginWrite()) return@delete
-            val target = call.request.queryParameters["u"]?.trim()
+            val target = call.cookieTargetParameter()
             if (target.isNullOrBlank()) {
-                call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 u 参数（要删除哪个域的凭据）"))
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiError("missing_parameter", "缺少 u（或 url）参数（要删除哪个域的凭据）"),
+                )
                 return@delete
             }
             val removed = withContext(Dispatchers.IO) { database.removeCookieBucket(target) }
@@ -142,9 +148,12 @@ fun Route.sourcesRoutes(
         // 单桶的**值**：列表接口刻意只回键名（值不进列表），但「编辑」得先把现有串摆出来，
         // 否则用户只能盲填。只按域读一个桶，不扫描全表。
         get("/cookies/detail") {
-            val target = call.request.queryParameters["u"]?.trim()
+            val target = call.cookieTargetParameter()
             if (target.isNullOrBlank()) {
-                call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 u 参数（要读哪个域的凭据）"))
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiError("missing_parameter", "缺少 u（或 url）参数（要读哪个域的凭据）"),
+                )
                 return@get
             }
             val state = withContext(Dispatchers.IO) { database.cookieBucketState(target) }
@@ -180,7 +189,15 @@ fun Route.sourcesRoutes(
                 call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 cookie（要写入的凭据串）"))
                 return@post
             }
-            val domain = database.cookieBucket(url)
+            val normalizedUrl = normalizeCookieSite(url)
+            if (normalizedUrl == null) {
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiError("invalid_url", "url 不是有效的站点地址或域名，请填 HTTP(S) 链接、域名或 IP（端口可选）"),
+                )
+                return@post
+            }
+            val domain = database.cookieBucket(normalizedUrl)
             if (domain.isBlank()) {
                 call.respond(HttpStatusCode.BadRequest, ApiError("invalid_url", "从 $url 认不出注册域，请填完整地址或裸域名"))
                 return@post
@@ -189,14 +206,14 @@ fun Route.sourcesRoutes(
                 call.respond(HttpStatusCode.BadRequest, ApiError("invalid_cookie", "这份凭据解析不出任何键值对，应当形如 k=v; k2=v2"))
                 return@post
             }
-            val saved = withContext(Dispatchers.IO) { database.setCookieForUrl(url, cookie) }
+            val saved = withContext(Dispatchers.IO) { database.setCookieForUrl(normalizedUrl, cookie) }
             if (!saved) {
                 call.respond(HttpStatusCode.InternalServerError, ApiError("write_failed", "凭据没有写进库里，请重试"))
                 return@post
             }
             // 回合并之后这个桶的键数：界面据此更新「共几条」，不用再拉一遍全表。
             val count = withContext(Dispatchers.IO) {
-                database.getCookieForUrl(url)?.let { database.parseCookieString(it).size } ?: 0
+                database.getCookieForUrl(normalizedUrl)?.let { database.parseCookieString(it).size } ?: 0
             }
             call.respond(GlobalCookieWriteResponse(ok = true, domain = domain, count = count))
         }
@@ -772,6 +789,86 @@ private fun allowCookieSyncOrigin(call: ApplicationCall, database: Database, sou
 /** Origin 的主机与端口都指向服务自己的绑定身份（判定在 Guard.kt，0.6.23 起与写闸门同一份）。 */
 private fun sameOriginCall(call: ApplicationCall): Boolean =
     isSameOriginIdentity(call.request.headers[HttpHeaders.Origin]?.trim())
+
+/** 全局凭据接口同时接受 `u`（既有前端）与 `url`（旧目录文档），两者都有值时以 `u` 为准。 */
+private fun ApplicationCall.cookieTargetParameter(): String? =
+    request.queryParameters["u"]?.trim()?.takeIf { it.isNotEmpty() }
+        ?: request.queryParameters["url"]?.trim()?.takeIf { it.isNotEmpty() }
+
+private val COOKIE_HOST_LABEL = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+private val COOKIE_IPV4 = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$")
+
+/**
+ * 把全局凭据写入的站点输入收敛成可安全交给 [Database.cookieBucket] 的值。
+ *
+ * 数据层的 `cookieBucket` 为了兼容带模板/中文路径的书源地址而刻意宽容，不能直接当接口校验器用；
+ * 否则 `not a url` 会被当成一个域名桶写进库里。这里只约束 HTTP 入口，不改变书源运行时的解析口径。
+ */
+private fun normalizeCookieSite(raw: String): String? {
+    val value = raw.trim()
+    if (value.isEmpty() || value.any { it.isWhitespace() || it.isISOControl() }) return null
+    val hasScheme = value.contains("://", ignoreCase = true)
+    if (!hasScheme && value.startsWith("//")) return null
+    val uri = runCatching { URI(if (hasScheme) value else "https://$value") }.getOrNull() ?: return null
+    if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
+    if (uri.rawUserInfo != null) return null
+
+    val hostAndPort = when {
+        uri.host != null -> uri.host to uri.port.takeIf { it >= 0 }
+        else -> parseCookieAuthority(uri.rawAuthority ?: return null) ?: return null
+    }
+    val port = hostAndPort.second
+    if (port != null && port !in 1..65535) return null
+    val host = normalizeCookieHost(hostAndPort.first) ?: return null
+    return if (host.contains(':')) {
+        "http://[$host]${port?.let { ":$it" }.orEmpty()}"
+    } else {
+        "$host${port?.let { ":$it" }.orEmpty()}"
+    }
+}
+
+/** `URI.host` 对中文域名或某些待判断的端口会返回 null，这里只补出原始主机/端口，合法性仍统一复核。 */
+private fun parseCookieAuthority(authority: String): Pair<String, Int?>? {
+    if (authority.isBlank()) return null
+    if (authority.startsWith('[')) {
+        val close = authority.indexOf(']')
+        if (close <= 1) return null
+        val host = authority.substring(0, close + 1)
+        val rest = authority.substring(close + 1)
+        if (rest.isEmpty()) return host to null
+        if (!rest.startsWith(':')) return null
+        val port = rest.substring(1).toIntOrNull() ?: return null
+        return host to port
+    }
+    if (authority.count { it == ':' } > 1) return null
+    val colon = authority.lastIndexOf(':')
+    if (colon < 0) return authority to null
+    if (colon == 0) return null
+    val port = authority.substring(colon + 1).toIntOrNull() ?: return null
+    return authority.substring(0, colon) to port
+}
+
+private fun normalizeCookieHost(rawHost: String): String? {
+    val bracketed = rawHost.startsWith('[') || rawHost.endsWith(']')
+    if (bracketed) {
+        if (!rawHost.startsWith('[') || !rawHost.endsWith(']')) return null
+        val ipv6 = rawHost.substring(1, rawHost.length - 1)
+        if (ipv6.isBlank() || ipv6.contains('%')) return null
+        val address = runCatching { InetAddress.getByName(ipv6) }.getOrNull() as? Inet6Address ?: return null
+        return address.hostAddress.substringBefore('%').lowercase()
+    }
+    if (rawHost.contains(':')) return null
+    val host = rawHost.trimEnd('.')
+    if (host.isBlank() || host.startsWith('.') || host.contains("..")) return null
+    val ascii = runCatching { IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES) }.getOrNull() ?: return null
+    if (ascii.length > 253) return null
+    if (COOKIE_IPV4.matches(ascii)) {
+        if (ascii.split('.').any { it.toIntOrNull() !in 0..255 }) return null
+        return ascii
+    }
+    if (ascii.split('.').any { !COOKIE_HOST_LABEL.matches(it) }) return null
+    return ascii.lowercase()
+}
 
 /**
  * 把代理结果写回响应；失败时返回一张可读的 HTML 错误页（因为它会被渲染进内置浏览器 iframe）。
