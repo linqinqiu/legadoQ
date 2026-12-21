@@ -8,7 +8,9 @@
 //
 // 三件事一起验（缺一个都等于没落地）：
 //   ① `.github/workflows/*.yml` 里每条 `uses: <repo>@<ref>` 的 ref 是 40 位小写 hex；
-//      `docker://` 形式（直接拉镜像）不在范围内，跳过。
+//      `docker://` 形式（直接拉镜像）不在范围内，跳过；`uses: ./.github/workflows/x.yml`
+//      是仓库内可复用 workflow（2026-12-21 起 build-jar.yml 这样调 gates.yml），没有外部 ref
+//      可钉，只校验目标文件确实在库里 —— 不能因为它在而连别处也放行。
 //   ② `.github/dependabot.yml` 存在且声明了 `github-actions` 生态 ——
 //      钉死 SHA 之后就没人会自动升级，等于把依赖冻住，这是必须配套的代价。
 //   ③ 钉住的行后面带 `# vX.Y.Z` 注释 —— 否则半年后没人知道这串 hex 是什么版本。
@@ -35,6 +37,8 @@ const files = fs.existsSync(WORKFLOWS)
 check('找到 .github/workflows', files.length > 0, files.length ? `${files.length} 个文件` : WORKFLOWS)
 
 let total = 0
+let localUses = 0
+const missingLocal = []
 const unpinned = []
 const noComment = []
 for (const file of files) {
@@ -44,6 +48,11 @@ for (const file of files) {
     if (!m) return
     const spec = m[1]
     if (spec.startsWith('docker://')) return // 镜像不是 action，不在此门禁范围
+    if (spec.startsWith('./')) { // 仓库内可复用 workflow：无外部 ref，只确认目标文件在库内
+      localUses++
+      if (!fs.existsSync(path.join(REPO_ROOT, spec))) missingLocal.push(`${file}:${i + 1}  ${spec}`)
+      return
+    }
     total++
     const at = spec.lastIndexOf('@')
     const ref = at >= 0 ? spec.slice(at + 1) : ''
@@ -55,6 +64,7 @@ for (const file of files) {
   })
 }
 check('工作流里至少有 uses: 行', total > 0, `共 ${total} 条`)
+check('本地可复用 workflow 引用存在', missingLocal.length === 0, missingLocal.length ? missingLocal.join('\n') : `${localUses} 条（无外部 ref，不参与钉 SHA）`)
 check('全部钉 40 位 commit SHA', unpinned.length === 0, unpinned.length ? unpinned.join('\n') : `${total}/${total}`)
 check(
   '钉住的行带 # vX.Y 版本注释',

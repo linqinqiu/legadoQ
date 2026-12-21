@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 发布链静态契约：Docker 构建上下文、质量门禁与 job DAG 必须同时成立。
+// 发布链静态契约：Docker 构建上下文、质量门禁、真浏览器全量门禁（gates）调用与 job DAG 必须同时成立。
 // 这里只读仓库文本，不构建产物、不依赖第三方 YAML 包，也不替代 actionlint。
 //
 // 跑法：
@@ -50,6 +50,8 @@ const QUALITY_JOB = `  quality:
 
 `
 
+// release 的条件表达式用同一份字面量进夹具，自测改它就能验证契约是否真的在拦。
+const RELEASE_IF = "${{ !cancelled() && github.event_name != 'pull_request' && needs.quality.result == 'success' && needs.build.result == 'success' && needs.desktop.result == 'success' && (needs.gates.result == 'success' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v') && needs.gates.result == 'skipped')) }}"
 // 独立字面量夹具：不能从当前工作流复制后再改，否则实现和测试会一起漂。
 const GOOD_WORKFLOW = `name: Delivery contract fixture
 on: [pull_request]
@@ -67,9 +69,15 @@ ${QUALITY_JOB}  build:
     steps:
       - run: true
 
+  gates:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    uses: ./.github/workflows/gates.yml
+    with:
+      full: true
+
   release:
-    needs: [quality, build, desktop]
-    if: github.event_name != 'pull_request'
+    needs: [quality, build, desktop, gates]
+    if: ${RELEASE_IF}
     runs-on: ubuntu-latest
     steps:
       - name: Publish
@@ -207,10 +215,10 @@ function inspectDelivery(root) {
     return errors
   }
 
-  for (const name of ['quality', 'build', 'desktop', 'release']) {
+  for (const name of ['quality', 'build', 'desktop', 'gates', 'release']) {
     if (!jobs.has(name)) errors.push(`${WORKFLOW_PATH}: 缺少 ${name} job`)
   }
-  for (const [job, dependency] of [['build', 'quality'], ['desktop', 'build'], ['release', 'quality'], ['release', 'build'], ['release', 'desktop']]) {
+  for (const [job, dependency] of [['build', 'quality'], ['desktop', 'build'], ['release', 'quality'], ['release', 'build'], ['release', 'desktop'], ['release', 'gates']]) {
     if (!parseNeeds(jobs.get(job) ?? []).includes(dependency)) {
       errors.push(`${WORKFLOW_PATH}: ${job}.needs 必须直接包含 ${dependency}，质量失败不得继续发布`)
     }
@@ -239,11 +247,43 @@ function inspectDelivery(root) {
     }
   }
 
+  // gates：必须是调用 gates.yml 的可复用工作流，只在版本发布路径触发并传 full: true。
+  const gatesLines = jobs.get('gates') ?? []
+  if (jobs.has('gates')) {
+    if (!gatesLines.some(line => /^ {4}uses:\s*\.\/\.github\/workflows\/gates\.yml\s*(?:#.*)?$/.test(line))) {
+      errors.push(`${WORKFLOW_PATH}: gates 必须用 uses: ./.github/workflows/gates.yml 调用真浏览器全量门禁`)
+    }
+    const gatesIf = jobProperty(gatesLines, 'if')?.value ?? ''
+    if (!/github\.event_name\s*==\s*(['"])release\1/.test(gatesIf) || !/startsWith\(github\.ref,\s*(['"])refs\/tags\/v\1\)/.test(gatesIf)) {
+      errors.push(`${WORKFLOW_PATH}: gates.if 必须覆盖 tag 推送（refs/tags/v）与 release 事件，否则版本发布不经过全量门禁`)
+    }
+    if (!gatesLines.some(line => /^ {6}full:\s*true\s*(?:#.*)?$/.test(line))) {
+      errors.push(`${WORKFLOW_PATH}: gates 调用必须传 full: true，否则可复用 workflow 只跑冒烟`)
+    }
+  }
+
   const releaseLines = jobs.get('release') ?? []
   const releaseCondition = jobProperty(releaseLines, 'if')?.value ?? ''
   const expression = releaseCondition.replace(/^\$\{\{\s*/, '').replace(/\s*\}\}$/, '')
-  if (!/^github\.event_name\s*!=\s*(['"])pull_request\1$/.test(expression) || /always\(\)/.test(releaseCondition)) {
-    errors.push(`${WORKFLOW_PATH}: release.if 必须明确排除 pull_request，且不得用 always() 绕过失败`)
+  if (/always\(\)/.test(releaseCondition)) {
+    errors.push(`${WORKFLOW_PATH}: release.if 不得用 always() 绕过失败；需要接管状态判定时用 !cancelled() 并逐项写明结果要求`)
+  }
+  if (!/github\.event_name\s*!=\s*(['"])pull_request\1/.test(expression)) {
+    errors.push(`${WORKFLOW_PATH}: release.if 必须明确排除 pull_request`)
+  }
+  if (!/!cancelled\(\)/.test(expression)) {
+    errors.push(`${WORKFLOW_PATH}: release.if 必须用 !cancelled() 显式接管状态判定（needs 里有允许 skipped 的 gates）`)
+  }
+  for (const dependency of ['quality', 'build', 'desktop', 'gates']) {
+    const required = new RegExp(`needs\\.${dependency}\\.result\\s*==\\s*(['"])success\\1`)
+    if (!required.test(expression)) {
+      errors.push(`${WORKFLOW_PATH}: release.if 必须显式要求 needs.${dependency}.result == 'success'；用 !cancelled() 接管后不能省略`)
+    }
+  }
+  if (!/needs\.gates\.result\s*==\s*(['"])skipped\1/.test(expression)
+    || !/github\.event_name\s*==\s*(['"])push\1/.test(expression)
+    || !/!startsWith\(github\.ref,\s*(['"])refs\/tags\/v\1\)/.test(expression)) {
+    errors.push(`${WORKFLOW_PATH}: release.if 只允许「push 非 v* tag（main 滚动构建）」放行 skipped 的 gates；版本发布缺 gates 成功不得发布`)
   }
   const usesReleaseAction = lines => lines.some(line => /^\s*(?:-\s*)?uses:\s*softprops\/action-gh-release@/.test(line))
   if (!usesReleaseAction(releaseLines)) errors.push(`${WORKFLOW_PATH}: release 缺少 softprops/action-gh-release 发布动作`)
@@ -293,30 +333,43 @@ function runSelfTest() {
     return text.replace(from, to)
   }
 
-  const releasePrefix = '  release:\n    needs: [quality, build, desktop]\n'
+  const releasePrefix = `  release:\n    needs: [quality, build, desktop, gates]\n`
   expectStatus('合法夹具退出 0', GOOD_WORKFLOW, 0)
-  const wrappedRelease = replaceOnce(GOOD_WORKFLOW,
-    `${releasePrefix}    if: github.event_name != 'pull_request'`,
-    `${releasePrefix}    if: ` + "${{ github.event_name != 'pull_request' }}")
-  expectStatus('多行 needs 与 ${{ }} 条件同样通过', wrappedRelease
-    .replace('    needs: [quality, build, desktop]', '    needs:\n      - quality\n      - build\n      - desktop'), 0)
+  expectStatus('多行 needs 同样通过', replaceOnce(GOOD_WORKFLOW,
+    '    needs: [quality, build, desktop, gates]', '    needs:\n      - quality\n      - build\n      - desktop\n      - gates'), 0)
+  expectStatus('不带 ${{ }} 包裹的条件同样通过', replaceOnce(GOOD_WORKFLOW,
+    `    if: ${RELEASE_IF}`, `    if: ${RELEASE_IF.replace(/^\$\{\{\s*/, '').replace(/\s*\}\}$/, '')}`), 0)
   expectStatus('quality 缺失必须退出 1', replaceOnce(GOOD_WORKFLOW, QUALITY_JOB, ''), 1)
   expectStatus('build 绕过 quality 必须退出 1', replaceOnce(GOOD_WORKFLOW, '    needs: quality', '    needs: []'), 1)
   expectStatus('desktop 绕过 build 必须退出 1', replaceOnce(GOOD_WORKFLOW, '    needs: build', '    needs: []'), 1)
   expectStatus('release 直接依赖缺少 quality 必须退出 1', replaceOnce(GOOD_WORKFLOW,
-    '    needs: [quality, build, desktop]', '    needs: [build, desktop]'), 1)
+    '    needs: [quality, build, desktop, gates]', '    needs: [build, desktop, gates]'), 1)
   expectStatus('release 直接依赖缺少 build 必须退出 1', replaceOnce(GOOD_WORKFLOW,
-    '    needs: [quality, build, desktop]', '    needs: [quality, desktop]'), 1)
+    '    needs: [quality, build, desktop, gates]', '    needs: [quality, desktop, gates]'), 1)
   expectStatus('release 直接依赖缺少 desktop 必须退出 1', replaceOnce(GOOD_WORKFLOW,
-    '    needs: [quality, build, desktop]', '    needs: [quality, build]'), 1)
+    '    needs: [quality, build, desktop, gates]', '    needs: [quality, build, gates]'), 1)
+  expectStatus('release 直接依赖缺少 gates 必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    '    needs: [quality, build, desktop, gates]', '    needs: [quality, build, desktop]'), 1)
   expectStatus('build 直接发布必须退出 1', replaceOnce(GOOD_WORKFLOW,
     '    steps:\n      - run: true\n\n  desktop:',
     '    steps:\n      - uses: softprops/action-gh-release@v2\n\n  desktop:'), 1)
   expectStatus('release 去掉 PR 守卫必须退出 1', replaceOnce(GOOD_WORKFLOW,
-    `${releasePrefix}    if: github.event_name != 'pull_request'`, `${releasePrefix}    if: true`), 1)
+    "github.event_name != 'pull_request' && needs.quality.result", 'needs.quality.result'), 1)
   expectStatus('release 使用 always() 绕过失败必须退出 1', replaceOnce(GOOD_WORKFLOW,
-    `${releasePrefix}    if: github.event_name != 'pull_request'`,
-    `${releasePrefix}    if: always() && github.event_name != 'pull_request'`), 1)
+    '!cancelled()', 'always()'), 1)
+  expectStatus('release 省略 gates 成功要求必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    "needs.gates.result == 'success' || ", ''), 1)
+  expectStatus('release 省略 quality 结果要求必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    "needs.quality.result == 'success' && ", ''), 1)
+  expectStatus('release 放行 skipped 不得扩大到任意事件必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    "github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v') && needs.gates.result == 'skipped'", "needs.gates.result == 'skipped'"), 1)
+  expectStatus('gates 不是 gates.yml 可复用调用必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    'uses: ./.github/workflows/gates.yml', 'uses: ./.github/workflows/other.yml'), 1)
+  expectStatus('gates 未传 full: true 必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    '      full: true\n', '      full: false\n'), 1)
+  expectStatus('gates.if 漏掉 tag 推送必须退出 1', replaceOnce(GOOD_WORKFLOW,
+    "github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
+    "github.event_name == 'release' || github.event_name == 'workflow_dispatch'"), 1)
   expectStatus('release 没有发布动作必须退出 1', replaceOnce(GOOD_WORKFLOW,
     '        uses: softprops/action-gh-release@v2\n', ''), 1)
   expectStatus('quality 不是 Node 22 必须退出 1', replaceOnce(GOOD_WORKFLOW,
@@ -376,7 +429,7 @@ try {
       console.error(`\ndelivery-check: FAIL ${errors.length} 条契约`)
       process.exitCode = 1
     } else {
-      console.log('delivery-check: PASS（Docker 上下文、quality 门禁与发布 DAG 均符合契约）')
+      console.log('delivery-check: PASS（Docker 上下文、quality 门禁、gates 调用与发布 DAG 均符合契约）')
     }
   }
 } catch (error) {

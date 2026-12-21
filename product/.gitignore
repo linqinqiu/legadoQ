@@ -171,6 +171,9 @@ local-patches.diff
 # 也永远扫不到它们 —— 正是它声称要防的那类 bug。
 # 改成模式放行后，新增门禁脚本不必再记得回来加一行。
 !/tools/verify/*.mjs
+# 2026-12-21：全量门禁清单是数据文件（.json），上面的 *.mjs 模式放行不到它；不显式放行的话
+# gate-manifest-check 与 gates.yml 在本地能读，CI checkout 后却不存在 —— 门禁会「本地绿、CI 红」。
+!/tools/verify/gate-manifest.json
 !/tools/verify/baselines/
 !/tools/verify/retired/
 # 例外：这几个是一次性本机探针/产物脚本，含本机绝对路径或写本机图标/快捷方式，

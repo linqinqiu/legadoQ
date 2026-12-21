@@ -8,7 +8,9 @@ name: 真浏览器门禁（发布红线）
 # - 它们需要真浏览器与服务在跑，环境要求比单测高；
 # - 失败时的排查方式不同（要看截图，不是看堆栈）。
 #
-# 所以：PR 只跑**冒烟三件套**（快、覆盖面大），全量门禁只在 main 推送 / 手动触发 / 发版前跑。
+# 所以：push main / PR 只跑**冒烟**（快、覆盖面大）；全量门禁只在手动触发（full=true）时跑。
+# 版本发布（tag 推送 / GitHub Release / 手动触发 build-jar）由 build-jar.yml 把本文件当可复用
+# workflow 调用（workflow_call + full=true），其 release job 硬依赖这个 gates job —— 全量没跑绿就不发布。
 #
 # 2026-10-26 重建：重组时这 7 个 workflow 被压成一行（0 换行 + BOM），GitHub 解析不了，
 # CI 自重组起从未真的跑过。除格式外修了三处会假绿/假红的地方：
@@ -21,7 +23,8 @@ on:
   push:
     branches: [main]
   # 2026-11-12 补：此前注释说 PR 跑冒烟、触发器里却没有 pull_request —— PR 是浏览器门禁盲区。
-  # smoke 无 if 守卫，随触发即跑；full 有显式 if（dispatch+full / release），PR 不会误跑全量。
+  # 2026-12-21 起：smoke 只在「不是全量请求」时跑（inputs.full != true）；full 只在 inputs.full == true
+  # 时跑（手动 full=true，或 build-jar.yml 的 workflow_call 传 full: true），PR / main 推送不会误跑全量。
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,9 +33,14 @@ on:
         description: '跑全量门禁（默认只跑冒烟三件套）'
         type: boolean
         default: false
-  # 发版前必跑
-  release:
-    types: [published]
+  # 发版前由 build-jar.yml 调用（full: true）。这里只保留调用点；版本发布不再单独挂 release: published ——
+  # 发布后再跑一遍拦不住发布，还会和调用方同一个 concurrency 组互相取消。
+  workflow_call:
+    inputs:
+      full:
+        description: '调用方要跑全量门禁（build-jar.yml 的版本发布路径传 true）'
+        type: boolean
+        default: false
 
 concurrency:
   group: gates-${{ github.ref }}
@@ -48,6 +56,8 @@ defaults:
 jobs:
   smoke:
     name: 冒烟（版本 / 构建一致 / 端到端 / 开源卫生）
+    # 手动请求全量、或 build-jar 以 workflow_call(full=true) 调用时只跑 full，不重复跑冒烟。
+    if: inputs.full != true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -138,7 +148,7 @@ jobs:
 
   full:
     name: 全量门禁
-    if: (github.event_name == 'workflow_dispatch' && inputs.full) || github.event_name == 'release'
+    if: inputs.full == true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -200,7 +210,10 @@ jobs:
           #   那两支门禁已改成"前置产物不存在 → NOTE + exit 0"（范式同 stalled-client-check），
           #   让"没测到"与"测了但坏了"分开；产物真存在时它们照旧判 FAIL。
           fail=0
-          for f in tools/verify/*-check.mjs tools/verify/selfcheck.mjs; do
+          # 2026-12-21：清单化。gate-manifest-check 守卫 tools/verify 下每个脚本都已在
+          # gate-manifest.json 归类（漏一个直接失败）；--list 只打印 run=full 的项。
+          # 需要真实备份样本或专用隔离实例地址的三项探针标为 manual，不进入这条无参红线。
+          for f in $(node tools/verify/gate-manifest-check.mjs --list); do
             echo "──────── $f ────────"
             node "$f" || { echo "FAILED: $f"; fail=1; }
           done

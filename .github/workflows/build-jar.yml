@@ -76,6 +76,17 @@ jobs:
           node product/tools/verify/delivery-check.mjs
           npm --prefix product run test:scripts
 
+  # 版本发布红线（2026-12-21）：把 gates.yml 当真浏览器全量门禁的可复用 workflow 调用。
+  # 只有版本发布会跑它：tag 推送 v* / GitHub Release / 手动触发 build-jar。
+  # main 推送的滚动构建沿用原节奏，不跑全量（本 job 会 skipped，release.if 里显式放行这一种 skipped）。
+  # release 的 needs 含 gates：全量门禁失败时 release 不满足条件，不会发布版本。
+  gates:
+    name: Version Release Gates (full browser)
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    uses: ./.github/workflows/gates.yml
+    with:
+      full: true
+
   build:
     name: Build & Package JAR
     needs: quality
@@ -301,8 +312,11 @@ jobs:
     # 桌面包是发行页的主推产物：它没出来就不发版，否则正文说"不用装 Java"而资产里没有，
     # 用户只能去下 jar、再去装 Java —— 正是这版要修的问题。quality 也显式列出：
     # 即使将来 DAG 被改动，发布 job 本身仍直接要求质量门禁成功。
-    needs: [quality, build, desktop]
-    if: github.event_name != 'pull_request'
+    needs: [quality, build, desktop, gates]
+    # 2026-12-21：gates 是版本发布红线。它在 main 滚动构建时被上面的 gates.if 跳过，这是唯一允许的
+    # skipped；tag / release / 手动触发的版本发布必须 gates.result == 'success'。其余任一结果都不发布。
+    # !cancelled() 显式接管状态判定（不再套默认 success()），所以把 quality/build/desktop 的结果也逐一写死。
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.quality.result == 'success' && needs.build.result == 'success' && needs.desktop.result == 'success' && (needs.gates.result == 'success' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v') && needs.gates.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # id-token / attestations 是「来源证明」那一步要的：OIDC 换证书、把证明写进仓库的
