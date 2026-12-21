@@ -72,6 +72,16 @@ class SourceValidateWarningsTest {
     }
 
     @Test
+    fun `纯 mainJs 源不误报没有入口或没有规则`() {
+        val r = validate(
+            """{"bookSourceUrl":"https://d","bookSourceName":"n","mainJs":"function search(k,p){return []}"}"""
+        )
+        assertTrue(r.valid)
+        assertFalse("mainJs 就是入口，不该说没有可用入口", r.warnings.any { it.contains("没有可用入口") })
+        assertFalse("mainJs 就是可执行规则，不该说没有规则字段", r.warnings.any { it.contains("没有任何规则字段") })
+    }
+
+    @Test
     fun `标记 webView 会告警需真浏览器`() {
         val r = validate("""{"bookSourceUrl":"https://d","searchUrl":"https://d/s","webView":true}""")
         assertTrue(r.valid)

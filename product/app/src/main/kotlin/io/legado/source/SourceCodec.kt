@@ -114,7 +114,7 @@ object SourceCodec {
     /**
      * 这条源有没有任何可执行的规则。
      *
-     * 判据是"五个规则对象里至少有一个非空字段"，不看对象在不在：
+     * 判据是非空 `mainJs`，或五个规则对象里至少有一个非空字段；不看对象在不在：
      * 只剩元数据的条目通常连键都没有，也有的是 `{}` 或全空串。
      * 前端编辑器里那条提示、列表里的筛选、导入回填都用这一条 —— 不要另写一套。
      *
@@ -127,11 +127,12 @@ object SourceCodec {
         true
     }
 
-    fun hasRules(obj: JsonObject): Boolean = SOURCE_RULE_KEYS.any { key ->
-        (obj[key] as? JsonObject)?.let { rule ->
-            rule.keys.any { field -> rule.string(field)?.isNotBlank() == true }
-        } == true
-    }
+    fun hasRules(obj: JsonObject): Boolean =
+        !obj.string("mainJs").isNullOrBlank() || SOURCE_RULE_KEYS.any { key ->
+            (obj[key] as? JsonObject)?.let { rule ->
+                rule.keys.any { field -> rule.string(field)?.isNotBlank() == true }
+            } == true
+        }
 
     /** 对外复用：把书源标识（可带 `#` / `##` 注解）归一化为服务端使用的 sourceId（备份导入时对齐书架 origin）。 */
     fun normalizeSourceId(raw: String): String = normalizeSourceUrl(raw)
@@ -202,7 +203,10 @@ object SourceCodec {
             warnings += "检测到段评规则（ruleReview）：详情列表服务端只读支持，阅读器也有段评浮层（选中正文 → 段评，或正文右键 → 段评）；需配 detailListRule 与 reviewDetailUrl 才有内容。统计徽章、子评论与发帖/点赞/删除等写操作服务端不执行。"
         }
 
-        if (obj.string("searchUrl").isNullOrBlank() && obj.string("exploreUrl").isNullOrBlank()) {
+        if (obj.string("mainJs").isNullOrBlank() &&
+            obj.string("searchUrl").isNullOrBlank() &&
+            obj.string("exploreUrl").isNullOrBlank()
+        ) {
             warnings += "顶层既没有 searchUrl 也没有 exploreUrl：这个源没有可用入口，只能靠逐本书链接打开。"
         }
 

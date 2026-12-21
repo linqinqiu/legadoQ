@@ -39,6 +39,12 @@ class SourceHasRulesTest {
     }
 
     @Test
+    fun `非空 mainJs 本身就是可执行规则`() {
+        assertTrue(SourceCodec.hasRules("""{"bookSourceUrl":"https://d","mainJs":"function search(k,p){return []}"}"""))
+        assertFalse(SourceCodec.hasRules("""{"bookSourceUrl":"https://d","mainJs":"   "}"""))
+    }
+
+    @Test
     fun `JSON 坏掉时按有规则处理，交给报错条去说`() {
         // 这不是"缺规则"，是另一种错误；在这里判成 false 会把两种问题混成一句提示。
         assertTrue(SourceCodec.hasRules("""{"bookSourceUrl":"""))
@@ -48,5 +54,6 @@ class SourceHasRulesTest {
     fun `解析书源时这个标记会跟着走`() {
         assertFalse(SourceCodec.parse("""{"bookSourceUrl":"https://d","bookSourceName":"空壳"}""").hasRules)
         assertTrue(SourceCodec.parse("""{"bookSourceUrl":"https://d","ruleToc":{"chapterList":"a"}}""").hasRules)
+        assertTrue(SourceCodec.parse("""{"bookSourceUrl":"https://d","mainJs":"function search(){return []}"}""").hasRules)
     }
 }
