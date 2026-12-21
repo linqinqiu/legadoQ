@@ -1,16 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Icon, type IconName } from '../icons'
 import { api, type BookshelfItem } from '../lib/api'
-import { PRIMARY_PAGES } from '../lib/pageMeta'
+import { PAGES, PRIMARY_PAGES } from '../lib/pageMeta'
 import type { Page } from '../lib/nav'
 import { getBrand, subscribeBrand } from '../lib/brandStore'
+import { describeShelfReading } from '../lib/shelfReadingProgress'
 
 /**
- * 桌面外壳左侧导航栏（v4 骨架，只在一行 ≥960px 时由 CSS 显示）。
+ * 桌面外壳左侧导航栏（v5 唯一外壳，≥860px 由 CSS 显示）。
  *
- * 与顶栏的分工：<960px 仍由 `AppHeader` 里的横向 nav 负责一级导航；
- * ≥960px 顶栏退化成工作区工具条（只剩右上「我的」菜单），一级导航搬到这里。
- * 两份入口都从 `PRIMARY_PAGES` 取名字与顺序，不各自手写。
+ * 与顶栏的分工：<860px 仍由 `AppHeader` 里的横向 nav 负责一级导航；
+ * ≥860px 顶栏退化成工作区工具条（只剩页名与右上「我的」菜单），一级导航搬到这里。
+ * 两份入口都从 `PAGES` / `PRIMARY_PAGES` 取名字与顺序，不各自手写。
  */
 export interface AppRailProps {
   page: Page
@@ -23,18 +24,17 @@ export interface AppRailProps {
   revision?: string
 }
 
-/** rail 的固定顺序照 v2 原型：阅读 / 书架 / 书库 / 发现 / 书源 / 订阅。 */
+/** rail 的固定顺序与数字键、`PRIMARY_PAGES` 完全一致。 */
 const RAIL_ORDER: { page: Page; icon: IconName }[] = [
-  { page: 'reader', icon: 'book' },
-  { page: 'shelf', icon: 'bookmark' },
   { page: 'library', icon: 'home' },
-  { page: 'explore', icon: 'sparkles' },
+  { page: 'shelf', icon: 'bookmark' },
   { page: 'sources', icon: 'file' },
+  { page: 'explore', icon: 'sparkles' },
   { page: 'subscriptions', icon: 'rss' },
 ]
 
 const NAV_LABEL: Record<string, string> = Object.fromEntries(
-  PRIMARY_PAGES.map(item => [item.page, item.nav]),
+  PAGES.map(item => [item.key, item.nav]),
 )
 
 /** 数字键 1–6 的真实归属：顺序与 `PRIMARY_PAGES` 一致，不在 rail 里另编一套。 */
@@ -49,26 +49,6 @@ function isCurrent(page: Page, item: Page): boolean {
     return key === 'settings' || key === 'rules' || key === 'backup'
   }
   return page === item
-}
-
-/**
- * 窗口标题条（骨架）。它不承载产品功能，只是把 Web 界面包装成"本地应用窗口"的样子：
- * 三个圆点 + 居中的「应用名 · 地址」。≥960px 才由 CSS 显示。
- */
-export function AppTitlebar({ pageLabel }: { pageLabel: string }) {
-  const brand = useSyncExternalStore(subscribeBrand, getBrand, getBrand)
-  return (
-    <div className="app-titlebar" aria-hidden="true">
-      <span className="app-tdots"><i /><i /><i /></span>
-      {/*
-        照原型 `.tshell`：「应用名 · 我在哪 · 连的是谁」三段居中。
-        「我在哪」取当前页名 —— 窗口标题条本来就是给「这是哪个窗口」用的，
-        只写域名时两个窗口长得一样。
-      */}
-      <span className="app-titlebar-name">{brand.displayName} · {pageLabel} · {location.host}</span>
-      <span className="app-tdots" />
-    </div>
-  )
 }
 
 export function AppRail({ page, onNavigate, onOpenSkins, onOpenBook, version, revision }: AppRailProps) {
@@ -92,6 +72,7 @@ export function AppRail({ page, onNavigate, onOpenSkins, onOpenBook, version, re
       .catch(() => undefined)
     return () => { cancelled = true }
   }, [])
+  const nowReading = nowBook ? describeShelfReading(nowBook) : null
   return (
     <nav className="app-rail" aria-label="侧边导航">
       <button type="button" className="rail-brand" onClick={() => onNavigate('library')} aria-label={brand.displayName}>
@@ -120,29 +101,31 @@ export function AppRail({ page, onNavigate, onOpenSkins, onOpenBook, version, re
         「正在阅读」一段照原型：分隔线 + 小标题 + 一张书卡。
         没有在读的书时整段不渲染 —— 空着比写「暂无」更像没做完。
       */}
-      {nowBook && (
+      {nowBook && nowReading && (
         <>
           <div className="rail-sep" />
-          <div className="rail-title">正在阅读</div>
+          <div className="rail-title">{nowReading.status === 'reading' ? '正在阅读' : '最近加入'}</div>
           <button
             type="button"
             className="rail-nowbook"
             onClick={() => onOpenBook?.(nowBook)}
-            title={`继续阅读《${nowBook.name}》`}
+            title={`${nowReading.actionLabel}《${nowBook.name}》`}
           >
             <span className="rail-nowbook-cover" aria-hidden="true" />
             <span className="rail-nowbook-text">
               <b>{nowBook.name}</b>
-              <small>
-                第 {(nowBook.chapterIndex ?? 0) + 1} 章
-                {nowBook.totalChapters ? ` · ${Math.round((((nowBook.chapterIndex ?? 0) + 1) / nowBook.totalChapters) * 100)}%` : ''}
-              </small>
+              <small>{nowReading.railLabel}</small>
             </span>
           </button>
         </>
       )}
       <div className="rail-foot">
-        <button type="button" onClick={() => onNavigate('settings')}>
+        <button
+          type="button"
+          className={isCurrent(page, 'settings') ? 'is-on' : ''}
+          aria-current={isCurrent(page, 'settings') ? 'page' : undefined}
+          onClick={() => onNavigate('settings')}
+        >
           <Icon name="settings" width={16} height={16} />
           <span className="rail-label">设置</span>
           {NUMBER_KEY.settings && <span className="rail-kbd" aria-hidden="true">{NUMBER_KEY.settings}</span>}

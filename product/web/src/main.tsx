@@ -4,6 +4,7 @@ import { api, BookDetails, BookshelfItem, SearchResult, SourceSummary } from './
 import { getAccessToken } from './lib/accessToken'
 import { performanceMonitor } from './lib/performance' // 性能监控初始化
 import { reportBrand } from './lib/brandStore'
+import { applyUiVersion, readUiVersion, type UiVersion } from './lib/uiVersion'
 import { ContextMenuLayer } from './components/ContextMenu'
 // 阅读器整支按需加载：2294 行 + 它拖着的 content/dialogs/tts 一大片，不该压在首屏。
 const ReaderScreen = lazy(() => import('./features/reader/ReaderScreen').then(m => ({ default: m.ReaderScreen })))
@@ -19,7 +20,7 @@ import { getWallpaperSnapshot, resolveWallpaperImageUrl, subscribeWallpaper } fr
 import { hydrateUiPrefs } from './lib/uiPrefs'
 import { autoCheckUpdate } from './lib/updateHint'
 import { AppHeader } from './app/AppHeader'
-import { AppRail, AppTitlebar } from './app/AppRail'
+import { AppRail } from './app/AppRail'
 import { FirstRunAgreement } from './components/FirstRunAgreement'
 import { AccessTokenPrompt } from './components/AccessTokenPrompt'
 import { SkinModal } from './features/reader/settingsPanel/SkinModal'
@@ -56,26 +57,21 @@ import './styles.css'
 // 切分由 product/scripts/audit/css-split.mjs 完成：只搬"单特性独占"的整条规则，
 // 跨特性共用、@media 混块、以及搬走会翻转同属性优先级的那 10 条都留在 styles.css。
 // 顺序 = 原文件内首次出现顺序，保证迁移前后同一特性内部相对次序不变。
-// AI 前端已迁入 product/experimental/ai/web；其样式不随生产入口进包，以免为无入口的实验界面付费。
 import './features/sources/sources.css'
 import './features/shelf/shelf.css'
 import './features/reader/reader.css'
-// 外壳统一层（页头/控件/卡片/空状态）：覆盖式规则，必须排在 styles.css 之后。
-// 来源与规则见 docs/design/UI-V4.md。
-import './styles/ui-v4.css'
-// 重设计层：整窗外壳、页头、卡片、控件的一次性覆写（2026-12-14）。
-// 必须排在 ui-v4.css 之后；它只改观感，不改 DOM 与数据流。
-import './styles/redesign.css'
 import './ui/material/glass.css'
 // 阅读器 v3 外观层：只覆盖阅读器外壳与它的弹层，选择器全部挂在 .reader-workspace 下。
 // 与 backup.css 同理放全局入口 —— ReaderChrome 被 node:test 直接 import，tsx 不认 .css。
 import './features/reader/reader-v3.css'
+// v5 是唯一正式外壳：页头、左栏、控件、管理页与阅读器几何都在这一层。
+import './styles/ui-v5.css'
 // 备份页样式从全局 styles.css 迁出到组件级（架构门禁 G8）；在此全局入口 import，
 // 不放在 BackupPage.tsx —— 那里被 node:test 直接 import，tsx 不认识 .css 扩展名。
 import './plugins/backup/backup.css'
 import { AppModal, Page, PageDialogKind } from './lib/nav'
 import { BookDetailModal } from './components/BookDetailModal'
-import { PAGES, pageFromHash } from './lib/pageMeta'
+import { pageFromHash } from './lib/pageMeta'
 import { renderPage, type PageContext } from './app/pages'
 
 import { parseSourceJsonText, extractSourcesFromRaw, sanitizeImageUrl } from './lib/sourceImport'
@@ -171,6 +167,12 @@ function App() {
    */
   const skinClasses = themeClassNames(settings).join(' ')
   /**
+   * 整站界面版本：v5 是唯一正式外壳，旧 v4 存储/URL 在读取时归一到 v5。
+   * 只挂到 `<html data-ui>`——CSS 侧只认这一个入口，不用在几十个组件里传 prop。
+   */
+  const [uiVersion] = useState<UiVersion>(readUiVersion)
+  useEffect(() => { applyUiVersion(uiVersion) }, [uiVersion])
+  /**
    * 皮肤类**同时挂到 `<html>`**，不只挂在 `.app-shell` 上。
    * 起因是用户 2026-10-01：「指定源搜索还没做好，你看看在夜读模式下」——
    * `Select` 的下拉浮层是 `createPortal(…, document.body)`（必须如此：书架/订阅各有各的
@@ -191,7 +193,7 @@ function App() {
    */
   useEffect(() => {
     const canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas || '#f8f9f7')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas || '#f5efe5')
   }, [skinClasses])
   const [page, setPage] = useState<Page>(() => {
     const initial = pageFromHash()
@@ -692,10 +694,7 @@ function App() {
    * 只收集**真实存在**的状态：当前页、打开的浮层、选中的书源、正在读的书与章节。
    * 不做推断、不塞正文（正文让模型用工具去取，那才是插件级功能的用法）。
    *
-   * 位置说明：这一段**必须在阅读器分支之前**算出来。
-   * 阅读器那一支是提前 `return` 的独立外壳（它自己那层 app-shell，见下），
-   * 上下文原先定义在这个 return 之后，于是阅读器里拿不到「正在读这本书第几章」——
-   * 而阅读恰恰是最需要"在对应地点研究"的地方。所以这里上移，两支共用同一份。
+   * 阅读器与普通页共用同一份上下文，因此阅读器里也能拿到「正在读这本书第几章」。
    */
   const currentUiContext: UiContext = {
     page,
@@ -722,35 +721,6 @@ function App() {
           chapterTitle: currentSelection.chapterTitle,
         }
       : null,
-  }
-
-  if (page === 'reader' && reader) {
-    return (
-      <div className={`app-shell ${skinClasses}`}>
-        {/* 阅读器这一支也是自己那层 app-shell：壁纸层与自定义皮肤样式必须在这里再挂一遍。
-            主壳那支在下面提前 return 了，这里不挂的话——即便「跟随整站壁纸」已开——
-            `html[data-wallpaper]` 永远不会写上，阅读区就一直是自己的底色（2026-11-02 实测）。 */}
-        <WallpaperLayer />
-        <SkinStyle settings={settings} />
-        <ToastContainer />
-        {/* 阅读器这一支是自己那层 app-shell，浮层要自己挂一遍：
-            不挂 ContextMenuLayer，卸载主壳时 publish 已被清成空函数，阅读器里右键就"什么都没发生"。 */}
-        <ContextMenuLayer />
-        {/* 阅读器崩了不该把外壳一起带走：正文那一支单独包一层，出口回到进入前的页面 */}
-        <ErrorBoundary region="阅读器" onExit={() => navigate(readerReturnPage)}>
-          <Suspense fallback={<ChunkLoading />}>
-            <ReaderScreen
-              openBook={reader.book}
-              startIndex={reader.index}
-              settings={settings}
-              onSettingsChange={setSettings}
-              onClose={() => navigate(readerReturnPage)}
-              sources={sources}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      </div>
-    )
   }
 
   const refreshSources = () => {
@@ -805,12 +775,12 @@ function App() {
       {/* S3-B：服务端设了访问令牌、非回环访问缺/错 token 时弹输入框（单机用户永不出现）。 */}
       <AccessTokenPrompt />
       {/*
-        桌面外壳骨架（v4）：≥960px 时是「标题条 + 左侧 rail + 工作区」三层，
-        <960px 由 CSS 把这些包裹层摊平（display: contents），观感与改动前一致。
+        桌面外壳骨架（v5）：≥860px 时是「左侧 rail + 工作区」，工作区里页头固定、
+        普通页面在 `.app-page-scroll` 内滚动；<860px 由 CSS 把这些包裹层摊平
+        （display: contents），回归移动端文档流。
         rail 与顶栏导航同源（PRIMARY_PAGES），不各自维护一份页面清单。
       */}
       <div className="app-frame">
-        <AppTitlebar pageLabel={PAGES.find(item => item.key === page)?.nav ?? ''} />
         <div className="app-frame-body">
           <AppRail
             page={page}
@@ -821,6 +791,21 @@ function App() {
             revision={serverRevision}
           />
           <div className="app-main">
+            {page === 'reader' && reader ? (
+              /* 阅读器留在 `.app-main` 里 —— 左侧栏继续在场；窄屏下包裹层摊平，由阅读器自己铺满整屏。 */
+              <ErrorBoundary region="阅读器" onExit={() => navigate(readerReturnPage)}>
+                <Suspense fallback={<ChunkLoading />}>
+                  <ReaderScreen
+                    openBook={reader.book}
+                    startIndex={reader.index}
+                    settings={settings}
+                    onSettingsChange={setSettings}
+                    onClose={() => navigate(readerReturnPage)}
+                    sources={sources}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            ) : (<>
       <AppHeader
         page={page}
         settings={settings}
@@ -835,9 +820,13 @@ function App() {
         revision={serverRevision}
         revisionSha={serverSha}
       />
-            {/* key={page}：切页时强制重挂载，让页面根 class 上的 .page-enter 动画真正重放；
-                没有 key 时 React 复用同一棵子树，动画只在首次挂载跑一次，切页看着是"硬切"。 */}
-            <Suspense key={page} fallback={<ChunkLoading />}>{renderPage(page, pageContext)}</Suspense>
+            {/* 普通页统一在唯一滚动容器里；书源页自己有两栏滚动，交给它保持定高。 */}
+            <div className={`app-page-scroll${page === 'sources' ? ' is-fixed' : ''}`}>
+              {/* key={page}：切页时强制重挂载，让页面根 class 上的 .page-enter 动画真正重放；
+                  没有 key 时 React 复用同一棵子树，动画只在首次挂载跑一次，切页看着是"硬切"。 */}
+              <Suspense key={page} fallback={<ChunkLoading />}>{renderPage(page, pageContext)}</Suspense>
+            </div>
+            </>)}
           </div>
         </div>
       </div>

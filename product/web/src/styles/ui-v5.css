@@ -1,0 +1,2100 @@
+/*
+ * v5 界面层（`prototype-turn4-v3.html` 的落地形态）——当前唯一正式外壳
+ * ---------------------------------------------------------------------------
+ * 只在 `html[data-ui="v5"]` 下生效；旧 v4 存储/URL 在读取时已归一到 v5。
+ *
+ * 这一层做三件事：
+ *   1) 外壳与令牌对齐原型：左栏 232px、导航 34px 行、页面头 52px 平顶带、控件 32px、
+ *      发丝线 = `color-mix(ink 9%)`、卡片圆角 8/12。窗口标题条已删除，左栏从 y=0 开始。
+ *   2) 普通页面只有一个滚动容器 `.app-page-scroll`；书源页保持两栏各自滚动。
+ *   3) 阅读器不再是「整屏接管」：它长在 `.app-main` 里，顶栏 52px + 目录常驻列 264px +
+ *      正文 + 底栏 56px（原型 `.wtop / .toc / .paper / .wbottom`）。
+ *
+ * 令牌一律复用 `styles.css` 已有的名字（不新增平行体系），例外只有本文件里
+ * `--v5-*` 开头的几个局部量：它们只在 v5 作用域里存在。
+ */
+
+html[data-ui='v5'] {
+  --v5-rail-w: 232px;
+  --v5-nav-h: 34px;
+  --v5-head-h: 52px;
+  --v5-ctl: 32px;
+  --v5-toc-w: 264px;
+  --v5-bottom-h: 56px;
+  --v5-hairline: color-mix(in srgb, var(--ink) 9%, transparent);
+  --v5-hairline-soft: color-mix(in srgb, var(--ink) 7%, transparent);
+  --v5-r-ctl: 8px;
+  --v5-r-card: 12px;
+  --v5-muted: var(--muted);
+}
+
+html[data-ui='v5']:not([data-wallpaper='on']) {
+  --v5-serif: Georgia, "Noto Serif SC", "Songti SC", serif;
+  --v5-paper: color-mix(in srgb, var(--surface) 78%, var(--canvas));
+  --v5-paper-deep: color-mix(in srgb, var(--surface-muted) 70%, var(--canvas));
+  --v5-paper-border: color-mix(in srgb, var(--ink) 11%, var(--line));
+  --v5-warm-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 9%, transparent);
+  --v5-soft-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 7%, transparent);
+  --v5-rail-bg: color-mix(in srgb, var(--inverse-surface) 88%, var(--accent) 12%);
+  --v5-rail-ink: var(--inverse-on-surface);
+  --v5-rail-muted: color-mix(in srgb, var(--inverse-on-surface) 64%, transparent);
+  --v5-rail-hairline: color-mix(in srgb, var(--inverse-on-surface) 12%, transparent);
+  --v5-rail-hover: color-mix(in srgb, var(--inverse-on-surface) 9%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']).theme-dark,
+html[data-ui='v5']:not([data-wallpaper='on']).theme-shimo {
+  --v5-warm-shadow: var(--shadow);
+  --v5-soft-shadow: var(--shadow);
+}
+
+/* ============================ 1. 外壳与左栏 ============================ */
+
+html[data-ui='v5'] .app-frame { background: var(--canvas); }
+
+@media (min-width: 860px) {
+  html[data-ui='v5'] .app-frame { height: 100dvh; overflow: hidden; }
+  html[data-ui='v5'] .app-frame-body { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; }
+  html[data-ui='v5'] .app-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+  /* 普通页唯一滚动容器：页头在外面固定，页面内容自己滚，切页不再裁掉底部。 */
+  html[data-ui='v5'] .app-page-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+  /* 书源页是定高主从两栏：外层只做尺寸约束，滚动交给 .sources-main。 */
+  html[data-ui='v5'] .app-page-scroll.is-fixed { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  html[data-ui='v5'] .app-page-scroll.is-fixed > .sources-page { flex: 1 1 auto; height: 100%; min-height: 0; }
+
+  /*
+   * 安装条是 fixed 浮层；`styles.css` 给 `.app-shell` 留的 92px 底部余量是为文档流外壳。
+   * v5 的桌面壳已经固定在 100dvh 内，再给壳加 padding 会把文档撑出 92px，整页连顶栏一起滚。
+   * 这里把余量移进页面内容，滚动仍只发生在 `.app-page-scroll`，末行也不会被横幅盖住。
+   */
+  html[data-ui='v5'] body:has(.pwa-install-banner) .app-shell { padding-bottom: 0; }
+  html[data-ui='v5'] body:has(.pwa-install-banner) .app-page-scroll:not(.is-fixed) > * {
+    padding-bottom: calc(92px + var(--safe-bottom));
+  }
+
+  /*
+   * 工作区页头已经写着当前页名；页面正文里同名的 h1 只服务窄屏（<860px 页头隐藏），
+   * 桌面再出现第二遍就是同一屏两个同名标题。保留节点给门禁量与窄屏读屏，
+   * 桌面只收起重复的那一份。书架页的同名标题已在 styles.css 的桌面规则里处理。
+   */
+  html[data-ui='v5'] .app-main .page-title h1,
+  html[data-ui='v5'] .app-main .explore-header h1 { display: none; }
+}
+
+html[data-ui='v5'] .app-rail {
+  width: var(--v5-rail-w);
+  flex: 0 0 var(--v5-rail-w);
+  height: 100%;
+  padding: 14px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--v5-hairline);
+  overflow-y: auto;
+}
+
+/* 860–1119：图标条，把横向空间让给正文。选择器必须带 html[data-ui='v5']，
+   否则被上面这条 232px 的基础规则按特异度压住（1024 实测曾仍是 232）。 */
+@media (min-width: 860px) and (max-width: 1119px) {
+  html[data-ui='v5'] .app-rail {
+    width: 64px;
+    flex-basis: 64px;
+    padding: 14px 8px;
+    align-items: center;
+  }
+  html[data-ui='v5'] .rail-brand { justify-content: center; }
+}
+@media (min-width: 1120px) and (max-width: 1279px) {
+  html[data-ui='v5'] .app-rail { width: 208px; flex-basis: 208px; }
+}
+
+html[data-ui='v5'] .rail-brand { padding: 4px 6px 18px; border-radius: var(--v5-r-ctl); }
+html[data-ui='v5'] .rail-brand-mark {
+  border-radius: var(--v5-r-ctl);
+  background: var(--accent-solid, var(--accent));
+  color: var(--on-accent, #fff);
+  font: 600 13px/1 Georgia, "Noto Serif SC", serif;
+}
+
+html[data-ui='v5'] .rail-nav button,
+html[data-ui='v5'] .rail-foot button { padding: 0 10px; }
+html[data-ui='v5'] .rail-foot button { height: var(--v5-ctl); }
+html[data-ui='v5'] .rail-foot button.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-ui='v5'] .rail-kbd { margin-left: auto; }
+html[data-ui='v5'] .rail-title { font-size: 11px; }
+html[data-ui='v5'] .rail-nowbook-text small { font-size: 11px; }
+
+/* ============================ 3. 页面头（平顶带） ============================ */
+
+html[data-ui='v5'] .app-page-header {
+  flex: 0 0 var(--v5-head-h);
+  height: var(--v5-head-h);
+  padding: 0 16px 0 18px;
+  gap: 12px;
+  background: var(--canvas);
+  border-bottom: 1px solid var(--v5-hairline);
+}
+html[data-ui='v5'] .app-page-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--ink);
+}
+
+/* 窄屏没有“工作区顶栏”，页面标题用视觉隐藏的 h1 进入无障碍树；桌面由顶栏承担。 */
+html[data-ui='v5'] .page-a11y-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (min-width: 860px) {
+  html[data-ui='v5'] .page-a11y-title { display: none; }
+}
+
+html[data-ui='v5'] .header-actions .header-menu-btn {
+  width: var(--v5-ctl);
+  height: var(--v5-ctl);
+  min-height: var(--v5-ctl);
+  border-radius: var(--v5-r-ctl);
+}
+
+/* ============================ 4. 通用控件与容器 ============================ */
+
+html[data-ui='v5'] .card,
+html[data-ui='v5'] .shelf-card,
+html[data-ui='v5'] .side-panel,
+html[data-ui='v5'] .settings-section {
+  border-radius: var(--v5-r-card);
+  border-color: var(--v5-hairline);
+  box-shadow: none;
+}
+
+html[data-ui='v5'] .primary-button,
+html[data-ui='v5'] .secondary-button,
+html[data-ui='v5'] .danger-button {
+  min-height: var(--v5-ctl);
+  height: var(--v5-ctl);
+  padding-inline: 12px;
+  border-radius: var(--v5-r-ctl);
+  font-size: 12.5px;
+}
+
+html[data-ui='v5'] .page-enter,
+html[data-ui='v5'] .app-main > section { scrollbar-width: thin; }
+
+/* ============================ 5. 阅读器外壳 ============================ */
+
+/* 5.1 阅读区落回 `.app-main`：不再 fixed 盖住整个视口。 */
+html[data-ui='v5'] .reader-workspace.reader-shell-v5 {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: var(--v5-head-h) minmax(0, 1fr) var(--v5-bottom-h);
+  grid-template-columns: 0 minmax(0, 1fr);
+  background: var(--canvas);
+  overflow: hidden;
+}
+
+/* 目录常驻：开时占第一列 264px，关时整列收成 0（正文宽度不变的那一档不闪）。 */
+html[data-ui='v5'] .reader-shell-v5.is-toc-docked { grid-template-columns: var(--v5-toc-w) minmax(0, 1fr); }
+
+html[data-ui='v5'] .reader-shell-v5 .md3-topbar {
+  position: relative;
+  inset: auto;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  height: var(--v5-head-h);
+  transform: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  border-bottom: 1px solid var(--v5-hairline);
+  background: var(--canvas);
+  padding: 0 14px 0 16px;
+  gap: 12px;
+}
+
+html[data-ui='v5'] .reader-shell-v5 .reader-drawer-left {
+  position: relative;
+  inset: auto;
+  grid-row: 2;
+  grid-column: 1;
+  width: var(--v5-toc-w);
+  max-width: var(--v5-toc-w);
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  align-self: stretch;
+  border-right: 1px solid var(--v5-hairline);
+  background: var(--surface);
+  transform: none !important;
+  overflow: hidden;
+}
+html[data-ui='v5'] .reader-shell-v5:not(.is-toc-docked) .reader-drawer-left { visibility: hidden; }
+
+html[data-ui='v5'] .reader-shell-v5 .reader-main {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+  /* v5 的窗口本身不滚；正文必须在中间这一格独立滚动。 */
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* 分页容器已经长在“顶栏与底栏之间”的正文行里，不能再按整屏 100vh 计算，
+ * 否则页脚会越过正文行底边，滚到视口与底栏之外。 */
+html[data-ui='v5'] .reader-shell-v5 .reader-main > .reader-paginated-wrap {
+  height: 100%;
+  min-height: 0;
+}
+
+html[data-ui='v5'] .reader-shell-v5 .md3-bottombar-v5 {
+  position: relative;
+  inset: auto;
+  grid-row: 3;
+  grid-column: 1 / -1;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  height: var(--v5-bottom-h);
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  background: var(--surface);
+  border-top: 1px solid var(--v5-hairline);
+}
+
+/*
+ * 窄屏没有桌面 rail 给 app-frame/app-main 定高，而这两层在 <860px
+ * 又是 display:contents。若阅读器仍用 height:100%，会退回内容高度，
+ * .reader-main 被正文撑开后就失去滚动容量。阅读器在窄屏独占视口，
+ * 因此直接以视口为边界，让正文继续做唯一滚动根。
+ */
+@media (max-width: 859px) {
+  html[data-ui='v5'] .reader-workspace.reader-shell-v5 {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    min-height: 100dvh;
+  }
+}
+
+/* 常驻目录时不要再盖一层遮罩（遮罩会把正文压暗，原型里目录与正文是并列的）。 */
+html[data-ui='v5'] .reader-shell-v5 .reader-drawer-backdrop { display: none; }
+
+/* 窄屏退回抽屉形态：目录浮在正文上，不把仅剩的正文再挤窄。 */
+@media (max-width: 959px) {
+  html[data-ui='v5'] .reader-workspace.reader-shell-v5,
+  html[data-ui='v5'] .reader-shell-v5.is-toc-docked { grid-template-columns: 0 minmax(0, 1fr); }
+  html[data-ui='v5'] .reader-shell-v5 .reader-drawer-left {
+    grid-column: 1 / -1;
+    justify-self: start;
+    width: min(340px, 86%);
+    max-width: none;
+    z-index: 30;
+    visibility: hidden;
+    transform: translateX(-100%) !important;
+    transition: transform .25s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  html[data-ui='v5'] .reader-shell-v5.is-toc-overlay .reader-drawer-left {
+    visibility: visible;
+    transform: translateX(0) !important;
+  }
+  html[data-ui='v5'] .reader-shell-v5.is-toc-overlay .reader-drawer-backdrop {
+    display: block;
+    position: absolute;
+    inset: var(--v5-head-h) 0 var(--v5-bottom-h);
+    z-index: 29;
+  }
+}
+
+/* 5.2 顶栏内容：书名为主、动作排右置 */
+html[data-ui='v5'] .reader-shell-v5 .md3-topbar-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+html[data-ui='v5'] .reader-shell-v5 .md3-topbar-title strong {
+  font: 600 13.5px/1.25 Georgia, "Noto Serif SC", serif;
+  color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-ui='v5'] .reader-shell-v5 .md3-topbar-title small {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html[data-ui='v5'] .reader-shell-v5 .md3-icon-btn {
+  width: var(--v5-ctl);
+  height: var(--v5-ctl);
+  border-radius: var(--v5-r-ctl);
+  color: var(--muted);
+}
+html[data-ui='v5'] .reader-shell-v5 .md3-icon-btn:hover { background: var(--surface-muted); color: var(--ink); }
+html[data-ui='v5'] .reader-shell-v5 .md3-icon-btn.is-active,
+html[data-ui='v5'] .reader-shell-v5 .md3-topbar-toc.active { background: var(--accent-soft); color: var(--accent-ink); }
+
+/* 5.3 专注主按钮（原型右端那颗） */
+html[data-ui='v5'] .reader-shell-v5 .md3-primary-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: var(--v5-ctl);
+  padding: 0 12px;
+  border-radius: var(--v5-r-ctl);
+  background: var(--accent-solid, var(--accent));
+  color: var(--on-accent, #fff);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+html[data-ui='v5'] .reader-shell-v5 .md3-primary-btn:hover { filter: brightness(1.06); }
+/* 顶栏窄下来时「专注」只留图标：文字不许把它撑成两行，露出的 icon 仍要居中 */
+html[data-ui='v5'] .reader-shell-v5 .md3-topbar-focus {
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+@media (max-width: 959px) {
+  html[data-ui='v5'] .reader-shell-v5 .md3-action-fullscreen { display: none; }
+}
+
+/* 5.4 底栏（上一章 / 朗读 / 下一章 + 进度 + 字号 + 设置 / 全屏） */
+html[data-ui='v5'] .md3-bb-nav { display: flex; align-items: center; gap: 4px; flex: none; }
+html[data-ui='v5'] .md3-bottombar-main {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: var(--v5-ctl);
+  padding: 0 14px;
+  border-radius: var(--v5-r-ctl);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12.5px; font-weight: 600;
+  white-space: nowrap;
+}
+html[data-ui='v5'] .md3-bottombar-main.is-active { background: var(--accent-solid, var(--accent)); color: var(--on-accent, #fff); }
+
+html[data-ui='v5'] .md3-bb-progress { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+html[data-ui='v5'] .md3-bb-percent { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+html[data-ui='v5'] .md3-bb-track { flex: 1; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+html[data-ui='v5'] .md3-bb-track i { display: block; height: 100%; background: var(--accent); }
+html[data-ui='v5'] .md3-bb-chapters { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+html[data-ui='v5'] .md3-bb-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+html[data-ui='v5'] .md3-font-step {
+  flex: none;
+  height: var(--v5-ctl); min-width: var(--v5-ctl);
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px;
+  border-radius: var(--v5-r-ctl);
+  color: var(--muted);
+  font-size: 12px; font-weight: 600;
+  white-space: nowrap;
+}
+html[data-ui='v5'] .md3-font-step small { font-size: 10px; opacity: .8; }
+html[data-ui='v5'] .md3-font-step:hover { background: var(--surface-muted); color: var(--ink); }
+html[data-ui='v5'] .md3-bb-fontsize { min-width: 18px; text-align: center; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+html[data-ui='v5'] .md3-bb-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--v5-hairline); }
+html[data-ui='v5'] .md3-bb-tools .md3-pill {
+  flex: none;
+  min-width: 0;
+  display: inline-flex; align-items: center; flex-direction: row; gap: 6px;
+  height: var(--v5-ctl);
+  padding: 0 10px;
+  border-radius: var(--v5-r-ctl);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+html[data-ui='v5'] .md3-bb-tools .md3-pill svg { width: 16px; height: 16px; }
+html[data-ui='v5'] .md3-bb-tools .md3-pill:hover { background: var(--surface-muted); color: var(--ink); }
+
+/* 手机底栏：进度收成顶缘细线，工具只留图标，朗读保持单行。 */
+@media (max-width: 720px) {
+  html[data-ui='v5'] .reader-shell-v5 .md3-bottombar-v5 {
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 8px;
+  }
+  html[data-ui='v5'] .md3-bb-progress {
+    position: absolute;
+    inset: 0 0 auto;
+    display: block;
+    height: 2px;
+    pointer-events: none;
+  }
+  html[data-ui='v5'] .md3-bb-percent,
+  html[data-ui='v5'] .md3-bb-chapters {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  html[data-ui='v5'] .md3-bb-track { display: block; height: 100%; border-radius: 0; }
+  html[data-ui='v5'] .md3-bottombar-main { padding: 0 10px; }
+  html[data-ui='v5'] .md3-bb-tools { gap: 2px; }
+  html[data-ui='v5'] .md3-bb-tools .md3-pill {
+    width: var(--v5-ctl);
+    padding: 0;
+    justify-content: center;
+  }
+  html[data-ui='v5'] .md3-bb-tools .md3-pill > span,
+  html[data-ui='v5'] .md3-bb-fontsize,
+  html[data-ui='v5'] .md3-bb-sep { display: none; }
+  html[data-ui='v5'] .md3-bb-tools .md3-bb-fullscreen { display: none; }
+}
+
+/* 5.5 正文：原型 720px 行宽、38/40/120 内距，字重与行高沿用阅读设置 */
+html[data-ui='v5'] .reader-shell-v5 .reader-main .reading-content,
+html[data-ui='v5'] .reader-shell-v5 .reader-main .reader-paginated-column-body {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 38px 40px 120px;
+}
+
+/* 5.6 目录列内部：与原型 `.toc` 同一套密度 */
+html[data-ui='v5'] .reader-shell-v5 .drawer-header { height: 44px; min-height: 44px; padding: 0 12px 0 14px; gap: 6px; flex-wrap: nowrap; border-bottom: 1px solid var(--v5-hairline); }
+html[data-ui='v5'] .reader-shell-v5 .drawer-header .drawer-title,
+html[data-ui='v5'] .reader-shell-v5 .drawer-header h2 { font-size: 12.5px; font-weight: 600; letter-spacing: .01em; }
+html[data-ui='v5'] .reader-shell-v5 .drawer-header .drawer-title small,
+html[data-ui='v5'] .reader-shell-v5 .drawer-header .drawer-title-current { font-size: 11px; color: var(--v5-muted); }
+html[data-ui='v5'] .reader-shell-v5 .drawer-header .reader-icon-button { width: 24px; height: 24px; }
+html[data-ui='v5'] .reader-shell-v5 .reader-chapters { --row-h-list: 34px; padding: 6px 0; }
+html[data-ui='v5'] .reader-shell-v5 .reader-chapter-item,
+html[data-ui='v5'] .reader-shell-v5 .reader-chapter-volume { font-size: 12.5px; padding: 0 14px; border-radius: 0; }
+html[data-ui='v5'] .reader-shell-v5 .chapter-search { height: 30px; margin: 10px 14px 6px; padding: 0 9px; border-radius: 8px; }
+html[data-ui='v5'] .reader-shell-v5 .chapter-search input { font-size: 12.5px; }
+html[data-ui='v5'] .reader-shell-v5 .drawer-footer { padding: 10px 16px 12px; border-top: 1px solid var(--v5-hairline); font-size: 11px; }
+
+/* ============================ 6. 管理页 ============================ */
+/* 原型没有管理页。这一节不发明新语言，只把已有的块压到原型那个密度：
+   标题 17px、正文 12.5px、次要 11~12px、控件 32、卡片发丝线 + 12 圆角、不再有投影与推挤动画。 */
+
+html[data-ui='v5'] .library-page,
+html[data-ui='v5'] .shelf-page,
+html[data-ui='v5'] .explore-page,
+html[data-ui='v5'] .rss-page {
+  width: 100%;
+  max-width: none;
+  padding: 20px 28px 32px;
+  gap: 18px;
+}
+html[data-ui='v5'] .settings-page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px 28px 36px; }
+html[data-ui='v5'] .sources-page { min-height: 0; }
+
+html[data-ui='v5'] .section-kicker {
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  opacity: .85;
+}
+/* 原型没有「居中大标题」这一档：书库首页收成一条左对齐的窄轴，标题、搜索、范围自上而下堆。 */
+html[data-ui='v5'] .library-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-items: start;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  gap: 10px;
+  padding: 0 0 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--v5-hairline);
+}
+html[data-ui='v5'] .library-history,
+html[data-ui='v5'] .library-scope { width: 100%; max-width: none; justify-content: flex-start; }
+html[data-ui='v5'] .app-main .library-hero h2,
+html[data-ui='v5'] .shelf-hero h1,
+html[data-ui='v5'] .explore-hero h1 {
+  font: 600 17px/1.35 Georgia, "Noto Serif SC", serif;
+  letter-spacing: .01em;
+  color: var(--ink);
+}
+html[data-ui='v5'] .library-hero p,
+html[data-ui='v5'] .shelf-hero p,
+html[data-ui='v5'] .explore-hero p { font-size: 12.5px; line-height: 1.7; color: var(--muted); }
+
+/* 搜索行：原型里输入框就是一条 30~34px 的发丝线，不再是一条带投影的长条。 */
+html[data-ui='v5'] .library-hero form {
+  width: min(560px, 100%);
+  height: 34px;
+  margin-top: 2px;
+  padding-left: 10px;
+  gap: 8px;
+  border: 1px solid var(--v5-hairline);
+  border-radius: var(--v5-r-ctl);
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-ui='v5'] .library-hero form svg { width: 15px; height: 15px; }
+html[data-ui='v5'] .library-hero form input { height: auto; padding: 0; border: 0; border-radius: 0; font-size: 12.5px; }
+html[data-ui='v5'] .library-hero form .primary-button {
+  height: 30px;
+  min-height: 30px;
+  margin-right: 4px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  box-shadow: none;
+}
+
+html[data-ui='v5'] .library-history { gap: 8px; }
+html[data-ui='v5'] .library-history-label,
+html[data-ui='v5'] .library-scope-label { font-size: 11px; color: var(--muted); }
+html[data-ui='v5'] .library-history-chips { gap: 4px; }
+html[data-ui='v5'] .library-history-chip {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--v5-hairline-soft);
+  border-radius: 6px;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+html[data-ui='v5'] .library-history-chip:hover { border-color: var(--v5-hairline); color: var(--ink); background: var(--surface-muted); }
+html[data-ui='v5'] .library-history-clear { font-size: 11px; color: var(--muted); }
+
+html[data-ui='v5'] .library-scope { gap: 8px; }
+html[data-ui='v5'] .library-scope-modes { padding: 2px; border: 1px solid var(--v5-hairline); border-radius: 8px; background: transparent; gap: 2px; }
+html[data-ui='v5'] .library-scope-modes button {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+html[data-ui='v5'] .library-scope-modes button.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--v5-hairline); }
+html[data-ui='v5'] .library-scope-hint { font-size: 11px; color: var(--muted); }
+
+html[data-ui='v5'] .search-card { gap: 6px; }
+html[data-ui='v5'] .search-card-cover { border-radius: var(--v5-r-ctl); box-shadow: none; border: 1px solid var(--v5-hairline-soft); }
+html[data-ui='v5'] .search-card-name { font-size: 12.5px; font-weight: 600; }
+html[data-ui='v5'] .search-card-author,
+html[data-ui='v5'] .search-card-sources { font-size: 11px; }
+html[data-ui='v5'] .library-results-tools { gap: 8px; }
+html[data-ui='v5'] .library-sort-picker,
+html[data-ui='v5'] .shelf-layout-picker { height: var(--v5-ctl); font-size: 12px; }
+
+/* 通用：页面里出现的 h2/h3 不再靠字号抢戏，靠间距与发丝线分层。 */
+html[data-ui='v5'] .app-main h2 { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+html[data-ui='v5'] .app-main h3 { font-size: 12.5px; font-weight: 600; }
+html[data-ui='v5'] .app-main .card,
+html[data-ui='v5'] .app-main .panel {
+  border: 1px solid var(--v5-hairline);
+  border-radius: var(--v5-r-card);
+  box-shadow: none;
+}
+
+/* ============================ 7. 书架页 ============================ */
+
+html[data-ui='v5'] .shelf-bar { gap: 10px; align-items: center; }
+html[data-ui='v5'] .shelf-tabs {
+  height: 34px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--v5-hairline);
+  border-radius: var(--v5-r-ctl);
+  background: transparent;
+}
+html[data-ui='v5'] .shelf-tabs button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-ui='v5'] .shelf-tabs button.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--v5-hairline);
+}
+html[data-ui='v5'] .shelf-tabs button.active::after { display: none; }
+
+html[data-ui='v5'] .shelf-header-actions { gap: 8px; }
+html[data-ui='v5'] .shelf-import-btn,
+html[data-ui='v5'] .shelf-batch-btn {
+  height: var(--v5-ctl);
+  min-height: var(--v5-ctl);
+  padding: 0 11px;
+  border-radius: var(--v5-r-ctl);
+  font-size: 12px;
+}
+html[data-ui='v5'] .shelf-import-btn.is-primary { background: var(--accent-solid, var(--accent)); color: var(--on-accent, #fff); }
+html[data-ui='v5'] .shelf-layout-picker,
+html[data-ui='v5'] .shelf-sort { height: var(--v5-ctl); font-size: 12px; }
+
+html[data-ui='v5'] .shelf-group-bar { min-height: 24px; gap: 8px; font-size: 11.5px; color: var(--muted); }
+html[data-ui='v5'] .ghost-button.shelf-group-new {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--v5-hairline);
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+html[data-ui='v5'] .shelf-card:hover { transform: none; box-shadow: none; border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
+html[data-ui='v5'] .shelf-resume { border-radius: var(--v5-r-card); box-shadow: none; }
+html[data-ui='v5'] .shelf-resume-info strong { font-size: 13px; }
+html[data-ui='v5'] .shelf-card-name { font-size: 12.5px; }
+html[data-ui='v5'] .shelf-meta-chapter,
+html[data-ui='v5'] .shelf-meta-percent,
+html[data-ui='v5'] .shelf-meta-when { font-size: 11px; }
+html[data-ui='v5'] .shelf-empty {
+  padding: 28px 24px;
+  border: 1px dashed var(--v5-hairline);
+  border-radius: var(--v5-r-card);
+  background: transparent;
+}
+html[data-ui='v5'] .shelf-empty h2 { font-size: 14px; }
+
+/* ============================ 8. 发现页 ============================ */
+
+html[data-ui='v5'] .explore-header { gap: 10px; }
+html[data-ui='v5'] .explore-source-picker { gap: 8px; }
+html[data-ui='v5'] .explore-source-picker .ui-select,
+html[data-ui='v5'] .explore-group-select { height: var(--v5-ctl); font-size: 12px; border-radius: var(--v5-r-ctl); }
+html[data-ui='v5'] .explore-source-count { font-size: 11px; color: var(--muted); }
+
+html[data-ui='v5'] .explore-tabs,
+html[data-ui='v5'] .explore-tabs.expanded {
+  min-height: 34px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--v5-hairline);
+  border-radius: var(--v5-r-ctl);
+  background: transparent;
+}
+html[data-ui='v5'] .explore-tabs-row { align-items: center; }
+html[data-ui='v5'] .explore-tab {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-ui='v5'] .explore-tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--v5-hairline); }
+html[data-ui='v5'] .explore-tab-count { padding: 0; font-size: 11px; align-self: center; }
+
+/* ============================ 9. 书源页 ============================ */
+
+html[data-ui='v5'] .source-sidebar {
+  padding: 10px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--v5-hairline);
+}
+html[data-ui='v5'] .source-sidebar-heading { height: 40px; padding: 0 2px; }
+html[data-ui='v5'] .source-sidebar-title-row { font-size: 13px; font-weight: 600; }
+html[data-ui='v5'] .source-sidebar-top-actions button { height: var(--v5-ctl); min-height: var(--v5-ctl); border-radius: var(--v5-r-ctl); }
+html[data-ui='v5'] .source-catalog-status { min-height: 32px; border-radius: var(--v5-r-ctl); font-size: 11px; }
+html[data-ui='v5'] .source-filter,
+html[data-ui='v5'] .source-group-filter-bar .ui-select { height: 30px; border-radius: var(--v5-r-ctl); font-size: 12px; }
+html[data-ui='v5'] .source-order-bar { min-height: 30px; font-size: 11px; }
+html[data-ui='v5'] .source-order-bar small { font-size: 11px; }
+html[data-ui='v5'] .source-order-bar .subtle-button { height: 28px; min-height: 28px; border-radius: 6px; font-size: 11.5px; }
+html[data-ui='v5'] .source-sidebar-actions { gap: 6px; }
+html[data-ui='v5'] .source-sidebar-actions .primary-button,
+html[data-ui='v5'] .source-sidebar-actions .subtle-button { height: var(--v5-ctl); min-height: var(--v5-ctl); border-radius: var(--v5-r-ctl); font-size: 12px; }
+html[data-ui='v5'] .source-list-item {
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: var(--v5-r-ctl);
+  font-size: 12.5px;
+}
+html[data-ui='v5'] .source-list button.source-list-item { padding-right: 58px; }
+html[data-ui='v5'] .source-list-item.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+html[data-ui='v5'] .sources-main { padding: 14px 18px; }
+html[data-ui='v5'] .editor-region { padding: 10px 0; }
+html[data-ui='v5'] .source-workbench .explore-tabs { min-height: 0; padding: 0; border: 0; gap: 6px; }
+html[data-ui='v5'] .source-workbench .explore-tab.active { background: var(--accent-soft); color: var(--accent-ink); box-shadow: none; }
+
+/* ============================ 10. 订阅页 ============================ */
+
+html[data-ui='v5'] .rss-page { gap: 14px; }
+html[data-ui='v5'] .subscription-panel,
+html[data-ui='v5'] .subscription-panel.rss-panel {
+  padding: 14px 16px;
+  border: 1px solid var(--v5-hairline);
+  border-radius: var(--v5-r-card);
+  box-shadow: none;
+}
+html[data-ui='v5'] .subscription-panel h2,
+html[data-ui='v5'] .subscription-panel h3 { font-size: 13px; }
+html[data-ui='v5'] .rss-filter { height: 30px; gap: 6px; }
+html[data-ui='v5'] .subscription-list { gap: 0; }
+html[data-ui='v5'] .subscription-item,
+html[data-ui='v5'] .rss-item { min-height: 34px; padding: 6px 2px; border-radius: var(--v5-r-ctl); font-size: 12.5px; }
+
+/* ============================ 11. 设置页 ============================ */
+
+html[data-ui='v5'] .settings-index { width: 196px; }
+html[data-ui='v5'] .settings-index-label { font-size: 11px; }
+html[data-ui='v5'] .settings-search { height: var(--v5-ctl); border-radius: var(--v5-r-ctl); font-size: 12px; }
+html[data-ui='v5'] .settings-row { padding: 11px 14px; gap: 12px; }
+html[data-ui='v5'] .settings-row-main strong { font-size: 12.5px; font-weight: 600; }
+html[data-ui='v5'] .settings-row-main small { font-size: 11.5px; line-height: 1.55; }
+html[data-ui='v5'] .settings-row .subtle-button,
+html[data-ui='v5'] .settings-row button,
+html[data-ui='v5'] .settings-row select {
+  height: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+/* ============================ 12. 交互与迁移规则 ============================ */
+
+html[data-ui='v5'] :where(button, [role='button'], a, input, select, textarea):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* 纸张封面：顶部 accent-soft 必须是实色令牌，供书架几何门禁比对。 */
+html[data-ui='v5'] .cover-fallback:not(.cover-fallback-compact) {
+  position: relative;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 15% 12% 9%;
+  text-align: left;
+  background:
+    linear-gradient(180deg, var(--accent-soft), var(--surface) 44%),
+    var(--surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent),
+    inset 4px 0 0 color-mix(in srgb, var(--ink) 8%, transparent);
+}
+html[data-ui='v5'] .shelf-card .cover-fallback:not(.cover-fallback-compact)::before,
+html[data-ui='v5'] .shelf-resume .cover-fallback::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+}
+html[data-ui='v5'] .cover-fallback:not(.cover-fallback-compact) .cover-fallback-title {
+  font-size: max(14px, min(18px, 1vw + 8px));
+  line-height: 1.5;
+  letter-spacing: .01em;
+}
+html[data-ui='v5'] .cover-fallback:not(.cover-fallback-compact) .cover-fallback-author {
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+
+/* 网格档：封面本身已印书名与作者，下方只保留进度一行。 */
+html[data-ui='v5'] .shelf-grid.shelf-mode-grid .shelf-card-name,
+html[data-ui='v5'] .shelf-grid.shelf-mode-grid .shelf-card-author { display: none; }
+html[data-ui='v5'] .shelf-grid.shelf-mode-grid .shelf-card-meta { display: flex; }
+html[data-ui='v5'] .shelf-card-info { padding-top: 10px; gap: 3px; }
+html[data-ui='v5'] .shelf-card-meta { gap: 4px 6px; }
+html[data-ui='v5'] .shelf-card-meta .book-type-badge { margin-left: 0; padding: 0 6px; font-size: 10px; }
+html[data-ui='v5'] .shelf-meta-chapter { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-ui='v5'] .shelf-meta-percent { flex: 0 0 auto; }
+
+html[data-ui='v5'] .shelf-resume-track {
+  height: 4px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* 书库快速入口：三张等高卡，图标进色块，箭头只在悬停时右移。 */
+html[data-ui='v5'] .library-idle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+html[data-ui='v5'] .library-idle a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-color: var(--v5-hairline);
+  border-radius: var(--v5-r-card);
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-ui='v5'] .library-idle a:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  transform: none;
+  box-shadow: none;
+}
+html[data-ui='v5'] .library-idle a strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-ui='v5'] .library-idle a strong svg {
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+html[data-ui='v5'] .library-idle a small {
+  padding-left: 44px;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+html[data-ui='v5'] .library-idle a::after {
+  content: '→';
+  display: block;
+  position: absolute;
+  top: 20px;
+  right: 18px;
+  color: var(--muted);
+  font-size: 14px;
+  transition: transform .18s ease, color .18s ease;
+}
+html[data-ui='v5'] .library-idle a:hover::after {
+  transform: translateX(3px);
+  color: var(--accent);
+}
+@media (max-width: 899px) {
+  html[data-ui='v5'] .library-idle { grid-template-columns: 1fr; }
+}
+
+/* 书源编辑器：一行内某格更高时不把同排控件拉伸。 */
+html[data-ui='v5'] .source-editor .source-field { align-content: start; }
+html[data-ui='v5'] .source-editor .source-field-input,
+html[data-ui='v5'] .source-editor .source-field select,
+html[data-ui='v5'] .source-editor .ui-select-trigger {
+  align-self: start;
+  height: 38px;
+  min-height: 38px;
+}
+/* 书源顺序说明竖排，避免左侧栏里说明与按钮抢一行。 */
+html[data-ui='v5'] .source-order-bar {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+}
+html[data-ui='v5'] .source-order-bar .subtle-button { align-self: flex-start; }
+
+/* 发现页加载态不再用整块底板撑满剩余高度。 */
+html[data-ui='v5'] .explore-page > .explore-loading {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding-block: 72px;
+  background: none;
+  border-radius: 0;
+}
+
+@media (min-width: 860px) {
+  html[data-ui='v5'] .shelf-bar {
+    flex-wrap: nowrap;
+    min-height: 36px;
+    justify-content: space-between;
+  }
+  html[data-ui='v5'] .shelf-header-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  html[data-ui='v5'] .shelf-header-actions > * { flex: 0 0 auto; }
+}
+
+/* 设置页：窄屏单栏；≥1024 两栏，索引吸附在滚动容器内。 */
+html[data-ui='v5'] .settings-index { display: none; }
+html[data-ui='v5'] .settings-row .subtle-button {
+  width: 104px;
+  padding: 0;
+  justify-content: center;
+}
+
+@media (min-width: 1024px) {
+  html[data-ui='v5'] .settings-page {
+    display: grid;
+    grid-template-columns: 196px minmax(0, 1fr);
+    gap: 32px;
+    align-content: start;
+  }
+  html[data-ui='v5'] .settings-index {
+    display: flex;
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    flex-direction: column;
+    gap: 1px;
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+  }
+  html[data-ui='v5'] .settings-index-label {
+    padding: 0 10px 8px;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+  }
+  html[data-ui='v5'] .settings-index a {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 11.5px;
+    text-decoration: none;
+  }
+  html[data-ui='v5'] .settings-index a:hover {
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    color: var(--ink);
+  }
+  html[data-ui='v5'] .settings-body {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    min-width: 0;
+  }
+  html[data-ui='v5'] .settings-search-row { margin-top: 0; }
+  html[data-ui='v5'] .settings-section {
+    margin-top: 0;
+    scroll-margin-top: 16px;
+  }
+  html[data-ui='v5'] .settings-section h2 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  html[data-ui='v5'] .settings-rows {
+    border-color: var(--v5-hairline);
+    border-radius: var(--v5-r-card);
+  }
+}
+
+/* ============================ 暖纸书卷主题层 ============================ */
+
+/* 外壳、左栏与页头 */
+html[data-ui='v5']:not([data-wallpaper='on']) .app-rail {
+  background: var(--v5-rail-bg);
+  border-right-color: var(--v5-rail-hairline);
+  color: var(--v5-rail-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-brand-mark {
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-brand-text b,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nowbook-text b {
+  color: var(--v5-rail-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-brand-text small,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-title,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nowbook-text small,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-kbd {
+  color: var(--v5-rail-muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nav button,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-foot button {
+  color: var(--v5-rail-muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nav button:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-foot button:hover {
+  background: var(--v5-rail-hover);
+  color: var(--v5-rail-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nav button.is-on,
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-foot button.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, var(--v5-rail-hover));
+  color: var(--v5-rail-ink);
+  font-weight: 600;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-sep {
+  background: var(--v5-rail-hairline);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nowbook {
+  border-color: var(--v5-rail-hairline);
+  background: var(--v5-rail-hover);
+  color: var(--v5-rail-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rail-nowbook:hover {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--v5-rail-hairline));
+  background: color-mix(in srgb, var(--accent) 14%, var(--v5-rail-hover));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .app-page-header {
+  background: var(--v5-paper);
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .app-page-title {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+  letter-spacing: .02em;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .header-actions .header-menu-btn {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .header-actions .header-menu-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* 通用控件 */
+html[data-ui='v5']:not([data-wallpaper='on']) .subtle-button,
+html[data-ui='v5']:not([data-wallpaper='on']) .ghost-button,
+html[data-ui='v5']:not([data-wallpaper='on']) .secondary-button {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--ink);
+  box-shadow: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subtle-button:hover:not(:disabled),
+html[data-ui='v5']:not([data-wallpaper='on']) .ghost-button:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .secondary-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .ui-select-trigger {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .ui-select-trigger:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--v5-paper-border));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .ui-select-trigger svg {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .section-kicker {
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) input::placeholder,
+html[data-ui='v5']:not([data-wallpaper='on']) textarea::placeholder {
+  color: var(--muted);
+  opacity: .78;
+}
+
+/* 书库 */
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero {
+  padding: 22px 24px;
+  border: 1px solid var(--v5-paper-border);
+  border-left: 3px solid color-mix(in srgb, var(--accent) 72%, var(--v5-paper-border));
+  border-radius: var(--v5-r-card);
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--v5-paper) 94%, var(--accent-soft)) 0%,
+      var(--v5-paper) 56%,
+      color-mix(in srgb, var(--v5-paper-deep) 72%, var(--v5-paper)) 100%);
+  box-shadow: var(--v5-warm-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .app-main .library-hero h2 {
+  color: var(--ink);
+  font: 600 24px/1.32 var(--v5-serif);
+  letter-spacing: .015em;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero p {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form {
+  height: 42px;
+  padding-left: 12px;
+  gap: 9px;
+  border: 1px solid var(--v5-paper-border);
+  border-radius: 10px;
+  background: var(--v5-paper-deep);
+  box-shadow: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--v5-paper-border));
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form svg {
+  color: color-mix(in srgb, var(--accent) 72%, var(--muted));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form input {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form .primary-button {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-filter-inline {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-history-chip {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-history-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-history-clear {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-history-clear:hover {
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-scope-modes {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-scope-modes button {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-scope-modes button:hover {
+  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-scope-modes button.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  font-weight: 600;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-results {
+  border-color: var(--v5-paper-border);
+  border-radius: var(--v5-r-card);
+  background: var(--v5-paper);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-results > header {
+  border-bottom-color: var(--v5-paper-border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--v5-paper) 82%, var(--v5-paper-deep)), var(--v5-paper));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-results h2,
+html[data-ui='v5']:not([data-wallpaper='on']) .library-results > header h2 {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-results small,
+html[data-ui='v5']:not([data-wallpaper='on']) .library-results > header small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-sort-picker .ui-select-trigger {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .search-card-cover {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .search-card-hover {
+  background: color-mix(in srgb, var(--v5-paper) 94%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .search-mode-list .search-card,
+html[data-ui='v5']:not([data-wallpaper='on']) .search-mode-compact .search-card {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .search-mode-list .search-card:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .search-mode-compact .search-card:hover {
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--v5-paper));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-idle a {
+  border-color: var(--v5-paper-border);
+  border-left: 3px solid color-mix(in srgb, var(--accent) 68%, var(--v5-paper-border));
+  background:
+    linear-gradient(145deg,
+      var(--v5-paper) 0%,
+      color-mix(in srgb, var(--v5-paper-deep) 52%, var(--v5-paper)) 100%);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-idle a:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--v5-paper-border));
+  background:
+    linear-gradient(145deg,
+      color-mix(in srgb, var(--accent-soft) 58%, var(--v5-paper)) 0%,
+      var(--v5-paper) 100%);
+  box-shadow: var(--v5-warm-shadow);
+  transform: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-idle a strong {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-idle a strong svg {
+  background: color-mix(in srgb, var(--accent) 12%, var(--v5-paper-deep));
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .library-idle a small {
+  color: var(--muted);
+}
+
+/* 书架 */
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-tabs {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-tabs button {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-tabs button:hover {
+  background: color-mix(in srgb, var(--accent-soft) 46%, transparent);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-layout-picker {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-layout-picker button {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-layout-picker button:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-layout-picker button.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  font-weight: 600;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-resume {
+  border-color: var(--v5-paper-border);
+  border-left: 3px solid color-mix(in srgb, var(--accent) 72%, var(--v5-paper-border));
+  background:
+    linear-gradient(135deg,
+      var(--v5-paper) 0%,
+      color-mix(in srgb, var(--v5-paper-deep) 46%, var(--v5-paper)) 100%);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-resume-cover {
+  border-color: var(--v5-paper-border);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-resume-info strong {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-resume-info small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-resume-track {
+  background: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-resume-track i {
+  background: var(--accent-solid);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-grid .shelf-card {
+  background: transparent;
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-grid .shelf-card-cover {
+  border: 1px solid var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-grid .shelf-card:hover .shelf-card-cover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--v5-paper-border));
+  box-shadow: var(--v5-soft-shadow);
+  transform: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-list .shelf-card {
+  border-color: var(--v5-paper-border);
+  background:
+    linear-gradient(180deg,
+      var(--v5-paper) 0%,
+      color-mix(in srgb, var(--v5-paper-deep) 30%, var(--v5-paper)) 100%);
+  box-shadow: var(--v5-soft-shadow);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-list .shelf-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--v5-paper-border));
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--v5-paper));
+  box-shadow: var(--v5-soft-shadow);
+  transform: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-compact .shelf-card {
+  border-bottom-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid.shelf-mode-compact .shelf-card:hover {
+  background: color-mix(in srgb, var(--accent-soft) 44%, var(--v5-paper-deep));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid .shelf-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-group-bar {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-group-bar button {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-group-bar button:hover {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--v5-paper-border));
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--v5-paper));
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-group-bar button.active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .ghost-button.shelf-group-new {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .ghost-button.shelf-group-new:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-empty {
+  border-color: var(--v5-paper-border);
+  background: linear-gradient(135deg, var(--v5-paper), var(--v5-paper-deep));
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-empty h2 {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-empty p {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid > button.shelf-more {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--muted);
+  box-shadow: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .shelf-grid > button.shelf-more:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* 发现 */
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-source-count {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tabs,
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tabs.expanded {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tab {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tab:hover {
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tab.active {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tabs-toggle {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-tabs-toggle:hover {
+  background: color-mix(in srgb, var(--accent-soft) 74%, var(--v5-paper));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-results {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-results > header {
+  border-bottom-color: var(--v5-paper-border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--v5-paper) 82%, var(--v5-paper-deep)), var(--v5-paper));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-results > header h2 {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-results > header small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-card {
+  border-right-color: var(--v5-paper-border);
+  border-bottom-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-card:hover {
+  background: color-mix(in srgb, var(--accent-soft) 52%, var(--v5-paper));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-card strong {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-card small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-cover {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-card:hover .explore-cover {
+  transform: none;
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .explore-message {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+
+/* 书源 */
+html[data-ui='v5']:not([data-wallpaper='on']) .source-sidebar {
+  background:
+    linear-gradient(180deg,
+      var(--v5-paper) 0%,
+      color-mix(in srgb, var(--v5-paper-deep) 72%, var(--v5-paper)) 100%);
+  border-right-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-sidebar > header {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-sidebar footer {
+  border-top-color: var(--v5-paper-border);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-sidebar-heading {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-sidebar-heading small {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-catalog-status {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-catalog-status.is-failed {
+  border-color: color-mix(in srgb, var(--danger) 38%, var(--v5-paper-border));
+  color: var(--danger);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-filter {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-filter:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--v5-paper-border));
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-filter input {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-filter-clear,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-catalog-refresh {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-filter-clear:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-catalog-refresh:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-order-bar {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item {
+  border-left-color: transparent;
+  background: transparent;
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .batch-item:hover {
+  background: color-mix(in srgb, var(--accent-soft) 46%, var(--v5-paper-deep));
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item.selected,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item.is-active {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item.selected:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item.is-active:hover {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item.batch-item.checked,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-item.batch-item.checked:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-more {
+  background: transparent;
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list .source-list-more:hover {
+  background: transparent;
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-list-state {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-enable-switch {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-enable-switch.is-on {
+  background: var(--accent-solid);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-enable-switch-knob {
+  background: var(--on-accent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-editor.source-editor-form {
+  border-color: var(--v5-paper-border);
+  background:
+    linear-gradient(180deg,
+      var(--v5-paper) 0%,
+      color-mix(in srgb, var(--v5-paper-deep) 36%, var(--v5-paper)) 100%);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-editor.source-editor-form > header {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-editor.source-editor-form > footer {
+  border-top-color: var(--v5-paper-border);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-editor.source-editor-form h2 {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-editor.source-editor-form small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-form-tabs {
+  border-bottom-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-form-tabs button {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-form-tabs button:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-form-tabs button.active {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-form-toolbar {
+  background: var(--v5-paper);
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-search {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--v5-paper-border));
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-search input {
+  background: transparent;
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-group {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-group-head > span,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-group > header > span {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-group-head:hover > span {
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-group.is-matched {
+  border-bottom-color: color-mix(in srgb, var(--accent) 42%, var(--v5-paper-border));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-input,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-textarea,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field select,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field .ui-select-trigger {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-input:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-textarea:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field select:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field .ui-select-trigger:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--v5-paper-border));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-input:focus,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field-textarea:focus,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field select:focus,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field .ui-select-trigger:focus-visible,
+html[data-ui='v5']:not([data-wallpaper='on']) .source-field .ui-select[data-open] .ui-select-trigger {
+  border-color: var(--accent);
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-editor.source-workbench {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-workbench .explore-tabs {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-workbench .explore-tab.active {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--v5-paper-border));
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-debug-form {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-debug-form input {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-debug-step {
+  border-color: var(--v5-paper-border);
+  border-left-color: var(--accent);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-debug-step.fail {
+  border-left-color: var(--danger);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-debug-detail {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-share-tip {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-share-text {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .source-share-footer {
+  border-top-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+
+/* 订阅 */
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel,
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel.rss-panel {
+  border-color: var(--v5-paper-border);
+  background:
+    linear-gradient(180deg,
+      var(--v5-paper) 0%,
+      color-mix(in srgb, var(--v5-paper-deep) 26%, var(--v5-paper)) 100%);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel h2,
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel h3 {
+  color: var(--ink);
+  font-family: var(--v5-serif);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel p {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel form input,
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-filter input:not([type='checkbox']),
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-import textarea {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-panel form input:focus,
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-filter input:not([type='checkbox']):focus,
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-import textarea:focus {
+  border-color: var(--accent);
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-filter .ui-select-trigger {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-list {
+  border-top-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-list article {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-list article:hover {
+  background: color-mix(in srgb, var(--accent-soft) 28%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-list small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-item,
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-item {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .subscription-item:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-item:hover {
+  background: color-mix(in srgb, var(--accent-soft) 30%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-article-list {
+  border-top-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-article {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-article:hover {
+  background: color-mix(in srgb, var(--accent-soft) 28%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-article-image {
+  border: 1px solid var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-article-body small,
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-article-body em {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .rss-source-tags em:not(.rss-warn) {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+
+/* 设置 */
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-search {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-search:focus {
+  border-color: var(--accent);
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-index-label {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-index a {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-index a:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-section h2 {
+  color: color-mix(in srgb, var(--ink) 74%, var(--accent-ink));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-rows {
+  gap: 0;
+  overflow: hidden;
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper);
+  box-shadow: var(--v5-soft-shadow);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-rows > .settings-row + .settings-row {
+  border-top: 1px solid var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-row {
+  background: var(--v5-paper);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-row:hover {
+  background: color-mix(in srgb, var(--accent-soft) 42%, var(--v5-paper));
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-row-main strong {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-row-main small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-row select {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .settings-row select:focus {
+  border-color: var(--accent);
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* 阅读器 */
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-workspace.reader-shell-v5 {
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--v5-paper) 44%, var(--canvas)) 0%,
+      var(--canvas) 240px);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-topbar {
+  background: var(--v5-paper);
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bottombar-v5 {
+  background: var(--v5-paper);
+  border-top-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-drawer-left {
+  background: linear-gradient(180deg, var(--v5-paper), var(--v5-paper-deep));
+  border-right-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-topbar-title strong {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-topbar-title small {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-icon-btn {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-icon-btn:hover {
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-icon-btn.is-active,
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-topbar-toc.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-primary-btn:hover {
+  filter: none;
+  background: var(--accent-solid-hover);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .drawer-header {
+  border-bottom-color: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .drawer-header .drawer-title,
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .drawer-header h2 {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .drawer-header .drawer-title small,
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .drawer-header .drawer-title-current {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .drawer-footer {
+  border-top-color: var(--v5-paper-border);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .chapter-search {
+  border-color: var(--v5-paper-border);
+  background: var(--v5-paper-deep);
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .chapter-search:focus-within {
+  border-color: var(--accent);
+  background: var(--v5-paper);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .chapter-search input {
+  background: transparent;
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-chapter-item {
+  border-left-color: transparent;
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-chapter-item:hover {
+  background: color-mix(in srgb, var(--accent-soft) 32%, var(--v5-paper-deep));
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-chapter-item.read {
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-chapter-item.current {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-chapter-item.current:hover {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .reader-chapter-volume {
+  border-left-color: var(--accent);
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-track {
+  background: color-mix(in srgb, var(--v5-paper-border) 76%, transparent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-track i {
+  background: var(--accent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-percent,
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-chapters {
+  color: var(--muted);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bottombar-main {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bottombar-main.is-active {
+  background: var(--accent-solid);
+  color: var(--on-accent);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-sep {
+  background: var(--v5-paper-border);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-font-step:hover,
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-tools .md3-pill:hover {
+  background: var(--v5-paper-deep);
+  color: var(--ink);
+}
+html[data-ui='v5']:not([data-wallpaper='on']) .reader-shell-v5 .md3-bb-tools .md3-pill.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* 窄屏恢复 */
+@media (max-width: 720px) {
+  html[data-ui='v5']:not([data-wallpaper='on']) .library-hero {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  html[data-ui='v5']:not([data-wallpaper='on']) .app-main .library-hero h2 {
+    font-size: 30px;
+  }
+  html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form {
+    height: 48px;
+    padding-left: 15px;
+    border-radius: 6px;
+    background: var(--surface);
+    box-shadow: none;
+  }
+  html[data-ui='v5']:not([data-wallpaper='on']) .library-hero form .primary-button {
+    height: 48px;
+    min-height: 48px;
+    padding: 0 20px;
+    border-radius: 0 5px 5px 0;
+  }
+}
+
+/* 窄屏触控档：桌面 v5 的 28px 紧凑控件在手指上过小。
+   这里只放大可点高度，不改变桌面密度与已有视觉层级。 */
+@media (max-width: 720px) {
+  html[data-ui='v5'] .brand-version { display: none; }
+  html[data-ui='v5'] .shelf-tabs,
+  html[data-ui='v5'] .rss-filter { height: auto; }
+  html[data-ui='v5'] .explore-tab,
+  html[data-ui='v5'] .rules-group-pill,
+  html[data-ui='v5'] .library-history-chip,
+  html[data-ui='v5'] .library-history-clear,
+  html[data-ui='v5'] .library-scope-modes button,
+  html[data-ui='v5'] .shelf-group-bar button,
+  html[data-ui='v5'] .shelf-group-bar .ghost-button,
+  html[data-ui='v5'] .shelf-resume .primary-button,
+  html[data-ui='v5'] .shelf-tabs button,
+  html[data-ui='v5'] .settings-index a,
+  html[data-ui='v5'] .source-sidebar-top-actions button,
+  html[data-ui='v5'] .source-order-bar .subtle-button,
+  html[data-ui='v5'] .library-hero form .primary-button,
+  html[data-ui='v5'] .backup-kept-download,
+  html[data-ui='v5'] .backup-page .backup-actions button,
+  html[data-ui='v5'] .backup-page .backup-actions input:not([type='file']),
+  html[data-ui='v5'] .backup-page .backup-password,
+  html[data-ui='v5'] .backup-page .backup-kept-list .subtle-button,
+  html[data-ui='v5'] .backup-page fieldset input:not([type='checkbox']),
+  html[data-ui='v5'] .library-hero form input,
+  html[data-ui='v5'] .source-filter input,
+  html[data-ui='v5'] .settings-search,
+  html[data-ui='v5'] .app-brand,
+  html[data-ui='v5'] .settings-row .subtle-button,
+  html[data-ui='v5'] .settings-row .primary-button,
+  html[data-ui='v5'] .settings-row .ghost-button,
+  html[data-ui='v5'] .shelf-import-btn,
+  html[data-ui='v5'] .shelf-batch-btn,
+  html[data-ui='v5'] .source-sidebar-actions .primary-button,
+  html[data-ui='v5'] .source-sidebar-actions .subtle-button,
+  html[data-ui='v5'] .subscription-panel .subtle-button,
+  html[data-ui='v5'] .subscription-panel .primary-button {
+    height: 36px;
+    min-height: 36px;
+    min-width: 36px;
+  }
+  html[data-ui='v5'] .shelf-grid.shelf-mode-grid .shelf-card-meta { gap: 3px 5px; }
+  html[data-ui='v5'] .shelf-grid.shelf-mode-grid .book-type-badge { order: 3; }
+  html[data-ui='v5'] .shelf-grid.shelf-mode-grid .shelf-meta-warning { order: 4; }
+  html[data-ui='v5'] .source-catalog-refresh {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  html[data-ui='v5'] .ui-select-trigger { min-height: 36px; }
+  html[data-ui='v5'] .rss-readable-toggle { min-height: 36px; }
+  html[data-ui='v5'] .rss-readable-toggle input[type="checkbox"] { width: 18px; height: 18px; }
+  html[data-ui='v5'] .shelf-remove { width: 36px; height: 36px; min-height: 36px; }
+  html[data-ui='v5'] .library-history-clear,
+  html[data-ui='v5'] .shelf-layout-picker button,
+  html[data-ui='v5'] .overlay-close { width: 36px; height: 36px; min-height: 36px; }
+  html[data-ui='v5'] .header-actions .header-menu-btn {
+    width: 36px; height: 36px; min-height: 36px;
+  }
+  html[data-ui='v5'] .replace-rules-stack button,
+  html[data-ui='v5'] .replace-rules-stack .rule-form-input { min-height: 36px; }
+  html[data-ui='v5'] .replace-rules-stack .overlay-close {
+    width: 36px; height: 36px; min-height: 36px;
+  }
+  html[data-ui='v5'] .replace-rules-stack .rule-card-actions button { min-width: 36px; }
+  html[data-ui='v5'] .replace-rules-stack .rule-checkbox-label { min-height: 36px; }
+  html[data-ui='v5'] .replace-rules-stack input[type="checkbox"],
+  html[data-ui='v5'] .replace-rules-stack input[type="radio"] { width: 18px; height: 18px; }
+}

@@ -345,14 +345,10 @@ const bareCss = css.replace(/\/\*[\s\S]*?\*\//g, '')
  * 三条口径不然这条判据就是一堆假红（第一版就是这么报了 28 个）：
  * ① 选择器串里的**逗号是"或"** —— `.a, .b` 命中一个就有效，必须整串一起判；
  * ② `next-*` 那两份门禁打的是**另一个仓库**（历史骨架），不许拿旧界面的源码判它；
- * ③ v2 外壳回滚后 ui-shell-check 是在**断言那些类名不存在**，那种锚点天生该找不到，逐条写清是谁在钉。
+ * ③ 已退休的 v2/v4 外壳类名会被门禁明确断言"不许回来"，那种锚点天生该找不到，逐条写清是谁在钉。
  */
 const GATE_ANCHOR_EXEMPT: Record<string, string> = {
-  'app-rail': 'v2 侧栏外壳已整体回滚，ui-shell-check 判的是"它不许存在"',
-  'page-bar': '同上（回滚钉桩）',
-  'app-frame': '同上（回滚钉桩）',
-  'rail-tabs': '同上（回滚钉桩）',
-  'rail-item': '同上（回滚钉桩）',
+  'page-bar': 'v2 页头条已退休，ui-shell-check 判它不许回来',
   'shelf-density': '书架密度切换器已删，shelf-layout-check 断言 densityControl === false',
   'explore-search': '发现页那格"在这个源里搜书名"已按用户要求删除，source-picker-check 断言它不许回来',
   'ui-select-more': '选项截断提示已随虚拟滚动删除，source-picker / source-scale 两条都写成"没有也算过"',

@@ -1,9 +1,11 @@
-// 旧版外壳 + 「皮肤」/「壁纸」浮层 + 应用内「更新日志」的界面门禁。
+// v5 外壳 + 「皮肤」/「壁纸」浮层 + 应用内「更新日志」的界面门禁。
 //
 // 来历：2026-10-01 先做了「界面框架 v2」（侧栏 + 页头条 + 全宽），同日用户拍板
 // 「整个应用回旧版，撤掉 v2」→ 侧栏那一套整条删除，本文件的前身 `ui-layout-check.mjs`
-// 判的是"两套外壳入口集合相等"，现在没有两套了，所以改名并改成判**一件新事**：
-//   ① 界面只有旧版这一套外壳（侧栏/页头条的文件与类名都不许再出现）；
+// 判的是"两套外壳入口集合相等"。2026-12 起 v5 成为唯一正式外壳（左侧 rail + 工作区顶栏），
+// 旧 v4 的样式文件已删除，因此判据改成**当前真实结构**：
+//   ① 桌面只有一个 v5 外壳：`.app-frame / .app-rail / .app-main / .app-page-header /
+//      .app-page-scroll` 都在场，六个一级入口仍按同一顺序可导航，普通页只有一个滚动容器；
 //   ② 「更新日志」页读的是随包的 CHANGELOG.md，结构、当前版本高亮、来源都真的在；
 //   ③ 「皮肤」浮层里的自定义皮肤**真的生效**，且**完全独立**：只挂自己的 `.theme-<id>`，
 //      不叠加任何内置配色，只写一个变量也不许花屏（未定义的颜色走中性基线）；
@@ -35,6 +37,17 @@ const clickIn = (page, scope, label) => page.evaluate(({ scope, label }) => {
   hit.click()
   return true
 }, { scope, label })
+
+const clickRail = async (page, label) => {
+  const clicked = await page.evaluate(label => {
+    const hit = [...document.querySelectorAll('.app-rail .rail-nav button, .app-rail .rail-foot button')]
+      .find(node => (node.querySelector('.rail-label')?.textContent ?? '').trim() === label)
+    if (!hit) return false
+    hit.click()
+    return true
+  }, label)
+  return clicked
+}
 
 /**
  * 开「我的」菜单，并（给了 label 就）点其中一项。
@@ -108,30 +121,55 @@ try {
     try { localStorage.setItem('legadoq-agreement-v1', new Date().toISOString()) } catch { /* 隐私模式就让它挡着 */ }
   })
 
-  // ─────────────────────── ① 只有一套外壳 ───────────────────────
+  // ─────────────────────── ① 只有一套 v5 外壳 ───────────────────────
   await page.goto(`${BASE}/#library`, { waitUntil: 'domcontentloaded' })
-  await page.waitForSelector('.app-page-header', { timeout: 45000 })
+  await page.waitForSelector('.app-frame', { timeout: 45000 })
+  await page.waitForSelector('.app-rail', { timeout: 45000 })
   const shell = await page.evaluate(() => ({
-    topbar: !!document.querySelector('.app-page-header'),
-    rail: !!document.querySelector('.app-rail'),
-    pageBar: !!document.querySelector('.page-bar'),
+    dataUi: document.documentElement.dataset.ui ?? '',
     frame: !!document.querySelector('.app-frame'),
+    rail: !!document.querySelector('.app-rail'),
+    main: !!document.querySelector('.app-main'),
+    topbar: !!document.querySelector('.app-page-header'),
+    scroll: !!document.querySelector('.app-page-scroll'),
+    pageBar: !!document.querySelector('.page-bar'),
     htmlClass: document.documentElement.className,
-    nav: [...document.querySelectorAll('.app-page-header nav button')].map(n => (n.textContent ?? '').trim()),
+    title: document.querySelector('.app-page-title')?.textContent?.trim() ?? '',
+    nav: [
+      ...[...document.querySelectorAll('.app-rail .rail-nav button .rail-label')]
+        .map(n => (n.textContent ?? '').trim()),
+      ...(() => {
+        const settings = [...document.querySelectorAll('.app-rail .rail-foot button')]
+          .find(n => (n.querySelector('.rail-label')?.textContent ?? '').trim() === '设置')
+        return settings ? ['设置'] : []
+      })(),
+    ],
+    railWidth: Math.round(document.querySelector('.app-rail')?.getBoundingClientRect().width ?? -1),
+    headerHeight: Math.round(document.querySelector('.app-page-header')?.getBoundingClientRect().height ?? -1),
+    scrollOverflowY: getComputedStyle(document.querySelector('.app-page-scroll') ?? document.body).overflowY,
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))
-  check('①界面是旧版那一套顶栏外壳', shell.topbar, shell.topbar ? shell.nav.join(' / ') : '没找到 .app-page-header')
+  check('①根节点启用 v5，且 v5 唯一外壳的五层都在场',
+    shell.dataUi === 'v5' && shell.frame && shell.rail && shell.main && shell.topbar && shell.scroll,
+    `data-ui=${shell.dataUi || '(空)'} frame=${shell.frame} rail=${shell.rail} main=${shell.main} topbar=${shell.topbar} scroll=${shell.scroll}`)
+  check('①工作区顶栏显示当前页名', shell.title === '书库', `实测「${shell.title || '(空)'}」`)
   // 一级入口的集合与顺序（用户 2026-10-08 定的框架，对齐 Legado-with-MD3：
-  // 顶栏只留"有独立页面、会停下来管理"的目的地；2026-10-09 用户要求把「书源」放回顶栏，
+  // 一级只留"有独立页面、会停下来管理"的目的地；2026-10-09 用户要求把「书源」放回一级，
   // 替换净化规则 / 备份 仍收进「设置」页）。
   // 判"整串相等"而不是"数一下有几个"：少一项、多一项、换了顺序都要红 —— 只数条目的话，
   // 把「书签」换成「设置」也能凑够数，等于没判。
-  check('①顶栏六个一级入口，顺序与那张表一致',
+  check('①左栏六个一级入口，顺序与那张表一致',
     shell.nav.join('|') === '书库|书架|书源|发现|订阅|设置', shell.nav.join(' / '))
-  check('①侧栏 / 页头条那套 v2 结构不在页面上',
-    !shell.rail && !shell.pageBar && !shell.frame,
-    `侧栏=${shell.rail} 页头条=${shell.pageBar} 框架=${shell.frame}`)
+  check('①旧 v2 页头条不存在',
+    !shell.pageBar, `page-bar=${shell.pageBar}`)
   check('①<html> 上挂着皮肤类（portal 出去的浮层只认根上的变量）',
     /theme-(light|paper|dark)/.test(shell.htmlClass), shell.htmlClass || '(空)')
+  check('①桌面 rail / 页头尺寸来自 v5，而不是旧外壳回潮',
+    shell.railWidth === 232 && shell.headerHeight === 52,
+    `rail=${shell.railWidth}px · header=${shell.headerHeight}px`)
+  check('①普通页由 .app-page-scroll 内部滚动，1440 宽无横向溢出',
+    shell.scrollOverflowY === 'auto' && shell.overflow <= 1,
+    `overflow-y=${shell.scrollOverflowY} · 横向溢出 ${shell.overflow}px`)
 
   // ─────────────────── ② 「我的」菜单里的入口与皮肤 ───────────────────
   check('②「我的」点得开', await openUserMenu(page), '')
@@ -162,7 +200,7 @@ try {
   // 「设置」是一级入口，所以从顶栏点进去；判的还是原来那件事：
   // 收纳/搬家不许少功能 —— 每一行都要真的开得开原弹窗/原页，才算"换了分类"而不是"删了功能"。
   // 这一段放在色片检查之后 —— 点「设置」会离开这一屏，插在中间会让上面那条读不到浮层。
-  check('②「设置」在顶栏上点得开这一页', await clickIn(page, '.app-page-header nav', '设置'), '')
+  check('②「设置」在左栏底部点得开这一页', await clickRail(page, '设置'), '')
   await page.waitForSelector('.settings-page', { timeout: 8000 })
   await sleep(400)
   const settings = await page.evaluate(() => ({
@@ -190,15 +228,16 @@ try {
   await sleep(300)
   check('②日志弹窗关得掉', await page.evaluate(() => !document.querySelector('.logs-modal')), '')
 
-  // 书源已是顶栏一级入口：从顶栏点「书源」要真的导航过去，且顶栏高亮「书源」（不再归在「设置」名下）。
-  check('②顶栏「书源」点得开这一页（一级入口是通的）',
-    await clickIn(page, '.app-page-header nav', '书源'), '')
+  // 书源已是一级入口：从左栏点「书源」要真的导航过去，且 rail 高亮「书源」。
+  check('②左栏「书源」点得开这一页（一级入口是通的）',
+    await clickRail(page, '书源'), '')
   await page.waitForFunction(() => location.hash === '#sources', { timeout: 8000 }).catch(() => null)
   const atSources = await page.evaluate(() => ({
     hash: location.hash,
-    active: [...document.querySelectorAll('.app-page-header nav button.active')].map(n => (n.textContent ?? '').trim()),
+    active: [...document.querySelectorAll('.app-rail [aria-current="page"] .rail-label')]
+      .map(n => (n.textContent ?? '').trim()),
   }))
-  check('②打开书源后顶栏高亮「书源」',
+  check('②打开书源后左栏高亮「书源」',
     atSources.hash === '#sources' && atSources.active.join(',') === '书源',
     `hash=${atSources.hash} · 高亮=${atSources.active.join(',') || '(无)'}`)
 
@@ -237,7 +276,7 @@ try {
     current: document.querySelectorAll('.changelog-release.current').length,
     flag: !!document.querySelector('.changelog-flag'),
     head: document.querySelector('.page-dialog .dialog-head h2')?.textContent?.trim() ?? '',
-    version: document.querySelector('.changelog-release h2')?.textContent?.trim() ?? '',
+    version: document.querySelector('.changelog-release.current h2')?.textContent?.trim() ?? '',
     emptySaid: !!document.querySelector('.changelog-empty'),
     headP: document.querySelector('.changelog-page .page-lead')?.textContent ?? '',
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -338,7 +377,7 @@ try {
   check('④删掉之后 <style> 被摘掉、皮肤列表回到内置那七套、画布回到晓白',
     !clearedSkin.style && !clearedSkin.classes.includes('theme-gatemidnight')
     && /(^|\s)theme-light(\s|$)/.test(clearedSkin.classes) && clearedSkin.skins === 7
-    && clearedSkin.canvas === '#f8f9f7',
+    && clearedSkin.canvas === '#f5efe5',
     `注入=${clearedSkin.style} 类=${clearedSkin.classes} 档数=${clearedSkin.skins} 画布=${clearedSkin.canvas}`)
 
   // ─────────── ⑤ 分章规则的落点（搬出外观浮层，长在书架导入旁边） ───────────
@@ -448,16 +487,35 @@ try {
   check('⑥探针留下的设置与注入的样式都清干净了（下次打开回到默认皮肤）',
     cleared.stored === null && !cleared.style, `残留设置=${String(cleared.stored)} 残留样式=${cleared.style}`)
 
-  // 源码侧也钉一次：删掉的文件不许被谁又建回来（构建产物里同样不许有那套类名）
+  // 源码侧也钉一次：v5 组件必须真的在，退休文件与令牌不许被谁又建回来。
   const srcDir = path.join(ROOT, 'web', 'src')
-  check('⑥ web/src 里没有侧栏/页头条那套组件文件',
-    !fs.existsSync(path.join(srcDir, 'AppRail.tsx')) && !fs.existsSync(path.join(srcDir, 'PageBar.tsx')),
-    [fs.existsSync(path.join(srcDir, 'AppRail.tsx')) && 'AppRail.tsx', fs.existsSync(path.join(srcDir, 'PageBar.tsx')) && 'PageBar.tsx'].filter(Boolean).join('、') || '干净')
-  const css = fs.readFileSync(path.join(srcDir, 'styles.css'), 'utf8')
-  // 「判代码有没有残留」这一类，通过时不许打印那句"命中了…"：
-  // 一行写着 PASS、后面跟着 [命中了 v2 选择器]，读的人只会当成红了 —— 判据写得再对也没人信。
-  const v2Left = ['.app-rail', '.rail-item', '.page-bar', '.app-frame', '.rail-tabs'].filter(name => css.includes(name))
-  check('⑥样式表里没有 v2 的类名残留', v2Left.length === 0, v2Left.length ? `还留着 ${v2Left.join('、')}` : '干净')
+  const appRailPath = path.join(srcDir, 'app', 'AppRail.tsx')
+  const pageBarPath = path.join(srcDir, 'app', 'PageBar.tsx')
+  check('⑥ v5 的 AppRail 组件在场，旧 PageBar 没有回来',
+    fs.existsSync(appRailPath) && !fs.existsSync(pageBarPath),
+    `AppRail=${fs.existsSync(appRailPath)} · PageBar=${fs.existsSync(pageBarPath)}`)
+  const retiredCss = [
+    path.join(srcDir, 'styles', 'ui-v4.css'),
+    path.join(srcDir, 'styles', 'redesign.css'),
+    path.join(srcDir, 'features', 'ai', 'ai.css'),
+  ]
+  const retiredLeft = retiredCss.filter(file => fs.existsSync(file)).map(file => path.relative(srcDir, file))
+  check('⑥ v4 / redesign / 已下线 AI 的样式文件都删掉了',
+    retiredLeft.length === 0, retiredLeft.length ? `还留着 ${retiredLeft.join('、')}` : '干净')
+  const uiV5Path = path.join(srcDir, 'styles', 'ui-v5.css')
+  const mainSource = fs.readFileSync(path.join(srcDir, 'main.tsx'), 'utf8')
+  check('⑥ ui-v5.css 存在，并由入口在最后一批特性样式之后引入',
+    fs.existsSync(uiV5Path) && /import\s+['"]\.\/styles\/ui-v5\.css['"]/.test(mainSource),
+    `文件=${fs.existsSync(uiV5Path)} · 入口引用=${/import\s+['"]\.\/styles\/ui-v5\.css['"]/.test(mainSource)}`)
+  const css = [path.join(srcDir, 'styles.css'), uiV5Path]
+    .filter(file => fs.existsSync(file))
+    .map(file => fs.readFileSync(file, 'utf8'))
+    .join('\n')
+  // 通过时不许打印"命中了…"之类的残留提示；只有真发现旧口径时才列出。
+  const v4Left = ['--ui4-', "html[data-ui='v4']", 'html[data-ui="v4"]', 'ui-v4.css', 'redesign.css']
+    .filter(name => css.includes(name))
+  check('⑥样式表里没有退休 v4 的令牌 / 选择器 / 导入残留',
+    v4Left.length === 0, v4Left.length ? `还留着 ${v4Left.join('、')}` : '干净')
   // 「皮肤」浮层随前端分层搬过两次：`features/reader/` → `features/reader/settingsPanel/`。
   // 路径写死过一次就红过一次（2026-11-09 实测：文件在 settingsPanel/ 下，判据还在找上一站，
   // 报出来的是 ENOENT 而不是"代码有问题"）。找不到就明说搬走了，别再拿 IO 异常冒充判据。

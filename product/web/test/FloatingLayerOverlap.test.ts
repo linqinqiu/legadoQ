@@ -182,8 +182,13 @@ test('死样式不许回来：实验室与浮动窗口那两套选择器已随�
   for (const family of ['lab-', 'fw-', 'settings-plugin', 'settings-section-plugin']) {
     assert.ok(!new RegExp(`\\.${family}`).test(css), `.${family}* 又回来了 —— 对应的组件早已删除`)
   }
-  // 反向守一下：删的时候夹在死块中间的活样式不能被一起带走
-  for (const live of ['ai-bubble-tools', 'ai-tool-list', 'ai-tool-item']) {
-    assert.ok(rules.some((r) => r.selector.includes(`.${live}`)), `.${live} 是活样式，被误删了`)
+  // 反向守一下：删的时候夹在死块中间的活样式不能被一起带走。
+  // 2026-12-18：AI 代码已随 250fc9a2 整体搬出主树（product/experimental/ai），
+  // ai.css 里这批 `ai-tool-*` 选择器在主树零引用，跟着死块一起删掉是对的；
+  // 原来登记的三条白名单失去「活样式」前提，随这次清理一并移除。
+  assert.ok(!fs.existsSync(path.resolve(import.meta.dirname, '..', 'src', 'features', 'ai', 'ai.css')),
+    'ai.css 已随 AI 代码搬走，不该又回到主树')
+  for (const live of ['shelf-', 'reader-']) {
+    assert.ok(rules.some((r) => r.selector.includes(`.${live}`)), `.${live}* 是活样式，被误删了`)
   }
 })

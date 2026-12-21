@@ -111,17 +111,25 @@ test('「新建书源」与分组/筛选/导入对齐，不再是一块贴墙的
 })
 
 /**
- * 阅读器是 `main.tsx` 里提前 return 的独立壳：主壳那支挂了壁纸层与自定义皮肤，
- * 阅读器这支如果没挂，`html[data-wallpaper]` / `data-wallpaper-reader` 永远不会写上，
- * 即便「阅读区跟随壁纸」已打开，阅读区也一直用自己的底色（用户 2026-11-02 反馈
- * 「阅读界面的背景壁纸问题」）。这条钉住两支壳的挂载。
+ * 阅读器不再单独 return 整屏壳（v3/v4/v5 都留在主壳的 `.app-main` 里），所以壁纸层与
+ * 自定义皮肤只能挂在主壳这一处、且必须在阅读分支之前挂上：漏挂 `html[data-wallpaper]` /
+ * `data-wallpaper-reader` 就写不出去，即便「阅读区跟随壁纸」已打开，阅读区也一直用自己的
+ * 底色（用户 2026-11-02 反馈「阅读界面的背景壁纸问题」）。这条用例钉住「只有一处、且在
+ * 阅读器外面」这个结构：以后谁再复制一支独立壳、把壁纸漏在壳里，这里会红。
  */
-test('阅读器独立壳也必须挂壁纸层与自定义皮肤样式', () => {
+test('阅读器与主壳共用同一套壁纸层与自定义皮肤（只剩一处挂载）', () => {
   const main = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'main.tsx'), 'utf8')
-  const branch = /if \(page === 'reader' && reader\) \{([\s\S]*?)<ReaderScreen/.exec(main)?.[1] ?? ''
-  assert.ok(branch.length > 200, '找不到阅读器提前 return 的那一支（正则会退化成对空串断言）')
-  assert.match(branch, /<WallpaperLayer \/>/,
-    '阅读器壳没挂 WallpaperLayer：data-wallpaper / data-wallpaper-reader 不会写上')
-  assert.match(branch, /<SkinStyle settings=\{settings\} \/>/,
-    '阅读器壳没挂 SkinStyle：自定义皮肤在阅读页失效')
+  const layers = main.match(/<WallpaperLayer \/>/g) ?? []
+  const skins = main.match(/<SkinStyle settings=\{settings\} \/>/g) ?? []
+  assert.equal(layers.length, 1, 'WallpaperLayer 应只在主壳挂一次，多挂会让壁纸叠两层')
+  assert.equal(skins.length, 1, 'SkinStyle 应只在主壳挂一次')
+
+  const shellStart = main.indexOf('<WallpaperLayer />')
+  const readerBranch = main.search(/page === 'reader' && reader \?/)
+  const readerMount = main.search(/<ReaderScreen\b/)
+  assert.ok(readerBranch > 0, '找不到主壳里的阅读器分支')
+  assert.ok(shellStart < readerBranch && readerBranch < readerMount,
+    '壁纸层必须挂在阅读器分支之前：它在阅读器外面才算这一屏的底色')
+  assert.equal((main.match(/<ReaderScreen\b/g) ?? []).length, 1,
+    'ReaderScreen 只能挂一处：多出一处说明又复制了独立壳，壁纸/皮肤会漏挂')
 })

@@ -213,8 +213,13 @@ test('styles.css 给了与皮肤无关的中性颜色基线，且排在预设皮
   }
   // 反向：颜色基线不许被塞进文件后段的 :root（那里排在 .theme-* 之后，同特异性后者胜，
   // 一旦发生就会把 7 套预设皮肤的配色整体洗成同一个颜色）。
-  const afterThemes = css.slice(/\.theme-shimo \{/m.exec(css)!.index)
-  assert.ok(!/^\s*--canvas:/m.test(afterThemes), '颜色基线不能出现在 .theme-* 之后的 :root 里')
+  // 只查顶格 `:root { … }` 块：v5 外壳内 `html[data-ui='v5'] .app-frame` 这类
+  // 作用域覆盖是合法的（它换的是壳内变量，不是全局基线），别被一刀切误伤。
+  const roots = [...css.matchAll(/^:root \{([\s\S]*?)^\}/gm)]
+  const lateRoots = roots.filter(m => (m.index ?? 0) > lightAt.index)
+  for (const m of lateRoots) {
+    assert.doesNotMatch(m[1], /--canvas:/, '颜色基线不能出现在 .theme-* 之后的 :root 里')
+  }
 })
 
 test('皮肤库清洗：id 过白名单、空 id / 空 CSS 丢掉、同 id 只留最后一套', () => {
@@ -470,25 +475,25 @@ test('皮肤 CSS 的注入方式：createElement + textContent，空了就摘掉
 /**
  * 外壳只许一套，且只许住在组合根（main.tsx）里。
  *
- * v2 那一版（AppRail + PageBar）整条撤掉过，所以这里原来判"文件不许存在"。
- * v4 骨架把 rail / 标题条 **重新做回来**，判据相应改成：这两块只属于外壳，
- * 只在 main.tsx 里挂一次，不允许别的页面各自再拼一层侧栏或页头条。
+ * v5 撤掉标题条，只保留 rail；rail 仍只属于外壳，只在 main.tsx 里挂一次，
+ * 不允许别的页面各自再拼一层侧栏。
  */
-test('应用只有一套外壳（v4：标题条 + rail 都只在组合根挂一次），v2 的页头条不许回来', () => {
+test('应用只有一套外壳（v5：rail 只在组合根挂一次），v2 页头条与 v4 标题条不许回来', () => {
   const src = path.resolve(import.meta.dirname, '..', 'src')
-  assert.ok(fs.existsSync(path.join(src, 'app', 'AppRail.tsx')), 'v4 的侧栏/标题条组件在 app/AppRail.tsx')
+  assert.ok(fs.existsSync(path.join(src, 'app', 'AppRail.tsx')), 'v5 的侧栏组件在 app/AppRail.tsx')
   assert.ok(!fs.existsSync(path.join(src, 'PageBar.tsx')), 'PageBar.tsx（v2 页头条）不该回来')
+  assert.ok(!fs.existsSync(path.join(src, 'app', 'AppTitlebar.tsx')), 'AppTitlebar.tsx（v4 标题条）已退休')
   const settingsSrc = read('..', 'src', 'features', 'reader', 'settingsPanel', 'readerSettings.ts')
   assert.doesNotMatch(settingsSrc, /uiLayout/, '设置里不该再有"界面布局"这一档')
   const main = read('..', 'src', 'main.tsx')
   assert.match(main, /<AppRail\b/, '外壳只在组合根里挂 rail')
-  assert.match(main, /<AppTitlebar\b/, '标题条也只在组合根里挂一次')
+  assert.doesNotMatch(main, /<AppTitlebar\b/, '标题条已删除，不许再挂回组合根')
   const css = allCss()
   for (const dead of ['.rail-item', '.page-bar', '.rail-tabs']) {
     assert.ok(!css.includes(dead), `样式里不该再留 v2 的 ${dead}（留着会有"看着没删干净"的歧义）`)
   }
-  // 新外壳默认关着：<960px 用 display:contents 摊平，观感与改动前一致。
-  assert.match(css, /\.app-titlebar, \.app-rail, \.app-page-title \{ display: none; \}/, 'rail/标题条/页名要默认不显示（窄屏交给顶栏导航）')
+  // 新外壳默认关着：<860px 用 display:contents 摊平，观感与改动前一致。
+  assert.match(css, /\.app-rail, \.app-page-title \{ display: none; \}/, 'rail/页名要默认不显示（窄屏交给顶栏导航）')
 })
 
 /** 标题栏颜色取的是算出来的 --canvas，写死的三档色表对自定义皮肤一律失真。 */

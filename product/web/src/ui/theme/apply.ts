@@ -93,7 +93,7 @@ export function removeDynamicTheme(): void {
  */
 function syncThemeColorMeta(): void {
   const canvas = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas || '#f8f9f7')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas || '#f5efe5')
 }
 
 /**
