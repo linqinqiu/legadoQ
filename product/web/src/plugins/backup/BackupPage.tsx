@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type BackupImportPreview, type BackupLibraryPolicy, type BackupSectionId, type BackupImportSummary, type BackupSnapshotInfo, type KeptBackupEntry } from '../../lib/api'
+import { type BackupImportPreview, type BackupLibraryPolicy, type BackupSectionId, type BackupImportSummary, type BackupSnapshotInfo, type KeptBackupEntry, tocRules, backup } from '../../lib/api'
 import { requestBlob } from '../../lib/api/client'
 import { toast } from '../../components/Toast'
 import { Icon } from '../../icons'
@@ -182,7 +182,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
   const backupInputRef = useRef<HTMLInputElement>(null)
 
   const loadKept = useCallback(async () => {
-    try { setKept(await api.keptBackupEntries()); setKeptFailed(false) } catch { setKeptFailed(true) }
+    try { setKept(await backup.listKeptEntries()); setKeptFailed(false) } catch { setKeptFailed(true) }
   }, [])
   useEffect(() => { void loadKept() }, [loadKept])
 
@@ -190,7 +190,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
   const [snapshots, setSnapshots] = useState<BackupSnapshotInfo[]>([])
   const [snapshotsFailed, setSnapshotsFailed] = useState(false)
   const loadSnapshots = useCallback(async () => {
-    try { setSnapshots(await api.backupSnapshots()); setSnapshotsFailed(false) } catch { setSnapshotsFailed(true) }
+    try { setSnapshots(await backup.listSnapshots()); setSnapshotsFailed(false) } catch { setSnapshotsFailed(true) }
   }, [])
   useEffect(() => { void loadSnapshots() }, [loadSnapshots])
 
@@ -205,7 +205,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
     if (!go) return
     setBusy(true)
     try {
-      const result = await api.restoreBackupSnapshot(snap.name)
+      const result = await backup.restoreSnapshot(snap.name)
       toast.success(result.restartRequired ? '已排定：下次重启 legadoQ 时恢复（当前库会先留一份副本）' : '已排定恢复')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '排定恢复失败')
@@ -220,7 +220,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
     setBusy(true)
     try {
       const password = backupPassword.trim()
-      const preview = await api.previewBackupFile(file, password, libraryPolicy)
+      const preview = await backup.previewFile(file, password, libraryPolicy)
       setPending({ file, password, preview })
       setPreviewStale(false)
       setSelected(defaultBackupSections(preview))
@@ -238,7 +238,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
     if (!pending || !selected.length || busy || previewStale || pending.password !== backupPassword.trim()) return
     setBusy(true)
     try {
-      const summary = await api.importBackupFile(pending.file, pending.password, selected, pending.preview.libraryPolicy ?? libraryPolicy, pending.preview.previewToken ?? undefined)
+      const summary = await backup.importFile(pending.file, pending.password, selected, pending.preview.libraryPolicy ?? libraryPolicy, pending.preview.previewToken ?? undefined)
       setPending(null)
       setSelected([])
       afterBackupImported(summary, onImported)
@@ -276,7 +276,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
     if (entry.name.toLowerCase().startsWith('txttocrule')) {
       setBusy(true)
       try {
-        const result = await api.applyTocRulesFromBackup()
+        const result = await tocRules.applyBackup()
         const parts = [`采纳 ${result.matched} 条的启用选择（改动 ${result.flipped} 条）`, `收下新规则 ${result.added} 条`]
         if (result.unusable) parts.push(`${result.unusable} 条正则在本机编不出来，已跳过`)
         toast.success(`目录规则已套用：${parts.join('，')} · 现在共 ${result.total} 条`)
@@ -289,7 +289,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
       return
     }
     let raw = ''
-    try { raw = await api.keptBackupEntry(entry.name) }
+    try { raw = await backup.keptEntry(entry.name) }
     catch (error) { toast.error(error instanceof Error ? error.message : '读不出来'); return }
     const current = loadReaderSettings()
     const result = entry.name.toLowerCase().startsWith('httptts')
@@ -503,7 +503,7 @@ export function BackupPage({ onImported }: { onImported?: () => void } = {}) {
                   {isSourceVersionArchive(entry.name) && (
                     <button type="button" className="subtle-button" disabled={busy || exporting} onClick={() => setVersionArchive(entry.name)}>查看版本</button>
                   )}
-                  <a className="subtle-button backup-kept-download" href={api.keptBackupEntryUrl(entry.name)} download={entry.name}>下载</a>
+                  <a className="subtle-button backup-kept-download" href={backup.keptEntryUrl(entry.name)} download={entry.name}>下载</a>
                 </li>
               ))}
             </ul>

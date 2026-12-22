@@ -1,4 +1,4 @@
-import { api, Chapter, SearchResult } from './api'
+import { book, progress as progressApi, Chapter, SearchResult } from './api'
 import type { OpenBook } from './openBook'
 import { bookKey } from './bookKey'
 
@@ -183,7 +183,6 @@ export function getInitialOrStoredInspections(sources: SearchResult[]): Map<stri
   return map
 }
 
-
 export async function inspectSingleSource(
   result: SearchResult,
   alternateSources?: SearchResult[],
@@ -208,9 +207,9 @@ export async function inspectSingleSource(
 
   try {
     if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
-    const details = await api.details(result.sourceId, result.bookUrl, signal)
+    const details = await book.details(result.sourceId, result.bookUrl, signal)
     if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
-    const chapters = await api.chapters(result.sourceId, details.tocUrl, signal)
+    const chapters = await book.chapters(result.sourceId, details.tocUrl, signal)
     if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
     const totalChapters = chapters.length
     const latestChapterTitle = chapters.at(-1)?.title
@@ -235,7 +234,7 @@ export async function inspectSingleSource(
     let earlyBaselineLength = 0
     if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
     try {
-      const earlyRes = await api.content(result.sourceId, earlyChapter.url, result.bookUrl, signal)
+      const earlyRes = await book.content(result.sourceId, earlyChapter.url, result.bookUrl, signal)
       if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
       const checkEarly = inspectChapterContent(earlyChapter.title, earlyRes.content || '', 0, false)
       if (!checkEarly.isNotice) {
@@ -275,7 +274,7 @@ export async function inspectSingleSource(
       if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
       totalSampleChecked++
       try {
-        const contentRes = await api.content(result.sourceId, sampleChapter.url, result.bookUrl, signal)
+        const contentRes = await book.content(result.sourceId, sampleChapter.url, result.bookUrl, signal)
         if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
         const check = inspectChapterContent(sampleChapter.title, contentRes.content || '', earlyBaselineLength, true)
         
@@ -302,7 +301,7 @@ export async function inspectSingleSource(
       ? Math.round(lateMainStoryLengths.reduce((a, b) => a + b, 0) / lateMainStoryLengths.length)
       : earlyBaselineLength
 
-    const progress = await api.progress(result.sourceId, result.bookUrl, signal).catch(() => undefined)
+    const progress = await progressApi.get(result.sourceId, result.bookUrl, signal).catch(() => undefined)
     if (isCancelled?.() || signal?.aborted) return { ...base, status: 'idle', summaryText: '待校验' }
 
     const loadedBook: OpenBook = {

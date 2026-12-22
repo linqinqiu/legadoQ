@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, type DiagnosticsSnapshot } from '../lib/api'
+import { type DiagnosticsSnapshot, system } from '../lib/api'
 import { stageLabel } from '../lib/stageLabels'
 
 /**
@@ -17,7 +17,7 @@ export function DiagnosticsStrip() {
 
   useEffect(() => {
     let alive = true
-    api.diagnostics()
+    system.diagnostics()
       .then((data: DiagnosticsSnapshot) => { if (alive) setSnapshot(data) })
       .catch(() => { if (alive) setSnapshot(null) })
     return () => { alive = false }

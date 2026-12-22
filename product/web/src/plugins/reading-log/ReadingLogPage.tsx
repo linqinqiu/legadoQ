@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, BookshelfItem, ReadingLogEntry } from '../../lib/api'
+import { BookshelfItem, ReadingLogEntry, readingLog, bookshelf } from '../../lib/api'
 import { bookKey } from '../../lib/bookKey'
 
 /**
@@ -186,7 +186,7 @@ export function ReadingLogPage() {
   useEffect(() => {
     let alive = true
     setState('loading')
-    api.readingLog(range)
+    readingLog.list(range)
       .then(list => { if (alive) { setEntries(list); setState('ready') } })
       .catch(() => { if (alive) setState('error') })
     return () => { alive = false }
@@ -194,7 +194,7 @@ export function ReadingLogPage() {
 
   useEffect(() => {
     let alive = true
-    api.bookshelf()
+    bookshelf.list()
       .then(list => { if (alive) setAuthors(authorsByBook(list)) })
       .catch(() => { if (alive) setAuthors(new Map()) })
     return () => { alive = false }

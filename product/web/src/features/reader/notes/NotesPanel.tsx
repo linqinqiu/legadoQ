@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { BookNote } from '../../../lib/api'
 import { downloadBlob, notesExportFileName, type NoteExportMeta } from './noteExport'
-import { api } from '../../../lib/api'
+import { cache } from '../../../lib/api'
 import { filterNotes, noteCounts, type NoteKind } from './noteFilter'
 
 /**
@@ -39,7 +39,7 @@ export function NotesPanel({ notes, onJump, meta, onBookmarkHere }: {
       return
     }
     try {
-      const blob = await api.notesExport(sourceId, bookUrl, format)
+      const blob = await cache.notesExport(sourceId, bookUrl, format)
       downloadBlob(notesExportFileName(meta!.bookName, format), blob)
       setExportError('')
     } catch {

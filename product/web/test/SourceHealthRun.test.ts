@@ -50,7 +50,7 @@ const item = (id: string, statusCategory: string): SourceHealthCheckItem => ({
 
 /**
  * 把 `globalThis.fetch` 换成一个按批次回结论的假服务端。
- * `api.healthCheckSources` 走的就是 `fetch('/api/sources/health-check')`，所以拦这一层
+ * `sources.healthCheck` 走的就是 `fetch('/api/sources/health-check')`，所以拦这一层
  * 就等于拦住整条网络路径 —— 不需要 DOM、不需要真服务。
  */
 function fakeHealthServer(categoryOf: (id: string) => string) {

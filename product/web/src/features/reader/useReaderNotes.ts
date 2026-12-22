@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type BookNote, type Chapter } from '../../lib/api'
+import { type BookNote, type Chapter, notes as notesApi } from '../../lib/api'
 import { setSelection, setSelectionFromDraft } from '../../lib/selectionStore'
 import { toast } from '../../components/Toast'
 import type { OpenBook } from '../../lib/openBook'
@@ -44,7 +44,7 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
     let alive = true
     // 书换了就中止上一本的取笔记：回包晚到时不能把旧书批注装进新书（同 H3 类）。
     const controller = new AbortController()
-    api.notes(currentBook.details.sourceId, currentBook.bookUrl, controller.signal)
+    notesApi.list(currentBook.details.sourceId, currentBook.bookUrl, controller.signal)
       .then(list => { if (alive) setNotes(list) })
       .catch(() => { if (alive && !controller.signal.aborted) setNotes([]) })
     return () => { alive = false; controller.abort() }
@@ -140,7 +140,7 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
     const draft = noteDraft
     if (!draft) return
     if (draft.id === null) {
-      const created = await api.addNote({
+      const created = await notesApi.add({
         sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl, bookName,
         chapterUrl: draft.chapterUrl, chapterIndex: draft.chapterIndex,
         startOffset: draft.startOffset, endOffset: draft.endOffset, excerpt: draft.excerpt, note: draft.text,
@@ -150,7 +150,7 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
         toast.success(draft.text?.trim() ? '已保存笔记' : '已划线')
       }
     } else {
-      const ok = await api.updateNote(draft.id, draft.text).then(() => true).catch(() => false)
+      const ok = await notesApi.update(draft.id, draft.text).then(() => true).catch(() => false)
       if (ok) {
         setNotes(list => list.map(item => (item.id === draft.id ? { ...item, note: draft.text } : item)))
         toast.success('已更新笔记')
@@ -165,7 +165,7 @@ export function useReaderNotes({ currentBook, bookName, chapter, content, paragr
   const removeNote = async () => {
     const draft = noteDraft
     if (!draft || draft.id === null) return
-    const ok = await api.deleteNote(draft.id).then(() => true).catch(() => false)
+    const ok = await notesApi.remove(draft.id).then(() => true).catch(() => false)
     if (ok) removeNoteRecord(draft.id)
     setNoteDraft(null)
     setSelection(null)

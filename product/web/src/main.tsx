@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, BookDetails, BookshelfItem, SearchResult, SourceSummary } from './lib/api'
+import { BookDetails, BookshelfItem, SearchResult, SourceSummary, bookshelf, progress, system, cover, book, brand } from './lib/api'
 import { getAccessToken } from './lib/accessToken'
 import { performanceMonitor } from './lib/performance' // 性能监控初始化
 import { reportBrand } from './lib/brandStore'
@@ -256,7 +256,7 @@ function App() {
     }
     const current = getDynamicTheme()
     if (current.active && current.origin === 'cover' && current.bookId === bookId) return
-    const coverUrl = details.coverUrl ? api.coverProxy(details.coverUrl, details.tocUrl) : ''
+    const coverUrl = details.coverUrl ? cover.proxy(details.coverUrl, details.tocUrl) : ''
     if (!coverUrl) return
     let cancelled = false
     void seedFromImageUrl(coverUrl)
@@ -397,7 +397,7 @@ function App() {
         const position = offset != null || item.paragraphAnchor != null || item.positionChecksum != null
           ? { charOffset: offset, paragraphAnchor: item.paragraphAnchor, positionChecksum: item.positionChecksum }
           : undefined
-        await api.saveProgress(item.sourceId, item.bookUrl, item.chapterUrl, item.chapterIndex, item.scrollPosition, position)
+        await progress.save(item.sourceId, item.bookUrl, item.chapterUrl, item.chapterIndex, item.scrollPosition, position)
       })
     }
     window.addEventListener('online', handleOnline)
@@ -474,13 +474,13 @@ function App() {
   // 不挡渲染、不弹窗；有新版本只在顶栏版本芯片上点一个小圆点（见 AppHeader）。
   // 探活可能重试多次，但 serverVersion 一旦设置就稳定，这个 effect 只跑一次。
   useEffect(() => {
-    if (serverVersion) void autoCheckUpdate(serverVersion, () => api.checkUpdate())
+    if (serverVersion) void autoCheckUpdate(serverVersion, () => system.checkUpdate())
   }, [serverVersion])
 
   // 品牌（应用名称与图标）在启动时拉一次，写进单一来源 lib/brandStore：
   // 顶栏品牌字、标签页标题都读那里。取不到就保持内置的「legadoQ」，不把界面弄成空名字。
   useEffect(() => {
-    void api.brand()
+    void brand.get()
       .then(info => reportBrand({
         displayName: info.displayName,
         builtinName: info.builtinName,
@@ -592,7 +592,7 @@ function App() {
       ? Math.min(index, book.chapters.length - 1)
       : 0
     const fallbackCover = book.details.coverUrl || book.details.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
-    void api.addToBookshelf({
+    void bookshelf.add({
       sourceId: book.details.sourceId,
       bookUrl: book.bookUrl,
       name: book.details.name,
@@ -623,7 +623,7 @@ function App() {
   }
 
   const openShelfItem = async (item: BookshelfItem) => {
-    const fallbackCover = item.coverKey ? api.cover(item.coverKey) : (item.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim() || undefined)
+    const fallbackCover = item.coverKey ? cover.key(item.coverKey) : (item.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim() || undefined)
     const safeDetails: BookDetails = {
       sourceId: item.sourceId,
       name: cleanTitle(item.name) || item.name,
@@ -637,14 +637,14 @@ function App() {
     }
 
     try {
-      const [firstChapters, progress] = await Promise.all([
-        api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
-        api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
+      const [firstChapters, existingProgress] = await Promise.all([
+        book.chapters(safeDetails.sourceId, safeDetails.tocUrl),
+        progress.get(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
       ])
       // 书架条目存的 tocUrl 可能已失效；再按书页地址取一次，目录为空时不要把空数组送进阅读器。
       let chapters = firstChapters
       if (!chapters.length && safeDetails.tocUrl !== item.bookUrl) {
-        chapters = await api.chapters(safeDetails.sourceId, item.bookUrl)
+        chapters = await book.chapters(safeDetails.sourceId, item.bookUrl)
       }
       if (!chapters.length) {
         toast.error(`无法打开《${item.name}》：没有可阅读章节`)
@@ -652,12 +652,12 @@ function App() {
       }
       // 续读落点：目录重排后 chapterIndex 会漂移，章节 URL 才是稳定身份（G1-02 审计 S1）。
       // 注意这里必须用「当前目录」重新求下标，不能把持久化里的旧序号直接当起点。
-      const resumeIdx = resolveResumeIndex(chapters, progress, item.chapterIndex).index
+      const resumeIdx = resolveResumeIndex(chapters, existingProgress, item.chapterIndex).index
       openReader({
         details: safeDetails,
         bookUrl: item.bookUrl,
         chapters,
-        progress: progress || (item.chapterIndex !== undefined ? {
+        progress: existingProgress || (item.chapterIndex !== undefined ? {
           sourceId: item.sourceId,
           bookUrl: item.bookUrl,
           chapterUrl: chapters[resumeIdx]?.url || '',
@@ -730,7 +730,6 @@ function App() {
   const refreshSources = () => {
     void sourceCatalog.invalidate().catch(() => undefined)
   }
-
 
   /**
    * 页面渲染上下文 —— 宿主只负责把状态与动作打包，选哪一页由 `app/pages.tsx` 的

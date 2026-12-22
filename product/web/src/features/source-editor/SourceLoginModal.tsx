@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { zh } from '../../i18n/zh'
-import { api, ExternalLoginStatus, SourceBrowserCookies, SourceLoginUiResponse } from '../../lib/api'
+import { ExternalLoginStatus, SourceBrowserCookies, SourceLoginUiResponse, sourceLogin, sourceBrowser, externalLogin } from '../../lib/api'
 import { Icon } from '../../icons'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { SourceLoginUiPanel, SourceLoginUiPanelHandle } from './SourceLoginUiPanel'
@@ -23,7 +23,6 @@ function hasLocalLoginUi(res: SourceLoginUiResponse | null): boolean {
   if ((res.loginUiVersion ?? 1) === 2) return true
   return (res.loginUi || []).some(row => row.type !== 'button' || !/^https?:/i.test(row.action || ''))
 }
-
 
 /** 输入框里可能填 `https://x.com/path` 也可能只填 `x.com`，取主机部分去和罐子里的键对。 */
 function hostOfInput(value: string): string {
@@ -82,7 +81,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
 
   const refreshExternal = useCallback(async () => {
     try {
-      setExternal(await api.externalLoginStatus(sourceId))
+      setExternal(await externalLogin.status(sourceId))
     } catch {
       /* 读不到状态就维持原样：这里不报错，避免把「浏览器已关」渲染成一次失败 */
     }
@@ -104,7 +103,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handleExternalStart = useCallback(async () => {
     setExternalBusy(true)
     try {
-      const res = await api.externalLoginStart(sourceId, uiResponse?.loginUrl)
+      const res = await externalLogin.start(sourceId, uiResponse?.loginUrl)
       setExternal(res)
       setExternalStored([])
       onToast(res.opened ? `已用 ${res.browser || '本机浏览器'} 打开登录页，请在弹出的窗口里登录` : '没能打开浏览器', res.opened ? 'success' : 'error')
@@ -118,14 +117,14 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handleExternalCapture = useCallback(async () => {
     setExternalBusy(true)
     try {
-      const res = await api.externalLoginCapture(sourceId)
+      const res = await externalLogin.capture(sourceId)
       setExternal(res)
       setExternalStored(res.stored)
       // 抓取的同时重判一次登录态：有 loginCheckJs 的源会当场从「未验证」变成「已验证」；
       // 没有校验规则的源（番茄就是）仍然如实显示"有凭据、未验证"，不假装。
       const [nextJar, check] = await Promise.all([
-        api.sourceBrowserCookies(sourceId),
-        api.checkSourceLogin(sourceId).catch(() => null),
+        sourceBrowser.cookies(sourceId),
+        sourceLogin.check(sourceId).catch(() => null),
       ])
       setJar(nextJar)
       if (check) setStatus(check)
@@ -143,9 +142,9 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handleExternalStop = useCallback(async () => {
     setExternalBusy(true)
     try {
-      await api.externalLoginStop(sourceId)
+      await externalLogin.stop(sourceId)
       setExternalStored([])
-      setExternal(await api.externalLoginStatus(sourceId))
+      setExternal(await externalLogin.status(sourceId))
     } catch {
       /* 关不掉就交给下一轮 status 说话 */
     } finally {
@@ -156,7 +155,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const loadLoginUi = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true)
-      const res = await api.getSourceLoginUi(sourceId)
+      const res = await sourceLogin.getUi(sourceId)
       setUiResponse(res)
       setHeaderEditText(res.loginHeader || '')
       const initialData: Record<string, string> = { ...(res.loginInfo || {}) }
@@ -169,8 +168,8 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
       setFormData(initialData)
       // 拉一次登录判定 + 库里实际存了什么，让头部状态与凭据明细一致
       const [check, cookies] = await Promise.all([
-        api.checkSourceLogin(sourceId).catch(() => null),
-        api.sourceBrowserCookies(sourceId).catch(() => null),
+        sourceLogin.check(sourceId).catch(() => null),
+        sourceBrowser.cookies(sourceId).catch(() => null),
       ])
       setStatus(check)
       setJar(cookies)
@@ -196,7 +195,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handlePanelOpenExternal = useCallback(async (url: string) => {
     setExternalBusy(true)
     try {
-      const res = await api.externalLoginStart(sourceId, url)
+      const res = await externalLogin.start(sourceId, url)
       setExternal(res)
       setExternalStored([])
       onToast(
@@ -252,9 +251,9 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
         await panelRef.current.submitLogin()
         return
       }
-      await api.saveSourceLoginInfo(sourceId, formData)
+      await sourceLogin.saveInfo(sourceId, formData)
       if (uiResponse?.loginIsScript) {
-        const res = await api.executeSourceLoginAction(sourceId, 'login(true)', formData, false)
+        const res = await sourceLogin.executeAction(sourceId, 'login(true)', formData, false)
         if (res.error) {
           onToast(`书源脚本执行失败：${res.error}`, 'error')
         } else if (res.toastMessages && res.toastMessages.length > 0) {
@@ -269,7 +268,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
           setMethod('external')
           setExternalBusy(true)
           try {
-            const started = await api.externalLoginStart(sourceId, res.openUrl)
+            const started = await externalLogin.start(sourceId, res.openUrl)
             setExternal(started)
             setExternalStored([])
             onToast(
@@ -302,7 +301,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
         setMethod('external')
         setExternalBusy(true)
         try {
-          const res = await api.externalLoginStart(sourceId, startUrl)
+          const res = await externalLogin.start(sourceId, startUrl)
           setExternal(res)
           setExternalStored([])
           onToast(
@@ -338,7 +337,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handleSaveHeader = async () => {
     try {
       setExecuting(true)
-      await api.saveSourceLoginHeader(sourceId, headerEditText.trim())
+      await sourceLogin.saveHeader(sourceId, headerEditText.trim())
       onToast('登录头已成功更新并保存', 'success')
       setHeaderEditOpen(false)
       await loadLoginUi()
@@ -356,7 +355,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
     }
     try {
       setExecuting(true)
-      await api.saveSourceCookie(sourceId, cookieInputText.trim(), cookieDomain.trim() || undefined)
+      await sourceLogin.saveCookie(sourceId, cookieInputText.trim(), cookieDomain.trim() || undefined)
       onToast('Cookie 已成功保存并关联到书源', 'success')
       setCookieInputText('')
       await loadLoginUi()
@@ -376,7 +375,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
     if (!confirm(`确定删除 ${domain} 下保存的 Cookie 吗？这本书源对该站点的登录态会失效。`)) return
     try {
       setExecuting(true)
-      await api.removeSourceCookie(sourceId, domain)
+      await sourceBrowser.removeCookie(sourceId, domain)
       if (expandedDomain === domain) setExpandedDomain(null)
       onToast(`${domain} 的 Cookie 已删除`, 'success')
       await loadLoginUi()
@@ -390,7 +389,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handleDeleteLoginHeader = async () => {
     if (!confirm('确定删除此书源保存的登录头吗？')) return
     try {
-      await api.clearSourceLoginHeader(sourceId)
+      await sourceLogin.removeHeader(sourceId)
       onToast('登录头已删除', 'success')
       setMenuOpen(false)
       loadLoginUi()
@@ -402,7 +401,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const handleClearLoginInfo = async () => {
     if (!confirm('确定清空此书源的所有登录输入信息吗？')) return
     try {
-      await api.clearSourceLoginInfo(sourceId)
+      await sourceLogin.removeInfo(sourceId)
       setFormData({})
       onToast('登录信息已清空', 'success')
       setMenuOpen(false)

@@ -8,7 +8,7 @@ import { AppHeader } from '../src/app/AppHeader'
 import { toast } from '../src/components/Toast'
 import { defaultReaderSettings } from '../src/features/reader/settingsPanel/readerSettings'
 import { BackupPage, BackupPreviewPanel, defaultBackupSections, afterBackupImported, reportImportSummary } from '../src/plugins/backup/BackupPage'
-import { api, type BackupImportPreview } from '../src/lib/api'
+import { type BackupImportPreview, backup } from '../src/lib/api'
 import { applyPreferencePatch, mapReadStyle } from '../src/features/reader/settingsPanel/backupPreferences'
 
 const SRC = path.resolve(import.meta.dirname, '../src')
@@ -64,8 +64,8 @@ test('预览与确认走同一文件：预览请求带模式，确认请求只�
   }
   try {
     const file = new File(['[]'], 'backup.json', { type: 'application/json' })
-    await api.previewBackupFile(file, 'pw')
-    await api.importBackupFile(file, 'pw', ['sources'])
+    await backup.previewFile(file, 'pw')
+    await backup.importFile(file, 'pw', ['sources'])
     assert.equal(requests[0].url, '/api/backup/import?preview=true')
     assert.equal(requests[0].form.get('sections'), null)
     assert.equal(requests[1].url, '/api/backup/import')
@@ -139,8 +139,8 @@ test('冲突策略与凭证在确认请求一起提交 409 保留服务端重预
   }
   try {
     const file = new File(['[]'], 'backup.json')
-    await api.previewBackupFile(file, undefined, policy)
-    await assert.rejects(api.importBackupFile(file, undefined, ['shelf'], policy, 'digest'), /请重新预览后确认/)
+    await backup.previewFile(file, undefined, policy)
+    await assert.rejects(backup.importFile(file, undefined, ['shelf'], policy, 'digest'), /请重新预览后确认/)
     assert.equal(forms[0].get('libraryPolicy'), JSON.stringify(policy))
     assert.equal(forms[0].get('previewToken'), null)
     assert.equal(forms[1].get('libraryPolicy'), JSON.stringify(policy))

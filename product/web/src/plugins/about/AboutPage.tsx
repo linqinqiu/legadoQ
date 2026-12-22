@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, feedback, type AboutInfo, type FeedbackCategory, type FeedbackItem, type UpdateCheckResult } from '../../lib/api'
+import { feedback, type AboutInfo, type FeedbackCategory, type FeedbackItem, type UpdateCheckResult, system } from '../../lib/api'
 import { ApiRequestError } from '../../lib/api/client'
 import { DISCLAIMER_TEXT, PRODUCT_INTRO, TERMS_TEXT } from '../../lib/agreement'
 import { FEEDBACK_BODY_MAX, FEEDBACK_TITLE_MAX, buildFeedbackUrl, clampText } from '../../lib/feedbackUrl'
@@ -111,7 +111,7 @@ export function AboutPage({
   const [feedbackCooldownMs, setFeedbackCooldownMs] = useState(() => feedbackCooldownRemaining())
 
   useEffect(() => {
-    void api.about().then(setInfo).catch(() => setNotice('关于信息没能从服务端读到'))
+    void system.about().then(setInfo).catch(() => setNotice('关于信息没能从服务端读到'))
   }, [])
 
   useEffect(() => {
@@ -123,7 +123,7 @@ export function AboutPage({
   const runCheck = () => {
     setChecking(true)
     setCheck(null)
-    void api.checkUpdate().then(setCheck).catch(() => {
+    void system.checkUpdate().then(setCheck).catch(() => {
       // 这句原来写的是「检查请求没有发出去」—— 而真相往往是**发出去了、服务端 500 了**
       // （User-Agent 里塞中文应用名把 JDK 惹炸那次就是），话说明错了方向，排查的人就去查网络了。
       setCheck({ current: info?.version ?? '', repository: info?.repository ?? '', status: 'unreachable', message: '检查接口没回话：服务端报错或本机连不上 GitHub（看运行日志里那条异常）' })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BookDetails, BookshelfItem, Chapter, ReadingProgress } from '../src/lib/api'
+import { BookDetails, BookshelfItem, Chapter, ReadingProgress, book, progress } from '../src/lib/api'
 import { cleanAuthor, cleanTitle } from '../src/lib/searchFilters'
 import type { OpenBook } from '../src/lib/openBook'
 
@@ -83,7 +83,7 @@ async function simulateOpenShelfItem(
   }
 }
 
-test('ShelfInstantOpen - eliminates redundant api.details network call', async () => {
+test('ShelfInstantOpen - eliminates redundant book.details network call', async () => {
   let detailsCalled = 0
   let chaptersCalled = 0
   let progressCalled = 0
@@ -139,10 +139,10 @@ test('ShelfInstantOpen - eliminates redundant api.details network call', async (
     () => {}
   )
 
-  // Verify 0 calls to api.details (instant open)
-  assert.equal(detailsCalled, 0, 'api.details MUST NOT be called when opening from shelf')
-  assert.equal(chaptersCalled, 1, 'api.chapters should be fetched')
-  assert.equal(progressCalled, 1, 'api.progress should be checked in parallel')
+  // Verify 0 calls to book.details (instant open)
+  assert.equal(detailsCalled, 0, 'book.details MUST NOT be called when opening from shelf')
+  assert.equal(chaptersCalled, 1, 'book.chapters should be fetched')
+  assert.equal(progressCalled, 1, 'progress.get should be checked in parallel')
 
   // Verify safeDetails properly constructed
   assert.ok(openedBook)

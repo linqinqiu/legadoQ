@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { zh } from '../i18n/zh'
-import { api, ReplaceRule, ReplaceRulePreviewResponse } from '../lib/api'
+import { ReplaceRule, ReplaceRulePreviewResponse, replaceRules } from '../lib/api'
 import { toast } from './Toast'
 import { Icon } from '../icons'
 import { useEscapeClose } from '../lib/useEscapeClose'
@@ -46,7 +46,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
   const loadRules = async () => {
     setLoading(true)
     try {
-      const data = await api.getReplaceRules()
+      const data = await replaceRules.list()
       setRules(data)
     } catch (e: any) {
       toast.error(e.message || '加载替换规则失败')
@@ -96,7 +96,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
   const handleToggle = async (rule: ReplaceRule) => {
     const newStatus = !rule.isEnabled
     try {
-      await api.toggleReplaceRules([rule.id], newStatus)
+      await replaceRules.toggle([rule.id], newStatus)
       setRules(prev => prev.map(r => (r.id === rule.id ? { ...r, isEnabled: newStatus } : r)))
       onRulesChanged?.()
     } catch (e: any) {
@@ -108,7 +108,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
     const ids = filteredRules.map(r => r.id)
     if (ids.length === 0) return
     try {
-      await api.toggleReplaceRules(ids, enable)
+      await replaceRules.toggle(ids, enable)
       setRules(prev => prev.map(r => (ids.includes(r.id) ? { ...r, isEnabled: enable } : r)))
       onRulesChanged?.()
     } catch (e: any) {
@@ -119,7 +119,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
   const handleDelete = async (rule: ReplaceRule) => {
     if (!confirm(`确定删除规则「${rule.name || rule.pattern}」吗？`)) return
     try {
-      await api.deleteReplaceRule(rule.id)
+      await replaceRules.remove(rule.id)
       setRules(prev => prev.filter(r => r.id !== rule.id))
       toast.success('删除成功')
       onRulesChanged?.()
@@ -136,11 +136,11 @@ export const ReplaceRulesModal: React.FC<Props> = ({
     }
     try {
       if (editingRule.id) {
-        const updated = await api.updateReplaceRule(editingRule.id, editingRule)
+        const updated = await replaceRules.update(editingRule.id, editingRule)
         setRules(prev => prev.map(r => (r.id === updated.id ? updated : r)))
         toast.success('规则已更新')
       } else {
-        const created = await api.createReplaceRule(editingRule)
+        const created = await replaceRules.create(editingRule)
         setRules(prev => [created, ...prev])
         toast.success('规则创建成功')
       }
@@ -161,9 +161,9 @@ export const ReplaceRulesModal: React.FC<Props> = ({
     try {
       let res
       if (importType === 'url') {
-        res = await api.importReplaceRulesUrl(importInput.trim())
+        res = await replaceRules.importUrl(importInput.trim())
       } else {
-        res = await api.importReplaceRulesText(importInput.trim())
+        res = await replaceRules.importText(importInput.trim())
       }
       toast.success(`导入完成：新增 ${res.imported} 条，更新 ${res.updated} 条，跳过 ${res.skipped} 条`)
       setIsImportModalOpen(false)
@@ -196,7 +196,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
     }
     setTesting(true)
     try {
-      const res = await api.previewReplaceRule({
+      const res = await replaceRules.preview({
         text: testText,
         rule: (editingRule as ReplaceRule) || undefined,
         bookName: currentBookName,

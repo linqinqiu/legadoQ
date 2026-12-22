@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { api, type DebugStep } from '../../lib/api'
+import { type DebugStep, sources } from '../../lib/api'
 import { Icon } from '../../icons'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { useFocusTrap } from '../../lib/useFocusTrap'
 import { parseSourceDebugFatal } from './sourceDebugStream'
-
 
 export interface SourceDebugModalProps {
   sourceId: string
@@ -39,7 +38,7 @@ export function SourceDebugModal({ sourceId, sourceName, onClose }: SourceDebugM
     setSteps([])
     setNote('')
     setRunning(true)
-    const stream = new EventSource(api.debugStreamUrl(sourceId, keyword, bookUrl, chapterIndex))
+    const stream = new EventSource(sources.debugStreamUrl(sourceId, keyword, bookUrl, chapterIndex))
     streamRef.current = stream
     stream.addEventListener('step', event => {
       const step = JSON.parse((event as MessageEvent).data) as DebugStep

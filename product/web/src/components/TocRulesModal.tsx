@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { zh } from '../i18n/zh'
-import { api, type TocRuleList } from '../lib/api'
+import { type TocRuleList, tocRules } from '../lib/api'
 import { Icon } from '../icons'
 import { Select } from './Select'
 import { toast } from './Toast'
@@ -40,7 +40,7 @@ export function TocRulesModal({
 
   useEffect(() => {
     let cancelled = false
-    void api.tocRules().then(list => { if (!cancelled) setRules(list) })
+    void tocRules.list().then(list => { if (!cancelled) setRules(list) })
       .catch(error => { if (!cancelled) setFailed(error instanceof Error ? error.message : '规则表读取失败') })
     return () => { cancelled = true }
   }, [])
@@ -54,8 +54,8 @@ export function TocRulesModal({
   const pickable = options.filter(option => !option.broken)
   const rows = options.filter(option => !option.builtIn && option.key !== 'auto')
   const toggle = (key: string, enable: boolean) => {
-    void api.toggleTocRule(key, enable)
-      .then(() => api.tocRules())
+    void tocRules.toggle(key, enable)
+      .then(() => tocRules.list())
       .then(setRules)
       .catch(error => toast.error(error instanceof Error ? error.message : '这条规则没开关成功'))
   }
@@ -77,7 +77,7 @@ export function TocRulesModal({
     }
     setBusy(true)
     setFormError('')
-    void api.saveTocRule({
+    void tocRules.save({
       key: draft.key ?? undefined,
       name: draft.name.trim(),
       rule: draft.rule.trim(),
@@ -85,7 +85,7 @@ export function TocRulesModal({
       enable: draft.enable,
     })
       .then(async () => {
-        setRules(await api.tocRules())
+        setRules(await tocRules.list())
         setDraft(null)
         toast.success(draft.key ? '这条规则改好了' : '新建的规则已经能选')
       })
@@ -96,10 +96,10 @@ export function TocRulesModal({
   const removeRule = (key: string, label: string) => {
     if (!window.confirm(`删掉自己建的这条「${label}」？随包那 26 条不受影响。`)) return
     setBusy(true)
-    void api.deleteTocRule(key)
+    void tocRules.delete(key)
       .then(async result => {
         if (!result.removed) throw new Error('这条不是本机自建的规则，删不掉')
-        setRules(await api.tocRules())
+        setRules(await tocRules.list())
         toast.success(`已删掉「${label}」`)
       })
       .catch(error => toast.error(error instanceof Error ? error.message : '这条没删掉'))
@@ -270,8 +270,8 @@ export function TocRulesModal({
                     className="subtle-button"
                     onClick={() => {
                       // 套用是一次显式动作，就得能显式反悔：这条清掉本机那份覆盖，回到随包那 26 条
-                      void api.resetTocRules()
-                        .then(() => api.tocRules())
+                      void tocRules.reset()
+                        .then(() => tocRules.list())
                         .then(setRules)
                         .catch(error => toast.error(error instanceof Error ? error.message : '没恢复成随包那份'))
                     }}

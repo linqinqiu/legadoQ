@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type SourceRecord, type SourceSummary } from '../../lib/api'
+import { type SourceRecord, type SourceSummary, sources } from '../../lib/api'
 import { Icon } from '../../icons'
 import { SOURCE_FIELD_GROUPS, type SourceField } from './bookSourceFields'
 import { Select } from '../../components/Select'
@@ -239,7 +239,7 @@ export const SourceEditor: React.FC<{
     // 响应可能乱序落地：先点 A 再点 B，A 的 JSON 若后到就会填进 B 的编辑器，
     // 用户一按保存就用 A 的规则覆盖了 B（换源即丢一个可用书源）。
     let cancelled = false
-    void api.source(selected.id)
+    void sources.get(selected.id)
       .then(value => { if (!cancelled) { setRecord(value); setText(prettyJson(value.json)) } })
       .catch(error => { if (!cancelled) setStatus(error instanceof Error ? error.message : '无法读取书源') })
     return () => { cancelled = true }
@@ -288,7 +288,7 @@ export const SourceEditor: React.FC<{
     if (!targetId) { setStatus('请先填写「源域名」'); setTab('base'); return }
     setSaving(true)
     try {
-      const next = await api.save(targetId, text, creating ? undefined : record?.version)
+      const next = await sources.save(targetId, text, creating ? undefined : record?.version)
       setRecord(next)
       setStatus('已保存')
       onSaved()
@@ -340,7 +340,7 @@ export const SourceEditor: React.FC<{
   const validate = async () => {
     try {
       // 送当前编辑内容而不是书源 id：否则校验的是上一次落库的旧版本，改坏了也看不出。
-      const result = await api.validate(creating ? declaredSourceId(json) || 'draft' : selected!.id, text)
+      const result = await sources.validate(creating ? declaredSourceId(json) || 'draft' : selected!.id, text)
       if (result.valid) {
         setStatus(result.warnings.length
           ? `校验通过，有 ${result.warnings.length} 条兼容性提示：${result.warnings.join('；')}`

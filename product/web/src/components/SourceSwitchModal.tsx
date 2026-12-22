@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { zh } from '../i18n/zh'
-import { api, Chapter, SearchResult, SearchStreamEvent, SwitchImpact, streamSearch } from '../lib/api'
+import { Chapter, SearchResult, SearchStreamEvent, SwitchImpact, streamSearch, bookshelf, book } from '../lib/api'
 import { cleanTitle } from '../lib/searchFilters'
 import { describeSwitchImpact } from '../lib/switchImpact'
 import { sourceLabel, sourcePickerOptions } from '../lib/sourceOrder'
@@ -12,7 +12,6 @@ import { toast } from './Toast'
 import { useEscapeClose } from '../lib/useEscapeClose'
 import { useFocusTrap } from '../lib/useFocusTrap'
 import { bookKey } from '../lib/bookKey'
-
 
 export type SourceCandidate = {
   result: SearchResult
@@ -180,8 +179,8 @@ export function SourceSwitchModal({
     )
 
     try {
-      const details = await api.details(candidate.result.sourceId, candidate.result.bookUrl)
-      const chapters = await api.chapters(candidate.result.sourceId, details.tocUrl)
+      const details = await book.details(candidate.result.sourceId, candidate.result.bookUrl)
+      const chapters = await book.chapters(candidate.result.sourceId, details.tocUrl)
       const latest = chapters.at(-1)?.title
       const best = matchBestChapter(chapters, currentChapterTitle, currentChapterIndex)
 
@@ -334,7 +333,7 @@ export function SourceSwitchModal({
     setImpact(null)
     setImpactState('loading')
     setPendingSwitchKey(null)
-    api.switchBookshelfImpact(currentSourceId, currentBookUrl)
+    bookshelf.switchImpact(currentSourceId, currentBookUrl)
       .then(value => {
         if (controller.signal.aborted) return
         setImpact(value)
@@ -358,8 +357,8 @@ export function SourceSwitchModal({
       let targetIndex = candidate.matchedChapterIndex ?? 0
 
       if (!chapters) {
-        const details = await api.details(candidate.result.sourceId, candidate.result.bookUrl)
-        chapters = await api.chapters(candidate.result.sourceId, details.tocUrl)
+        const details = await book.details(candidate.result.sourceId, candidate.result.bookUrl)
+        chapters = await book.chapters(candidate.result.sourceId, details.tocUrl)
         const best = matchBestChapter(chapters, currentChapterTitle, currentChapterIndex)
         targetIndex = best.index
       }

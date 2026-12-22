@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { api, BatchSourceRequest, BatchSourceResponse, SourceHealthCheckResponse } from '../src/lib/api'
+import { BatchSourceRequest, BatchSourceResponse, SourceHealthCheckResponse, sources } from '../src/lib/api'
 
 test('Source Batch Management & Health Check API Test Suite', async (t) => {
 
-  await t.test('api.batchSources should format enable action request correctly', async () => {
+  await t.test('sources.batch should format enable action request correctly', async () => {
     const originalFetch = globalThis.fetch
     let capturedUrl = ''
     let capturedMethod = ''
@@ -30,7 +30,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }) as unknown as typeof fetch
 
     try {
-      const resp = await api.batchSources('enable', ['https://s1.com', 'https://s2.com', 'https://s3.com'])
+      const resp = await sources.batch('enable', ['https://s1.com', 'https://s2.com', 'https://s3.com'])
       assert.strictEqual(capturedUrl, '/api/sources/batch')
       assert.strictEqual(capturedMethod, 'POST')
       // 不设身份：客户端不再带任何令牌，写操作由服务端的同源闸门把关
@@ -46,7 +46,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }
   })
 
-  await t.test('api.batchSources should format set_group action request correctly', async () => {
+  await t.test('sources.batch should format set_group action request correctly', async () => {
     const originalFetch = globalThis.fetch
     let capturedBody = ''
 
@@ -65,7 +65,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }) as unknown as typeof fetch
 
     try {
-      const resp = await api.batchSources('set_group', ['https://s1.com', 'https://s2.com'], '精品推荐')
+      const resp = await sources.batch('set_group', ['https://s1.com', 'https://s2.com'], '精品推荐')
       const parsedBody = JSON.parse(capturedBody)
       assert.strictEqual(parsedBody.action, 'set_group')
       assert.strictEqual(parsedBody.group, '精品推荐')
@@ -76,7 +76,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }
   })
 
-  await t.test('api.healthCheckSources should send request and parse multi-state health items', async () => {
+  await t.test('sources.healthCheck should send request and parse multi-state health items', async () => {
     const originalFetch = globalThis.fetch
     let capturedUrl = ''
     let capturedBody = ''
@@ -126,7 +126,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }) as unknown as typeof fetch
 
     try {
-      const resp = await api.healthCheckSources(['https://valid.com', 'https://slow.com', 'https://dead.com'], 5000)
+      const resp = await sources.healthCheck(['https://valid.com', 'https://slow.com', 'https://dead.com'], 5000)
       assert.strictEqual(capturedUrl, '/api/sources/health-check')
       const parsedBody = JSON.parse(capturedBody)
       assert.deepStrictEqual(parsedBody.ids, ['https://valid.com', 'https://slow.com', 'https://dead.com'])
@@ -143,7 +143,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }
   })
 
-  await t.test('api.exportSources should serialize ids properly', async () => {
+  await t.test('sources.export should serialize ids properly', async () => {
     const originalFetch = globalThis.fetch
     let capturedUrl = ''
 
@@ -156,7 +156,7 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     }) as unknown as typeof fetch
 
     try {
-      const resp = await api.exportSources(['https://s1.com', 'https://s2.com'])
+      const resp = await sources.export(['https://s1.com', 'https://s2.com'])
       assert.strictEqual(capturedUrl, '/api/sources/export?id=https%3A%2F%2Fs1.com&id=https%3A%2F%2Fs2.com')
       assert.strictEqual(resp.length, 1)
     } finally {

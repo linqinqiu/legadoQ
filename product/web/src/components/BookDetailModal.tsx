@@ -8,7 +8,7 @@ import { Icon } from '../icons'
 import type { OpenBook } from '../lib/openBook'
 import { SourceChoice } from '../lib/searchStore'
 import { SourceHealthInspection, clearStoredInspections, getInitialOrStoredInspections, inspectAllSourcesConcurrently } from '../lib/sourceInspector'
-import { SourceSummary, api } from '../lib/api'
+import { SourceSummary, bookshelf, cover as coverApi } from '../lib/api'
 import { bookTypeMeta } from '../lib/bookType'
 import { cleanAuthor, cleanTitle, formatIntro } from '../lib/searchFilters'
 import { isSameBookOnShelf } from '../lib/shelfMatch'
@@ -83,7 +83,7 @@ export function BookDetailModal({
   const [coverTried, setCoverTried] = useState(0)
   const cover = coverCandidates[coverTried]
   /** 外域封面走服务端代理（0.6.22），浏览器只加载同源地址 */
-  const coverSrc = cover ? api.coverProxy(cover, book.details.sourceId) : null
+  const coverSrc = cover ? coverApi.proxy(cover, book.details.sourceId) : null
   /** 点详情封面放大查看（用户 2026-10-09：只在书籍详情页放大，其余地方不动）。 */
   const [coverZoom, setCoverZoom] = useState(false)
   /** 换源/换书时弹窗不卸载：上一本书的封面报错计数不复位，下一本的有效封面永远显示不出来。 */
@@ -167,7 +167,7 @@ export function BookDetailModal({
 
   useEffect(() => {
     let active = true
-    void api.bookshelf().then(items => {
+    void bookshelf.list().then(items => {
       if (!active) return
       const found = items.some(
         item => isSameBookOnShelf(item, {
@@ -200,7 +200,7 @@ export function BookDetailModal({
         }
       } else {
         const fallbackCover = book.details.coverUrl || choices.find(c => c.result.coverUrl?.trim())?.result.coverUrl?.trim()
-        await api.addToBookshelf({
+        await bookshelf.add({
           sourceId: book.details.sourceId,
           bookUrl: book.bookUrl,
           name: book.details.name,

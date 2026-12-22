@@ -1,4 +1,4 @@
-import { api } from './api'
+import { bookImage } from './api'
 import { sanitizeImageUrl } from './sourceImport'
 
 /**
@@ -18,5 +18,5 @@ export function rssImageSrc(image: string | null | undefined, referer: string | 
   const url = raw.startsWith('//') ? `https:${raw}` : raw
   if (url.startsWith('/')) return url
   const page = referer && /^https?:\/\//i.test(referer) ? referer : undefined
-  return api.bookImage(url, page)
+  return bookImage.url(url, page)
 }

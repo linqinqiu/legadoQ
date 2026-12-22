@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, type SourceSubscription } from '../../lib/api'
+import { type SourceSubscription, subscriptions } from '../../lib/api'
 import { describeSyncError } from '../../lib/syncErrors'
 import { Icon } from '../../icons'
 import { Notice } from '../../components/Notice'
@@ -30,7 +30,7 @@ export function SourceSubscriptionPanel({ onSourcesChange, onClose }: {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
-    try { setItems(await api.subscriptions()) }
+    try { setItems(await subscriptions.list()) }
     catch (error) { setNotice(error instanceof Error ? error.message : '无法载入订阅') }
   }, [])
   useEffect(() => { void load() }, [load])
@@ -40,7 +40,7 @@ export function SourceSubscriptionPanel({ onSourcesChange, onClose }: {
     if (!url.trim()) return
     setBusy('all')
     try {
-      await api.saveSubscription(url.trim())
+      await subscriptions.save(url.trim())
       setUrl('')
       setNotice('订阅已保存，等下一次自动同步或点「立即同步」')
       await load()
@@ -51,7 +51,7 @@ export function SourceSubscriptionPanel({ onSourcesChange, onClose }: {
     setBusy(id)
     setNotice('')
     try {
-      const result = await api.updateSubscription(id)
+      const result = await subscriptions.update(id)
       setNotice(`同步完成：新增 ${result.imported || 0}，更新 ${result.updated || 0}，跳过 ${result.skipped || 0}`)
       onSourcesChange()
       await load()
@@ -62,7 +62,7 @@ export function SourceSubscriptionPanel({ onSourcesChange, onClose }: {
     setBusy('all')
     setNotice('')
     try {
-      const result = await api.updateSubscriptions()
+      const result = await subscriptions.updateAll()
       setNotice(result.failed
         ? `全部同步完成：成功 ${result.updated}，失败 ${result.failed}（原因看每条订阅下面那行）`
         : `全部同步完成：成功 ${result.updated}`)
@@ -73,14 +73,14 @@ export function SourceSubscriptionPanel({ onSourcesChange, onClose }: {
   }
   const toggle = async (item: SourceSubscription) => {
     setBusy(item.id)
-    try { await api.saveSubscription(item.url, !item.enabled); await load() }
+    try { await subscriptions.save(item.url, !item.enabled); await load() }
     catch (error) { setNotice(error instanceof Error ? error.message : '更新失败') }
     finally { setBusy(null) }
   }
   const remove = async (item: SourceSubscription) => {
     if (!confirm(`删除订阅“${item.url}”？已导入的书源会保留。`)) return
     setBusy(item.id)
-    try { await api.removeSubscription(item.id); await load() }
+    try { await subscriptions.remove(item.id); await load() }
     catch (error) { setNotice(error instanceof Error ? error.message : '删除失败') }
     finally { setBusy(null) }
   }

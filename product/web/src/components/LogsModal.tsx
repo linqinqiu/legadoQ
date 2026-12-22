@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { zh } from '../i18n/zh'
-import { api, type LogEntry } from '../lib/api'
+import { type LogEntry, system } from '../lib/api'
 import { Icon } from '../icons'
 import { Select } from './Select'
 import { DiagnosticsStrip } from './DiagnosticsStrip'
@@ -75,7 +75,7 @@ export function LogsModal({ onClose }: { onClose: () => void }) {
   const load = useCallback(async (silent = false) => {
     if (!silent) setState(current => (current === 'ready' ? 'ready' : 'loading'))
     try {
-      const list = await api.logs({ category: category || undefined, level: level || undefined, limit: 300 })
+      const list = await system.logs({ category: category || undefined, level: level || undefined, limit: 300 })
       setEntries(list)
       setError('')
       setState('ready')
@@ -102,7 +102,7 @@ export function LogsModal({ onClose }: { onClose: () => void }) {
   const clear = async () => {
     if (!confirm('清空服务端全部运行日志？此操作不可恢复。')) return
     try {
-      await api.clearLogs()
+      await system.clearLogs()
       toast.success('已清空日志')
       setExpanded(new Set())
       await load()

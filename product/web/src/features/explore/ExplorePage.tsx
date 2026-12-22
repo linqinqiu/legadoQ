@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type ExploreTab, type SearchResult, type SourceSummary } from '../../lib/api'
+import { type ExploreTab, type SearchResult, type SourceSummary, sourceLogin, explore } from '../../lib/api'
 import { Icon } from '../../icons'
 import { Select } from '../../components/Select'
 import { filterByGroup, sourceGroups, UNGROUPED } from '../../lib/exploreGroups'
@@ -97,7 +97,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     let cancelled = false
     setSourcesLoading(true)
     setSourcesFailed(false)
-    void api.exploreSources().then(list => {
+    void explore.listSources().then(list => {
       if (cancelled) return
       setSources(list)
       setSourcesFailed(false)
@@ -123,7 +123,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     // 聚合源的 exploreUrl 本身就是一段 JS，给到 45 秒，避免误杀。
     const timer = setTimeout(() => controller.abort(), 45000)
     resetSourceView(sourceId)
-    void api.exploreTabs(sourceId, controller.signal).then(list => {
+    void explore.tabs(sourceId, controller.signal).then(list => {
       if (cancelled) return
       setTabs(list)
       setTab(list[0] ?? null)
@@ -154,7 +154,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     setPage(1)
     setHasMore(true)
     setLoadingMore(false)
-    void api.explore(sourceId, url, 1, controller.signal).then(async list => {
+    void explore.run(sourceId, url, 1, controller.signal).then(async list => {
       if (cancelled) return
       if (list.length) {
         setBooks(list)
@@ -171,7 +171,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       // 匿名请求 0 本既可能是真没内容，也可能是缺凭据；保持 loading 直到查清，避免先闪空态。
       let message = '这个分栏没有返回书籍，换一个试试。'
       try {
-        const credential = await api.sourceCredential(sourceId, url, controller.signal)
+        const credential = await sourceLogin.credential(sourceId, url, controller.signal)
         if (cancelled) return
         message = credential.has
           ? `这一栏返回 0 本：${credential.domain} 上已有凭据，可能是站点自己没内容或该书源规则不匹配。`
@@ -247,7 +247,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     moreAbortRef.current = controller
     const timer = setTimeout(() => controller.abort(), 25000)
     try {
-      const list = await api.explore(sourceId, tab.url, next, controller.signal)
+      const list = await explore.run(sourceId, tab.url, next, controller.signal)
       if (viewRef.current !== view || moreAbortRef.current !== controller) return
       const seen = new Set(books.map(item => item.bookUrl))
       const added = list.filter(item => !seen.has(item.bookUrl))

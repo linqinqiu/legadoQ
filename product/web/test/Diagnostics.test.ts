@@ -21,9 +21,6 @@ test('api 层：诊断有自己的类型，不再是借来的健康检查形状'
 
   const system = read('../src/lib/api/domains/system.ts')
   assert.match(system, /diagnostics: \(\) => request<DiagnosticsSnapshot>\('\/api\/diagnostics'\)/)
-
-  const compat = read('../src/lib/api/index.ts')
-  assert.match(compat, /diagnostics: system\.diagnostics/, '旧 api 对象也要能拿到')
 })
 
 test('界面：运行日志页顶上有一条诊断，默认收起、只取一次', () => {
@@ -32,9 +29,9 @@ test('界面：运行日志页顶上有一条诊断，默认收起、只取一�
   assert.match(modal, /import \{ DiagnosticsStrip \} from '\.\/DiagnosticsStrip'/)
 
   const strip = read('../src/components/DiagnosticsStrip.tsx')
-  assert.match(strip, /api\.diagnostics\(\)/, '读同一个端点')
+  assert.match(strip, /system\.diagnostics\(\)/, '读同一个端点')
   assert.match(strip, /const \[open, setOpen\] = useState\(false\)/, '默认收起：它是第二眼信息')
-  assert.match(strip, /useEffect\([\s\S]{0,200}api\.diagnostics\(\)/, '只在挂载时取一次')
+  assert.match(strip, /useEffect\([\s\S]{0,200}system\.diagnostics\(\)/, '只在挂载时取一次')
   assert.match(strip, /if \(!snapshot\) return null/, '取不到就整块不出现，不留空白')
   assert.match(strip, /import \{ stageLabel \} from '\.\.\/lib\/stageLabels'/, '阶段名走共享词表')
   assert.match(strip, /\{stageLabel\(item\.stage\)\}/, '表格里的阶段 id 要翻成中文')

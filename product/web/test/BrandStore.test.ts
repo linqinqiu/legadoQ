@@ -82,7 +82,7 @@ test('品牌弹窗与启动各发布一次，形成闭环', () => {
   assert.match(modal, /浏览器同步/, '要写清"已安装的应用要等浏览器同步清单"')
 
   const app = read('main')
-  assert.match(app, /api\.brand\(\)[\s\S]{0,160}reportBrand\(/, '启动时要拉一次品牌，首屏名字才对')
+  assert.match(app, /brand\.get\(\)[\s\S]{0,160}reportBrand\(/, '启动时要拉一次品牌，首屏名字才对')
 })
 
 /** 后端那份契约也不许漂：品牌走静态表面，不进 /api/catalog 的端点计数。 */

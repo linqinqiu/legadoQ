@@ -118,7 +118,7 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/useReadingLog.ts': 1,
   // 2026-12-05 追加（+1，总数 258→259）：停留计时的账本抽到 `content/readingLog.ts` 后，
   // 「每 30 秒一段」的常量与「只算可见时间」的规则由 ReaderReadingLog.test.ts 直接测纯函数；
-  // 原接线断言仍在 useReadingLog.ts 上（断言 api.addReadingLog + visibilitychange 仍在 hook 里）。
+  // 原接线断言仍在 useReadingLog.ts 上（断言 readingLog.add + visibilitychange 仍在 hook 里）。
   'src/features/reader/content/readingLog.ts': 1,
   'src/features/rss/RssPanel.tsx': 1,
 
@@ -132,7 +132,6 @@ const BASELINE: Record<string, number> = {
   'src/lib/api/domains/reader.ts': 3,
   'src/lib/api/domains/sources.ts': 1,
   'src/lib/api/domains/system.ts': 3,
-  'src/lib/api/index.ts': 1,
   'src/lib/api/types.ts': 5,
   // 2026-11-21：预设图标（用户切图标功能）的接线与架构断言，沿用 BrandStore.test.ts 的「读源码文本」风格。
   // 钉的是：点预设走既有上传 API（不新开端点）、取字节用 requestBlob 而非裸 fetch、不建 blob URL、MIME 正确。

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../../lib/api'
+import { cache, bookshelf } from '../../lib/api'
 import { getOfflineChaptersSet } from '../../lib/offlineStorage'
 import { toast } from '../../components/Toast'
 
@@ -63,8 +63,8 @@ export function useReaderCacheStatus({
   const syncCacheStatus = useCallback(async () => {
     try {
       const [shelf, cachedUrlsRes, localOfflineSet] = await Promise.all([
-        api.bookshelf().catch(() => []),
-        api.getCachedChapters(sourceId, bookUrl).catch(() => null),
+        bookshelf.list().catch(() => []),
+        cache.getCachedChapters(sourceId, bookUrl).catch(() => null),
         getOfflineChaptersSet(sourceId, bookUrl).catch(() => new Set<string>()),
       ])
 
@@ -117,7 +117,7 @@ export function useReaderCacheStatus({
 
   useEffect(() => {
     if (cacheStatus.state !== 'caching') return
-    // 3000ms 一拍：每拍都要 `api.bookshelf()` 拉整份书架（几千本时是 MB 级），
+    // 3000ms 一拍：每拍都要 `bookshelf.list()` 拉整份书架（几千本时是 MB 级），
     // 缓存进度条不需要 1.2s 的精度。卸载时 clearInterval（本 effect 的 cleanup 已覆盖）。
     const timer = window.setInterval(syncCacheStatus, 3000)
     return () => window.clearInterval(timer)

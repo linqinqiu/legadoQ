@@ -27,9 +27,9 @@ test('登录浮层把书源界面接成第三个页签，自动推荐与顶栏�
   assert.match(modal, /if \(panelRef\.current\?\.hasInlinePage\(\)\) return/, 'Esc 先让浮层处理')
 
   const panel = read('features', 'source-editor', 'SourceLoginUiPanel.tsx')
-  assert.match(panel, /renderSourceLoginUi/, 'V2 的 state 变化要重新渲染')
-  assert.match(panel, /executeSourceLoginUiAction/, 'V2 动作走 login-ui/action')
-  assert.match(panel, /executeSourceLoginAction\(/, 'V1 动作走 login-action')
+  assert.match(panel, /sourceLogin\.renderUi/, 'V2 的 state 变化要重新渲染')
+  assert.match(panel, /sourceLogin\.executeUiAction/, 'V2 动作走 login-ui/action')
+  assert.match(panel, /sourceLogin\.executeAction\(/, 'V1 动作走 login-action')
   assert.match(panel, /browserCompleted: true,\s*browserBody: html/s, '整页回传后要带着 HTML 重跑同一动作')
   assert.match(panel, /deliverRef\.current\(page\.action/, '回传必须用最新闭包，不能拿首帧的 loginState')
   assert.match(panel, /busyRef\.current/, 'busy 用 ref 兜住同轮动作')

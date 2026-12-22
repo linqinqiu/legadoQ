@@ -1,4 +1,4 @@
-import { api } from './api'
+import { bookshelf } from './api'
 import { clearOfflineBook } from './offlineStorage'
 
 export type ShelfBookIdentifier = {
@@ -22,8 +22,8 @@ type ShelfRemovalDependencies = {
 }
 
 const defaults: ShelfRemovalDependencies = {
-  remove: (sourceId, bookUrl) => api.removeFromBookshelf(sourceId, bookUrl),
-  batchDelete: books => api.batchDeleteBooks(books),
+  remove: (sourceId, bookUrl) => bookshelf.remove(sourceId, bookUrl),
+  batchDelete: books => bookshelf.batchDelete(books),
   clearOffline: clearOfflineBook,
 }
 

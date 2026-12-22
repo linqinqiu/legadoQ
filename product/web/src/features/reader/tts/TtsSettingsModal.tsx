@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { zh } from '../../../i18n/zh'
-import { api, TtsVoice } from '../../../lib/api'
+import { TtsVoice, tts } from '../../../lib/api'
 import { Icon } from '../../../icons'
 import { ReaderSettings, TtsEngineType } from '../settingsPanel/readerSettings'
 import { Select } from '../../../components/Select'
@@ -50,7 +50,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
   useEffect(() => {
     // Fetch server voices
-    api.getTtsVoices()
+    tts.voices()
       .then(voices => {
         if (voices && voices.length > 0) setEdgeVoices(voices)
       })

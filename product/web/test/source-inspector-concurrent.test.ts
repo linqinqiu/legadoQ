@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { api, Chapter, SearchResult } from '../src/lib/api.ts'
+import { Chapter, SearchResult, book, progress } from '../src/lib/api.ts'
 import {
   clearStoredInspections,
   getInitialOrStoredInspections,
@@ -31,31 +31,30 @@ test('source inspector - notice detection and main chapter fallback', () => {
 })
 
 test('source inspector - inspectSingleSource with valid full chapters', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalContent = api.content
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalContent = book.content
+  const originalProgress = progress.get
 
   try {
-    api.details = async () => ({
+    book.details = async () => ({
       sourceId: 'https://src1.com',
       name: '万古神话',
       author: '神笔',
       tocUrl: '/toc',
     })
 
-    api.chapters = async () => Array.from({ length: 20 }, (_, i) => ({
+    book.chapters = async () => Array.from({ length: 20 }, (_, i) => ({
       index: i,
       title: `第${i + 1}章 修仙`,
       url: `/c${i + 1}`,
     }))
 
-    api.content = async () => ({
+    book.content = async () => ({
       content: '正文内容'.repeat(500), // > 2000 chars
     })
 
-    api.progress = async () => undefined
-
+    progress.get = async () => undefined
 
     const searchResult: SearchResult = {
       sourceId: 'https://src1.com',
@@ -75,24 +74,24 @@ test('source inspector - inspectSingleSource with valid full chapters', async ()
     assert.equal(inspection.book?.chapters.length, 20)
     assert.ok(progressUpdates.length >= 2)
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.content = originalContent
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    book.content = originalContent
+    progress.get = originalProgress
   }
 })
 
 test('source inspector - inspectSingleSource with empty TOC returns error', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
+  const originalDetails = book.details
+  const originalChapters = book.chapters
 
   try {
-    api.details = async () => ({
+    book.details = async () => ({
       sourceId: 'https://empty.com',
       name: '空书',
       tocUrl: '/toc',
     })
-    api.chapters = async () => []
+    book.chapters = async () => []
 
     const inspection = await inspectSingleSource({
       sourceId: 'https://empty.com',
@@ -104,29 +103,29 @@ test('source inspector - inspectSingleSource with empty TOC returns error', asyn
     assert.equal(inspection.totalChapters, 0)
     assert.equal(inspection.summaryText, '目录为空')
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
+    book.details = originalDetails
+    book.chapters = originalChapters
   }
 })
 
 test('source inspector - inspectAllSourcesConcurrently executes bounded concurrent checks', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalContent = api.content
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalContent = book.content
+  const originalProgress = progress.get
 
   try {
-    api.details = async (src, book) => ({
+    book.details = async (src, book) => ({
       sourceId: src,
       name: '测试书',
       tocUrl: `${book}/toc`,
     })
-    api.chapters = async () => [
+    book.chapters = async () => [
       { index: 0, title: '第一章', url: '/c1' },
       { index: 1, title: '第二章', url: '/c2' },
     ]
-    api.content = async () => ({ content: '正文字数充足测试'.repeat(200) })
-    api.progress = async () => undefined
+    book.content = async () => ({ content: '正文字数充足测试'.repeat(200) })
+    progress.get = async () => undefined
 
     const sources: SearchResult[] = [1, 2, 3, 4, 5, 6].map(i => ({
       sourceId: `https://src${i}.com`,
@@ -158,10 +157,10 @@ test('source inspector - inspectAllSourcesConcurrently executes bounded concurre
     assert.equal(cancelMap.get('https://src1.com\u0000https://src1.com/book/1')?.status, 'idle')
   } finally {
     clearStoredInspections()
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.content = originalContent
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    book.content = originalContent
+    progress.get = originalProgress
   }
 })
 
@@ -181,32 +180,32 @@ test('source inspector - getInitialOrStoredInspections creates idle entries for 
 })
 
 test('source inspector - inspectSingleSource respects isCancelled at every network hop', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalContent = api.content
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalContent = book.content
+  const originalProgress = progress.get
 
   try {
     let detailsCalls = 0
     let chaptersCalls = 0
     let contentCalls = 0
 
-    api.details = async () => {
+    book.details = async () => {
       detailsCalls++
       return { sourceId: 'src-1', name: '书名', tocUrl: '/toc' }
     }
-    api.chapters = async () => {
+    book.chapters = async () => {
       chaptersCalls++
       return [
         { index: 0, title: '第1章', url: '/c1' },
         { index: 1, title: '第2章', url: '/c2' },
       ]
     }
-    api.content = async () => {
+    book.content = async () => {
       contentCalls++
       return { content: '正文'.repeat(200) }
     }
-    api.progress = async () => undefined
+    progress.get = async () => undefined
 
     const searchResult: SearchResult = {
       sourceId: 'src-1',
@@ -223,7 +222,7 @@ test('source inspector - inspectSingleSource respects isCancelled at every netwo
 
     // 2. Cancelled right after details resolves
     let cancelAfterDetails = false
-    api.details = async () => {
+    book.details = async () => {
       detailsCalls++
       cancelAfterDetails = true
       return { sourceId: 'src-1', name: '书名', tocUrl: '/toc' }
@@ -236,7 +235,7 @@ test('source inspector - inspectSingleSource respects isCancelled at every netwo
 
     // 3. Cancelled right after chapters resolves
     let cancelAfterChapters = false
-    api.chapters = async () => {
+    book.chapters = async () => {
       chaptersCalls++
       cancelAfterChapters = true
       return [
@@ -249,24 +248,24 @@ test('source inspector - inspectSingleSource respects isCancelled at every netwo
     assert.equal(chaptersCalls, 1)
     assert.equal(contentCalls, 0)
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.content = originalContent
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    book.content = originalContent
+    progress.get = originalProgress
   }
 })
 
 test('source inspector - fast concurrent inspection and modal close AbortSignal cancellation', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalContent = api.content
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalContent = book.content
+  const originalProgress = progress.get
 
   try {
     const activeCalls = new Set<string>()
     let abortedCallCount = 0
 
-    api.details = async (src, book, signal) => {
+    book.details = async (src, book, signal) => {
       activeCalls.add(`details:${src}`)
       if (signal?.aborted) {
         abortedCallCount++
@@ -286,7 +285,7 @@ test('source inspector - fast concurrent inspection and modal close AbortSignal 
       })
     }
 
-    api.chapters = async (src, _book, signal) => {
+    book.chapters = async (src, _book, signal) => {
       if (signal?.aborted) {
         abortedCallCount++
         throw new DOMException('Aborted', 'AbortError')
@@ -298,7 +297,7 @@ test('source inspector - fast concurrent inspection and modal close AbortSignal 
       }))
     }
 
-    api.content = async (_src, _ch, _b, signal) => {
+    book.content = async (_src, _ch, _b, signal) => {
       if (signal?.aborted) {
         abortedCallCount++
         throw new DOMException('Aborted', 'AbortError')
@@ -306,7 +305,7 @@ test('source inspector - fast concurrent inspection and modal close AbortSignal 
       return { content: '修仙正文字数很多测试内容'.repeat(100) }
     }
 
-    api.progress = async () => undefined
+    progress.get = async () => undefined
 
     const rawSources: SearchResult[] = Array.from({ length: 8 }, (_, i) => ({
       sourceId: `source-${i}`,
@@ -336,29 +335,29 @@ test('source inspector - fast concurrent inspection and modal close AbortSignal 
     assert.ok(abortedCallCount > 0, 'In-flight HTTP requests must be aborted')
     assert.equal(activeCalls.size, 0, 'No remaining active network calls after modal close abort')
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.content = originalContent
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    book.content = originalContent
+    progress.get = originalProgress
   }
 })
 
 test('source inspector - resume uncompleted inspection when switching back', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalContent = api.content
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalContent = book.content
+  const originalProgress = progress.get
 
   try {
     const inspectedSources: string[] = []
 
-    api.details = async (src, book) => {
+    book.details = async (src, book) => {
       inspectedSources.push(src)
       return { sourceId: src, name: '凡人修仙传', tocUrl: `${book}/toc` }
     }
-    api.chapters = async () => Array.from({ length: 20 }, (_, i) => ({ index: i, title: `第${i + 1}章`, url: `/c${i + 1}` }))
-    api.content = async () => ({ content: '正文测试内容'.repeat(100) })
-    api.progress = async () => undefined
+    book.chapters = async () => Array.from({ length: 20 }, (_, i) => ({ index: i, title: `第${i + 1}章`, url: `/c${i + 1}` }))
+    book.content = async () => ({ content: '正文测试内容'.repeat(100) })
+    progress.get = async () => undefined
 
     const rawSources: SearchResult[] = [
       { sourceId: 'src-alpha', name: '凡人修仙传', bookUrl: 'https://a.com/b1' },
@@ -384,9 +383,9 @@ test('source inspector - resume uncompleted inspection when switching back', asy
     // Verify only the missing src-gamma was probed; src-alpha and src-beta were restored from cache!
     assert.deepEqual(inspectedSources, ['src-gamma'])
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.content = originalContent
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    book.content = originalContent
+    progress.get = originalProgress
   }
 })

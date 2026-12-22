@@ -197,7 +197,7 @@ test('服务端 /changelog 读不到时报 404，不报"空日志"', () => {
 })
 
 /** 前端读的是同一个地址，且拿不到文本时如实报错。 */
-test('api.changelog 读 /api/changelog，非 2xx 要抛而不是返回空串', () => {
+test('system.changelog 读 /api/changelog，非 2xx 要抛而不是返回空串', () => {
   const api = read('..', 'src', 'lib', 'api', 'domains', 'system.ts')
   assert.match(api, /changelog:.*\/api\/changelog/s, 'api.ts 要有 changelog()，打到 /api/changelog')
   const body = /changelog:[\s\S]{0,400}/.exec(api)?.[0] ?? ''

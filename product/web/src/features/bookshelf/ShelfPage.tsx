@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookCover } from '../../components/Cover'
-import { BookGroup, BookshelfItem, Chapter, SearchResult, SourceSummary, api } from '../../lib/api'
+import { BookGroup, BookshelfItem, Chapter, SearchResult, SourceSummary, bookshelf, cache as cacheApi, bookshelfGroups, localBooks, book } from '../../lib/api'
 import { Icon } from '../../icons'
 import { Select } from '../../components/Select'
 import { ShelfLayout, ShelfSort, readShelfLayout, readShelfSort, writeShelfLayout, writeShelfSort } from '../../lib/shelfLayout'
@@ -128,7 +128,7 @@ export function ShelfPage({
     })
     
     try {
-      const result = await api.batchMoveToGroup(books, groupId)
+      const result = await bookshelf.batchMoveToGroup(books, groupId)
       toast.success(`已将 ${result.moved} 本书移动到${groupId === null ? '未分组' : '指定分组'}`)
       setSelectedBooks(new Set())
       setBatchMode(false)
@@ -150,7 +150,7 @@ export function ShelfPage({
     })
     
     try {
-      const result = await api.batchMarkAsRead(books, isRead)
+      const result = await bookshelf.batchMarkAsRead(books, isRead)
       toast.success(`已将 ${result.marked} 本书标记为${isRead ? '已读完' : '未读完'}`)
       setSelectedBooks(new Set())
       setBatchMode(false)
@@ -182,8 +182,8 @@ export function ShelfPage({
       // 分组请求失败不能当成"一个分组都没有"：那样书架会把"没载入成功"渲染成"你还没建分组"，
       // 右键菜单里的归组快捷项也会凭空消失（全库搜索压满工作线程时最容易撞上）。
       const [list, groupResult] = await Promise.all([
-        api.bookshelf(),
-        api.shelfGroups()
+        bookshelf.list(),
+        bookshelfGroups.list()
           .then(items => ({ items, failed: false }))
           .catch(() => ({ items: [] as BookGroup[], failed: true })),
       ])
@@ -232,7 +232,7 @@ export function ShelfPage({
     try {
       // 导入时用「分章规则」那一档选中的规则；它是 App 那一份阅读设置里的同一个字段，
       // 不是书架自己另存的偏好（两处各存一份就会出现"选了却没生效"）。
-      const resp = await api.importLocalBooks(list, txtTocRule)
+      const resp = await localBooks.import(list, txtTocRule)
       if (resp.imported > 0) {
         // 只报数量的 toast 等于没说：哪几本进来了、进到哪一组，要当场看得见
         const names = resp.results.filter(r => r.success).map(r => `《${r.name}》`).slice(0, 3).join('、')
@@ -276,7 +276,7 @@ export function ShelfPage({
 
   const cache = async (item: BookshelfItem) => {
     try {
-      await api.cacheBookshelfBook(item.sourceId, item.bookUrl)
+      await cacheApi.book(item.sourceId, item.bookUrl)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? { ...value, cacheState: 'caching', cacheError: undefined } : value))
       previousStateRef.current.set(bookKey(item.sourceId, item.bookUrl), 'caching')
       toast.info(`已加入离线缓存队列，正在下载《${item.name}》…`)
@@ -287,7 +287,7 @@ export function ShelfPage({
 
   const cancelCache = async (item: BookshelfItem) => {
     try {
-      await api.cancelBookCache(item.sourceId, item.bookUrl)
+      await cacheApi.cancel(item.sourceId, item.bookUrl)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? { ...value, cacheState: 'failed', cacheError: '已取消缓存' } : value))
       previousStateRef.current.set(bookKey(item.sourceId, item.bookUrl), 'failed')
       toast.info(`已取消《${item.name}》的离线缓存`)
@@ -298,12 +298,12 @@ export function ShelfPage({
 
   const handleSwitchShelfSource = async (chosen: { result: SearchResult; chapters: Chapter[]; targetChapterIndex: number }) => {
     if (!switchingItem) return
-    const details = await api.details(chosen.result.sourceId, chosen.result.bookUrl)
+    const details = await book.details(chosen.result.sourceId, chosen.result.bookUrl)
     const fallbackCover = details.coverUrl?.trim() ||
       chosen.result.coverUrl?.trim() ||
       switchingItem.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
 
-    const migration = await api.switchBookshelfSource({
+    const migration = await bookshelf.switchSource({
       oldSourceId: switchingItem.sourceId,
       oldBookUrl: switchingItem.bookUrl,
       book: {
@@ -325,7 +325,7 @@ export function ShelfPage({
 
   const setCompleted = async (item: BookshelfItem, completed: boolean) => {
     try {
-      const updated = await api.setBookshelfCompleted(item.sourceId, item.bookUrl, completed)
+      const updated = await bookshelf.setCompleted(item.sourceId, item.bookUrl, completed)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? updated : value))
       toast.success(completed ? `已将《${item.name}》标记为已读完` : `已将《${item.name}》恢复为正在阅读`)
     } catch (error) {
@@ -368,11 +368,11 @@ export function ShelfPage({
     )
     if (!proceed) return
     try {
-      const details = await api.details(candidate.sourceId, candidate.bookUrl)
+      const details = await book.details(candidate.sourceId, candidate.bookUrl)
       const fallbackCover = details.coverUrl?.trim() ||
         candidate.coverUrl?.trim() ||
         item.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
-      const migration = await api.switchBookshelfSource({
+      const migration = await bookshelf.switchSource({
         oldSourceId: item.sourceId,
         oldBookUrl: item.bookUrl,
         book: {
@@ -451,7 +451,7 @@ export function ShelfPage({
     if (!name) return
     setBusyGroup(true)
     try {
-      const created = await api.createShelfGroup(name)
+      const created = await bookshelfGroups.create(name)
       setGroupName('')
       setAddingGroup(false)
       setGroupFilter(created.id)
@@ -469,7 +469,7 @@ export function ShelfPage({
     if (!confirm(`删除分组「${group.name}」？${group.bookCount ? `组里 ${group.bookCount} 本书会回到「未分组」，书本身不删。` : ''}`)) return
     setBusyGroup(true)
     try {
-      await api.removeShelfGroup(id)
+      await bookshelfGroups.remove(id)
       setGroupFilter(null)
       await load()
     } catch (error) {
@@ -485,10 +485,10 @@ export function ShelfPage({
    */
   const assignGroup = async (item: BookshelfItem, groupId: number, label?: string) => {
     try {
-      const updated = await api.setBookGroup(item.sourceId, item.bookUrl, groupId)
+      const updated = await bookshelfGroups.setBookGroup(item.sourceId, item.bookUrl, groupId)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? updated : value))
       setManagingItem(current => (current && current.sourceId === item.sourceId && current.bookUrl === item.bookUrl ? updated : current))
-      setGroups((await api.shelfGroups().catch(() => groups)))
+      setGroups((await bookshelfGroups.list().catch(() => groups)))
       if (label) toast.success(`《${item.name}》已移到「${label}」`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '移动分组失败')

@@ -48,7 +48,7 @@ test('阅读器入口：坏快照回落，空目录不写入', () => {
   assert.match(mainSource, /if \(!snapshot\) sessionStorage\.removeItem\(readerStorageKey\)/, '坏快照要及时清掉')
   assert.match(mainSource, /if \(next === 'reader' && !readerRef\.current\)/, '#reader 无有效快照时回落')
   assert.match(mainSource, /if \(!book\.chapters\.length\)/, 'openReader 必须在加架与写快照前拦住空目录')
-  assert.match(mainSource, /let chapters = firstChapters[\s\S]{0,260}api\.chapters\(safeDetails\.sourceId, item\.bookUrl\)/,
+  assert.match(mainSource, /let chapters = firstChapters[\s\S]{0,260}book\.chapters\(safeDetails\.sourceId, item\.bookUrl\)/,
     '第一次目录为空时要按书页地址重试')
   assert.match(mainSource, /if \(!chapters\.length\) \{\s*toast\.error\(`无法打开/, '重试后仍为空要明确提示')
 })

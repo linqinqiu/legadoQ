@@ -52,7 +52,7 @@ test('搜索本书弹层：默认全书，并提供当前章范围', () => {
 test('搜索本书：换词会中止上一发，旧结果不再盖回新词', () => {
   // 判据看实现（行为要真浏览器才能触发）——这条竞态以前只在注释里承诺，代码没做。
   const src = fs.readFileSync(path.join(SRC, 'features/reader/dialogs/BookSearchDialog.tsx'), 'utf8')
-  assert.match(src, /api\.bookSearch\(sourceId, bookUrl, debounced, controller\.signal\)/,
+  assert.match(src, /bookSearch\.run\(sourceId, bookUrl, debounced, controller\.signal\)/,
     '搜索请求要带中止信号')
   assert.match(src, /if \(controller\.signal\.aborted\) return/, 'aborted 后不再落状态')
   assert.match(src, /window\.clearTimeout\(handle\); controller\.abort\(\)/, '换词/卸载要中止上一发')

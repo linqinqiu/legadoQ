@@ -8,12 +8,7 @@ import React, {
   useState,
 } from 'react'
 import { zh } from '../../i18n/zh'
-import {
-  api,
-  SourceLoginActionResult,
-  SourceLoginUiActionResponse,
-  SourceLoginUiItem,
-} from '../../lib/api'
+import { SourceLoginActionResult, SourceLoginUiActionResponse, SourceLoginUiItem, sourceLogin } from '../../lib/api'
 import { Icon } from '../../icons'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 
@@ -268,7 +263,7 @@ export const SourceLoginUiPanel = forwardRef<SourceLoginUiPanelHandle, SourceLog
         return
       }
       if (res.state) {
-        const rendered = await api.renderSourceLoginUi(sourceId, res.state)
+        const rendered = await sourceLogin.renderUi(sourceId, res.state)
         if (rendered.error) {
           onToast(`登录界面重绘失败：${rendered.error}`, 'error')
         } else {
@@ -300,9 +295,9 @@ export const SourceLoginUiPanel = forwardRef<SourceLoginUiPanelHandle, SourceLog
         if (actionVersion === 1) {
           // v1 脚本读 `source.getLoginInfo()`，动作前必须先把可见字段写进库
           const merged = { ...storedRef.current, ...valuesRef.current }
-          await api.saveSourceLoginInfo(sourceId, merged)
+          await sourceLogin.saveInfo(sourceId, merged)
           updateStored(merged)
-          const res = await api.executeSourceLoginAction(
+          const res = await sourceLogin.executeAction(
             sourceId,
             action,
             merged,
@@ -312,7 +307,7 @@ export const SourceLoginUiPanel = forwardRef<SourceLoginUiPanelHandle, SourceLog
           )
           await handleV1Result(res, action, countdown)
         } else {
-          const res = await api.executeSourceLoginUiAction(
+          const res = await sourceLogin.executeUiAction(
             sourceId,
             action,
             loginStateRef.current,

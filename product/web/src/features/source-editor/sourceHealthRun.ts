@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { api, type SourceHealthCheckItem } from '../../lib/api'
+import { type SourceHealthCheckItem, sources } from '../../lib/api'
 import { autoTagBatches, diffHealthTiers, HEALTH_TAGS, tierCounts, type HealthTierDiff } from '../../lib/sourceGrouping'
 
 /**
@@ -152,7 +152,7 @@ async function tagFailing(
   for (const { tier, ids } of buckets) {
     ids.forEach(id => alreadyTagged.add(id))
     try {
-      await api.batchSources('tag_group', ids, HEALTH_TAGS[tier])
+      await sources.batch('tag_group', ids, HEALTH_TAGS[tier])
       written += ids.length
     } catch {
       // 打标签失败不能打断体检：结论比标签重要，漏的在最后一批还会再试一次
@@ -221,7 +221,7 @@ export function startHealthRun(options: HealthRunStart): Promise<void> {
       for (let offset = 0; offset < options.ids.length; offset += HEALTH_CHUNK) {
         if (cancelled) return
         const chunk = options.ids.slice(offset, offset + HEALTH_CHUNK)
-        const response = await api.healthCheckSources(chunk, 5000, options.deep ?? false, runAbort.signal)
+        const response = await sources.healthCheck(chunk, 5000, options.deep ?? false, runAbort.signal)
         for (const item of response.results) merged.set(item.id, item)
         pendingTag = pendingTag.concat(response.results)
         if (pendingTag.length >= TAG_FLUSH_AT) {

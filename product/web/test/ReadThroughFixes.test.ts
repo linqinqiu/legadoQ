@@ -164,7 +164,7 @@ test('Esc 只挂一份、登录浮层保留本地界面与两条凭据路径、�
   assert.doesNotMatch(login, /SourceWebViewModal|bookmarkletCode/, '内置浏览器 / 书签同步不许回来')
   const tabs = [...login.matchAll(/tab\('(external|cookie|form|browser|bookmark)', '([^']+)'\)/g)].map(m => m[2])
   assert.deepEqual(tabs, ['书源界面', '真浏览器', '粘贴 Cookie'], '登录方式：书源界面 + 两条凭据路径')
-  assert.match(login, /api\.externalLoginStart\(sourceId, res\.openUrl\)/,
+  assert.match(login, /externalLogin\.start\(sourceId, res\.openUrl\)/,
     '登录脚本要浏览器时必须交给真浏览器，不能弹到日常浏览器或内嵌沙箱')
 
   assert.doesNotMatch(read('features', 'source-editor', 'bookSourceFields.ts'), /SOURCE_FIELD_COUNT/,

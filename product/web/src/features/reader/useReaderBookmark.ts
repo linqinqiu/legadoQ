@@ -1,4 +1,4 @@
-import { api, type BookNote, type Chapter } from '../../lib/api'
+import { type BookNote, type Chapter, notes } from '../../lib/api'
 import { toast } from '../../components/Toast'
 import { bookmarkPayload, findBookmarkAt } from './notes/bookmark'
 import type { LogicalPosition } from './content/logicalPosition'
@@ -46,7 +46,7 @@ export function useReaderBookmark({
     if (!position) { toast.warning('这一章还没排版好，稍等一下再试'); return }
     const existing = findBookmarkAt(notesApi.notes, chapter.index, position.paragraphAnchor, position.charOffset)
     if (existing) {
-      const ok = await api.deleteNote(existing.id).then(() => true).catch(() => false)
+      const ok = await notes.remove(existing.id).then(() => true).catch(() => false)
       if (!ok) { toast.warning('书签没能取消'); return }
       notesApi.removeNoteRecord(existing.id)
       toast.success('已取消书签')
@@ -64,7 +64,7 @@ export function useReaderBookmark({
       text: content.slice(position.charOffset, position.charOffset + 60),
     })
     if (!payload) { toast.warning('这一章还没有正文，等它加载完再试'); return }
-    const created = await api.addNote(payload).catch(() => null)
+    const created = await notes.add(payload).catch(() => null)
     if (!created) { toast.warning('书签没能保存'); return }
     notesApi.addNoteRecord(created)
     toast.success('已加书签')

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { zh } from '../../i18n/zh'
-import { api, SourceSummary } from '../../lib/api'
+import { SourceSummary, sources as sourcesApi } from '../../lib/api'
 import { Icon } from '../../icons'
 
 /** 当前访问来源；导出链接要按它拼绝对地址。 */
@@ -38,7 +38,7 @@ export function SourceShareModal({ sourceIds, sources, onClose, onToast }: Sourc
     let cancelled = false
     setPayload('')
     setError('')
-    void api.exportSources(sourceIds).then(list => {
+    void sourcesApi.export(sourceIds).then(list => {
       if (cancelled) return
       const parsed = list.map(item => runCatchingParse(item))
       const missing = list.length - parsed.filter(Boolean).length

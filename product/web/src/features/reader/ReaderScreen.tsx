@@ -3,7 +3,7 @@
 // `renderToStaticMarkup` 静态渲染才需要默认 React 在作用域里 —— 那件组件已拆进
 // `VirtualChapterList.tsx`，那条理由与它的默认导入一起搬过去了。）
 import React, { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { api, BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption } from '../../lib/api'
+import { BookDetails, BookNote, BookSearchHit, Chapter, SearchResult, SourceSummary, TocRuleOption, bookshelf, bookMedia, book, tocRules, notes } from '../../lib/api'
 import { getBrand } from '../../lib/brandStore'
 import { isDesktopUi, readReaderUiMode } from './readerUiMode'
 import { fitPanelWidth, invalidateEffectivePanelWidth, planPanelEscape, readEffectivePanelWidth, resolveReaderLayout, storePanelWidth, type ReaderPanelId } from './interaction/readerPanelState'
@@ -553,7 +553,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 读本地书时才去取规则清单；取不到就整档不出现，不摆一个点了没反应的控件。 */
   useEffect(() => {
     if (currentBook.details.sourceId !== 'loc_book' || tocRuleOptions.length > 0) return
-    void api.tocRules().then(list => setTocRuleOptions(list.options)).catch(() => undefined)
+    void tocRules.list().then(list => setTocRuleOptions(list.options)).catch(() => undefined)
   }, [currentBook.details.sourceId, tocRuleOptions.length])
 
   // 目录与正文维护（本地书重切规则、站源书刷新目录、刷新正文、净化规则改后重载）整段收进 hook。
@@ -856,7 +856,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (!raw) return null
     // 外域地址走服务端媒体代理（注入 Referer + 转发 Range），本站内的原样返回。
     if (isSameSiteAsset(raw)) return raw
-    return api.bookMedia(raw, chapter.url)
+    return bookMedia.url(raw, chapter.url)
   }, [sourceType, mediaUrl, content, chapter?.url])
   // 过渡期间大标题跟着正文走（挂着上一章的标题），新章名只出现在「正在载入」那条里 ——
   // 标题是新的、正文是旧的，比两者都旧更容易让人以为串了章。
@@ -1137,7 +1137,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     scrollReaderTo(top, 'auto', readerMainRef.current)
     return gradeOf(target, within)
   }, [])
-
 
   /** 搜索高亮是临时的：6 秒后自己消失，不留在正文里（它不是笔记，不该被当成标记）。 */
   useEffect(() => {
@@ -1537,7 +1536,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         return
       }
       const fallbackCover = currentBook.details.coverUrl || currentBook.details.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
-      await api.addToBookshelf({
+      await bookshelf.add({
         sourceId: currentBook.details.sourceId,
         bookUrl: currentBook.bookUrl,
         name: bookName,
@@ -1564,7 +1563,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       toast.error('换源后的章节位置无效，请重新选择书源')
       return
     }
-    const details = await api.details(chosen.result.sourceId, chosen.result.bookUrl)
+    const details = await book.details(chosen.result.sourceId, chosen.result.bookUrl)
     const fallbackCover = details.coverUrl?.trim() ||
       chosen.result.coverUrl?.trim() ||
       currentBook.details.coverUrl?.trim() ||
@@ -1579,7 +1578,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       alternateSources: currentBook.details.alternateSources,
     }
 
-    const migration = await api.switchBookshelfSource({
+    const migration = await bookshelf.switchSource({
       oldSourceId: currentBook.details.sourceId,
       oldBookUrl: currentBook.bookUrl,
       book: {
@@ -1662,8 +1661,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           currentSourceName,
         )
         if (!proceed) return
-        const details = await api.details(candidate.sourceId, candidate.bookUrl)
-        const chapters = await api.chapters(details.sourceId, details.tocUrl)
+        const details = await book.details(candidate.sourceId, candidate.bookUrl)
+        const chapters = await book.chapters(details.sourceId, details.tocUrl)
         if (!chapters.length) { toast.error('这个书源没取到目录，换一个试试'); return }
         const matched = matchBestChapter(chapters, chapter?.title, chapterIndex)
         await handleSwitchSource({ result: candidate, chapters, targetChapterIndex: matched.index })
@@ -1689,7 +1688,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const timer = window.setTimeout(() => setSlowLoad(true), 8000)
     return () => window.clearTimeout(timer)
   }, [loading, content, message])
-
 
   /**
    * 续接窗口：把锚点章之后的 1~2 章挂到下面（滚动与分页两种模式都要）。
@@ -1959,7 +1957,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     // 画面跳回已经读过的章，垫栏空白也会被当成一页翻出来。尾章由续接 effect 按新锚点重算。
     if (flowHeadRef.current.length > 0) setFlowHead([])
   }, [pageIndex, settings.pageMode, currentBook.chapters])
-
 
   useLayoutEffect(() => {
     if (settings.pageMode !== 'paginate') return
@@ -2348,7 +2345,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
   }, [activeParagraphIndex, ttsActive, settings.pageMode, stride, pageCount, chunked, renderLimit, revealParagraph])
 
-
   // 快捷键：动作与界面上那张「快捷键」表都取自 web/src/shortcuts.ts 同一份定义。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2682,7 +2678,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         label: '划线', icon: 'edit',
         onSelect: () => {
           if (!draft) return
-          void api.addNote({
+          void notes.add({
             sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl, bookName,
             chapterUrl: draft.chapterUrl, chapterIndex: draft.chapterIndex,
             startOffset: draft.startOffset, endOffset: draft.endOffset, excerpt: draft.excerpt, note: '',

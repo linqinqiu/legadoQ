@@ -6,7 +6,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react'
 import { Icon } from '../icons'
 import { SourceChoice } from '../lib/searchStore'
 import { SourceHealthInspection } from '../lib/sourceInspector'
-import { SourceSummary, api } from '../lib/api'
+import { SourceSummary, sources } from '../lib/api'
 import { showContextMenu } from './ContextMenu'
 import { toast } from './Toast'
 import { setPendingSourceFocus } from '../lib/sourceFocus'
@@ -14,7 +14,7 @@ import { bookKey } from '../lib/bookKey'
 
 export const flipSource = async (source: SourceSummary, onSourcesChanged?: () => void) => {
   try {
-    await api.batchSources(source.enabled ? 'disable' : 'enable', [source.id])
+    await sources.batch(source.enabled ? 'disable' : 'enable', [source.id])
     toast.success(source.enabled ? `已停用「${source.name}」` : `已启用「${source.name}」`)
     onSourcesChanged?.()
   } catch (error) {

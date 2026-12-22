@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Icon, type IconName } from '../icons'
-import { api, type BookshelfItem } from '../lib/api'
+import { type BookshelfItem, bookshelf } from '../lib/api'
 import { PAGES, PRIMARY_PAGES } from '../lib/pageMeta'
 import type { Page } from '../lib/nav'
 import { getBrand, subscribeBrand } from '../lib/brandStore'
@@ -61,7 +61,7 @@ export function AppRail({ page, onNavigate, onOpenSkins, onOpenBook, version, re
   */
   useEffect(() => {
     let cancelled = false
-    api.bookshelf()
+    bookshelf.list()
       .then(items => {
         if (cancelled) return
         const reading = items

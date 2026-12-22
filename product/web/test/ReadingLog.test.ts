@@ -58,11 +58,11 @@ test('dayLabel：今天 / 昨天说人话，更早给日期', () => {
   assert.equal(dayLabel('2026-10-08', today), '2026-10-08')
 })
 
-test('接线：阅读页真的按停留上报（api.addReadingLog + 30 秒一段）', () => {
+test('接线：阅读页真的按停留上报（readingLog.add + 30 秒一段）', () => {
   // 计时逻辑搬进了 useReadingLog；判据盯真实实现，不盯它住在哪个文件。
   const reader = fs.readFileSync(path.resolve(import.meta.dirname, '../src/features/reader/useReadingLog.ts'), 'utf8')
   const clock = fs.readFileSync(path.resolve(import.meta.dirname, '../src/features/reader/content/readingLog.ts'), 'utf8')
-  assert.match(reader, /api\.addReadingLog\(/, '阅读页要上报停留')
+  assert.match(reader, /readingLog\.add\(/, '阅读页要上报停留')
   assert.match(clock, /READING_LOG_INTERVAL_S = 30/, '每攒够 30 秒上报一段')
   assert.match(reader, /visibilitychange/, '切走标签页 / 锁屏不算在读')
 })
@@ -153,7 +153,7 @@ test('接线：页面把汇总与「读到第几章」真的画出来', () => {
   assert.match(page, /bookStats\(filtered\)/, '按书列表走纯函数，并跟随搜索筛选')
   assert.match(page, /读到第 \{book\.maxChapterIndex \+ 1\} 章/, '章号 0 起，展示时 +1')
   assert.match(page, /streakDays/, '连续阅读要出现在汇总里')
-  assert.match(page, /api\.bookshelf\(\)/, '作者关联要读取当前书架')
+  assert.match(page, /bookshelf\.list\(\)/, '作者关联要读取当前书架')
   assert.match(page, /authorsByBook\(list\)/)
   assert.match(page, /filterReadingLog\(entries, authors, query\)/)
   assert.match(page, /type="search"/)
@@ -165,7 +165,7 @@ test('统计范围：30 / 90 / 365 三档可切，切了要按新窗口重新取
   assert.deepEqual([...READING_LOG_RANGES], [30, 90, 365], '三档是页面常量，别散落在 JSX 里')
 
   const page = fs.readFileSync(path.resolve(import.meta.dirname, '../src/plugins/reading-log/ReadingLogPage.tsx'), 'utf8')
-  assert.match(page, /api\.readingLog\(range\)/, '取数要跟着选中的窗口走，不能写死 30')
+  assert.match(page, /readingLog\.list\(range\)/, '取数要跟着选中的窗口走，不能写死 30')
   assert.match(page, /\}, \[range\]\)/, 'range 变了 effect 要重跑')
   assert.doesNotMatch(page, /最近 30 天/, '窗口文案要跟着 range 变，不能写死')
   assert.match(page, /aria-pressed=/, '切换按钮要暴露选中态')

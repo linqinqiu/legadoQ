@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type ReadingLogEntry } from '../../lib/api'
+import { type ReadingLogEntry, readingLog } from '../../lib/api'
 import { zh } from '../../i18n/zh'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { formatDuration, localDay, summarizeReading, type ReadingStats } from './content/readingStats'
@@ -23,7 +23,7 @@ export function ReaderStatsDialog({ onClose }: { onClose: () => void }) {
     setClearing(true)
     setNotice('')
     try {
-      await api.clearReadingLog()
+      await readingLog.clear()
       setStats(summarizeReading([], localDay()))
       setNotice('已清除')
     } catch {
@@ -35,7 +35,7 @@ export function ReaderStatsDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let cancelled = false
-    api.readingLog(30)
+    readingLog.list(30)
       .then((entries: ReadingLogEntry[]) => {
         if (cancelled) return
         setStats(summarizeReading(entries, localDay()))

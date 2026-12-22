@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { api } from '../../lib/api'
+import { progress } from '../../lib/api'
 import { createProgressSaver, type ProgressSnapshot } from './content/progressSaver'
 import type { ReadingProgress } from '../../lib/api/types'
 
@@ -19,7 +19,7 @@ export function useReaderProgress({ sourceId, bookUrl, readSnapshot, readEpoch, 
   readEpochRef.current = readEpoch
   onSavedRef.current = onSaved
   const saver = useMemo(() => createProgressSaver(async snapshot => {
-    const saved = await api.saveProgress(
+    const saved = await progress.save(
       sourceId,
       bookUrl,
       snapshot.chapterUrl,

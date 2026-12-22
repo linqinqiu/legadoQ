@@ -117,7 +117,7 @@ test('接线：书架卡片/书籍管理/详情都真的用这份口径（不是
   assert.ok(shelf.includes('resolveShelfSourceFallback'), 'ShelfPage 没接 fallback 判定')
   assert.ok(detail.includes('resolveShelfSourceFallback'), 'BookDetailModal 没接 fallback 判定')
   assert.ok(manage.includes('shelfFallbackTitle'), 'BookManageModal 没接兜底文案判定')
-  assert.ok(shelf.includes('switchBookshelfSource'), '书架的一键换源要走现成换源接口，不是自己拼一套')
+  assert.ok(shelf.includes('bookshelf.switchSource('), '书架的一键换源要走现成换源接口，不是自己拼一套')
   assert.ok(manage.includes('onSwitchAlternate') && manage.includes('onSearchInOwnedSources'), '书籍管理要给出两个兜底动作')
   assert.ok(detail.includes('SourceSwitchModal'), '没有备选时复用现成换源弹窗')
   assert.ok(!shelf.includes("search('.sources')") && !detail.includes('streamSearch('), '开书/开架时不许偷偷全源搜索')

@@ -49,12 +49,12 @@ test('默认规则长在书架的导入动作旁边，不在「皮肤」浮层�
   assert.match(main, /onTxtTocRuleChange=\{value => ctx\.onSettingsChange\(\{ \.\.\.ctx\.settings, txtTocRule: value \}\)\}/,
     '它写的是宿主那一份阅读设置，不是又造一份状态')
   const modal = read('../src/components/TocRulesModal.tsx')
-  assert.match(modal, /api\.tocRules\(\)/, '它自己去服务端取规则清单')
+  assert.match(modal, /tocRules\.list\(\)/, '它自己去服务端取规则清单')
   assert.match(modal, /onClick=\{onImport\}/, '弹窗里能直接接着导书，不用关掉再找那颗按钮')
 
   // 备份里那份要真的能套用到服务端规则表（不是只"收下"）
   const backup = read('../src/plugins/backup/BackupPage.tsx')
-  assert.match(backup, /api\.applyTocRulesFromBackup\(\)/, '备份页对这条有真的套用动作')
+  assert.match(backup, /tocRules\.applyBackup\(\)/, '备份页对这条有真的套用动作')
   assert.match(backup, /TXT 分章规则/, '「原样收下的条目」清单里说得出它能套用')
   const store = read('../../app/src/main/kotlin/io/legado/backup/BackupStore.kt')
   assert.match(store, /APPLYABLE_NAMES = listOf\([^)]*"txtTocRule\.json"/, '服务端也把这条标成可套用（界面上的按钮按它出现）')
@@ -72,7 +72,7 @@ test('阅读设置抽屉里那一档只对着手上这本', () => {
   assert.match(panel, /ariaLabel="换一条规则重切这本"/, '那颗选择器的名字就说清了它只管这本')
   assert.match(panel, /按这条规则重新识别目录/, '有"重切"这个动作，不是选了不生效')
   const tocMaintenance = read('../src/features/reader/hooks/useReaderTocMaintenance.ts')
-  assert.match(tocMaintenance, /api\.reparseLocalBook/, '重切真的打到服务端')
+  assert.match(tocMaintenance, /tocRules\.reparse/, '重切真的打到服务端')
   assert.match(tocMaintenance, /if \(!chapters\.length\) return '按所选规则没有切出章节/,
     '重切出空目录时保留原目录并说明原因')
   assert.match(tocMaintenance, /setShelfTocRule\(result\.tocRuleUsed/, '重切之后把服务端说的那条回填进面板，界面不沿用旧值')
@@ -85,7 +85,7 @@ test('阅读设置抽屉里那一档只对着手上这本', () => {
   assert.match(panel, /useEffect\(\(\) => \{ setRepick\(null\) \}, \[localBook\?\.name\]\)/,
     '换书时暂选归零：抽屉是常驻挂载的，不清就会带着上一本的选择')
   const main = read('../src/features/bookshelf/ShelfPage.tsx')
-  assert.match(main, /api\.importLocalBooks\(list, txtTocRule\)/, '导入用的是书架那一份选择')
+  assert.match(main, /localBooks\.import\(list, txtTocRule\)/, '导入用的是书架那一份选择')
 })
 
 /**

@@ -1,4 +1,4 @@
-import { api } from './api'
+import { bookshelf } from './api'
 import { describeSwitchImpact } from './switchImpact'
 
 /**
@@ -14,7 +14,7 @@ export async function confirmSwitchImpact(
 ): Promise<boolean> {
   let items: string[] = []
   try {
-    items = describeSwitchImpact(await api.switchBookshelfImpact(sourceId, bookUrl))
+    items = describeSwitchImpact(await bookshelf.switchImpact(sourceId, bookUrl))
   } catch {
     return confirm(
       `没能读到「${sourceName}」上的数据统计。\n换源仍会删除这本书在该书源的笔记、书签与阅读进度，且不可恢复。继续？`,

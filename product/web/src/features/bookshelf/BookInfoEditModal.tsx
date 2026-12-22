@@ -4,7 +4,7 @@
 
 import { FormEvent, useMemo, useState } from 'react'
 import { zh } from '../../i18n/zh'
-import { BookshelfItem, api } from '../../lib/api'
+import { BookshelfItem, bookshelf, cover } from '../../lib/api'
 import { Icon } from '../../icons'
 import { sanitizeImageUrl } from '../../lib/sourceImport'
 import { toast } from '../../components/Toast'
@@ -40,7 +40,7 @@ export function BookInfoEditModal({
   const previewSrc = useMemo(() => {
     if (coverUrl === '') return null
     if (coverUrl) return sanitizeImageUrl(coverUrl)
-    if (item.coverKey) return api.cover(item.coverKey)
+    if (item.coverKey) return cover.key(item.coverKey)
     return null
   }, [coverUrl, item.coverKey])
 
@@ -55,7 +55,7 @@ export function BookInfoEditModal({
     setSaving(true)
     setError('')
     try {
-      const updated = await api.updateBookshelfInfo({
+      const updated = await bookshelf.updateInfo({
         sourceId: item.sourceId,
         bookUrl: item.bookUrl,
         name: trimmedName,

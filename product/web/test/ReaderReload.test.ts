@@ -39,7 +39,7 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
   // 在飞表的去重/登记/摘除由行为判据钉住（`ChapterContentCache.test.ts`：同身份并发只回源一次），
   // 这里不再读新源文件——源码文本基线只许缩小，能靠行为判据覆盖的就不加耦合。
   const loadEffect = hook.slice(hook.indexOf('useLayoutEffect(() =>'), hook.indexOf('return {\n    content'))
-  assert.doesNotMatch(loadEffect, /api\.content\(/, '主加载 effect 不得裸调 api.content（会绕过预存在飞去重）')
+  assert.doesNotMatch(loadEffect, /api\.content\(/, '主加载 effect 不得裸调 book.content（会绕过预存在飞去重）')
   assert.match(loadEffect, /fetchContent\(chapter\.url, controller\.signal\)/, '主加载要复用 fetchContent，并把可中止的 signal 交下去（R3）')
   const preloadBody = hook.slice(hook.indexOf('const preload ='), hook.indexOf('const preloadNextChapter'))
   assert.doesNotMatch(preloadBody, /api\.content\(/, 'preload 不得绕过 fetchContent 直发请求')
@@ -56,7 +56,7 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
   assert.equal(
     (screen.match(/await fetchContent\(/g) ?? []).length,
     2,
-    '续接窗口与向前接章两处都要走 fetchContent（各一次），不许再裸调 api.content',
+    '续接窗口与向前接章两处都要走 fetchContent（各一次），不许再裸调 book.content',
   )
 
   // 空目录（2026-12-20）：没有章节时清掉旧章状态、不发请求，重试也不能拿着 undefined 去查缓存。

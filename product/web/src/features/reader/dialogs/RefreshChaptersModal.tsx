@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { zh } from '../../../i18n/zh'
 import { Icon } from '../../../icons'
 import type { Chapter } from '../../../lib/api'
-import { api } from '../../../lib/api'
+import { book } from '../../../lib/api'
 import { useEscapeClose } from '../../../lib/useEscapeClose'
 import { useFocusTrap } from '../../../lib/useFocusTrap'
 
@@ -103,7 +103,7 @@ export function RefreshChaptersModal({ sourceId, bookUrl, chapters, currentIndex
       if (stoppedRef.current) break
       const chunk = urls.slice(offset, offset + CHUNK_SIZE)
       try {
-        const result = await api.refreshChapters(sourceId, bookUrl, chunk, controller.signal)
+        const result = await book.refreshChapters(sourceId, bookUrl, chunk, controller.signal)
         refreshed.push(...result.refreshed)
         failed.push(...result.failed.map(item => ({ url: item.chapterUrl, message: item.message })))
       } catch (error) {

@@ -33,8 +33,8 @@ test('顺序只有一个来源：筛选后拖动只移动被拖项，不重排�
     '客户端不写第二套比较器 —— 中文书名上 SQLite 的 nocase 与 localeCompare 本来就会分歧')
   assert.match(main, /import \{ planFilteredSourceMove \} from '\.\/sourceOrder'/)
   assert.match(main, /const plan = planFilteredSourceMove\(current, ordered, moved\)/)
-  assert.match(main, /api\.reorderSources\(plan\.persistIds\)/, '只回写需要显式钉位的前缀')
-  assert.doesNotMatch(main, /api\.reorderSources\(ordered\.map\(item => item\.id\)\)/,
+  assert.match(main, /sourcesApi\.reorder\(plan\.persistIds\)/, '只回写需要显式钉位的前缀')
+  assert.doesNotMatch(main, /sourcesApi\.reorder\(ordered\.map\(item => item\.id\)\)/,
     '不能把筛选后的可见区当成完整清单重新编号')
   assert.match(main, /items: visibleSources,\s*\n\s*onReorder: applySourceOrder/, '拖的是屏幕上这一列')
   // 0.8.2 DAO 拆组：这条 SQL 住在 SourcesDao.kt（Database.kt 只剩连接/建表/迁移）
@@ -118,7 +118,7 @@ test('有位置才给"清除自定义顺序"，并且说的是条数', () => {
   const main = sourcesPage()
   assert.match(main, /orderedCount > 0 && \(/)
   assert.match(main, /个书源有自定义位置；其余按名称排在后面/, '不能只说"已自定义"而不讲清其余那批还是按名称')
-  assert.match(main, /api\.clearSourceOrder/)
+  assert.match(main, /sourcesApi\.clearOrder/)
   // 0.2.14：sources 域实现在 lib/api/domains/sources.ts（reorder）
   assert.match(read('../src/lib/api/domains/sources.ts'), /reorder: \(ids: string\[\]\) =>[\s\S]{0,200}'\/api\/sources\/order'[\s\S]{0,120}method: 'PUT'[\s\S]{0,80}JSON\.stringify\(\{ ids \}\)/)
 })

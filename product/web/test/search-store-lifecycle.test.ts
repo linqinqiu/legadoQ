@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { api, SearchResult } from '../src/lib/api.ts'
+import { SearchResult, book, progress } from '../src/lib/api.ts'
 import {
   searchStore,
   bookKey,
@@ -14,19 +14,19 @@ test('searchStore - bookKey and loadSourceBook helper', async () => {
   assert.equal(bookKey('【校对版】凡人修仙传', '忘语'), '凡人修仙传\u0000忘语')
   assert.equal(bookKey('未知小说', undefined), '未知小说\u0000')
 
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalProgress = progress.get
 
   try {
-    api.details = async () => ({
+    book.details = async () => ({
       sourceId: 'https://src1.com',
       name: '凡人修仙传',
       author: '忘语',
       tocUrl: '/toc',
     })
-    api.chapters = async () => [{ index: 0, title: '第一章', url: '/c1' }]
-    api.progress = async () => ({
+    book.chapters = async () => [{ index: 0, title: '第一章', url: '/c1' }]
+    progress.get = async () => ({
       sourceId: 'https://src1.com',
       bookUrl: '/book/1',
       chapterUrl: '/c1',
@@ -35,18 +35,18 @@ test('searchStore - bookKey and loadSourceBook helper', async () => {
       updatedAt: 123456,
     })
 
-    const book = await loadSourceBook({
+    const loadedBook = await loadSourceBook({
       sourceId: 'https://src1.com',
       name: '凡人修仙传',
       bookUrl: '/book/1',
     })
 
-    assert.equal(book.details.name, '凡人修仙传')
-    assert.equal(book.chapters.length, 1)
-    assert.equal(book.progress?.chapterIndex, 0)
+    assert.equal(loadedBook.details.name, '凡人修仙传')
+    assert.equal(loadedBook.chapters.length, 1)
+    assert.equal(loadedBook.progress?.chapterIndex, 0)
 
     // Test that placeholder details name "未命名书籍" falls back to search result title
-    api.details = async () => ({
+    book.details = async () => ({
       sourceId: 'https://src1.com',
       name: '未命名书籍',
       author: '爱潜水的乌贼',
@@ -59,22 +59,22 @@ test('searchStore - bookKey and loadSourceBook helper', async () => {
     })
     assert.equal(bookWithFallback.details.name, '诡秘之主', 'Should fallback to search result title when details.name is 未命名书籍')
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    progress.get = originalProgress
   }
 })
 
 test('searchStore - openGroup and candidate source fallback', async () => {
-  const originalDetails = api.details
-  const originalChapters = api.chapters
-  const originalProgress = api.progress
+  const originalDetails = book.details
+  const originalChapters = book.chapters
+  const originalProgress = progress.get
 
   try {
     searchStore.reset()
 
     // 1st candidate fails, 2nd candidate succeeds
-    api.details = async (sourceId) => {
+    book.details = async (sourceId) => {
       if (sourceId.includes('bad')) throw new Error('网络连接超时')
       return {
         sourceId,
@@ -83,8 +83,8 @@ test('searchStore - openGroup and candidate source fallback', async () => {
         tocUrl: '/toc',
       }
     }
-    api.chapters = async () => [{ index: 0, title: '第一章 荒村', url: '/c1' }]
-    api.progress = async () => undefined
+    book.chapters = async () => [{ index: 0, title: '第一章 荒村', url: '/c1' }]
+    progress.get = async () => undefined
 
     const group: SearchGroup = {
       key: '完美世界\u0000辰东',
@@ -110,9 +110,9 @@ test('searchStore - openGroup and candidate source fallback', async () => {
     await searchStore.chooseSource(goodChoice, group.sources)
     assert.equal(searchStore.getSnapshot().openBook?.details.sourceId, 'https://good.com')
   } finally {
-    api.details = originalDetails
-    api.chapters = originalChapters
-    api.progress = originalProgress
+    book.details = originalDetails
+    book.chapters = originalChapters
+    progress.get = originalProgress
     searchStore.reset()
   }
 })
@@ -188,7 +188,6 @@ test('searchStore - stopSearch lifecycle and status flag', () => {
   }
 })
 
-
 // ———— 流式搜索的判重与攒批（AI-2 任务 C·模块 2「搜索 UI」，也是 R4 第一项）————
 
 test('mergeStreamedResults - 判重表跨封包持有：同源同地址只收一次，跨源同书都要留', () => {
@@ -213,7 +212,6 @@ test('progressCanCoalesce - 只有 progress 能攒，start/done/error 必须立�
   }
   assert.ok(PROGRESS_FLUSH_MS >= 120 && PROGRESS_FLUSH_MS <= 500, `合并窗口要够短（看不出停顿）又够长（真能攒）：当前 ${PROGRESS_FLUSH_MS}`)
 })
-
 
 test('流式合并的规模：常驻判重表线性，整表重建（修前那版写法）超线性', () => {
   const batches = (packets: number, per: number) =>

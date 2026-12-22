@@ -6,12 +6,12 @@
  * 会把上一本书（或换源前那个源）的正文喂给当前章。
  *
  * 两层都钉：
- * - `api.content` 的跨组件在飞表（`lib/api/domains/search.ts`）——同一章跨书并发时必须各发一次；
+ * - `book.content` 的跨组件在飞表（`lib/api/domains/search.ts`）——同一章跨书并发时必须各发一次；
  * - 阅读器预取缓存（`content/chapterContentCache.ts`）——含换源 `clear()` 之后迟到回包不得写回。
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { api } from '../src/lib/api.ts'
+import { book } from '../src/lib/api.ts'
 import {
   PRELOAD_CAPACITY,
   ChapterContentCache,
@@ -40,7 +40,7 @@ test('R2-01 键：同一 chapterUrl 在不同书 / 不同书源下是不同身�
   assert.equal(chapterContentKey(base), chapterContentKey(identity()))
 })
 
-test('R2-01 api.content：同一章、不同书的并发请求必须各发一次，不能复用别的书的在飞回包', async () => {
+test('R2-01 book.content：同一章、不同书的并发请求必须各发一次，不能复用别的书的在飞回包', async () => {
   const originalFetch = globalThis.fetch
   const pending: Array<{ bookUrl: string; respond: (content: string) => void }> = []
   globalThis.fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -56,8 +56,8 @@ test('R2-01 api.content：同一章、不同书的并发请求必须各发一次
     })
   }
   try {
-    const a = api.content('src-1', 'https://book.test/ch/1', 'https://book.test/a')
-    const b = api.content('src-1', 'https://book.test/ch/1', 'https://book.test/b')
+    const a = book.content('src-1', 'https://book.test/ch/1', 'https://book.test/a')
+    const b = book.content('src-1', 'https://book.test/ch/1', 'https://book.test/b')
     await new Promise(resolve => setTimeout(resolve, 0))
     assert.equal(pending.length, 2, '同一 chapterUrl 换书后必须重新回源，不能吃上一本书的在飞回包')
     pending.find(item => item.bookUrl === 'https://book.test/a')?.respond('A 的正文')
@@ -249,7 +249,7 @@ test('R3 中止：clear()（换源/刷新目录）要中止在飞预取，不留
   assert.equal(cache.has(identity()), false, '被中止的请求不许写回缓存')
 })
 
-test('R3 中止：api.content 把调用方的 signal 一路带到 fetch，不吞掉 AbortError', async () => {
+test('R3 中止：book.content 把调用方的 signal 一路带到 fetch，不吞掉 AbortError', async () => {
   const originalFetch = globalThis.fetch
   let seen: AbortSignal | undefined
   globalThis.fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -260,7 +260,7 @@ test('R3 中止：api.content 把调用方的 signal 一路带到 fetch，不吞
   }
   try {
     const ctrl = new AbortController()
-    const pending = api.content('src-r3', 'https://book.test/ch/r3', 'https://book.test/r3', ctrl.signal)
+    const pending = book.content('src-r3', 'https://book.test/ch/r3', 'https://book.test/r3', ctrl.signal)
     ctrl.abort()
     assert.equal(seen?.aborted, true, 'signal 必须真的交给 fetch')
     await assert.rejects(pending, (err: unknown) => (err as Error).name === 'AbortError')

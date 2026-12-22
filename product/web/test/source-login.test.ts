@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { api } from '../src/lib/api.ts'
+import { sourceLogin } from '../src/lib/api.ts'
 
 test('Source Login API Client - getSourceLoginUi, save, action, check, and delete', async () => {
   const originalFetch = globalThis.fetch
@@ -58,7 +58,7 @@ test('Source Login API Client - getSourceLoginUi, save, action, check, and delet
   try {
 
     // 1. getSourceLoginUi
-    const ui = await api.getSourceLoginUi('https://test.com')
+    const ui = await sourceLogin.getUi('https://test.com')
     assert.equal(ui.sourceName, '测试源')
     assert.equal(ui.loginUi.length, 3)
     assert.equal(ui.loginInfo['用户名'], 'admin')
@@ -66,14 +66,14 @@ test('Source Login API Client - getSourceLoginUi, save, action, check, and delet
     assert.ok(capturedRequests[0].url.includes('/api/sources/https%3A%2F%2Ftest.com/login-ui'))
 
     // 2. saveSourceLoginInfo
-    const saveRes = await api.saveSourceLoginInfo('https://test.com', { 用户名: 'newuser', 密码: 'pass' })
+    const saveRes = await sourceLogin.saveInfo('https://test.com', { 用户名: 'newuser', 密码: 'pass' })
     assert.equal(saveRes.ok, true)
     assert.equal(capturedRequests[1].method, 'POST')
     assert.equal(capturedRequests[1].headers.get('X-CSRF-Token'), null)
     assert.deepEqual(capturedRequests[1].body, { loginInfo: { 用户名: 'newuser', 密码: 'pass' } })
 
     // 3. executeSourceLoginAction
-    const actionRes = await api.executeSourceLoginAction('https://test.com', 'login(true)', { 用户名: 'newuser' }, false)
+    const actionRes = await sourceLogin.executeAction('https://test.com', 'login(true)', { 用户名: 'newuser' }, false)
     assert.equal(actionRes.success, true)
     assert.deepEqual(actionRes.toastMessages, ['登录成功'])
     assert.equal(actionRes.openUrl, 'https://test.com/home')
@@ -82,17 +82,17 @@ test('Source Login API Client - getSourceLoginUi, save, action, check, and delet
     assert.equal(capturedRequests[2].method, 'POST')
 
     // 4. checkSourceLogin
-    const checkRes = await api.checkSourceLogin('https://test.com')
+    const checkRes = await sourceLogin.check('https://test.com')
     assert.equal(checkRes.loggedIn, true)
     assert.equal(checkRes.message, '登录态有效')
 
     // 5. clearSourceLoginHeader
-    const delHeader = await api.clearSourceLoginHeader('https://test.com')
+    const delHeader = await sourceLogin.removeHeader('https://test.com')
     assert.equal(delHeader.ok, true)
     assert.equal(capturedRequests[4].method, 'DELETE')
 
     // 6. clearSourceLoginInfo
-    const delInfo = await api.clearSourceLoginInfo('https://test.com')
+    const delInfo = await sourceLogin.removeInfo('https://test.com')
     assert.equal(delInfo.ok, true)
     assert.equal(capturedRequests[5].method, 'DELETE')
   } finally {

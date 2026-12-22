@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { api, type SourceHealthCheckItem, type SourceSummary } from '../../lib/api'
+import { type SourceHealthCheckItem, type SourceSummary, sources as sourcesApi } from '../../lib/api'
 import { buildGroupingPlan, HEALTH_TAGS, type HealthTier } from '../../lib/sourceGrouping'
 import { dropHealthResults, getHealthRun, startHealthRun, stopHealthRun, useHealthRun } from './sourceHealthRun'
 import { Icon } from '../../icons'
@@ -206,7 +206,7 @@ export function SourceHealthModal({
   const applyTier = async (tier: HealthTier, ids: string[]) => {
     setBusyAction(`tag:${tier}`)
     try {
-      const resp = await api.batchSources('tag_group', ids, HEALTH_TAGS[tier])
+      const resp = await sourcesApi.batch('tag_group', ids, HEALTH_TAGS[tier])
       onToast(resp.message || `已为 ${resp.affected} 个书源加上「${HEALTH_TAGS[tier]}」`, 'success')
       onSourcesChange()
     } catch (err) {
@@ -219,7 +219,7 @@ export function SourceHealthModal({
   const removeTier = async (tier: HealthTier, ids: string[]) => {
     setBusyAction(`untag:${tier}`)
     try {
-      const resp = await api.batchSources('untag_group', ids, HEALTH_TAGS[tier])
+      const resp = await sourcesApi.batch('untag_group', ids, HEALTH_TAGS[tier])
       onToast(resp.message || `已摘掉 ${resp.affected} 个书源的「${HEALTH_TAGS[tier]}」`, 'success')
       onSourcesChange()
     } catch (err) {
@@ -248,7 +248,7 @@ export function SourceHealthModal({
     }
     setBusyAction('disable_failed')
     try {
-      const resp = await api.batchSources('disable', failedItems.map(i => i.id))
+      const resp = await sourcesApi.batch('disable', failedItems.map(i => i.id))
       onToast(resp.message || `已停用 ${resp.affected} 个失效书源`, 'success')
       onSourcesChange()
     } catch (err) {
@@ -279,7 +279,7 @@ export function SourceHealthModal({
     }
     setBusyAction('enable_healthy')
     try {
-      const resp = await api.batchSources('enable', healthyDisabled.map(i => i.id))
+      const resp = await sourcesApi.batch('enable', healthyDisabled.map(i => i.id))
       onToast(resp.message || `已启用 ${resp.affected} 个书源`, 'success')
       onSourcesChange()
     } catch (err) {
@@ -301,7 +301,7 @@ export function SourceHealthModal({
     }
     setBusyAction('delete_failed')
     try {
-      const resp = await api.batchSources('delete', failedItems.map(i => i.id))
+      const resp = await sourcesApi.batch('delete', failedItems.map(i => i.id))
       onToast(resp.message || `已删除 ${resp.affected} 个失效书源`, 'success')
       dropHealthResults(failedItems.map(item => item.id))
       onSourcesChange()

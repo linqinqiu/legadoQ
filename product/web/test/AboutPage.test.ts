@@ -40,7 +40,7 @@ test('七样点名要的东西都在这一页上', () => {
 })
 
 test('版本与仓库都来自服务端，界面不写死', () => {
-  assert.match(page, /api\.about\(\)/)
+  assert.match(page, /system\.about\(\)/)
   // 字面量版本号会造出第二个事实来源（这条在本项目里翻过车，见 version-check.mjs）
   assert.doesNotMatch(page, /['"`]\d+\.\d+\.\d+['"`]/, 'AboutPage 里出现了写死的版本号')
   // 0.2.14：实现按域拆到 lib/api/domains/*，系统域在 system.ts（lib/api.ts 只留旧形状兼容层）

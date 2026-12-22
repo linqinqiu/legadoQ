@@ -1,13 +1,13 @@
 /**
  * R3-02 判据：正文在飞复用的取消语义必须按引用计数，而不是「先到先得」。
  *
- * 2026-12-13 之前 `api.content` 把第一个调用方的 signal 接到共享请求上：
+ * 2026-12-13 之前 `book.content` 把第一个调用方的 signal 接到共享请求上：
  * 主加载（阅读器换章）一 abort，同意复用同一请求的目录维护/体检也一起失败。
  * 现在 `SingleFlight` 让每个等待者只取消自己，最后一个人离开才真正 abort。
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { api } from '../src/lib/api.ts'
+import { book } from '../src/lib/api.ts'
 import { SingleFlight } from '../src/lib/api/singleFlight.ts'
 
 function deferred<T>() {
@@ -66,7 +66,7 @@ test('R3-02 单飞：最后一个等待者取消时，底层请求收到 abort',
   assert.equal(await aborted.promise, true)
 })
 
-test('R3-02 api.content：共享请求下，一个调用方取消不连累另一个，回源仍只一次', async () => {
+test('R3-02 book.content：共享请求下，一个调用方取消不连累另一个，回源仍只一次', async () => {
   const originalFetch = globalThis.fetch
   let fetches = 0
   const pending = deferred<string>()
@@ -82,8 +82,8 @@ test('R3-02 api.content：共享请求下，一个调用方取消不连累另一
   try {
     const first = new AbortController()
     const second = new AbortController()
-    const one = api.content('src-r3-02', 'https://book.test/ch/r302', 'https://book.test/r302', first.signal)
-    const two = api.content('src-r3-02', 'https://book.test/ch/r302', 'https://book.test/r302', second.signal)
+    const one = book.content('src-r3-02', 'https://book.test/ch/r302', 'https://book.test/r302', first.signal)
+    const two = book.content('src-r3-02', 'https://book.test/ch/r302', 'https://book.test/r302', second.signal)
     await new Promise(resolve => setTimeout(resolve, 0))
     assert.equal(fetches, 1, '同一章同一书只回源一次')
 
@@ -96,7 +96,7 @@ test('R3-02 api.content：共享请求下，一个调用方取消不连累另一
   }
 })
 
-test('R3-03 api.refreshToc：连点两次「刷新目录」只回源一次，取消互不连累', async () => {
+test('R3-03 book.refreshToc：连点两次「刷新目录」只回源一次，取消互不连累', async () => {
   const originalFetch = globalThis.fetch
   let fetches = 0
   const pending = deferred<{ chapters: unknown[]; tocUrl: string }>()
@@ -110,8 +110,8 @@ test('R3-03 api.refreshToc：连点两次「刷新目录」只回源一次，取
   }
   try {
     const first = new AbortController()
-    const one = api.refreshToc('src-r3-03', 'https://book.test/toc302', first.signal)
-    const two = api.refreshToc('src-r3-03', 'https://book.test/toc302')
+    const one = book.refreshToc('src-r3-03', 'https://book.test/toc302', first.signal)
+    const two = book.refreshToc('src-r3-03', 'https://book.test/toc302')
     await new Promise(resolve => setTimeout(resolve, 0))
     assert.equal(fetches, 1, '同一本书连点两次「刷新目录」只允许回源一次')
 

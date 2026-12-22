@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../../../lib/api'
+import { cover } from '../../../lib/api'
 
 /**
  * 正文配图（漫画就是一页页图）的三件事，键都是**原图地址**：
@@ -23,7 +23,7 @@ export function useReaderImages() {
   /** 让服务端绕开盘上那份重取一次，成功后换代次（浏览器那份 7 天副本就此作废）。 */
   const refetchChapterImage = async (image: string, referer: string | undefined) => {
     try {
-      await api.refreshBookImage(image, referer)
+      await cover.refresh(image, referer)
       setImageGeneration(current => ({ ...current, [image]: (current[image] ?? 0) + 1 }))
       setFailedImages(current => {
         const next = { ...current }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
-import { api, type Chapter } from '../../../lib/api'
+import { type Chapter, tocRules, book } from '../../../lib/api'
 import type { OpenBook } from '../../../lib/openBook'
 import { toast } from '../../../components/Toast'
 import { warmContentImages } from '../content/contentImages'
@@ -90,8 +90,8 @@ export function useReaderTocMaintenance({
   const reparseLocalBook = async (ruleKey: string): Promise<string | null> => {
     if (currentBook.details.sourceId !== 'loc_book') return '只有导入到本机的书可以换目录规则'
     try {
-      const result = await api.reparseLocalBook(currentBook.details.sourceId, currentBook.bookUrl, ruleKey)
-      const chapters = await api.chapters(currentBook.details.sourceId, currentBook.bookUrl)
+      const result = await tocRules.reparse(currentBook.details.sourceId, currentBook.bookUrl, ruleKey)
+      const chapters = await book.chapters(currentBook.details.sourceId, currentBook.bookUrl)
       if (!chapters.length) return '按所选规则没有切出章节，请换一条规则再试'
       const next = { ...currentBook, chapters }
       setCurrentBook(next)
@@ -119,7 +119,7 @@ export function useReaderTocMaintenance({
     const currentUrl = currentBook.chapters[chapterIndex]?.url
     tocRefresh.current ??= new TocRefreshRunner()
     try {
-      const result = await tocRefresh.current.refresh(signal => api.refreshToc(sourceId, bookUrl, signal))
+      const result = await tocRefresh.current.refresh(signal => book.refreshToc(sourceId, bookUrl, signal))
       // 被新的一次刷新 / 换书 / 关阅读器中止：接手的一方会给出结果或提示，这里不能抢着弹错。
       if (!result) return
       // 兜底：底层不理会 signal 也可能把回包送回来——书已换就不许写进新书。
@@ -168,7 +168,7 @@ export function useReaderTocMaintenance({
       if (!items.some(item => refreshed.has(item.chapter.url))) return items
       return Promise.all(items.map(async item => {
         if (!refreshed.has(item.chapter.url)) return item
-        const result = await api.content(sourceId, item.chapter.url, bookUrl).catch(() => null)
+        const result = await book.content(sourceId, item.chapter.url, bookUrl).catch(() => null)
         return result ? { chapter: item.chapter, content: result.content } : item
       }))
     }
@@ -182,7 +182,7 @@ export function useReaderTocMaintenance({
     })
     const currentUrl = currentChapterUrlRef.current
     if (currentUrl && refreshed.has(currentUrl)) {
-      void api.content(sourceId, currentUrl, bookUrl)
+      void book.content(sourceId, currentUrl, bookUrl)
         .then(result => {
           if (!isCurrentBook() || currentChapterUrlRef.current !== currentUrl) return
           setContent(result.content)
@@ -214,7 +214,7 @@ export function useReaderTocMaintenance({
     setLoadedChapterUrl('')
     setContent('')
     setLoading(true)
-    api.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
+    book.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
       .then(res => {
         if (currentChapterUrlRef.current !== requestedUrl) return
         setContent(res.content)

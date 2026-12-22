@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { zh } from '../i18n/zh'
-import { api } from '../lib/api'
+import { system } from '../lib/api'
 import { Icon } from '../icons'
 import { useEscapeClose } from '../lib/useEscapeClose'
 import { useFocusTrap } from '../lib/useFocusTrap'
@@ -24,7 +24,7 @@ export function ServerPortModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    void api.serverInfo()
+    void system.info()
       .then(info => { setCurrent(info.port); setHost(info.host); setValue(String(info.port)) })
       .catch(() => setError('未获取到当前端口'))
   }, [])
@@ -38,7 +38,7 @@ export function ServerPortModal({ onClose }: { onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      const result = await api.setServerPort(port)
+      const result = await system.setPort(port)
       setSaved(result.port)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '没保存成功')

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type BookSearchHit } from '../../../lib/api'
+import { type BookSearchHit, bookSearch } from '../../../lib/api'
 import { useEscapeClose } from '../../../lib/useEscapeClose'
 import { useFocusTrap } from '../../../lib/useFocusTrap'
 import {
@@ -71,7 +71,7 @@ export function BookSearchDialog({ sourceId, bookUrl, currentChapterIndex, onJum
     const handle = window.setTimeout(async () => {
       setLoading(true)
       try {
-        const hits = await api.bookSearch(sourceId, bookUrl, debounced, controller.signal)
+        const hits = await bookSearch.run(sourceId, bookUrl, debounced, controller.signal)
         // 仅当这次的结果对应最新一次输入时才落状态（避免竞态把旧结果盖回新词）。
         if (controller.signal.aborted) return
         setAllResults(hits)

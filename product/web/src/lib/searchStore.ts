@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { api, BookDetails, SearchResult, SearchStreamEvent, streamSearch } from './api'
+import { book, progress as progressApi, BookDetails, SearchResult, SearchStreamEvent, streamSearch } from './api'
 import { mergeStreamedResults, PROGRESS_FLUSH_MS, progressCanCoalesce } from './searchFilters'
 import type { OpenBook } from './openBook'
 import { cleanAuthor, cleanTitle, defaultSearchFilters, SearchFilters, SearchGroup } from './searchFilters'
@@ -115,7 +115,7 @@ export const isValidAuthor = (author?: string | null): author is string => {
 }
 
 export const loadSourceBook = async (result: SearchResult, alternateSources?: SearchResult[]): Promise<OpenBook> => {
-  const details = await api.details(result.sourceId, result.bookUrl)
+  const details = await book.details(result.sourceId, result.bookUrl)
   const fallbackSources = alternateSources || []
 
   // Extract best cover: details cover -> result cover -> first non-empty in alternate sources
@@ -157,8 +157,8 @@ export const loadSourceBook = async (result: SearchResult, alternateSources?: Se
     alternateSources: alternateSources?.filter(s => s.sourceId !== result.sourceId || s.bookUrl !== result.bookUrl),
   }
   const [chapters, progress] = await Promise.all([
-    api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
-    api.progress(safeDetails.sourceId, result.bookUrl),
+    book.chapters(safeDetails.sourceId, safeDetails.tocUrl),
+    progressApi.get(safeDetails.sourceId, result.bookUrl),
   ])
   return { details: safeDetails, bookUrl: result.bookUrl, chapters, progress }
 }

@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { zh } from '../../i18n/zh'
 import { BookCover } from '../../components/Cover'
-import { BookGroup, BookshelfItem, SearchResult, api } from '../../lib/api'
+import { BookGroup, BookshelfItem, SearchResult, cache } from '../../lib/api'
 import { Icon } from '../../icons'
 import { Select } from '../../components/Select'
 import { bookTypeMeta } from '../../lib/bookType'
@@ -60,7 +60,7 @@ export function BookManageModal({
   useEffect(() => {
     if (!isReady) return
     let alive = true
-    api
+    cache
       .getCachedChapters(item.sourceId, item.bookUrl)
       .then(info => {
         if (alive) setCacheInfo({ tocKnown: info.tocKnown, orphanChapters: info.orphanChapters })
@@ -88,7 +88,7 @@ export function BookManageModal({
     setExporting(true)
     setExportNote(null)
     try {
-      const result = await api.cachedChapterExport(item.sourceId, item.bookUrl)
+      const result = await cache.cachedChapterExport(item.sourceId, item.bookUrl)
       const chapters = result.chapters ?? []
       if (!result.tocKnown || chapters.length === 0) {
         setExportNote('服务端没有给出可导出的旧缓存正文')
@@ -112,7 +112,7 @@ export function BookManageModal({
   /**
    * 整本导出：服务端按目录顺序只挑已缓存正文，缺章跳过。
    *
-   * 走 `api.bookExport` 而不是裸 `<a href>`：外网访问模式带了访问 token，链接下载不会带
+   * 走 `cache.bookExport` 而不是裸 `<a href>`：外网访问模式带了访问 token，链接下载不会带
    * Authorization —— 那样要么 401，要么在没设 token 的机器上悄悄换出一条不同的请求。
    */
   const handleExportBook = async (format: 'epub' | 'txt') => {
@@ -120,7 +120,7 @@ export function BookManageModal({
     setExportingBook(format)
     setExportNote(null)
     try {
-      const blob = await api.bookExport(item.sourceId, item.bookUrl, format)
+      const blob = await cache.bookExport(item.sourceId, item.bookUrl, format)
       const url = URL.createObjectURL(blob)
       const anchorEl = document.createElement('a')
       anchorEl.href = url

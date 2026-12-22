@@ -10,7 +10,7 @@ import { SourceGroupModal } from './SourceGroupModal'
 import { SourceHealthModal } from './SourceHealthModal'
 import { SourceLoginModal } from './SourceLoginModal'
 import { SourceShareModal } from './SourceShareModal'
-import { SourceSummary, api } from '../../lib/api'
+import { SourceSummary, sources as sourcesApi } from '../../lib/api'
 import { formatSourceImportResult, parseSourceJsonText } from '../../lib/sourceImport'
 import { decodeImportText, fetchImportText } from '../../lib/importFromUrl'
 import { showContextMenu } from '../../components/ContextMenu'
@@ -204,7 +204,7 @@ export function SourcesPage({ selected, onSelect }: {
   // 右键菜单走的是「单源」动作：复用批量接口，但只传一个 id，因此不需要批量确认框。
   const flipOne = async (source: SourceSummary) => {
     try {
-      await api.batchSources(source.enabled ? 'disable' : 'enable', [source.id])
+      await sourcesApi.batch(source.enabled ? 'disable' : 'enable', [source.id])
       await refreshSources()
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '操作失败')
@@ -213,12 +213,12 @@ export function SourcesPage({ selected, onSelect }: {
 
   /**
    * 删除一条书源。右键菜单与编辑器操作行共用这一条 —— 原来两处各写一份
-   * （一处 `api.remove`、一处 `batchSources('delete')`），确认文案也不一样。
+   * （一处 `sources.remove`、一处 `batchSources('delete')`），确认文案也不一样。
    */
   const deleteSource = async (source: SourceSummary) => {
     if (!confirm(`删除「${source.name}」？这本书源的规则、登录态会被移除，已缓存的书籍不受影响。`)) return
     try {
-      await api.remove(source.id)
+      await sourcesApi.remove(source.id)
       if (selected?.id === source.id) onSelect(null)
       await refreshSources()
     } catch (error) {
@@ -283,7 +283,7 @@ export function SourcesPage({ selected, onSelect }: {
     const plan = planFilteredSourceMove(current, ordered, moved)
     if (plan.persistIds.length === 0) return
     sourceCatalog.replace(plan.items)
-    void api.reorderSources(plan.persistIds).catch(() => {
+    void sourcesApi.reorder(plan.persistIds).catch(() => {
       setNotice('书源顺序没能保存，刷新后会回到原来的顺序')
       void refreshSources()
     })
@@ -298,7 +298,7 @@ export function SourcesPage({ selected, onSelect }: {
   const orderedCount = useMemo(() => sources.filter(item => item.sortOrder != null).length, [sources])
   const clearSourceOrder = () => {
     sourceCatalog.replace(sourceCatalog.getSnapshot().items.map(item => ({ ...item, sortOrder: null })))
-    void api.clearSourceOrder().catch(() => { setNotice('自定义顺序没能清掉，刷新后会回到原样'); void refreshSources() })
+    void sourcesApi.clearOrder().catch(() => { setNotice('自定义顺序没能清掉，刷新后会回到原样'); void refreshSources() })
   }
   /**
    * 统计带。「JS 书源」那一档量的是 `mainJs` 非空 —— 本机 5,574 份里 **0 份**带这个键，
@@ -352,7 +352,7 @@ export function SourcesPage({ selected, onSelect }: {
     if (!confirmBatch('批量启用')) return
     setBusyBatch(true)
     try {
-      const resp = await api.batchSources('enable', Array.from(selectedIds))
+      const resp = await sourcesApi.batch('enable', Array.from(selectedIds))
       toast.success(resp.message || `已批量启用 ${resp.affected} 个书源`)
       await refreshSources()
     } catch (err) {
@@ -367,7 +367,7 @@ export function SourcesPage({ selected, onSelect }: {
     if (!confirmBatch('批量停用')) return
     setBusyBatch(true)
     try {
-      const resp = await api.batchSources('disable', Array.from(selectedIds))
+      const resp = await sourcesApi.batch('disable', Array.from(selectedIds))
       toast.success(resp.message || `已批量停用 ${resp.affected} 个书源`)
       await refreshSources()
     } catch (err) {
@@ -384,7 +384,7 @@ export function SourcesPage({ selected, onSelect }: {
     if (!confirm(`确定要彻底删除选中的 ${selectedIds.size} 个书源吗？\n（${namesSummary}）\n删除后不可恢复！`)) return
     setBusyBatch(true)
     try {
-      const resp = await api.batchSources('delete', Array.from(selectedIds))
+      const resp = await sourcesApi.batch('delete', Array.from(selectedIds))
       toast.success(resp.message || `已删除 ${resp.affected} 个书源`)
       setSelectedIds(new Set())
       if (selected && selectedIds.has(selected.id)) {
@@ -402,7 +402,7 @@ export function SourcesPage({ selected, onSelect }: {
     if (selectedIds.size === 0) return
     setBusyBatch(true)
     try {
-      const exportStrings = await api.exportSources(Array.from(selectedIds))
+      const exportStrings = await sourcesApi.export(Array.from(selectedIds))
       const parsedList = exportStrings.map(str => {
         try { return JSON.parse(str) } catch { return null }
       }).filter(Boolean)
@@ -427,7 +427,7 @@ export function SourcesPage({ selected, onSelect }: {
     if (selectedIds.size === 0) return
     setBusyBatch(true)
     try {
-      const resp = await api.batchSources('set_group', Array.from(selectedIds), newGroup ?? undefined)
+      const resp = await sourcesApi.batch('set_group', Array.from(selectedIds), newGroup ?? undefined)
       toast.success(resp.message || `已更新 ${resp.affected} 个书源的分组`)
       await refreshSources()
     } catch (err) {
@@ -453,7 +453,7 @@ export function SourcesPage({ selected, onSelect }: {
       setNotice('导入失败：书源格式无效')
       return
     }
-    const result = await api.import(serialized)
+    const result = await sourcesApi.import(serialized)
     const importedCount = result.imported || 0
     const updatedCount = result.updated || 0
     const skippedCount = result.skipped || 0

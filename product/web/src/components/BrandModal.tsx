@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { zh } from '../i18n/zh'
-import { api, type BrandInfo } from '../lib/api'
+import { type BrandInfo, brand as brandApi } from '../lib/api'
 import { reportBrand } from '../lib/brandStore'
 import { BRAND_PRESETS, fetchPresetFile, presetUrl, type BrandPreset } from '../lib/brandPresets'
 import { Icon } from '../icons'
@@ -52,7 +52,7 @@ export function BrandModal({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
-    void api.brand()
+    void brandApi.get()
       .then(info => {
         setBrand(info)
         setName(info.name)
@@ -75,7 +75,7 @@ export function BrandModal({ onClose }: { onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      const next = await api.setBrand({ name, shortName, themeColor })
+      const next = await brandApi.set({ name, shortName, themeColor })
       apply(next, next.name ? `已改名为「${next.displayName}」，刷新页面即生效。` : '已用回默认名称。')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '没保存成功')
@@ -88,7 +88,7 @@ export function BrandModal({ onClose }: { onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      const next = await api.resetBrand()
+      const next = await brandApi.reset()
       setBrand(next); setName(''); setShortName(''); setThemeColor('')
       setActivePresetId(null)
       apply(next, '已恢复默认的名称与图标。')
@@ -104,7 +104,7 @@ export function BrandModal({ onClose }: { onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      const next = await api.uploadBrandIcon(file)
+      const next = await brandApi.uploadIcon(file)
       setActivePresetId(null)
       apply(next, '图标已换。已装到桌面的应用要等浏览器同步清单（或重装）才更新。')
     } catch (failure) {
@@ -128,7 +128,7 @@ export function BrandModal({ onClose }: { onClose: () => void }) {
     setError('')
     try {
       const file = await fetchPresetFile(preset)
-      const next = await api.uploadBrandIcon(file)
+      const next = await brandApi.uploadIcon(file)
       setActivePresetId(preset.id)
       apply(next, `图标已换成「${preset.label}」。已装到桌面的应用要等浏览器同步清单（或重装）才更新。`)
     } catch (failure) {
@@ -142,7 +142,7 @@ export function BrandModal({ onClose }: { onClose: () => void }) {
     setBusy(true)
     setError('')
     try {
-      const next = await api.clearBrandIcon()
+      const next = await brandApi.clearIcon()
       setActivePresetId(null)
       apply(next, '已换回默认图标。')
     } catch (failure) {

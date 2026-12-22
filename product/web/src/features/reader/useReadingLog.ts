@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { api } from '../../lib/api'
+import { readingLog } from '../../lib/api'
 import {
   READING_LOG_TICK_MS,
   createReadingLogClock,
@@ -29,7 +29,7 @@ export function useReadingLog({ sourceId, bookUrl, bookName, chapterIndex }: Rea
     let clock = createReadingLogClock(Date.now(), document.visibilityState !== 'hidden')
     const report = (seconds: number) => {
       if (seconds <= 0) return
-      void api.addReadingLog({ sourceId, bookUrl, bookName, chapterIndex: index, seconds }).catch(() => undefined)
+      void readingLog.add({ sourceId, bookUrl, bookName, chapterIndex: index, seconds }).catch(() => undefined)
     }
     const advance = (visible = clock.visible) => {
       const next = tickReadingLogClock(clock, Date.now(), visible)

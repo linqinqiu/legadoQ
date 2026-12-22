@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { api, type ChangelogRelease } from '../../lib/api'
+import { type ChangelogRelease, system } from '../../lib/api'
 import { Notice } from '../../components/Notice'
 
 /** 首屏先给最近几版；更早的放在「展开」后面，免得一页滚不到底。 */
@@ -98,7 +98,7 @@ export function ChangelogPage({ serverVersion }: { serverVersion: string }) {
   const load = useCallback(() => {
     setLoading(true)
     setError('')
-    api.changelog()
+    system.changelog()
       .then(text => setReleases(parseChangelog(text)))
       .catch(reason => setError(reason instanceof Error ? reason.message : '无法读取更新日志'))
       .finally(() => setLoading(false))

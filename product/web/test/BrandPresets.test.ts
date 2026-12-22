@@ -70,7 +70,7 @@ test('预设清单列的就是这 9 张，且 URL 带版本号破缓存', () => 
 test('点预设走的是既有上传 API，没有另起后端路径', () => {
   assert.ok(brandModal.includes('applyPreset'), 'BrandModal 没有处理点选预设')
   assert.ok(brandModal.includes('fetchPresetFile'), 'BrandModal 没走取预设字节那一步')
-  assert.ok(brandModal.includes('uploadBrandIcon'), 'BrandModal 点预设没复用上传接口')
+  assert.ok(brandModal.includes('uploadIcon'), 'BrandModal 点预设没复用上传接口')
   assert.ok(brandPresets.includes('uploadBrandIcon') === false, 'brandPresets 不该直接调上传接口：那是弹窗的活')
   // 取字节走统一传输层 requestBlob（不让 src 里冒出裸 fetch：BareFetch 测试不允许例外）
   assert.ok(brandPresets.includes('requestBlob'), 'brandPresets 没走 requestBlob 取预设字节')

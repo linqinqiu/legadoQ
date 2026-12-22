@@ -1,4 +1,4 @@
-import { api } from '../../../lib/api'
+import { bookImage } from '../../../lib/api'
 import { isSameSiteAsset } from '../interaction/readerInteractions'
 
 /**
@@ -12,5 +12,5 @@ import { isSameSiteAsset } from '../interaction/readerInteractions'
 export function readerImageSrc(image: string | null | undefined, referer: string | undefined, generation = 0, sourceId?: string): string {
   if (!image) return ''
   if (isSameSiteAsset(image)) return image
-  return api.bookImage(image, referer, generation > 0 ? String(generation) : undefined, sourceId)
+  return bookImage.url(image, referer, generation > 0 ? String(generation) : undefined, sourceId)
 }

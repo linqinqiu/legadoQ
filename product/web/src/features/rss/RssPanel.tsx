@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type ExploreTab, type RssArticle, type RssSourceSummary } from '../../lib/api'
+import { type ExploreTab, type RssArticle, type RssSourceSummary, rss } from '../../lib/api'
 import { Icon } from '../../icons'
 import { useEscapeClose } from '../../lib/useEscapeClose'
 import { Notice } from '../../components/Notice'
@@ -43,7 +43,7 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
   const importRef = useRef<HTMLTextAreaElement>(null)
 
   const load = useCallback(async () => {
-    try { setSources(await api.rssSources()) }
+    try { setSources(await rss.list()) }
     catch (error) { setNotice(error instanceof Error ? error.message : '无法载入订阅源') }
     finally { setLoaded(true) }
   }, [])
@@ -75,7 +75,7 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
 
   const toggle = async (item: RssSourceSummary) => {
     setBusy(item.sourceUrl)
-    try { await api.setRssSourceEnabled(item.sourceUrl, !item.enabled); await load() }
+    try { await rss.setEnabled(item.sourceUrl, !item.enabled); await load() }
     catch (error) { setNotice(error instanceof Error ? error.message : '更新失败') }
     finally { setBusy('') }
   }
@@ -83,7 +83,7 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
   const remove = async (item: RssSourceSummary) => {
     if (!confirm(`删除订阅源“${item.name}”？`)) return
     setBusy(item.sourceUrl)
-    try { await api.removeRssSource(item.sourceUrl); await load() }
+    try { await rss.remove(item.sourceUrl); await load() }
     catch (error) { setNotice(error instanceof Error ? error.message : '删除失败') }
     finally { setBusy('') }
   }
@@ -108,7 +108,7 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
     }
     setBusy('import')
     try {
-      const result = await api.addRssSources(payloads)
+      const result = await rss.add(payloads)
       setNotice(`导入完成：新增 ${result.imported}，更新 ${result.updated}${result.errors.length ? `，失败 ${result.errors.length} 项（${result.errors[0]}）` : ''}`)
       setImportText('')
       setImporting(false)
@@ -239,7 +239,7 @@ function RssArticles({ source, onBack, onOpenArticle, article }: {
     const timer = setTimeout(() => controller.abort(), 45000)
     setStatus('loading')
     setMessage('')
-    void api.rssTabs(source.sourceUrl, controller.signal).then(list => {
+    void rss.tabs(source.sourceUrl, controller.signal).then(list => {
       if (cancelled) return
       setTabs(list)
       setTab(list[0] ?? null)
@@ -261,7 +261,7 @@ function RssArticles({ source, onBack, onOpenArticle, article }: {
     setMessage('')
     setPage(1)
     setArticles([])
-    void api.rssArticles(source.sourceUrl, tab.url, 1, controller.signal).then(list => {
+    void rss.articles(source.sourceUrl, tab.url, 1, controller.signal).then(list => {
       if (cancelled) return
       setArticles(list)
       setHasMore(list.length > 0)
@@ -282,7 +282,7 @@ function RssArticles({ source, onBack, onOpenArticle, article }: {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 30000)
     try {
-      const list = await api.rssArticles(source.sourceUrl, tab.url, next, controller.signal)
+      const list = await rss.articles(source.sourceUrl, tab.url, next, controller.signal)
       const seen = new Set(articles.map(item => item.link || item.title))
       const added = list.filter(item => !seen.has(item.link || item.title))
       if (added.length) setArticles(prev => [...prev, ...added])
@@ -365,7 +365,7 @@ function RssReader({ source, article, onClose }: { source: RssSourceSummary; art
     const timer = setTimeout(() => controller.abort(), 30000)
     setState('loading')
     setContent('')
-    void api.rssContent(source.sourceUrl, article.link, controller.signal).then(result => {
+    void rss.content(source.sourceUrl, article.link, controller.signal).then(result => {
       if (cancelled) return
       setContent(result.content)
       setState('ready')

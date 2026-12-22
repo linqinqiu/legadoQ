@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { api, streamSearch } from '../src/lib/api.ts'
+import { streamSearch, progress, book, sources, cover } from '../src/lib/api.ts'
+import * as apiModule from '../src/lib/api.ts'
 import { requestArrayBuffer, requestBlob, requestText } from '../src/lib/api/client.ts'
 
 test('api client - 不设身份：请求里不再带任何令牌，但 Content-Type 与错误传递照旧', async () => {
@@ -27,23 +28,23 @@ test('api client - 不设身份：请求里不再带任何令牌，但 Content-T
 
   try {
     // GET 请求：什么头都不该带
-    await api.sources()
+    await sources.list()
     assert.equal(capturedRequests[0].headers.get('X-CSRF-Token'), null)
 
     // POST 请求：带 Content-Type，但**不带**令牌（写操作由服务端的同源闸门把关）
-    await api.import(['{"bookSourceUrl":"https://source1.com"}'])
+    await sources.import(['{"bookSourceUrl":"https://source1.com"}'])
     assert.equal(capturedRequests[1].method, 'POST')
     assert.equal(capturedRequests[1].headers.get('X-CSRF-Token'), null)
     assert.equal(capturedRequests[1].headers.get('Content-Type'), 'application/json')
 
     // DELETE 请求：204 要落成 undefined，调用方才能直接 await
-    const delResult = await api.remove('https://source1.com')
+    const delResult = await sources.remove('https://source1.com')
     assert.equal(delResult, undefined)
 
-    // 登录/会话这套客户端 API 必须已经不存在
-    assert.equal((api as Record<string, unknown>).login, undefined)
-    assert.equal((api as Record<string, unknown>).logout, undefined)
-    assert.equal((api as Record<string, unknown>).session, undefined)
+    // 旧的扁平 api 兼容层已退役：登录/会话这套客户端 API 不得再从模块里冒出来
+    assert.equal((apiModule as Record<string, unknown>).login, undefined)
+    assert.equal((apiModule as Record<string, unknown>).logout, undefined)
+    assert.equal((apiModule as Record<string, unknown>).session, undefined)
 
     // Error handling when response is not ok
     globalThis.fetch = async (): Promise<Response> => {
@@ -51,7 +52,7 @@ test('api client - 不设身份：请求里不再带任何令牌，但 Content-T
     }
     await assert.rejects(
       async () => {
-        await api.sources()
+        await sources.list()
       },
       (err: Error) => {
         assert.equal(err.message, '自定义错误原因')
@@ -65,7 +66,7 @@ test('api client - 不设身份：请求里不再带任何令牌，但 Content-T
     }
     await assert.rejects(
       async () => {
-        await api.sources()
+        await sources.list()
       },
       (err: Error) => {
         assert.equal(err.message, 'Bad Gateway')
@@ -91,7 +92,7 @@ test('api client - import preserves compatibility warnings', async () => {
   })
 
   try {
-    const result = await api.import(['{"bookSourceUrl":"https://source.test"}'])
+    const result = await sources.import(['{"bookSourceUrl":"https://source.test"}'])
     assert.deepEqual(result.warnings, ['告警源：preUpdateJs 不执行'])
   } finally {
     globalThis.fetch = originalFetch
@@ -99,7 +100,7 @@ test('api client - import preserves compatibility warnings', async () => {
 })
 
 test('api client - cover helper URL encoding', () => {
-  const coverUrl = api.cover('covers/book1?key=val')
+  const coverUrl = cover.key('covers/book1?key=val')
   assert.equal(coverUrl, '/api/covers/covers%2Fbook1%3Fkey%3Dval')
 })
 
@@ -199,7 +200,7 @@ test('api client - 文本 / Blob / ArrayBuffer 助手共用同源凭据与错误
   }
 })
 
-test('api.saveProgress - keepalive; no logical position omits all fields; explicit zero still sent', async () => {
+test('progress.save - keepalive; no logical position omits all fields; explicit zero still sent', async () => {
   const originalFetch = globalThis.fetch
   const bodies: any[] = []
   globalThis.fetch = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -211,13 +212,13 @@ test('api.saveProgress - keepalive; no logical position omits all fields; explic
     })
   }
   try {
-    await api.saveProgress('src', 'book', 'ch', 1, 0.25)
+    await progress.save('src', 'book', 'ch', 1, 0.25)
     const legacy = bodies.at(-1)
     assert.equal(Object.hasOwn(legacy, 'charOffset'), false)
     assert.equal(Object.hasOwn(legacy, 'paragraphAnchor'), false)
     assert.equal(Object.hasOwn(legacy, 'positionChecksum'), false)
 
-    await api.saveProgress('src', 'book', 'ch', 1, 0.25, {
+    await progress.save('src', 'book', 'ch', 1, 0.25, {
       charOffset: 0,
       paragraphAnchor: 'p0',
       positionChecksum: 'cs',
@@ -247,10 +248,10 @@ test('api client - refreshToc 强制回源带 force:true 并返回新目录地�
     })
   }
   try {
-    await api.chapters('src', 'book')
+    await book.chapters('src', 'book')
     assert.deepEqual(bodies[0], { sourceId: 'src', bookUrl: 'book' })
 
-    const refreshed = await api.refreshToc('src', 'book')
+    const refreshed = await book.refreshToc('src', 'book')
     assert.deepEqual(bodies[1], { sourceId: 'src', bookUrl: 'book', force: true })
     assert.deepEqual(refreshed, {
       chapters: [{ index: 0, title: '新章', url: '/new' }],

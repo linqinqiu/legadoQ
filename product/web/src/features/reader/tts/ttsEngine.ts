@@ -1,4 +1,4 @@
-import { api, TtsSessionChunkRequest } from '../../../lib/api'
+import { TtsSessionChunkRequest, tts } from '../../../lib/api'
 import { withTokenQuery } from '../../../lib/accessToken'
 import { effectiveTtsVoice, ReaderSettings, ttsSessionKey } from '../settingsPanel/readerSettings'
 
@@ -339,7 +339,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
   pause(): void {
     this.isPaused = true
     this.audio?.pause()
-    if (this.sessionId) void api.controlTtsSession(this.sessionId, 'pause').catch(() => undefined)
+    if (this.sessionId) void tts.control(this.sessionId, 'pause').catch(() => undefined)
   }
 
   resume(): void {
@@ -348,7 +348,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
       this.restartCurrentItem()
       return
     }
-    if (this.sessionId) void api.controlTtsSession(this.sessionId, 'resume').catch(() => undefined)
+    if (this.sessionId) void tts.control(this.sessionId, 'resume').catch(() => undefined)
     this.audio?.play().catch(err => {
       if (isPlayInterruptedError(err)) return
       this.reportError(err instanceof Error ? err : new Error('无法继续播放音频'))
@@ -418,10 +418,10 @@ export class HttpAudioTtsEngine implements ITtsEngine {
     const abortController = new AbortController()
     this.sessionAbortController = abortController
     this.sessionSettingsKey = this.getSettingsKey(settings)
-    this.sessionPromise = api.createTtsSession(abortController.signal)
+    this.sessionPromise = tts.createSession(abortController.signal)
       .then(async session => {
         if (generation !== this.generation) {
-          void api.deleteTtsSession(session.sessionId).catch(() => undefined)
+          void tts.delete(session.sessionId).catch(() => undefined)
           return
         }
         this.sessionId = session.sessionId
@@ -454,7 +454,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
     if (!this.sessionId || generation !== this.generation || this.submittedItems.has(item.id)) return
     this.submittedItems.add(item.id)
     try {
-      await api.appendTtsSessionChunk(this.sessionId, item.request)
+      await tts.appendChunk(this.sessionId, item.request)
     } catch (error) {
       this.submittedItems.delete(item.id)
       if (generation === this.generation) this.reportError(error instanceof Error ? error : new Error('提交 TTS 朗读分片失败'))
@@ -628,7 +628,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
       this.audio.load()
     }
     if (sessionId) {
-      void api.controlTtsSession(sessionId, 'stop').catch(() => undefined)
+      void tts.control(sessionId, 'stop').catch(() => undefined)
     }
   }
 }

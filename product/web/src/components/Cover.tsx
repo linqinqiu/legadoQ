@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { api } from '../lib/api'
+import { cover as coverApi } from '../lib/api'
 import { coverTintBackground } from '../lib/coverTint'
 import { cleanTitle } from '../lib/searchFilters'
 
@@ -27,14 +27,14 @@ export function CoverFallback({ name, author, compact }: { name: string; author?
 export function SearchCover({ cover, name, author, referer }: { cover: string | null; name: string; author?: string; referer?: string }) {
   const [broken, setBroken] = useState(false)
   if (!cover || broken) return <CoverFallback name={name} author={author} />
-  return <img src={api.coverProxy(cover, referer)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+  return <img src={coverApi.proxy(cover, referer)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
 }
 
 /** 本机缓存里的封面（按 coverKey 取）。 */
 export function BookCover({ coverKey, name, author, compact }: { coverKey?: string; name: string; author?: string; compact?: boolean }) {
   const [broken, setBroken] = useState(false)
   if (!coverKey || broken) return <CoverFallback name={name} author={author} compact={compact} />
-  return <img src={api.cover(coverKey)} alt="" loading="lazy" onError={() => setBroken(true)} />
+  return <img src={coverApi.key(coverKey)} alt="" loading="lazy" onError={() => setBroken(true)} />
 }
 
 /**
@@ -54,7 +54,7 @@ export function DeferredCover({ cover, name, author, referer }: { cover: string 
       <CoverFallback name={name} author={author} />
       {showImage && (
         <img
-          src={api.coverProxy(cover!, referer)}
+          src={coverApi.proxy(cover!, referer)}
           alt=""
           loading="lazy"
           referrerPolicy="no-referrer"
