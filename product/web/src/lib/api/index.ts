@@ -14,7 +14,6 @@
  */
 
 import { request } from './client'
-import { withTokenQuery } from '../accessToken'
 import { sources } from './domains/sources'
 import { cookies } from './domains/sources'
 import { sourceLogin } from './domains/sources'
@@ -48,8 +47,6 @@ import { backup } from './domains/backup'
 import { brand } from './domains/brand'
 import { system } from './domains/system'
 import { feedback } from './domains/feedback'
-
-import type { SearchStreamEvent } from './types'
 
 export { request }
 export * from './types'
@@ -89,40 +86,7 @@ export {
 
 /** 流式搜索：WebSocket 推事件。保持旧签名（keyword, sourceIds, onEvent, onError, onClose）。
  *
- * 放在 API 层而不是页面里：搜索页、书源详情、AI 检索三个入口用的是同一条流，
- * 各写一份 socket 生命周期迟早会有一处忘记 close。
+ * socket 生命周期只此一份，住在 search 域的 `search.stream` 里；这里保留具名导出，
+ * 让搜索页、书源详情、AI 检索三个入口继续按旧签名调用，不再各写一份会忘记 close 的实现。
  */
-export function streamSearch(
-  keyword: string,
-  sourceIds: string[] | undefined,
-  onEvent: (event: SearchStreamEvent) => void,
-  onError: (message: string) => void,
-  onClose: () => void,
-): WebSocket {
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const socket = new WebSocket(withTokenQuery(`${protocol}//${location.host}/api/search/stream`))
-  let reported = false
-  socket.addEventListener('open', () =>
-    queueMicrotask(() => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ keyword, sourceIds }))
-    }),
-  )
-  socket.addEventListener('message', (event) => {
-    try {
-      onEvent(JSON.parse(event.data) as SearchStreamEvent)
-    } catch {
-      reported = true
-      onError('搜索响应格式无效')
-    }
-  })
-  socket.addEventListener('error', () => {
-    if (!reported) {
-      reported = true
-      onError('搜索连接中断，请重试')
-    }
-  })
-  socket.addEventListener('close', () => {
-    if (!reported) onClose()
-  })
-  return socket
-}
+export const streamSearch = search.stream
