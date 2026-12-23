@@ -418,6 +418,11 @@ class BackupExportRoundTripTest {
             assertEquals("书", 1, summary.books)
             assertEquals("进度", 1, summary.progress)
             assertTrue("不该有报错：${summary.errors}", summary.errors.isEmpty())
+            assertEquals(
+                "导出 manifest 是导入侧已识别的条目，不该被报成未承接：${summary.skippedSections}",
+                emptyList<String>(),
+                summary.skippedSections,
+            )
             assertEquals(shelfEntries(source).single().name, shelfEntries(target).single().name)
             val restoredSub = target.listSubscriptions().single()
             assertEquals("订阅地址要往返", "https://all.example/subs", restoredSub.url)

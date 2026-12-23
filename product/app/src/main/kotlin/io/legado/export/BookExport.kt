@@ -1,6 +1,7 @@
 package io.legado.export
 
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -29,16 +30,82 @@ enum class BookExportFormat(val extension: String, val contentType: String) {
  */
 object BookExport {
 
-    /** 书名会被当文件名，去掉各平台不接受的字符；全被削光时退回「未命名」。 */
+    /** 基名加调用方后缀后的 UTF-8 字节预算；常见文件系统单个名字上限 255 字节，留出余量。 */
+    private const val EXPORT_NAME_BYTES = 200
+
+    /** 现有调用方最长的后缀是「-笔记.txt」的 11 字节。 */
+    private const val LONGEST_EXPORT_SUFFIX_BYTES = 11
+
+    /** 超长名截断前占用的基名字节预算。 */
+    private const val SAFE_NAME_BYTES = EXPORT_NAME_BYTES - LONGEST_EXPORT_SUFFIX_BYTES
+
+    /** 截断名附加的 SHA-256 十六进制摘要长度（48 位）。 */
+    private const val NAME_DIGEST_HEX_LENGTH = 12
+
+    private const val HEX_DIGITS = "0123456789abcdef"
+
+    /** Windows 保留设备名：带任意扩展名也保留，所以按第一个点之前的词干判断。 */
+    private val windowsReservedName = Regex(
+        """CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9]""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * 书名会被当文件名：去掉各平台不接受的字符，修掉 Windows 保留设备名与结尾点号，
+     * 超长时按 UTF-8 字节截断并附加原名的稳定摘要；全被削光时退回「未命名」。
+     */
     fun safeFileName(title: String): String {
         val cleaned = title.trim().map { ch ->
             when {
-                ch.isISOControl() -> ' '
+                ch.isISOControl() || ch == '\u2028' || ch == '\u2029' -> ' '
                 ch in "\\/:*?\"<>|" -> ' '
                 else -> ch
             }
-        }.joinToString("").trim().replace(Regex("\\s+"), " ")
-        return cleaned.ifBlank { "未命名" }
+        }.joinToString("").replace(Regex("\\s+"), " ")
+            .trimStart { it.isWhitespace() }
+            .trimEnd { it.isWhitespace() || it == '.' }
+        if (cleaned.isEmpty()) return "未命名"
+
+        val base = keepOffReservedDeviceName(cleaned)
+        if (base.toByteArray(Charsets.UTF_8).size <= SAFE_NAME_BYTES) return base
+
+        // 摘要按清洗后的完整基名计算，保证只有被截掉的中段不同时仍能区分；结尾落在摘要上，不会再撞保留名或结尾点号。
+        val marker = "-" + shortDigest(base)
+        val head = takeUtf8Prefix(base, SAFE_NAME_BYTES - marker.toByteArray(Charsets.UTF_8).size)
+            .trimEnd { it.isWhitespace() }
+        return head + marker
+    }
+
+    private fun keepOffReservedDeviceName(name: String): String {
+        val stem = name.substringBefore('.').trimEnd()
+        if (!windowsReservedName.matches(stem)) return name
+        return stem + "_" + name.substring(stem.length)
+    }
+
+    private fun shortDigest(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return buildString(NAME_DIGEST_HEX_LENGTH) {
+            for (byte in digest) {
+                if (length >= NAME_DIGEST_HEX_LENGTH) break
+                append(HEX_DIGITS[(byte.toInt() shr 4) and 0xF])
+                if (length >= NAME_DIGEST_HEX_LENGTH) break
+                append(HEX_DIGITS[byte.toInt() and 0xF])
+            }
+        }
+    }
+
+    private fun takeUtf8Prefix(text: String, maxBytes: Int): String {
+        var index = 0
+        var used = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            val next = index + Character.charCount(codePoint)
+            val bytes = text.substring(index, next).toByteArray(Charsets.UTF_8).size
+            if (used + bytes > maxBytes) break
+            used += bytes
+            index = next
+        }
+        return text.substring(0, index)
     }
 
     fun epub(title: String, author: String?, chapters: List<ExportChapter>, cover: ExportCover? = null): ByteArray {

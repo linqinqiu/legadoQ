@@ -769,6 +769,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun skippedSections(present: Set<String>, keptNames: Set<String>): List<String> {
         val handled = (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
             .plus(BOOKMARK_NAMES)
+            .plus(listOf(BackupExporter.MANIFEST_ENTRY))
             .map(String::lowercase).toSet()
         val unknown = present.filter { it.endsWith(".json") || it.endsWith(".xml") }
             .filterNot { it in handled || it in keptNames }

@@ -22,6 +22,7 @@ import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -243,6 +244,8 @@ class BackupSourceVersionsTest {
         val fetchExited = CountDownLatch(1)
         val requests = AtomicInteger()
         val actions = AtomicInteger()
+        val logs = CopyOnWriteArrayList<String>()
+        val workerEvents = CopyOnWriteArrayList<String>()
         val runner = RuleRunner { url ->
             check(url == "https://book-cache.test/toc") { "Unexpected URL: $url" }
             requests.incrementAndGet()
@@ -254,10 +257,44 @@ class BackupSourceVersionsTest {
                 fetchExited.countDown()
             }
         }
-        val service = BookCacheService(f.db, runner, CoverCache(f.directory.resolve("covers"))) {}
+        val service = BookCacheService(f.db, runner, CoverCache(f.directory.resolve("covers")), logs::add) { stage, error ->
+            val detail = error?.let { "${it.javaClass.simpleName}: ${it.message}".take(500) }
+            workerEvents += if (detail == null) stage else "$stage ($detail)"
+        }
         try {
             service.enqueue(CachedBookRequest(f.canonical, "canonical", "https://book-cache.test/toc"))
-            assertTrue("目录请求应已进入阻塞点", entered.await(10, TimeUnit.SECONDS))
+            if (!entered.await(10, TimeUnit.SECONDS)) {
+                val workerState = runCatching {
+                    service.withSourcesIdle(setOf(f.canonical)) { "已退出" }
+                }.getOrElse {
+                    if (it is SourceVersionBusy) "仍活跃" else "无法判定（${it.javaClass.simpleName}: ${it.message}）"
+                }
+                val cacheState = runCatching {
+                    f.bookRows("book_cache_status", f.canonical, "canonical").toString()
+                }.getOrElse { "无法读取（${it.javaClass.simpleName}: ${it.message}）" }
+                val recentLogs = logs.takeLast(10).joinToString(" | ").ifEmpty { "<empty>" }
+                val recentWorkerEvents = workerEvents.takeLast(20).joinToString(" | ").ifEmpty { "<empty>" }
+                fail(
+                    "目录请求未在 10 秒内进入阻塞点：runnerCalls=${requests.get()}，worker=$workerState，" +
+                        "book_cache_status=$cacheState，workerEvents=$recentWorkerEvents，logs=$recentLogs",
+                )
+            }
+            assertEquals(
+                listOf(
+                    "queued",
+                    "worker_started",
+                    "loading_source",
+                    "source_loaded",
+                    "reading_initial_toc_version",
+                    "initial_toc_version_read",
+                    "waiting_toc_lock",
+                    "toc_lock_acquired",
+                    "reading_locked_toc_version",
+                    "locked_toc_version_read",
+                    "fetching_toc",
+                ),
+                workerEvents.map { it.substringBefore(" (") },
+            )
             assertEquals("idle", f.bookRows("book_cache_status", f.canonical, "canonical").single()["state"])
             assertThrows(SourceVersionBusy::class.java) {
                 service.withSourcesIdle(setOf(f.canonical)) { actions.incrementAndGet() }
@@ -272,6 +309,10 @@ class BackupSourceVersionsTest {
             release.countDown()
             assertTrue(fetchExited.await(10, TimeUnit.SECONDS))
             service.stop()
+            assertTrue(
+                "取消后应记录 worker_cancelled 及异常信息：$workerEvents",
+                workerEvents.any { it.startsWith("worker_cancelled (") },
+            )
             assertEquals(1, service.withSourcesIdle(setOf(f.canonical)) { actions.incrementAndGet() })
             assertEquals(1, actions.get())
             assertEquals(1, requests.get())
