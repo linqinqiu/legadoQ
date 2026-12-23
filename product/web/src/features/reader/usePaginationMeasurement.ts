@@ -68,8 +68,9 @@ export function usePaginationMeasurement({
   /** 屏幕上真的对齐了吗（按 DOM 量出来的，不是按算术推的）—— 挪窗口的闸门看这个。 */
   const pageAlignedRef = useRef(true)
   const pendingPageRef = useRef<number | null>(null)
-  /** 上一次量到的正文字栏盒宽度：宽度变了就是重排，页码不能再「原地不动」。 */
+  /** 上一次量到的正文字栏盒宽/高：任一变化都是重排，页码不能再「原地不动」。 */
   const measuredColumnBoxWidthRef = useRef<number | null>(null)
+  const measuredColumnBoxHeightRef = useRef<number | null>(null)
 
   const measurePagination = useCallback(() => {
     const viewport = viewportRef.current
@@ -86,6 +87,10 @@ export function usePaginationMeasurement({
       + (Number.parseFloat(bodyStyle.paddingRight) || 0)
     const bodyWidth = body.clientWidth > 0 ? body.clientWidth : w
     const columnBoxWidth = Math.max(1, bodyWidth - horizontalPadding)
+    const verticalPadding = (Number.parseFloat(bodyStyle.paddingTop) || 0)
+      + (Number.parseFloat(bodyStyle.paddingBottom) || 0)
+    const bodyHeight = body.clientHeight > 0 ? body.clientHeight : viewport.clientHeight
+    const columnBoxHeight = Math.max(1, bodyHeight - verticalPadding)
     const layout = calculatePaginationLayout({
       viewportWidth: w,
       columnBoxWidth,
@@ -107,11 +112,17 @@ export function usePaginationMeasurement({
       return
     }
 
-    // 窗口宽度变化 = 正文按新宽度重排。沿用旧页码会把读者甩到别处
-    // （实测 1100→760：分页首段 16 → 10）。锚点必须在覆盖 pageStartsRef 之前取。
+    // 窗口宽度或高度变化 = 正文重排：宽度改栏宽，高度改一栏能放多少行。沿用旧页码会把
+    // 读者甩到别处（实测 1100→760：分页首段 16 → 10；高度 844→620：5 → 2）。
+    // 锚点必须在覆盖 pageStartsRef 之前取。
     const previousColumnBoxWidth = measuredColumnBoxWidthRef.current
     const widthChanged = previousColumnBoxWidth !== null && Math.abs(previousColumnBoxWidth - columnBoxWidth) > 0.5
     measuredColumnBoxWidthRef.current = columnBoxWidth
+    const previousColumnBoxHeight = measuredColumnBoxHeightRef.current
+    const heightChanged = previousColumnBoxHeight !== null
+      && Math.abs(previousColumnBoxHeight - columnBoxHeight) > 0.5
+    measuredColumnBoxHeightRef.current = columnBoxHeight
+    const layoutChanged = widthChanged || heightChanged
     const previousPageStarts = pageStartsRef.current
 
     // 每一章在窗口里占哪几页。关键：**先算每一章占几栏（精确整数），再累加出起始栏号**，
@@ -202,10 +213,10 @@ export function usePaginationMeasurement({
         && logicalMetaRef.current.starts[pendingIndex] != null
         ? { ...rawPendingLogical, charOffset: logicalMetaRef.current.starts[pendingIndex] }
         : rawPendingLogical
-      // 宽度变化时拿「改之前那一页的首段」当锚点：pageStartsRef 此刻还是旧排版的表。
+      // 尺寸变化时拿「改之前那一页的首段」当锚点：pageStartsRef 此刻还是旧排版的表。
       // 语义与首屏恢复、A4-2 字号锚定同一条：按章内字符位置落页，整页吸附。
-      const resizeAnchor = pendingLogical ? null : previousPageStarts.get(pageIndexRef.current)
-      const logicalTarget = pendingLogical ?? (widthChanged && resizeAnchor
+      const resizeAnchor = pendingLogical ? null : layoutChanged ? previousPageStarts.get(pageIndexRef.current) : null
+      const logicalTarget = pendingLogical ?? (layoutChanged && resizeAnchor
         ? { ...resizeAnchor, positionChecksum: logicalMetaRef.current.checksum, ...(logicalMetaRef.current.identity ?? {}) }
         : null)
       if (logicalTarget && positionMatches(logicalTarget, logicalMetaRef.current.identity, logicalMetaRef.current.checksum)) {

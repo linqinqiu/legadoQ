@@ -1,6 +1,6 @@
 # 书源与格式兼容性说明
 
-> 版本号已核对到 **0.3.0**（2026-11-22）；正文兼容性口径最后复核仍为 0.2.42 / 2026-11-14；目录 `formatJs` 兼容口径补充于 2026-11-29；字段级「配了也不执行」清单补充于 2026-12-08；查词（`dictRule`）口径补充于 2026-12-14（差异台账唯一权威；审计语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md`，不回改本文口径）
+> 版本号已核对到 **0.3.0**（2026-11-22）；正文兼容性口径最后复核仍为 0.2.42 / 2026-11-14；目录 `formatJs` 兼容口径补充于 2026-11-29；字段级「配了也不执行」清单补充于 2026-12-08；查词（`dictRule`）口径补充于 2026-12-14；兼容基准角色分表于 2026-12-22（差异台账唯一权威；审计语料快照见 `docs/engineering/audit/COMPATIBILITY_MATRIX.md`，不回改本文口径）
 
 这份回答三个问题：**导入一本别人写的书源，哪些字段真会被执行**、**和上游 Legado App 的行为差在哪**、
 **哪些东西我们不内置也不实现**。每条都带「文件名 + 符号名」，**不写死行号**（行号随重构漂移，下次拆文件又会失效）；
@@ -11,12 +11,30 @@
 这是一个**独立实现**，不是 Legado 的 fork：代码全部自写，只把上游当作**规则语义的参照基准**（见 §5 归属）。
 所以兼容性目标不是"和上游一模一样"，而是"**社区书源导入后能按作者意图跑出结果**"；跑不出来的地方在下面逐条写明。
 
-> **参照基准具体指谁（2026-10-14 实测）**：`gedoor/legado` 是本项目**来源署名**（README 与 `LICENSE` 的 upstream 都指它），
-> 但它的默认分支现在只剩 `README.md` 与一张图，实体与规则代码已经不在那里；
-> 要读现行 Android 端实现，看的是仍在维护的延续仓 **`LegadoTeam/legado`**（分支 `master`）。
-> 另一个常被当参照的 `hectorqin/reader` 也已经换骨：`master` 只剩一行 `deleted`，现行 `main` 是 Node/TS 重写、
-> **不再有书源 / RSS / 发现这套模型** —— 它的接口设计值得看，数据模型不能当 legado 兼容的依据。
-> 三处都核对过才写下这句：`bookSourceExploreUrls`、`article`、`tocMode` 这三个字段名在任何一家实体里都不存在，谁写它们谁写错。
+### 1.1 兼容基准（唯一，2026-12-22 固定）
+
+| 角色 | 仓库 | 固定提交 | 用途与边界 |
+| :--- | :--- | :--- | :--- |
+| **Android 语义基线（唯一）** | `LegadoTeam/legado`（`master`） | `330e606`（2026-11-01） | 书源、规则、数据与备份语义的唯一对照基准；官方兼容清单只引用它 |
+| 历史兼容档案 | `CCSSNE/legado` | `da17bb2`（2026-04-27，Room v75） | 只用于旧版备份/旧 schema 的迁移与历史对照，**不是**基线 |
+| 独立扩展档案 | `HapeLee/legado-with-MD3` | `97893ac`（2026-11-14，Room v135） | 标签高亮、智能分组、统计等 MD3 扩展能力单独记录，**不计入**官方兼容清单 |
+
+- **官方兼容与分支扩展分表**：分支档案只有被单独立项评估、通过后才进入本仓扩展能力，不并入官方兼容列表。
+- `gedoor/legado` 是本项目**来源署名**（README 与 `LICENSE` 的 upstream 都指它）；它现在只剩 `README.md` 与一张图，实体与规则代码已经不在那里，不再作为可对照实现。
+- `hectorqin/reader` 不是基线：`master` 只剩一行 `deleted`，现行 `main` 是 Node/TS 重写、**不再有书源 / RSS / 发现这套模型** —— 它的接口设计值得看，数据模型不能当 legado 兼容的依据。
+- `bookSourceExploreUrls`、`article`、`tocMode` 这三个字段名在任何一家导向实体里都不存在，谁写它们谁写错。
+
+### 1.2 备份书签的有限兼容边界（2026-12-22）
+
+官方备份格式与语义只对照 `LegadoTeam/legado` @ `330e606` 的 `bookmark.json`（`Bookmark` 实体，见 `app/src/main/java/io/legado/app/data/entities/Bookmark.kt`；`Backup.kt` 写 `bookmark.json`，`Restore.kt` 直接反序列化入库）。legadoQ 的处理边界：
+
+- **书签内容始终留档**：ZIP 的 `bookmark.json` 按原文件保存；裸 JSON（根数组 / `{bookmark:[…]}` / `{bookmarks:[…]}`）按书签数组归一后保存到留档目录。本机映射失败或字段无落点也不会丢书签记录。
+- **只按唯一书架匹配**：上游书签没有 `bookUrl/origin`，仅按 `bookName + bookAuthor` 精确匹配本机书架；找不到记 `bookmarksUnmatched`，同名同作者多本记 `bookmarksAmbiguous`，都不猜归属。
+- **位置重锚而非照抄**：`chapterUrl` 取 `book_toc_cache`；用 `bookText` 在 `book_content_cache` 的正文中重锚到段落起点，`excerpt` 取该段。上游 `chapterPos` 含排版/标题坐标，**绝不**直接当本机正文偏移。
+- **核验不了仍回填但标 stale**：无目录/正文缓存、正文不匹配或匹配不唯一时仍写入 `book_note`（`bookmark=1`、`note=content`、`created_at=time`），但 `startOffset=0`、`stale=1`、计入 `bookmarksStale`；`paragraph_anchor` 与 `position_checksum` 留空。
+- **判重**：`(created_at, chapter_index)` 或 `(chapter_url, chapter_index, start_offset, end_offset, excerpt, note)` 任一命中即跳过，计入 `bookmarksDuplicates`。
+- **扩展档案不混入**：缺少 `bookText` 的 MD3/兄弟项目扩展书签只留档、不导入、不报错（扩展字段不计入官方兼容）；官方形态记录的非对象/缺字段/负数 `time/chapterIndex/chapterPos` 记入导入 `errors`，不让整包失败。
+- **验证边界**：目前只有按固定上游字段构造的样本测试，**未**用真实手机备份包做端到端恢复验证。
 
 ## 2. 导入兼容（书源 JSON 进得来吗）
 
@@ -72,7 +90,7 @@
 
 | 内容 | 归属 | 依据 |
 | :--- | :--- | :--- |
-| `app/`、`web/` 全部代码 | **本项目自写**。上游是**语义参照**：规则 DSL 求值口径、`checkKeyWord` 体检方式、书源字段分组 | `README.md` 末段「不是 fork，代码全部自写」；参照基准 `github.com/gedoor/legado` |
+| `app/`、`web/` 全部代码 | **本项目自写**。上游是**语义参照**：规则 DSL 求值口径、`checkKeyWord` 体检方式、书源字段分组 | `README.md` 末段「不是 fork，代码全部自写」；语义参照基准 `LegadoTeam/legado`（固定提交见 §1.1；`gedoor/legado` 仅来源署名） |
 | **LICENSE = GPL-3.0-or-later** | 继承自上游规则生态的许可口径，**不是可选项**：本项目读的是 Legado 书源格式，README/package.json 的 license 字段与 LICENSE 文件三处必须同号（由 `tools/verify/opensource-hygiene-check.mjs` 核） | `LICENSE`、`package.json` |
 | 随包的 **26 条 TXT 分章规则**（`app/src/main/resources/assets/txtTocRule.json`） | **来自上游默认表**（不是我们写的），逐条按 Kotlin 侧语义对齐；用户自建的规则另存、可删 | `localbook/TxtTocRule.kt`（"内置那 26 条来自上游"）、`delete()`（随包那 26 条删不掉） |
 | 备份包加解密口径 | **逐字照上游** `help/storage/BackupAES.kt`：`AES/ECB/PKCS5Padding`，密钥 = 密码 MD5 的**小写十六进制串前 16 个字符**的 ASCII 字节（不是 16 字节摘要） | `backup/BackupImporter.kt` 的 `BackupAes`（`keyOf` / `decryptBase64`） |

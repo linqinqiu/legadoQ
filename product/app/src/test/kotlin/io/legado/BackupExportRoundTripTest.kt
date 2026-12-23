@@ -391,17 +391,24 @@ class BackupExportRoundTripTest {
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     names += entry.name
-                    assertTrue("${entry.name} 必须是 JSON 数组", zip.readBytes().toString(Charsets.UTF_8).trim().startsWith("["))
+                    if (entry.name != BackupExporter.MANIFEST_ENTRY) {
+                        assertTrue("${entry.name} 必须是 JSON 数组", zip.readBytes().toString(Charsets.UTF_8).trim().startsWith("["))
+                    }
                 }
             }
             assertEquals(
-                "六域都要在包里",
-                setOf("bookSource.json", "replaceRule.json", "bookGroup.json", "rssSources.json", "sourceSub.json", "bookshelf.json"),
+                "六域 + 导出 manifest 都要在包里",
+                setOf("bookSource.json", "replaceRule.json", "bookGroup.json", "rssSources.json", "sourceSub.json", "bookshelf.json",
+                    BackupExporter.MANIFEST_ENTRY),
                 names,
             )
 
+            // 缺口 A 往返判据：导入预览露出「导出器版本声明」信号，schema 未超前时是中性提示而非报错
             val archive = directory.resolve("all.zip")
             Files.write(archive, bytes)
+            val preview = BackupImporter(target).preview(archive)
+            assertTrue("manifest 要能在预览露出：${preview.warnings}", preview.warnings.any { it.contains("版本声明") })
+
             val summary = BackupImporter(target).import(archive)
             assertEquals("书源", 1, summary.sources)
             assertEquals("替换规则", 1, summary.rules)

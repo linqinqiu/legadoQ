@@ -101,6 +101,7 @@ internal fun RuleRunner.capToDeadline(
     val remaining = deadlineMs?.let { it - System.currentTimeMillis() }
     if (remaining != null && remaining <= 0L) {
         logNetwork("书源 JS 执行时间已用尽，中止网络请求", networkContext(url, sourceId))
+        RequestFailureTracker.record(RequestFailureKind.RULE_EXEC, networkContext(url, sourceId))
         throw RuleExecutionException("书源 JS 执行时间已用尽，已中止本次网络请求")
     }
     // 三者取最小：整趟剩余预算、源声明的单跳超时、默认单跳上限。
@@ -138,7 +139,11 @@ internal fun RuleRunner.applyUrlScripts(rawUrl: String, keyword: String?, page: 
                 "baseUrl" to sourceUrl,
                 "sourceId" to sourceUrl,
             ),
-        ) ?: throw RuleExecutionException("URL 规则里的脚本执行失败：${jsSandbox.lastError ?: "脚本没有返回值"}")
+        )
+        if (value == null) {
+            RequestFailureTracker.record(RequestFailureKind.RULE_EXEC, networkContext(sourceUrl, sourceUrl))
+            throw RuleExecutionException("URL 规则里的脚本执行失败：${jsSandbox.lastError ?: "脚本没有返回值"}")
+        }
         result = value
         start = match.range.last + 1
     }
@@ -340,6 +345,8 @@ internal fun RuleRunner.fetchDetailedImpl(
     useCookieJar: Boolean = true,
 ): RuleRunner.Fetched {
     RuleIoCancellation.ensureActive()
+    // 缺口 B：线程池复用会把上一请求的失败算到这次头上（同 JsSandbox.lastError 的口径），入口先清。
+    RequestFailureTracker.clear()
     val originHost = runCatching { parseUri(url).host }.getOrNull()
     fetchedFetcher?.let { return it(url) }
     responseFetcher?.let { return RuleRunner.Fetched(url, it(url), 200, emptyMap()) }
@@ -378,6 +385,11 @@ internal fun RuleRunner.fetchDetailedImpl(
             sendHop(hopRequest)
         } catch (error: java.io.IOException) {
             RuleIoCancellation.ensureActive()
+            // 缺口 B：超时与一般 IO 分开归因（HttpTimeoutException 是 IOException 子类，先判它）。
+            RequestFailureTracker.record(
+                if (error is java.net.http.HttpTimeoutException) RequestFailureKind.TIMEOUT else RequestFailureKind.NETWORK_IO,
+                networkContext(url, sourceId),
+            )
             // 第一次失败是要重试的信号，不是事故；重试还失败才是。以前两次都记 ERROR，
             // 于是一个偶发抖动在日志里和"这本书源彻底读不了"长得一模一样。
             if (transientAttempt == 0) {
@@ -403,6 +415,11 @@ internal fun RuleRunner.fetchDetailedImpl(
             if (response.statusCode() !in 200..299) {
                 runCatching { response.body().close() }
                 val status = response.statusCode()
+                // 缺口 B：429 就近归因 RATE_LIMITED（现状没有独立识别面，先给位置）；其余非 2xx 归 HTTP_STATUS。
+                RequestFailureTracker.record(
+                    if (status == 429) RequestFailureKind.RATE_LIMITED else RequestFailureKind.HTTP_STATUS,
+                    networkContext(url, sourceId) + mapOf("statusCode" to status.toString()),
+                )
                 logNetwork(
                     "上游返回错误状态码",
                     networkContext(url, sourceId) + mapOf("statusCode" to status.toString()),
@@ -449,6 +466,7 @@ internal fun RuleRunner.fetchDetailedImpl(
         }
         val location = response.headers().firstValue("location").orElseThrow { 
             logNetwork("重定向缺少 Location", networkContext(url, sourceId))
+            RequestFailureTracker.record(RequestFailureKind.REDIRECT_ANOMALY, networkContext(url, sourceId))
             RuleExecutionException("重定向缺少 Location") 
         }
         val redirect = request.uri().resolve(location); validateTarget(redirect)
@@ -483,5 +501,6 @@ internal fun RuleRunner.fetchDetailedImpl(
         request = buildRequest(redirect, followOptions, keyword, sourceId, db, useCookieJar)
     }
     logNetwork("重定向次数超限", networkContext(url, sourceId))
+    RequestFailureTracker.record(RequestFailureKind.REDIRECT_ANOMALY, networkContext(url, sourceId))
     throw RuleExecutionException("重定向次数超过限制")
 }

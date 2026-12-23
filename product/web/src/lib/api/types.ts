@@ -656,7 +656,7 @@ export type LogEntry = {
 }
 
 /* ===== 备份 ===== */
-export type BackupSectionId = 'sources' | 'rules' | 'groups' | 'shelf' | 'rss' | 'subscriptions' | 'cookies' | 'kept'
+export type BackupSectionId = 'sources' | 'rules' | 'groups' | 'shelf' | 'bookmarks' | 'rss' | 'subscriptions' | 'cookies' | 'kept'
 export type BackupLibraryPolicy = { metadata: 'keep_local' | 'overwrite'; progress: 'newer' | 'overwrite' | 'keep_local' }
 export type BackupLibraryDiff = {
   booksAdded: number; booksUpdated: number; booksKept: number; skippedDeleted: number
@@ -698,6 +698,16 @@ export type BackupImportSummary = {
   bookGroups?: number
   /** 包内 sourceSub.json（书源订阅地址）恢复到本机订阅表的条数 */
   subscriptions?: number
+  /** 上游 bookmark.json 唯一匹配本机书架后写入 book_note 的条数 */
+  bookmarks?: number
+  /** 已写入但没能在本地正文缓存核验位置、标为位置待核验的书签数（含在 bookmarks 内） */
+  bookmarksStale?: number
+  /** 按书名与作者找不到本机书架、没有猜源写入的书签数 */
+  bookmarksUnmatched?: number
+  /** 本机有多本同名同作者书架、无法确定归属而没有写入的书签数 */
+  bookmarksAmbiguous?: number
+  /** 时间+章节或同章同段落已存在而跳过的书签数 */
+  bookmarksDuplicates?: number
   /** 包内条目读出来但没落库的原因（某一条本身坏了，不是整节跳过） */
   errors?: string[]
   /** 备份包里有、服务端既没导入也没收进数据目录的条目名，由服务端报，不在前端写死 */

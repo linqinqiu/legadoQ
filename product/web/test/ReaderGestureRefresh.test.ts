@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
 import type { Chapter } from '../src/lib/api'
 import { ReaderBody, type ReaderBodyProps } from '../src/features/reader/ReaderBody'
@@ -96,4 +98,27 @@ test('pointercancel、右键、交互目标和已有选区都不会完成翻页�
   assert.equal(shouldFinishReaderGesture({ hadSelection: false }, { ...finish, interactive: true }), false)
   assert.equal(shouldFinishReaderGesture({ hadSelection: false }, { ...finish, startInteractive: true }), false)
   assert.equal(shouldFinishReaderGesture({ hadSelection: true }, finish), false)
+})
+
+test('停靠目录只参与布局，不进入手势、推移、划词或 Esc 的遮挡门控', () => {
+  const reader = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../src/features/reader/ReaderScreen.tsx'),
+    'utf8',
+  )
+  assert.match(reader, /const overlayDrawer = dockedToc && activeDrawer === 'toc' \? null : activeDrawer/,
+    '遮挡门控必须从 activeDrawer 派生，只排除「最上层是停靠目录」的情况')
+  for (const wiring of [
+    'if (overlayDrawer !== null) dismissMarkingMenuIfStale(\'drawer-open\')',
+    'drawerOpen: overlayDrawer !== null',
+    'if (!overlayDrawer) return',
+    'if (settings.pageMode === \'paginate\' && overlayDrawer) return',
+    'if (settings.pageMode !== \'paginate\' || overlayDrawer) return',
+    'canOpenMarkingMenu({ activeDrawer: overlayDrawer, loading })',
+  ]) {
+    assert.ok(reader.includes(wiring), `门控接线丢失：${wiring}`)
+  }
+  assert.equal((reader.match(/drawerOpen: overlayDrawer !== null/g) ?? []).length, 3,
+    '自动翻页、按下前与抬手时都必须使用同一个遮挡门控')
+  assert.doesNotMatch(reader, /drawerOpen:\s*(?:!!)?activeDrawer/,
+    '任一 reader 手势入口退回 activeDrawer 都会把停靠目录误当遮罩')
 })

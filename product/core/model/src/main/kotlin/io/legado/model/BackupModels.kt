@@ -70,6 +70,16 @@ data class BackupImportSummary(
     val bookGroups: Int = 0,
     /** 包内 `sourceSub.json`（书源订阅地址）落到本机订阅表的条数，只收 type=0（产物是书源）。 */
     val subscriptions: Int = 0,
+    /** 上游 `bookmark.json` 唯一匹配本机书架后写入 `book_note` 的条数。 */
+    val bookmarks: Int = 0,
+    /** 已写入但没能在本地正文缓存中核验位置、只能标 `stale` 的书签数（包含在 [bookmarks] 内）。 */
+    val bookmarksStale: Int = 0,
+    /** 按书名与作者找不到本机书架、因此没有猜源写入的书签数。 */
+    val bookmarksUnmatched: Int = 0,
+    /** 本机存在多本同名同作者书架、无法确定归属而没有写入的书签数。 */
+    val bookmarksAmbiguous: Int = 0,
+    /** 同一条上游书签（时间 + 章节）或同章同段落已经存在而跳过的条数。 */
+    val bookmarksDuplicates: Int = 0,
     /** 备份包里有、但服务端当前承接不了的条目名（TTS/字典/主题…），如实回报而不是静默丢弃。 */
     val skippedSections: List<String> = emptyList(),
     /** 包内条目读得出来但落不了库的原因（某一条书源/RSS 本身坏了）。以前只停在 ImportResponse 里，界面看不见。 */
@@ -96,6 +106,30 @@ data class BookGroupImportEntry(val phoneId: Long, val name: String, val order: 
 
 /** 备份包 `sourceSub.json` 中的一条书源订阅地址（上游 RuleSub），仅用于导入。 */
 data class BackupSubscriptionEntry(val url: String, val enabled: Boolean)
+
+/**
+ * 上游 `bookmark.json` 的一条书签（`Bookmark` 实体）。上游没有 `bookUrl/origin`，只能按
+ * `bookName + bookAuthor` 唯一匹配本机书架；`chapterPos` 是上游分页坐标，不能直接当本机正文偏移。
+ */
+data class BackupBookmarkEntry(
+    val time: Long,
+    val bookName: String,
+    val bookAuthor: String = "",
+    val chapterIndex: Int = 0,
+    val chapterPos: Int = 0,
+    val chapterName: String = "",
+    val bookText: String = "",
+    val content: String = "",
+)
+
+/** 书签映射结果；原包始终留档，这里的数字只表示能安全回填到现有笔记表的部分。 */
+data class BookmarkImportResult(
+    val imported: Int = 0,
+    val stale: Int = 0,
+    val unmatched: Int = 0,
+    val ambiguous: Int = 0,
+    val duplicates: Int = 0,
+)
 
 /** 备份包 `bookshelf.json` 中的一条书架记录（含阅读进度），仅用于导入。 */
 data class BackupShelfEntry(

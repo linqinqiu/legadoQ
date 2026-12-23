@@ -89,7 +89,10 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/ReaderChrome.tsx': 4,
   'src/features/reader/ReaderHeader.tsx': 3,
   'src/features/reader/ReaderOverlays.tsx': 1,
-  'src/features/reader/ReaderScreen.tsx': 14,
+  // 2026-12-23：停靠目录只参与布局，不进入手势/推移/划词/Esc 的遮挡门控；
+  // 「所有入口必须走 overlayDrawer」的接线断言新增一条（+1，14→15）。行为判据已在
+  // ReaderGestureRefresh.test.ts，接线文本断言暂登记，待抽出纯函数后再降回。
+  'src/features/reader/ReaderScreen.tsx': 15,
   // 2026-12-07 大改优化 A2 第 1 刀（总数不增，15→14 + 1）：「本地书目录重切」两条断言随代码从
   // ReaderScreen 搬进 `useReaderTocMaintenance.ts`，条目跟着挪，不新增耦合。
   // 2026-12-08 大改优化 A2-5（+1，总数不增不行的例外：高亮标记随渲染函数一起搬走）：

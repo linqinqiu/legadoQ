@@ -6,6 +6,8 @@
 > 与 legadoQ 运行库 `product/data/legado.sqlite` 的 `pragma table_info` 逐表逐列对照。
 > 这是 `docs/research/研究-上游生态总报告对照-2026-12-02.md` §3 里标「仍缺」的那一份；`BACKUP_MATRIX.md`
 > 回答的是**备份条目级**（`bookshelf.json` 怎么进库），本文回答的是**表/列级**（上游哪张表的哪一列，本仓落在哪）。
+>
+> **2026-12-22 基准角色澄清（不改上文快照）**：唯一官方语义基线为 `LegadoTeam/legado` @ `330e606`（Room v113）；`CCSSNE/legado` @ `da17bb2` 仅作历史兼容档案，`HapeLee/legado-with-MD3` @ `97893ac` 仅作独立扩展档案，均不计入官方兼容。下文 §1 的「三档基线实测」是当时实测记录，角色以本说明为准。
 
 ## 0. 一句话结论
 
@@ -29,7 +31,7 @@ v135（`HapeLee @ 97893ac`）。`da17bb2` 是 v75——它比本仓现役语义�
 | `highlightRules` | 13（MD3 扩到 40） | 高亮规则 | 无表，只留档 |
 | `book_memos` | 3 | 书籍想法/笔记 | 无表，`bookMemo.json` 只留档（`book_note` 粒度不同） |
 | `auto_task_rules` | 18 | 自动任务调度 | 明确不做（运行时调度，服务端无对应） |
-| `book_source_check_states` | 6 | 书源校验状态 | 语义接近 `source_health`，**未映射** |
+| `book_source_check_states` | 6 | 书源校验状态 | 设备本地元数据，**不属于官方备份范围**；与 `source_health` 语义不同 |
 
 `da17bb2` 之前的备份条目（`highlight.json` 等）本来就有，但落在客户端 JSON/SharedPreferences，不在 Room 里。
 所以「钉 v75」不只是少 5 张表，还会让「高亮/笔记」这条线在 schema 层**根本无从对照**。
@@ -49,11 +51,11 @@ v135（`HapeLee @ 97893ac`）。`da17bb2` 是 v75——它比本仓现役语义�
 | 6 | `cookies` | 2 | `cookie`(3) | `url` `cookie` | — | **映射** |
 | 7 | `rssSources` | 46 | `rss_source`(8) | 全部在 `payload`；抽出 `source_url` `name` `source_group` `source_icon` `enabled` `sort_order` | 无 | **映射（字段级前向兼容）** |
 | 8 | `ruleSubs` | 12 | `source_subscription`(10) | `id` `url` `enabled`(←`autoUpdate`) `customOrder` | `name` `js` `showRule` `sourceUrl` `updateInterval` `silentUpdate`；`type`≠0 整条跳过 | **映射**（仅 type=0） |
-| 9 | `bookmarks` | 8 | `book_note`(18) | 表有能力（`bookmark` `excerpt` `chapter_index` `start_offset` 等） | **导入器未接**：`bookmark.json` 只留档 | **留档**（结构可承载，缺映射） |
+| 9 | `bookmarks` | 8 | `book_note`(18) | `bookmark=1` `note=content` `created_at=time` `chapter_index`；`chapter_url` 取 `book_toc_cache`；`start_offset/end_offset` 用 `bookText` 在 `book_content_cache` 重锚到段落起点；`excerpt` 取该段（无缓存时取 `bookText`）；`paragraph_anchor/position_checksum` 留空 | 无 `bookUrl/origin`：只按 `bookName + bookAuthor` 匹配唯一书架；0 本 `bookmarksUnmatched`、多本 `bookmarksAmbiguous` 不猜归属；无缓存/正文不匹配/匹配不唯一时仍保存但 `startOffset=0`、`stale=1`、`bookmarksStale`；上游 `chapterPos` 绝不直接当本机偏移；判重 `(created_at, chapter_index)` 或同章同段落；缺 `bookText` 的 MD3/扩展书签只留档；官方形态坏字段进 `errors`；原包始终留档 | **有限映射**（2026-12-22，原包留档） |
 | 10 | `highlights` | 13 | — | — | 全部 | **无表** |
 | 11 | `highlightRules` | 13 | — | — | 全部 | **无表** |
 | 12 | `book_memos` | 3 | — | — | 全部 | **无表**（`book_note` 粒度不同） |
-| 13 | `readRecord` | 13 | `reading_log`(7) | 结构接近（`bookName` `readTime`→`seconds` 语义不同） | `deviceId` `lastRead` `author` `lastChapter*` `coverUrl` `resolvedAuthor` `displayBookName` `displayAuthor` `metadataEditedAt` `bookAuthor` | **留档**（可映射未做） |
+| 13 | `readRecord` | 13 | —（`reading_log` 粒度不同） | — | `deviceId` `lastRead` `author` `readTime`（累计毫秒） `lastChapter*` `coverUrl` `resolvedAuthor` `displayBookName` `displayAuthor` `metadataEditedAt` `bookAuthor` | **仅留档（不可无损映射）**：官方备份写出 `readRecord.json`；上游按设备 × 书保存累计毫秒，本机 `reading_log` 按日 × 书保存累计秒数，不能拆日或伪造 `lastRead` 当天记录；需另行批准书籍级累计记录模型 |
 | 14 | `searchBooks` | 18 | — | — | 全部 | **不适用**（上游搜索结果临时表，本仓搜索走会话内存） |
 | 15 | `search_keywords` | 3 | — | — | 全部 | **无表**（`searchHistory.json` 只留档） |
 | 16 | `rssArticles` | 14 | — | — | 全部 | **无表**（正文不落库） |
@@ -64,7 +66,7 @@ v135（`HapeLee @ 97893ac`）。`da17bb2` 是 v75——它比本仓现役语义�
 | 21 | `dictRules` | 5 | — | 文件留档 | 全部 | **留档** |
 | 22 | `keyboardAssists` | 4 | — | 文件留档 | 全部 | **留档** |
 | 23 | `auto_task_rules` | 18 | — | — | 全部 | **不适用**（服务端无调度器，明确不做） |
-| 24 | `book_source_check_states` | 6 | `source_health`(7) | `ok` `error` `checkedAt` 语义对应 | `bookSourceUrl` `revision` `sourceRevision` `status` `detail` | **留档**（语义接近未映射） |
+| 24 | `book_source_check_states` | 6 | —（`source_health` 语义不同） | — | 全部；`bookSourceUrl` `revision` `sourceRevision` `status` `checkedAt` `detail` | **非官方备份范围**：上游注释明确为设备本地元数据，`Backup.kt` 不写、`Restore.kt` 不恢复；不得混入官方兼容或映射到 `source_health` |
 | 25 | `caches` | 3 | `script_cache`(5) / `book_content_cache`(7) | 键值 + 截止时间形状相同 | — | **不适用**（上游缓存可再生，备份不带走） |
 | 26 | `servers` | 5 | — | — | 全部（含凭据） | **不适用**（刻意不收） |
 
@@ -76,7 +78,7 @@ v135（`HapeLee @ 97893ac`）。`da17bb2` 是 v75——它比本仓现役语义�
 |---|---|
 | `work` / `content_item` / `source_entry` / `local_asset` | 四层内容身份（书 / 内容项 / 来源条目 / 本地资产），上游只有 `books` 一张扁平表 |
 | `book_content_cache` / `book_cache_status` | 正文缓存与缓存状态（上游 `caches` 是通用 KV，语义不同） |
-| `source_health` | 书源健康度（上游无持久化健康表） |
+| `source_health` | 书源健康度（与上游设备本地的 `book_source_check_states` 不是同一语义；后者不进官方备份） |
 | `source_login_state` | 书源级登录态与变量（上游在 `SharedPreferences`/内存） |
 | `cover_cache` / `log_entry` / `app_meta` | 封面索引、结构化日志、版本元数据 |
 
@@ -101,8 +103,9 @@ v135（`HapeLee @ 97893ac`）。`da17bb2` 是 v75——它比本仓现役语义�
 | `bookmarks` | 8 | 8 | 9 | `bookUrl`（MD3） |
 
 对 legadoQ 的实际影响只有三处：`rssSources` 多出的 12 列全在 `payload` 里（不影响）、`books` 多出的列本仓不接（
-`isPrivate` / `remark` 这类若将来做隐私书架才需要）、`readRecord` 从 4 列涨到 13 列说明**阅读统计在上游被重做了**，
-本仓 `reading_log` 若要对齐得按 v113 的语义（按书 + 按日 + 字数），不是按 v75。
+`isPrivate` / `remark` 这类若将来做隐私书架才需要）、`readRecord` 从 4 列涨到 13 列说明上游扩展了设备、章节快照等元数据。
+在唯一官方基线 `LegadoTeam/legado@330e606` 中，`readTime` 是**累计毫秒**，不是字数，也不是按日计时；本仓 `reading_log` 仍按日 × 书保存秒数，
+两者不能因为名称相近就直接对齐。
 
 ## 5. MD3 多出的 39 张表要不要跟
 
@@ -119,9 +122,9 @@ v135 比 v113 多 39 张，全部集中在三块：**AI（provider/model/task/ar
    5 张核心表。若确实要固定一个锚点，锚 **`LegadoTeam @ 330e606`（v113）**，与现有 `BACKUP_MATRIX` /
    `COMPATIBILITY_MATRIX` 的基线一致，不引入第二套口径。
 2. 表级真正可做、且不需要用户样本的三件事（按性价比）：
-   - `bookmarks` → `book_note`：表结构已经能承载（`bookmark`/`excerpt`/`start_offset` 都在），只差导入器一段映射，**成本最低**。
-   - `readRecord` → `reading_log`：需要先定「秒数 vs 字数」的语义（v113 已改成字数），属**语义决策**，不是纯映射。
-   - `book_source_check_states` → `source_health`：字段少、语义清楚，适合顺手补。
+   - `bookmarks` → `book_note`：**已做有限映射（2026-12-22）**——唯一书架匹配 + 目录/正文缓存重锚；核验不了的标 `stale`，不猜归属，上游 `chapterPos` 不直接落库，原包继续留档。
+   - `readRecord` → `reading_log`：**当前不映射，只保留官方 `readRecord.json` 原文件**。上游是设备 × 书的累计毫秒，本机是按日 × 书的秒数；要真正恢复，需先获批新增书籍级累计阅读记录 schema 与迁移方案。
+   - `book_source_check_states`：**不属于官方备份 / 恢复范围**，不实现。它是设备本地当前校验状态，不是历史时间线，也不能映射到本机 `source_health`。
 3. 不要做的：`highlights` / `highlightRules` / `book_memos` 需要新表 + 新前端消费方，属功能而非兼容，单独立项。
 
 ## 7. 复现

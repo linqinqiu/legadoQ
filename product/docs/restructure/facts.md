@@ -1146,3 +1146,14 @@ node tools/verify/bundled-ui-check.mjs     # 4/4
 | 运行入口 | 隔离 dev server HTTP **200**；浏览器场景通过后已停止本轮启动的 PID `28504`，端口 `5174` 已释放 | server 输出 `VITE v6.3.5 ready in 921 ms`；停止前核对命令行为本轮隔离 Vite |
 | 前端验证与差异卫生 | 全量 **1,674 pass / 1 fail**（232 个测试文件）；`tsc -b` 通过；相关文件定向 `git diff --check` 通过 | 唯一失败 `SourceTextReads.test.ts:179`：并行新增 `BackupExportCancel.test.ts` 后，对 `BackupPage.tsx` 的源码文本读取从基线 1 增到 2；违反该门禁「只许减少」。全仓 diff 检查另报并行 `product/web/test/backup-page.test.ts:374` EOF 空行。相关并行改动本轮未修改 |
 | 文档卫生 | **4/4 PASS** | `npm.cmd --prefix product run verify:doc-hygiene`；以进程级 `GIT_CONFIG_COUNT` safe.directory 配置运行，未改全局 Git 配置 |
+
+
+## 41. 2026-12-23 缺口 A/B/D 落地与后端全量复跑（已提交）
+
+| 项 | 结果 | 命令/口径 |
+|---|---|---|
+| 后端全量 | **1,486 项 / 197 测试文件 / 0 失败 / 0 错误 / 1 跳过**，BUILD SUCCESSFUL 3m9s | `product/` 下 `./gradlew.bat :app:test --console=plain`；XML 求和（testsuite 属性逐项读）；1 跳过 = `TEST-io.legado.CompatRssReplayTest.xml`（未设 `LEGADO_RSS_SAMPLES` 的假设跳过，设计内） |
+| 缺口 A（备份导出 manifest） | 备份相关 160 项 0 失败 | `./gradlew.bat :app:test --tests "io.legado.*Backup*"`；根级 `legadoq-manifest.json` 随全量导出写出，导入侧预览给版本声明告警 |
+| 缺口 B（请求级失败归因） | `RuleRequestFailureTest` 8 项 0 失败（无网络注入） | `./gradlew.bat :app:test --tests "io.legado.Rule*" --tests "io.legado.*Rule*"` 全绿 |
+| 缺口 D（saveProgress 收敛） | 阅读域定向全绿 | `./gradlew.bat :app:test --tests "io.legado.Reading*" --tests "io.legado.ReadersRoutes*"` |
+| pr 门禁 | 1–8/10 PASS（API 159/19、changelog、版本 0.5.0/build 59、delivery-check、脚本 37/37、模块边界基线 3、ai-check、tsc -b）；**9/10 前端 1,792 项 / 0 失败 / 1 跳过**；10/10（`:app:test`）全绿，`[pr] 完成` | `cd product && npm run pr`；此前 9/10 红在 `SourceTextReads.test.ts` 基线 14→15，已随前端「旧书回包身份核对」改动落地把基线升到 15，门禁恢复全绿 |

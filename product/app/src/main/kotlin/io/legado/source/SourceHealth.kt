@@ -254,6 +254,10 @@ class SourceHealth(private val runner: RuleRunner) {
         message.contains("Connection refused", true) || message.contains("Connection reset", true) ||
             message.contains("SocketTimeout", true) || message.contains("timed out", true) || message.contains("超时", true) -> "unreachable"
         httpStatusOf(message) == 401 || httpStatusOf(message) == 403 -> "blocked"
+        // 429 是「你来得太勤」，不是站点死了也不是规则坏了；本地 concurrentRate 等待超预算同样归这里。
+        // 以前两条都落进 else → broken（「体检异常」），会被一键停用圈走。
+        httpStatusOf(message) == 429 || message.contains("Too Many Requests", true) ||
+            message.contains("并发率限制", true) -> "rate_limited"
         wantsWebView -> "needs_webview"
         loginUrl.isNotBlank() && message.contains("登录", true) -> "needs_login"
         message.contains("URL 格式无效") || message.contains("未解析变量") || message.contains("规则", true) -> "broken"

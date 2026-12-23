@@ -32,7 +32,7 @@ test('阅读器：选中正文 → 浮层 → 保存，且偏移按章节内字�
   assert.match(body, /onMouseUp=\{events\.onMouseUp\}/, '阅读区要接 mouseup')
   assert.match(
     reader,
-    /canOpenMarkingMenu\(\{ activeDrawer: dockedToc \? null : activeDrawer, loading \}\)/,
+    /canOpenMarkingMenu\(\{ activeDrawer: overlayDrawer, loading \}\)/,
     '阅读器要把 mouseup 传给画布；停靠的目录不算遮住正文，其余抽屉和加载中除外',
   )
   assert.match(reader, /data-paragraph-index/, '段落要有索引（偏移换算的起点）')

@@ -62,6 +62,7 @@
 - [frontend-conventions.md](../product/docs/frontend-conventions.md) — 前端命名与文件组织
 - [gates-guide.md](../product/docs/gates-guide.md) — 门禁怎么跑、怎么接 CI
 - [rule-regression-guide.md](../product/docs/rule-regression-guide.md) — 规则引擎改动怎么验：真实抓取重放 + 新旧 A/B（含临时夹具与口径陷阱）
+- [compat-samples.md](../product/docs/compat-samples.md) — 兼容性样本仓登记：真实样本执行 / 往返测试台账（样本本体在仓外 `E:\legado-out\compat-samples\`，本文件只登记）
 - [coverage-guide.md](../product/docs/coverage-guide.md) — 覆盖率怎么看、先补哪里
 - [changelog-guide.md](../product/docs/changelog-guide.md) — 更新日志细则
 - [../docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md](development/CHANGE_AND_RELEASE_GOVERNANCE.md) — 变更识别与发行治理规范：何时发、发哪一档、为什么（怎么发看 RELEASING.md）

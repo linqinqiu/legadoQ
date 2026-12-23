@@ -30,12 +30,13 @@ class ReadingRepositoryTest {
         ReadingRepository(Database(path).also { it.initialize() })
 
     @Test
-    fun `saveProgress via repository then getProgress round-trips`() {
+    fun `saveProgressChecked(off) via repository then getProgress round-trips`() {
         val path = temporaryDatabase()
         var repository: ReadingRepository? = null
         try {
             repository = repo(path)
-            repository.saveProgress(
+            // 缺口 D：Repository 的无条件 `saveProgress` 转发已删，off 语义（无 epoch 门禁）归 `saveProgressChecked`
+            val result = repository.saveProgressChecked(
                 ReadingProgress(
                     sourceId = "src",
                     bookUrl = "book",
@@ -48,7 +49,10 @@ class ReadingRepositoryTest {
                     positionChecksum = "cs",
                     updatedAt = 1L,
                 ),
+                expectedEpoch = null,
+                mode = "off",
             )
+            assertTrue(result is io.legado.data.ProgressSaveResult.Saved)
             val p = repository.getProgress("src", "book")
             assertEquals(999, p?.charOffset)
             assertEquals("p-1", p?.paragraphAnchor)

@@ -10,7 +10,6 @@ import io.legado.data.getProgress
 import io.legado.data.listNotes
 import io.legado.data.listReadingLog
 import io.legado.data.ProgressSaveResult
-import io.legado.data.saveProgress
 import io.legado.data.saveProgressChecked
 import io.legado.data.searchBookContent
 import io.legado.data.tocChapters
@@ -39,9 +38,6 @@ class ReadingRepository(private val database: Database) {
     // —— 阅读进度（逻辑位置：章节 + 字符偏移 + 段落锚点）——
     fun getProgress(sourceId: String, bookUrl: String): ReadingProgress? =
         database.getProgress(sourceId, bookUrl)
-
-    fun saveProgress(progress: ReadingProgress): ReadingProgress =
-        database.saveProgress(progress)
 
     /** G1-03：带 `If-Match` 版本条件的写入；结果可能是 [ProgressSaveResult.Conflict]。 */
     fun saveProgressChecked(

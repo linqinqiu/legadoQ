@@ -32,6 +32,7 @@ const RESTORED_SECTIONS: [string, string][] = [
   ['书源', '同名书源按 ID 覆盖规则内容；**已存在的书源保留你本机的启用/停用选择**'],
   ['替换净化规则', '按规则标识覆盖'],
   ['书架与阅读进度', '默认保留本机书架信息，只采用时间明确且更新的进度；预览时可更改策略；**你从书架删过的书不会被备份复活**'],
+  ['书签', '按书名与作者仅匹配唯一书架；用本地目录与正文缓存重锚位置，核验不了仍回填并标为「位置待核验」；原包继续留档'],
   ['RSS 订阅源', '「订阅」页那一栏，按 sourceUrl 合并'],
   ['分组', '包里的组号会换成本机组号（同名只留一个）'],
   ['书源订阅', '「订阅」页的书源订阅地址，按地址合并；原包也照样留档'],
@@ -55,7 +56,8 @@ export function reportImportSummary(summary: BackupImportSummary) {
   if (
     total(summary.sources, summary.sourcesUpdated) + total(summary.rules, summary.rulesUpdated) +
     books + rss + summary.progress + (summary.libraryDiff?.booksKept ?? 0) + (summary.booksSkippedDeleted ?? 0) +
-    (summary.subscriptions ?? 0) + (summary.bookGroups ?? 0) + (summary.cookies ?? 0) + kept.length === 0
+    (summary.subscriptions ?? 0) + (summary.bookGroups ?? 0) + (summary.bookmarks ?? 0) +
+    (summary.cookies ?? 0) + kept.length === 0
   ) {
     toast.warning(skipped.length ? `备份包里没有可导入的内容，已跳过：${skipped.join('、')}` : '备份包里没有可导入的内容')
   } else toast.success(
@@ -63,8 +65,21 @@ export function reportImportSummary(summary: BackupImportSummary) {
     `替换规则 ${total(summary.rules, summary.rulesUpdated)}，书籍 ${books}，阅读进度 ${summary.progress}` +
     `${rss ? `，RSS 订阅源 ${rss}` : ''}${summary.bookGroups ? `，分组 ${summary.bookGroups}` : ''}` +
     `${summary.subscriptions ? `，书源订阅 ${summary.subscriptions}` : ''}` +
+    `${summary.bookmarks ? `，书签 ${summary.bookmarks}` : ''}` +
     `${summary.cookies ? `，登录凭据 ${summary.cookies} 条` : ''}`,
   )
+  if (summary.bookmarksStale) {
+    toast.info(`其中 ${summary.bookmarksStale} 条书签未能在本地正文缓存核验位置，已回填但标为「位置待核验」`)
+  }
+  if (summary.bookmarksUnmatched) {
+    toast.info(`另有 ${summary.bookmarksUnmatched} 条书签按书名与作者找不到本机书架，未猜归属、只留档`)
+  }
+  if (summary.bookmarksAmbiguous) {
+    toast.info(`另有 ${summary.bookmarksAmbiguous} 条书签对应多本同名同作者书架，未猜归属、只留档`)
+  }
+  if (summary.bookmarksDuplicates) {
+    toast.info(`${summary.bookmarksDuplicates} 条书签本机已存在，已跳过`)
+  }
   // 备份里当然还留着删之前的书：跳过多少本必须说出来，否则用户以为导入把删除决定盖掉了
   if (summary.booksSkippedDeleted) {
     toast.info(`备份里另有 ${summary.booksSkippedDeleted} 本你已从书架删除，按删除保留、没有恢复`)

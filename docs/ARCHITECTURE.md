@@ -421,7 +421,7 @@ Ktor Call
 | 域 | 关键实现 | 职责 |
 |---|---|---|
 | `source/` | `SourceRecord`、`ExternalBrowserLogin`、`SourceDebugger`、`WebViewProxy` | 书源模型、真浏览器登录（独立持久 profile）、规则调试、内置浏览器代理 |
-| `rules/` | `RuleSplit` → `RuleValue` → `RuleRunner`、`JsSandbox` | 目录/正文/搜索规则求值；JS 沙箱；统一出站前过 SSRF 闸门 |
+| `rules/` | `RuleSplit` → `RuleValue` → `RuleRunner`、`JsSandbox`、`RequestFailure.kt` | 目录/正文/搜索规则求值；JS 沙箱；统一出站前过 SSRF 闸门；请求级失败归因 8 类枚举（各带可重试位，`RuleHttp` 七个落点，2026-12-23） |
 | `content/` | `ContentProcessor` | 正文净化、标题处理、脏 JSON 兜底 |
 | `localbook/` | `LocalBookParser`、`TxtTocRule` | TXT 分章（全角空格规则）、EPUB 解压（带体积闸门） |
 | `cache/` | `BookCacheService`、`CoverCache` | 整书缓存（协程 + 信号量 + 断点续传）、封面落盘 |
@@ -430,12 +430,12 @@ Ktor Call
 | `backup/` | `BackupStore`、`BackupSourceVersions` | 备份包导入导出、只读预览与按模块确认、无归宿条目的保留区、冲突书源历史版本预览与显式启用 |
 | `ops/` | `LogService`、`LogRedaction`、`UpdateCheck` | 结构化日志落库（出口统一脱敏）、更新检查 |
 | `feedback/` | `FeedbackService`、`FeedbackRelay` | Supabase 匿名反馈中转；服务端持有 anon key，前端不接触 |
-| `reading/` | `ReadingRepository` | 阅读域收口：进度、阅读记录、笔记/划线/书签、本书检索、章节窗口 |
+| `reading/` | `ReadingRepository` | 阅读域收口：进度、阅读记录、笔记/划线/书签、本书检索、章节窗口；进度写入一律走 `saveProgressChecked` 门禁（旧无条件 `saveProgress` 转发路径 2026-12-23 收敛） |
 | `port/` | `PortBundle`、`StorePorts` | 规则内核需要的窄接口，`rules/` 只依赖它而不依赖 `data/` |
 
 备份沿用 `POST /api/backup/import`：`preview=true` 将 ZIP / 裸 JSON 准备为内存模型，返回包内模块、数量及书架/进度差异预测。`data/LibraryRestoreDao.kt` 共用规划与执行判据：读连接只读快照预测，写事务最前验证文件、策略和相关本机行的指纹；失效返回 409，其他域也不写。确认重新上传同一文件，以 multipart `sections` JSON 数组选择模块，并带 `libraryPolicy` 与 `previewToken`。新界面默认保留本机元数据、只采用明确且严格较新的进度；可显式覆盖或不恢复进度。删除墓碑与已有书本机分组始终保留。同键重复书取最后一条，明确携带的首章 0 可恢复。修改策略或密码后重新预览；凭据默认不选。同时省略策略和凭证维持旧客户端语义。其他模块数量不预测数据库冲突；数据库域共用事务，书源冲突证据在最终提交前强制写入、失败回滚数据库，普通个性化文件仍在提交后保存；不构成库与文件的跨存储原子事务。
 
-`GET /api/backup/export` 默认只导出六个原生域。显式 `domain=recovery` 由 `backup/BackupMigration.kt` 另带 `kept/` 下的全部已留档文件和 `legadoq-migration.json` 清单，校验后暂存 ZIP 再发送；响应流结束时清理临时文件。导入在写入前校验精确路径、清单、实际大小、留档哈希和源证据冲突索引；根原生域与历史留档分开读取，不自动激活历史书源或套用设置。这不是完整数据库、Android 备份或同一时刻的全域一致快照；容量和恢复边界见 `product/docs/import-conflict-policy.md`。
+`GET /api/backup/export` 默认除六个原生域外写根级 `legadoq-manifest.json`（导出器身份 / 导出时库 schema / 各模块条目与条数，2026-12-23；导入侧认识则预览给版本声明提示，不认识则当普通条目忽略，老客户端兼容）。显式 `domain=recovery` 由 `backup/BackupMigration.kt` 另带 `kept/` 下的全部已留档文件和 `legadoq-migration.json` 清单，校验后暂存 ZIP 再发送；响应流结束时清理临时文件。导入在写入前校验精确路径、清单、实际大小、留档哈希和源证据冲突索引；根原生域与历史留档分开读取，不自动激活历史书源或套用设置。这不是完整数据库、Android 备份或同一时刻的全域一致快照；容量和恢复边界见 `product/docs/import-conflict-policy.md`。
 
 书源冲突留档由 `backup/BackupSourceVersions.kt` 与 `data/SourceVersionDao.kt` 承接，提供三个同源 POST：`/api/backup/source-versions/list` 按标准化 ID 分组分页列出版本，`/api/backup/source-versions/preview` 只读预测全部关联书籍、缓存与可选别名关联，`/api/backup/source-versions/activate` 在确认后启用。规则按同一标准化 ID **全局替换**，并非只对勾选书籍生效；保留当前启停、排序、缓存、登录与脚本状态，旧缓存不自动联网重抓；旧规则的体检结论与健康分档会清除。别名关联默认不选，仅接受留档证明的原始别名与精确书籍 URL；显式选择后保全迁移书架、阅读进度、笔记、阅读记录及缓存，目标已有冲突记录时拒绝，不做覆盖合并或整源登录状态迁移。
 
@@ -691,6 +691,9 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | 6 | 发布链路 | **未解**：`build-jar.yml` 触发面过宽、未签名、无 Secrets 注入 |
 | 7 | 前端阅读器单文件过大 | **部分完成**：`ReaderBody` / `ReaderChrome` / `ReaderOverlays`、6 个 `useReader*` hook 与纯函数目录已拆出；`ReaderScreen.tsx` 仍有 **2,346 行**，剩下跨模块状态编排与交互接线 |
 | 8 | 用户侧仍依赖 Node | **已解决**：`npm start` → `start.mjs` 负责端口/数据目录/开浏览器；`DesktopLauncher.kt` + jpackage + jlink 出免 Java 的 Windows 便携包（`product/scripts/package-desktop.mjs`，CI 的 `desktop` job 负责打包）。剩余缺口是安装器/自动更新/卸载，见 `product/docs/deploy.md` |
+| 9 | 备份导出侧无格式 manifest | **2026-12-23 收口（已提交）**：全量导出写根级 `legadoq-manifest.json`（导出器身份 / 库 `pragma user_version` / 各模块"语义键 → 条目 + 条数"），导入侧解析后预览给版本声明告警，识别失败不阻断（老客户端兼容）；证据 `BackupMigrationTest` / `BackupExportRoundTripTest` 160 项 0 失败，设计见 `docs/research/设计-备份导出manifest-2026-12-23.md` |
+| 10 | 请求级失败归因无模型 | **2026-12-23 收口（已提交）**：`rules/RequestFailure.kt` 8 类归因枚举（各带可重试位）+ 线程级 tracker，`RuleHttp` 七个落点；`RuleRequestFailureTest` 8 项（无网络注入）0 失败；`LOGIN_REQUIRED`/`SITE_CHANGED` 枚举位已就位、识别面待补 |
+| 11 | 进度写入旧路径残留 | **2026-12-23 收口（已提交）**：`ReadingRepository` 不再转发无条件 `saveProgress`，唯一生产调用点走 `saveProgressChecked(expectedEpoch=null, mode="off")`（语义等价）；DAO 扩展函数保留供 `mode=off` 与测试数据准备，审计见 `docs/research/审计-缺口D-saveProgress旧路径清点-2026-12-23.md` |
 
 > 关于 #3 和 #7 的说明：这两项曾被记为「已完成」，但对照代码不成立 ——
 > `HttpClients` 零调用方（0.2.36 已删，不再假装有这一层）；`ReaderScreen` 的拆分版本引用了

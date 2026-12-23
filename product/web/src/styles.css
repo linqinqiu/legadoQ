@@ -1900,6 +1900,11 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   content-visibility: auto;
   contain-intrinsic-size: auto 3em;
 }
+/* 按段号恢复/跳转时，目标段之前的折叠段只有 3em 估算高，滚过去后才展开会把目标推走。
+   定位这一帧让段落参与真实布局并记下尺寸，落点确认后立即恢复 content-visibility。 */
+.reading-content.is-positioning .reader-paragraph {
+  content-visibility: visible;
+}
 
 /* 正文配图：不跟着段落首行缩进，不撑破版心；取不到图时整块收起，不留空洞 */
 .reader-paragraph-image { margin: 1.2em 0; text-align: center; text-indent: 0; }

@@ -341,6 +341,31 @@ test('只有书源订阅的包不能报"没有可导入的内容"', () => {
   assert.ok(latest.includes('书源订阅 3'), `只导订阅也要报数：${latest}`)
 })
 
+test('只有书签的包不能报"没有可导入的内容"，且边界统计逐条播报', () => {
+  const before: string[] = []
+  const stopCount = toast.subscribe(items => { before.splice(0, before.length, ...items.map(item => item.message)) })
+  stopCount()
+  const baseline = before.length
+  const messages: string[] = []
+  const unsubscribe = toast.subscribe(items => { messages.splice(0, messages.length, ...items.map(item => item.message)) })
+  try {
+    reportImportSummary({
+      sources: 0, sourcesUpdated: 0, rules: 0, rulesUpdated: 0, books: 0, booksUpdated: 0, progress: 0,
+      bookmarks: 2, bookmarksStale: 1, bookmarksUnmatched: 3, bookmarksAmbiguous: 4, bookmarksDuplicates: 5,
+    })
+    const fresh = messages.slice(baseline)
+    const all = fresh.join('\n')
+    assert.ok(!all.includes('没有可导入的内容'), `书签也算导入内容：${all}`)
+    assert.ok(all.includes('书签 2'), `书签要报数：${all}`)
+    assert.ok(all.includes('1 条书签未能在本地正文缓存核验位置'), `位置待核验要播报：${all}`)
+    assert.ok(all.includes('3 条书签按书名与作者找不到本机书架'), `未匹配书架要播报：${all}`)
+    assert.ok(all.includes('4 条书签对应多本同名同作者书架'), `同名歧义要播报：${all}`)
+    assert.ok(all.includes('5 条书签本机已存在，已跳过'), `重复跳过要播报：${all}`)
+  } finally {
+    unsubscribe()
+  }
+})
+
 /** 去掉注释：残留扫描要抓的是"代码还在用 WebDAV"，不是"某句解释提到了它"。 */
 function stripComments(source: string) {
   return source

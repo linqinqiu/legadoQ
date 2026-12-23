@@ -19,6 +19,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import io.legado.data.Database
 import io.legado.data.importBookGroupsOn
+import io.legado.data.importBookmarksOn
 import io.legado.data.importLibraryOn
 import io.legado.data.importReplaceRulesOn
 import io.legado.data.importRssSourcesOn
@@ -27,11 +28,13 @@ import io.legado.data.importSubscriptionsOn
 import io.legado.data.setCookieForUrl
 import io.legado.data.previewLibraryRestore
 import io.legado.data.planLibraryRestore
+import io.legado.data.SchemaVersion
 import io.legado.data.applyLibraryRestore
 import io.legado.data.libraryRestoreContext
 import io.legado.model.BackupLibraryPolicy
 import io.legado.decodeTextAuto
 import io.legado.model.BackupImportSummary
+import io.legado.model.BackupBookmarkEntry
 import io.legado.model.BackupImportPreview
 import io.legado.model.BackupSectionPreview
 import io.legado.model.BackupShelfEntry
@@ -121,7 +124,16 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         }
         val data = prepare(file, password)
         fun selected(id: String) = sections == null || id in sections
-        fun selectedKeep(name: String) = selected(if (name.lowercase() in SUB_NAMES.map(String::lowercase)) "subscriptions" else "kept")
+        fun selectedKeep(name: String): Boolean {
+            val lower = name.lowercase()
+            return selected(
+                when {
+                    lower in SUB_NAMES.map(String::lowercase) -> "subscriptions"
+                    lower in BOOKMARK_NAMES.map(String::lowercase) -> "bookmarks"
+                    else -> "kept"
+                },
+            )
+        }
         // 用户没勾选的留档项不是“不支持”；只把真正没承接的条目留给结果汇总。
         val unselectedKeeps = data.pendingKeeps.filterNot { selectedKeep(it.first) }.map { it.first.lowercase() }.toSet()
         return commit(
@@ -131,6 +143,8 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             data.groups.takeIf { selected("groups") }.orEmpty(),
             data.rss.takeIf { selected("rss") }.orEmpty(),
             data.subscriptions.takeIf { selected("subscriptions") }.orEmpty(),
+            data.bookmarks.takeIf { selected("bookmarks") }.orEmpty(),
+            data.bookmarkErrors.takeIf { selected("bookmarks") }.orEmpty(),
             data.present - unselectedKeeps,
             data.pendingKeeps.filter { selectedKeep(it.first) },
             libraryPolicy,
@@ -156,11 +170,15 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             section("rules", "替换净化规则", data.rules.size, "按规则标识覆盖")
             section("groups", "分组", data.groups.size, "按名称合并并重编号；不勾选时新导入的书不分组")
             section("shelf", "书架与阅读进度", data.shelf.size, "书架与进度分别按所选策略处理；保留删除决定与已有书本机分组；同一本书重复记录取最后一条")
+            section("bookmarks", "书签", data.bookmarks.size,
+                "按书名与作者仅匹配唯一书架；用本地目录和正文缓存重锚位置，核验不了时仍回填但标为位置待核验；原包继续留档")
             section("rss", "RSS 订阅源", data.rss.size, "按地址覆盖内容和启用状态")
             section("subscriptions", "书源订阅", maxOf(data.subscriptions.size, data.subscriptionCount),
                 "仅 type=0 按地址覆盖启用状态；原包扩展字段留档，其他订阅类型只留档")
             section("cookies", "登录凭据", data.cookieRows.size, "按域名合并凭据；需要单独勾选")
-            section("kept", "个性化条目与恢复留档", data.pendingKeeps.count { it.first.lowercase() !in SUB_NAMES.map(String::lowercase) },
+            val bookmarkArchives = if (data.bookmarks.isNotEmpty()) BOOKMARK_NAMES.map(String::lowercase).toSet() else emptySet()
+            section("kept", "个性化条目与恢复留档",
+                data.pendingKeeps.count { it.first.lowercase() !in SUB_NAMES.map(String::lowercase) && it.first.lowercase() !in bookmarkArchives },
                 "原样保存文件，个性化条目覆盖同名留档；冲突版本按内容保留，不自动激活；不会自动套用阅读样式或分章规则")
         }
         return BackupImportPreview(sections, buildList {
@@ -174,6 +192,23 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
                     "书架仍绑定归一化后的胜出版本，原始关联可能有歧义，不自动迁移。请保留原始备份，本次恢复不是全部书源版本的无损迁移。")
             }
             data.cookieNote?.let { add(it) }
+            data.manifest.let { manifest ->
+                if (manifest.present) {
+                    val parts = buildList {
+                        if (!manifest.exporterVersion.isNullOrBlank()) add("导出器 ${manifest.exporterVersion}")
+                        if (manifest.schemaUserVersion != null) add("库 schema v${manifest.schemaUserVersion}")
+                    }
+                    if (manifest.newerSchema) {
+                        add("备份包由更新的 LegadoQ 导出（库 schema v${manifest.schemaUserVersion} 高于本机支持的 v${SchemaVersion.TARGET}），跨版本导入可能丢字段，建议先升级本机再恢复")
+                    } else if (parts.isNotEmpty()) {
+                        add("备份包含 LegadoQ 版本声明（${parts.joinToString(" · ")}），已按本仓 manifest 口径识别")
+                    }
+                }
+            }
+            val bookmarkErrors = data.bookmarkErrors
+            if (bookmarkErrors.isNotEmpty()) {
+                add("书签有 ${bookmarkErrors.size} 条字段无效，导入时会列入错误；原包仍按原样留档")
+            }
         }, libraryPolicy, plan.diff, plan.token)
     }
 
@@ -194,11 +229,47 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val sources: List<String>, val rules: List<ReplaceRule>, val shelf: List<BackupShelfEntry>,
         val groups: List<BookGroupImportEntry>, val rss: List<String>,
         val subscriptions: List<BackupSubscriptionEntry>, val present: Set<String>,
+        val bookmarks: List<BackupBookmarkEntry>, val bookmarkErrors: List<String>,
         val pendingKeeps: List<Pair<String, String>>, val cookieRows: List<CookieRow>,
         val cookieNote: String? = null,
         val sourceArchive: BackupSourceArchive = BackupSourceArchive(emptyList(), emptyList()),
         val subscriptionCount: Int = subscriptions.size,
+        val manifest: ManifestInfo = ManifestInfo.none,
     )
+
+    /**
+     * 导出包内 `legadoq-manifest.json`（`BackupExporter.writeManifest` 写出）解析出的版本判据。
+     * 只读、只露信号，不改变任何域的实际导入行为；缺失/读不出/形状不对一律回落 [none]。
+     */
+    private data class ManifestInfo(
+        val present: Boolean,
+        val exporterVersion: String? = null,
+        val manifestVersion: Int? = null,
+        /** 导出时库的真实 `pragma user_version`。 */
+        val schemaUserVersion: Int? = null,
+        /** 包的库 schema 比当前代码支持的 [SchemaVersion.TARGET] 更新（降级/跨版本导入的判据）。 */
+        val newerSchema: Boolean = false,
+    ) {
+        companion object {
+            val none = ManifestInfo(present = false)
+        }
+    }
+
+    /** 读并解析导出侧的 `legadoq-manifest.json`；缺失/读不出/形状不对一律回落 [ManifestInfo.none]，绝不阻断包内其余域。 */
+    private fun parseManifest(zip: ZipFile, entries: List<ZipEntry>): ManifestInfo {
+        val entry = entries.firstOrNull { it.name.substringAfterLast('/').equals(BackupExporter.MANIFEST_ENTRY, ignoreCase = true) }
+            ?: return ManifestInfo.none
+        val text = runCatching { readCappedEntry(zip, entry) }.getOrNull()?.trim() ?: return ManifestInfo.none
+        val root = (runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject) ?: return ManifestInfo.none
+        val schema = root["schemaUserVersion"]?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
+        return ManifestInfo(
+            present = true,
+            exporterVersion = root["exporterVersion"]?.let { (it as? JsonPrimitive)?.contentOrNull },
+            manifestVersion = root["manifestVersion"]?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() },
+            schemaUserVersion = schema,
+            newerSchema = (schema ?: 0) > SchemaVersion.TARGET,
+        )
+    }
 
     private fun prepare(file: Path, password: String?): PreparedBackup {
         val magic = Files.newInputStream(file).use { it.readNBytes(2) }
@@ -224,6 +295,11 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val rss = readSection(zip, nativeEntries, RSS_NAMES)?.let(::parseRssSources).orEmpty()
         val rawSubscriptions = readSection(zip, nativeEntries, SUB_NAMES)?.let(LegacyBackup::elementsOf).orEmpty()
         val subscriptions = rawSubscriptions.mapNotNull(::subscriptionOf)
+        val manifestInfo = parseManifest(zip, nativeEntries)
+        val bookmarkText = readSection(zip, nativeEntries, BOOKMARK_NAMES)
+        val parsedBookmarks = bookmarkText?.let { parseBookmarks(it, "bookmark.json") } ?: (emptyList<BackupBookmarkEntry>() to emptyList())
+        val bookmarks = parsedBookmarks.first
+        val bookmarkErrors = parsedBookmarks.second
         // 手机上只勾了个性化条目（书签 / 搜索历史 / TXT 分章规则…）导出的包也是合法备份：
         // 以前这类包会被判"不是可识别的 Legado 备份"整包拒收，用户看到的是"我明明导出来了"。
         val keepable = present.intersect(BackupStore.KEEP_NAMES.map { it.lowercase() }.toSet())
@@ -231,7 +307,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         // 导出侧一域一包，某个域正好是空的时候写出来就是 `bookSource.json` 里只有 `[]`。
         // 以前这种包被判"不是可识别的 Legado 备份"，用户看到的是"我自己导出来的包不让导回去"。
         val recognized = present.intersect(
-            (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
+            (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES + BOOKMARK_NAMES)
                 .map { it.lowercase() }.toSet(),
         )
         require(sources.isNotEmpty() || rules.isNotEmpty() || shelf.isNotEmpty() || groups.isNotEmpty() ||
@@ -270,8 +346,14 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val subscriptionCount = maxOf(rawSubscriptions.size, pendingKeeps
             .filter { it.first.lowercase() in SUB_NAMES.map(String::lowercase) }
             .sumOf { LegacyBackup.elementsOf(it.second).size })
-        PreparedBackup(sources, rules, shelf, groups, rss, subscriptions, present, pendingKeeps, cookies.first, cookies.second,
-            BackupSourceArchive(rawSources, rawShelf), subscriptionCount = subscriptionCount)
+        PreparedBackup(
+            sources = sources, rules = rules, shelf = shelf, groups = groups, rss = rss,
+            subscriptions = subscriptions, present = present, bookmarks = bookmarks,
+            bookmarkErrors = bookmarkErrors, pendingKeeps = pendingKeeps,
+            cookieRows = cookies.first, cookieNote = cookies.second,
+            sourceArchive = BackupSourceArchive(rawSources, rawShelf), subscriptionCount = subscriptionCount,
+            manifest = manifestInfo,
+        )
     }
 
     /**
@@ -299,12 +381,22 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val groups = mutableListOf<BookGroupImportEntry>()
         val rss = mutableListOf<String>()
         val subscriptions = mutableListOf<BackupSubscriptionEntry>()
+        val bookmarks = mutableListOf<BackupBookmarkEntry>()
+        val bookmarkErrors = mutableListOf<String>()
         var subscriptionCount = 0
         val cookieRows = mutableListOf<CookieRow>()
         // 同 importZip：只登记，事务提交成功后才落盘。
         val pendingKeeps = mutableListOf<Pair<String, String>>()
 
         for (entry in elements) {
+            if (entry.name != null && isBookmarkName(entry.name)) {
+                val parsed = parseBookmarks(entry.value.toString(), entry.name)
+                bookmarks += parsed.first
+                bookmarkErrors += parsed.second
+                val keepName = BackupStore.KEEP_NAMES.firstOrNull { it.equals("bookmark.json", ignoreCase = true) }
+                if (keep != null && keepName != null) pendingKeeps += keepName to entry.value.toString()
+                continue
+            }
             val subscriptionArray = entry.value as? JsonArray
             if (subscriptionArray != null && entry.name?.let(::isSubscriptionName) == true) {
                 subscriptionCount += subscriptionArray.count { it is JsonObject }
@@ -364,17 +456,22 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             if (groups.isNotEmpty()) add("bookgroup.json")
             if (rss.isNotEmpty()) add("rsssources.json")
             if (subscriptions.isNotEmpty()) add("sourcesub.json")
+            if (bookmarks.isNotEmpty()) add("bookmark.json")
             if (cookieRows.isNotEmpty()) add("cookies.json")
             addAll(pendingKeeps.map { it.first.lowercase() })
         }
         require(sources.isNotEmpty() || rules.isNotEmpty() || shelf.isNotEmpty() || groups.isNotEmpty() ||
-            rss.isNotEmpty() || subscriptions.isNotEmpty() || cookieRows.isNotEmpty() || pendingKeeps.isNotEmpty()) {
+            rss.isNotEmpty() || subscriptions.isNotEmpty() || bookmarks.isNotEmpty() || cookieRows.isNotEmpty() || pendingKeeps.isNotEmpty()) {
             "不是可识别的 Legado 备份：JSON 里没有书源 / 替换规则 / 书架 / RSS 订阅源 / 分组 / 登录凭据，" +
                 "也没有能收下的个性化条目"
         }
 
-        return PreparedBackup(sources, rules, shelf, groups, rss, subscriptions, present, pendingKeeps, cookieRows,
-            sourceArchive = BackupSourceArchive(rawSources, rawShelf), subscriptionCount = subscriptionCount)
+        return PreparedBackup(
+            sources = sources, rules = rules, shelf = shelf, groups = groups, rss = rss,
+            subscriptions = subscriptions, present = present, bookmarks = bookmarks,
+            bookmarkErrors = bookmarkErrors, pendingKeeps = pendingKeeps, cookieRows = cookieRows,
+            sourceArchive = BackupSourceArchive(rawSources, rawShelf), subscriptionCount = subscriptionCount,
+        )
     }
 
     /**
@@ -393,6 +490,8 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         groups: List<BookGroupImportEntry>,
         rss: List<String>,
         subscriptions: List<BackupSubscriptionEntry>,
+        bookmarks: List<BackupBookmarkEntry>,
+        bookmarkErrors: List<String>,
         present: Set<String>,
         pendingKeeps: List<Pair<String, String>>,
         libraryPolicy: BackupLibraryPolicy?,
@@ -407,6 +506,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         var library = LibraryImportResult(0, 0, 0)
         var rssResult = ImportResponse(0, 0, 0, emptyList())
         var appliedSubscriptions = 0
+        var bookmarkResult = io.legado.model.BookmarkImportResult()
         var cookieOutcome = CookieOutcome(0, null)
         val sourceEvidence = mutableListOf<KeptBackupEntry>()
         database.transaction { db ->
@@ -429,6 +529,8 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             else applyLibraryRestore(db, libraryPlan.copy(actions = libraryPlan.actions.map { action ->
                 action.copy(entry = action.entry.copy(groupId = groupMap[action.entry.phoneGroupId] ?: 0L))
             }))
+            stepHook?.invoke("bookmarks")
+            bookmarkResult = database.importBookmarksOn(db, bookmarks)
             stepHook?.invoke("rss")
             rssResult = database.importRssSourcesOn(db, rss)
             stepHook?.invoke("subscriptions")
@@ -470,11 +572,16 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             cookiesNote = cookieOutcome.note,
             bookGroups = groupMap.size,
             subscriptions = appliedSubscriptions,
+            bookmarks = bookmarkResult.imported,
+            bookmarksStale = bookmarkResult.stale,
+            bookmarksUnmatched = bookmarkResult.unmatched,
+            bookmarksAmbiguous = bookmarkResult.ambiguous,
+            bookmarksDuplicates = bookmarkResult.duplicates,
             rssSources = rssResult.imported,
             rssSourcesUpdated = rssResult.updated,
             skippedSections = skippedSections(present, keptNames),
             keptSections = kept.sortedBy { it.name.lowercase() },
-            errors = sourceResult.errors + rssResult.errors,
+            errors = bookmarkErrors + sourceResult.errors + rssResult.errors,
         )
     }
 
@@ -487,6 +594,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
      */
     private fun skippedSections(present: Set<String>, keptNames: Set<String>): List<String> {
         val handled = (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
+            .plus(BOOKMARK_NAMES)
             .map(String::lowercase).toSet()
         val unknown = present.filter { it.endsWith(".json") || it.endsWith(".xml") }
             .filterNot { it in handled || it in keptNames }
@@ -566,13 +674,19 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         fun walk(value: JsonElement, name: String?) {
             when (value) {
                 is JsonArray -> {
-                    if (name != null && (isSubscriptionName(name) || (!isNativeName(name) && isKeepName("$name.json")))) {
+                    if (name != null && isBookmarkName(name)) {
+                        out += JsonEntry("bookmark", value)
+                    } else if (name != null && (isSubscriptionName(name) || (!isNativeName(name) && isKeepName("$name.json")))) {
                         out += JsonEntry(name, value)
                     } else {
                         value.forEach { walk(it, name) }
                     }
                 }
                 is JsonObject -> {
+                    if (name != null && isBookmarkName(name)) {
+                        out += JsonEntry("bookmark", value)
+                        return
+                    }
                     if (name != null && isKeepName("$name.json")) {
                         out += JsonEntry(name, value)
                         return
@@ -594,6 +708,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun canonicalKeepName(fileName: String): String? {
         if (!fileName.endsWith(".json", ignoreCase = true)) return null
         val name = fileName.dropLast(5)
+        if (isBookmarkName(name)) return "bookmark"
         return name.takeIf { isKeepName("$it.json") }
     }
 
@@ -605,6 +720,13 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
 
     private fun isKeepName(name: String): Boolean =
         BackupStore.KEEP_NAMES.any { it.equals(name, ignoreCase = true) }
+
+    /** 官方 `bookmark.json`、裸 JSON 别名与 `{bookmark:[…]}` / `{bookmarks:[…]}` 包装键。 */
+    private fun isBookmarkName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower == "bookmark" || lower == "bookmarks" ||
+            BOOKMARK_NAMES.any { it.equals(lower, ignoreCase = true) }
+    }
 
     private fun isNativeName(name: String): Boolean =
         (SOURCE_NAMES + RULE_NAMES + SHELF_NAMES + COOKIE_NAMES + GROUP_NAMES + RSS_NAMES + SUB_NAMES)
@@ -706,6 +828,75 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun parseBookGroups(text: String): List<BookGroupImportEntry> =
         LegacyBackup.elementsOf(text).mapNotNull(::groupOf)
 
+    /**
+     * 上游 `bookmark.json`（`Bookmark` 实体）。只转换带官方独有字段 `bookText` 的记录；
+     * 缺少 `bookText` 的 MD3/扩展书签继续只走留档，不报错。字段缺失或为负数的官方记录
+     * 收集到 errors，不让整包失败。
+     */
+    private fun parseBookmarks(text: String, sourceName: String): Pair<List<BackupBookmarkEntry>, List<String>> {
+        val root = runCatching { Json.parseToJsonElement(text.removePrefix("\uFEFF")) }.getOrElse { error ->
+            return emptyList<BackupBookmarkEntry>() to listOf("$sourceName 不是合法 JSON：${error.message ?: "解析失败"}")
+        }
+        val elements: List<JsonElement> = when (root) {
+            is JsonArray -> root.toList()
+            is JsonObject -> when {
+                isBookmark(root) || root.containsKey("bookText") -> listOf(root)
+                root["bookmark"] is JsonArray -> (root["bookmark"] as JsonArray).toList()
+                root["bookmarks"] is JsonArray -> (root["bookmarks"] as JsonArray).toList()
+                root["data"] is JsonArray -> (root["data"] as JsonArray).toList()
+                root["bookmark"] is JsonObject -> listOf(root["bookmark"] as JsonObject)
+                root["bookmarks"] is JsonObject -> listOf(root["bookmarks"] as JsonObject)
+                else -> return emptyList<BackupBookmarkEntry>() to
+                    listOf("$sourceName 不是书签数组，也没有 bookmark / bookmarks 数组")
+            }
+            else -> return emptyList<BackupBookmarkEntry>() to listOf("$sourceName 不是书签数组或对象")
+        }
+        val entries = mutableListOf<BackupBookmarkEntry>()
+        val errors = mutableListOf<String>()
+        elements.forEachIndexed { index, element ->
+            val obj = element as? JsonObject
+            if (obj == null) {
+                errors += "$sourceName 第 ${index + 1} 条书签不是对象"
+                return@forEachIndexed
+            }
+            if (!obj.containsKey("bookText")) return@forEachIndexed
+            val time = obj.number("time")
+            val chapterIndex = obj.int("chapterIndex")
+            val chapterPos = obj.int("chapterPos")
+            val bookName = obj.text("bookName")
+            val missing = buildList {
+                if (time == null) add("time")
+                if (bookName.isNullOrBlank()) add("bookName")
+                if (chapterIndex == null) add("chapterIndex")
+                if (chapterPos == null) add("chapterPos")
+                if (obj.text("chapterName") == null) add("chapterName")
+                if (obj.text("content") == null) add("content")
+            }
+            if (missing.isNotEmpty()) {
+                errors += "$sourceName 第 ${index + 1} 条书签缺少有效字段：${missing.joinToString("/")}"
+                return@forEachIndexed
+            }
+            if (time == null || bookName == null || chapterIndex == null || chapterPos == null) {
+                return@forEachIndexed
+            }
+            if (time < 0 || chapterIndex < 0 || chapterPos < 0) {
+                errors += "$sourceName 第 ${index + 1} 条书签的 time/chapterIndex/chapterPos 不能为负数"
+                return@forEachIndexed
+            }
+            entries += BackupBookmarkEntry(
+                time = time,
+                bookName = bookName.trim(),
+                bookAuthor = obj.text("bookAuthor").orEmpty(),
+                chapterIndex = chapterIndex,
+                chapterPos = chapterPos,
+                chapterName = obj.text("chapterName").orEmpty(),
+                bookText = obj.text("bookText").orEmpty(),
+                content = obj.text("content").orEmpty(),
+            )
+        }
+        return entries to errors
+    }
+
     private fun groupOf(element: JsonElement): BookGroupImportEntry? {
         val group = element as? JsonObject ?: return null
         val id = group.number("groupId") ?: return null
@@ -760,7 +951,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()
 
     internal companion object {
-        val SECTION_IDS = setOf("sources", "rules", "shelf", "groups", "rss", "subscriptions", "cookies", "kept")
+        val SECTION_IDS = setOf("sources", "rules", "shelf", "groups", "bookmarks", "rss", "subscriptions", "cookies", "kept")
         const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
         const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
         const val MAX_JSON_BYTES = 64L * 1024 * 1024
@@ -801,10 +992,13 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             "sourceSub.json", "sourcesub.json", "ruleSub.json", "rule_sub.json", "rule-sub.json",
         )
 
+        /** 上游 `Backup.kt:57` 的书签条目名；`bookmarks.json` 是裸 JSON 分享/转存别名。 */
+        val BOOKMARK_NAMES = listOf("bookmark.json", "bookmarks.json")
+
         /** 备份包里我们暂时承接不了的条目：导入后如实回报，不假装什么都没发生。 */
         val KNOWN_BUT_UNSUPPORTED = listOf(
             "rssstar.json", "bookmemo.json",
-            "bookmark.json", "highlight.json", "highlightrule.json", "readrecord.json",
+            "highlight.json", "highlightrule.json", "readrecord.json",
             "readrecorddetail.json", "searchhistory.json", "txttocrule.json", "httptts.json",
             "keyboardassists.json", "dictrule.json", "servers.json", "readconfig.json",
             "themeconfig.json", "config.xml", "videoconfig.xml", "autotask.json", "runtimesourcecache.json",

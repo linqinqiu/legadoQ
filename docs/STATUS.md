@@ -47,7 +47,7 @@
 | `subscription/` | 书源订阅、RSS |
 | `tts/` | Edge TTS 与朗读会话 |
 | `ops/` | 应用运维：`ProxyHeaders.kt`（反代头）、`ServerIdentity.kt`、`LogService.kt`、`UpdateCheck.kt`、`UiPrefsStore.kt`；出站 SSRF 闸门、连接级 IP 固定、受保护 HTTP 客户端与指标已迁至 `:core:ops` |
-| `backup/` | 备份包导入（zip 与裸 JSON，兼容兄弟项目扩展条目），支持只读预览、按模块确认、书架与进度分别选择冲突策略及处理预测，提交前检查文件/策略/相关行变化；默认保留本机信息，只接受明确较新的进度，凭据默认不选。冲突书源强制保存原始版本与书架引用，可单独下载；历史版本可预览后按同一标准化 ID 全局启用，显式选择别名书籍后保全关联进度等记录，确认前强制整库快照，变化返回 409。保留启停/排序/缓存/登录/脚本状态，旧缓存不重抓，旧体检结论清除；留档失败回滚数据库导入。默认导出仅六原生域；显式迁移包另带全部留档和大小/哈希清单，恢复前校验、不自动激活版本或套用设置。包内未承接的配置条目（包里有、既没进库也没留档的 json/xml）一律计入结果的「未承接」列表，不静默丢弃。数据库快照可排定下次启动整库恢复 |
+| `backup/` | 备份包导入（zip 与裸 JSON，兼容兄弟项目扩展条目），支持只读预览、按模块确认、书架与进度分别选择冲突策略及处理预测，提交前检查文件/策略/相关行变化；默认保留本机信息，只接受明确较新的进度，凭据默认不选。冲突书源强制保存原始版本与书架引用，可单独下载；历史版本可预览后按同一标准化 ID 全局启用，显式选择别名书籍后保全关联进度等记录，确认前强制整库快照，变化返回 409。保留启停/排序/缓存/登录/脚本状态，旧缓存不重抓，旧体检结论清除；留档失败回滚数据库导入。默认导出仅六原生域，外加根级 `legadoq-manifest.json`（导出器身份 / 库 schema / 各模块条数，2026-12-23 新增；导入侧认识即预览提示版本声明）；显式迁移包另带全部留档和大小/哈希清单，恢复前校验、不自动激活版本或套用设置。包内未承接的配置条目（包里有、既没进库也没留档的 json/xml）一律计入结果的「未承接」列表，不静默丢弃。数据库快照可排定下次启动整库恢复 |
 | `:core:model` | 纯请求 / 响应 DTO，按系统、书源、发现、阅读、书架、替换规则、备份、反馈拆为八个同包文件；不依赖其他领域实现（G5 已零基线） |
 | `:core:data` | SQLite 连接池、单写事务、建表、启动快照与碎片回收；`DatabaseEngine.initialize {}` 接收 `app` 注入的业务迁移，核心模块不反向依赖宿主 |
 
@@ -129,7 +129,7 @@
 
 | 门禁 | 命令 | 现状 |
 |---|---|---|
-| 后端测试 | 在 `product/` 执行 `./gradlew.bat :app:test --no-daemon --max-workers=1` | **1,209 项 / 169 suite / 0 失败 / 0 错误 / 6 跳过**（2026-11-30 全量实测，10m11s；XML 求和），含目录 `formatJs`、目录刷新地址链路、搜索截止/取消、CONNECT 首包、历史书源版本、备份/WebDAV 回归。本轮未复跑 `:core:data:test`；较早的定向结果不与全量加总。**此行为 2026-11-30 快照，不是 2026-12-21 结果**：最近一次全量见 §8（2026-12-05，1,318 项 / 176 suite）；2026-12-16 的 1,415 条 0 失败见 `product/docs/facts/runtime.md` |
+| 后端测试 | 在 `product/` 执行 `./gradlew.bat :app:test --no-daemon --max-workers=1` | **1,209 项 / 169 suite / 0 失败 / 0 错误 / 6 跳过**（2026-11-30 全量实测，10m11s；XML 求和），含目录 `formatJs`、目录刷新地址链路、搜索截止/取消、CONNECT 首包、历史书源版本、备份/WebDAV 回归。本轮未复跑 `:core:data:test`；较早的定向结果不与全量加总。**此行为 2026-11-30 历史快照；当前全量为 2026-12-23：1,486 项 / 197 文件 / 0 失败 / 0 错误 / 1 跳过**（`gradlew :app:test` 3m9s，XML 求和；跳过为 `CompatRssReplayTest` 未设 `LEGADO_RSS_SAMPLES` 的假设跳过）；更早全量 2026-12-05 的 1,318 项 / 176 suite 见 §8，2026-12-16 的 1,415 条 0 失败见 `product/docs/facts/runtime.md` |
 | 路由组挂载 | `cd product && ./gradlew :app:test --tests '*RouteMountTest'` | 每个 `*Routes.kt` 的入口函数必须在 `Routes.kt` 的 `apiRoutes` 里挂载；反向也不许留没有文件的调用 |
 | Web 测试 | `npm.cmd --prefix product/web test` | **1,457 项 / 0 失败**（2026-12-05 全量，见 facts.md §34.1；2026-11-30 的 1,196 项 / 154 个文件 / 17,484.899 ms 保留为历史），含目录刷新 API 契约、历史版本入口、预览/确认状态、别名默认不选与 API 回归；保留 WebDAV、迁移、搜索及订阅回归 |
 | 类型检查 | `npm.cmd --prefix product/web run check` / `run check:test` | 两项均通过（2026-11-30）；应用 `tsc -b` 与测试类型分别执行 |
@@ -219,6 +219,15 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 - **新增一条防半途而废的判据**：「表里每个 key 都有人在保存时 push」—— 在表里加一行却忘了调 `pushUiPref`，表面上"已支持跨端口"，实际永远只有默认值。这条机器检查比注释可靠。
 - 判据：`UiPrefs.test.ts` 从 5 项扩到 7 项（键表逐字一致扩到 10 个键 + 新增 push 反查）。
 
+### 6.10 深研缺漏核查 + 缺口 A/B/D 落地（2026-12-23；随本次提交入库，仓库版本仍 0.5.0 / build 59）
+
+- **缺漏核查**：`docs/research/legadoQ-深研缺漏核查-2026-12-23.md` 对照两份外部深研对话与仓库，坐实三个"未做"缺口：A 备份导出侧无格式 manifest、B 请求级失败归因无模型、D 进度写入旧路径残留；C（无定时任务系统）优先级放低，本轮未做。
+- **缺口 A 落地**：全量导出在包内写根级 `legadoq-manifest.json`（导出器身份、导出时库 `pragma user_version`、各模块"语义键 → 条目名 + 条数"）；导入侧优先解析，包库 schema 比本机新时预览给版本声明告警；识别失败回落旧逻辑，老客户端把该条目当普通留档忽略。迁移包校验同步放行（备份 160 项 0 失败）。
+- **缺口 B 落地**：`rules/RequestFailure.kt` 新增请求级 8 类归因枚举（IO/超时/HTTP 状态/重定向异常/规则执行/需登录/限流/站点变化，各带可重试位）+ 线程级 tracker；`RuleHttp` 七个落点归因；`RuleRequestFailureTest` 8 项（无网络注入）0 失败。`LOGIN_REQUIRED`/`SITE_CHANGED` 的枚举位已就位，识别面待补（现无现成信号可挂）。
+- **缺口 D 落地**：`ReadingRepository` 不再转发无条件 `saveProgress`；唯一生产调用方改走 `saveProgressChecked(progress, expectedEpoch=null, mode="off")`（语义等价）；DAO 扩展函数保留供 `mode=off` 与测试数据准备（`ReadingRepositoryTest` 过）。
+- **门禁现状**：后端全量 `:app:test` 1,486 项 / 0 失败 / 1 跳过；`npm run pr` 全绿：前端 1,792 项 / 0 失败 / 1 跳过，10/10 `:app:test` 通过。此前 9/10 红在 `SourceTextReads.test.ts` 基线 14→15，已随前端「旧书回包身份核对」改动（`staleBookWriteGuard`）落地把基线升到 15，门禁恢复全绿。
+- **边界**：本次提交同时包含不属于三缺口的一批配套改动——备份侧承接上游 `bookmark.json` 导入段、书源体检 429 归 `rate_limited`、兼容样本台账 `product/docs/compat-samples.md`、全局指令文件补兼容基准条款、前端 `ReaderScreen` 系列与旧书回包身份核对。本文档只记三缺口与门禁数字，不替配套改动背书。
+
 ---
 
 ## 7. 已知缺口（按价值排）
@@ -245,7 +254,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 
 - 版本：`product/app/build.gradle` 的 `version`，运行中以 `/healthz` 为准；
 - 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-20 核对时 0.5.0 / 159 条 / 19 组）；
-- 测试与覆盖率：`product/docs/restructure/facts.md`（最近一次全量实测 2026-12-05：后端 **1,318 项 / 176 suite / 0 失败**、前端 **1,457 项 / 0 失败**，见 facts.md §34.1）。
+- 测试与覆盖率：`product/docs/restructure/facts.md`（最近一次全量实测 2026-12-23：后端 **1,486 项 / 0 失败 / 1 跳过**，见 §41；更早 2026-12-05：后端 1,318 项 / 176 suite / 0 失败、前端 1,457 项 / 0 失败，见 §34.1）。
 
 最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。
 

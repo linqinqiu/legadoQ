@@ -2,7 +2,9 @@ package io.legado.data
 
 import io.legado.model.BackupShelfEntry
 import io.legado.model.BackupSubscriptionEntry
+import io.legado.model.BackupBookmarkEntry
 import io.legado.model.BookGroupImportEntry
+import io.legado.model.BookmarkImportResult
 import io.legado.model.ImportResponse
 import io.legado.model.LibraryImportResult
 import io.legado.source.ParsedRssSource
@@ -121,6 +123,225 @@ internal fun Database.importSubscriptionsOn(db: java.sql.Connection, entries: Li
         }
     }
     return applied
+}
+
+/**
+ * 恢复上游 `bookmark.json` 到现有 `book_note`。上游书签没有 `bookUrl/origin`，所以只按
+ * `bookName + bookAuthor` 精确匹配**唯一**书架；找不到或同名多本都不猜。章节地址从本地目录缓存取，
+ * 位置用上游页文本 `bookText` 在本地正文缓存中重锚；缓存缺失或匹配不唯一时仍保留书签，但标 `stale=1`。
+ *
+ * `chapterPos` 是上游排版下的分页坐标，不能直接写进本机纯正文偏移。原包由 [BackupImporter] 继续留档，
+ * 因而 `chapterPos/chapterName` 等没有本机列的字段也不会丢。
+ */
+internal fun Database.importBookmarksOn(
+    db: java.sql.Connection,
+    entries: List<BackupBookmarkEntry>,
+): BookmarkImportResult {
+    if (entries.isEmpty()) return BookmarkImportResult()
+    var imported = 0
+    var stale = 0
+    var unmatched = 0
+    var ambiguous = 0
+    var duplicates = 0
+    val now = System.currentTimeMillis()
+    db.prepareStatement(
+        "select source_id,book_url,name from book_shelf where trim(name)=? and trim(coalesce(author,''))=? limit 2",
+    ).use { shelfQuery ->
+        db.prepareStatement(
+            """select 1 from book_note
+               where source_id=? and book_url=? and bookmark=1 and (
+                 (created_at=? and chapter_index=?) or
+                 (chapter_url=? and chapter_index=? and start_offset=? and end_offset=? and excerpt=? and note=?)
+               ) limit 1""",
+        ).use { duplicateQuery ->
+            db.prepareStatement(
+                """insert into book_note(source_id,book_url,book_name,chapter_url,chapter_index,start_offset,end_offset,
+                     excerpt,note,bookmark,paragraph_anchor,position_version,position_checksum,created_at,updated_at,stale)
+                   values(?,?,?,?,?,?,?,?,?,1,null,1,null,?,?,?)""",
+            ).use { insert ->
+                entries.forEach { entry ->
+                    val bookName = entry.bookName.trim()
+                    val bookAuthor = entry.bookAuthor.trim()
+                    shelfQuery.setString(1, bookName)
+                    shelfQuery.setString(2, bookAuthor)
+                    val shelves = shelfQuery.executeQuery().use { rs ->
+                        buildList {
+                            while (rs.next()) add(Triple(rs.getString(1), rs.getString(2), rs.getString(3)))
+                        }
+                    }
+                    if (shelves.isEmpty()) {
+                        unmatched++
+                        return@forEach
+                    }
+                    if (shelves.size > 1) {
+                        ambiguous++
+                        return@forEach
+                    }
+
+                    val (sourceId, bookUrl, shelfName) = shelves.single()
+                    val chapter = cachedBookmarkChapter(db, sourceId, bookUrl, entry.chapterIndex)
+                    val located = chapter.content?.let { content ->
+                        locateBookmarkStart(content, entry)?.let { offset ->
+                            offset to bookmarkExcerpt(paragraphTextAt(content, offset))
+                        }
+                    }
+                    val isStale = located == null
+                    val startOffset = located?.first ?: 0
+                    val excerpt = located?.second?.takeIf { it.isNotBlank() }
+                        ?: bookmarkExcerpt(entry.bookText.ifBlank { entry.content }.ifBlank { entry.chapterName }.ifBlank { shelfName })
+
+                    duplicateQuery.setString(1, sourceId)
+                    duplicateQuery.setString(2, bookUrl)
+                    duplicateQuery.setLong(3, entry.time.coerceAtLeast(0))
+                    duplicateQuery.setInt(4, entry.chapterIndex)
+                    duplicateQuery.setString(5, chapter.url)
+                    duplicateQuery.setInt(6, entry.chapterIndex)
+                    duplicateQuery.setInt(7, startOffset)
+                    duplicateQuery.setInt(8, startOffset)
+                    duplicateQuery.setString(9, excerpt)
+                    duplicateQuery.setString(10, entry.content)
+                    if (duplicateQuery.executeQuery().use { it.next() }) {
+                        duplicates++
+                        return@forEach
+                    }
+
+                    insert.setString(1, sourceId)
+                    insert.setString(2, bookUrl)
+                    insert.setString(3, shelfName.ifBlank { bookName })
+                    insert.setString(4, chapter.url)
+                    insert.setInt(5, entry.chapterIndex)
+                    insert.setInt(6, startOffset)
+                    insert.setInt(7, startOffset)
+                    insert.setString(8, excerpt)
+                    insert.setString(9, entry.content)
+                    insert.setLong(10, entry.time.coerceAtLeast(0))
+                    insert.setLong(11, now)
+                    insert.setInt(12, if (isStale) 1 else 0)
+                    insert.executeUpdate()
+                    imported++
+                    if (isStale) stale++
+                }
+            }
+        }
+    }
+    return BookmarkImportResult(imported, stale, unmatched, ambiguous, duplicates)
+}
+
+private data class BookmarkChapter(val url: String, val content: String?)
+
+private fun cachedBookmarkChapter(
+    db: java.sql.Connection,
+    sourceId: String,
+    bookUrl: String,
+    chapterIndex: Int,
+): BookmarkChapter {
+    val tocUrl = readTocChapters(db, sourceId, bookUrl)
+        ?.firstOrNull { it.index == chapterIndex }
+        ?.url
+        .orEmpty()
+    if (tocUrl.isNotBlank()) {
+        db.prepareStatement(
+            "select content from book_content_cache where source_id=? and book_url=? and chapter_url=?",
+        ).use { query ->
+            query.setString(1, sourceId)
+            query.setString(2, bookUrl)
+            query.setString(3, tocUrl)
+            val content = query.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+            if (content != null) return BookmarkChapter(tocUrl, content)
+        }
+    }
+    db.prepareStatement(
+        """select chapter_url,content from book_content_cache
+           where source_id=? and book_url=? and chapter_index=?
+           order by cached_at desc limit 1""",
+    ).use { query ->
+        query.setString(1, sourceId)
+        query.setString(2, bookUrl)
+        query.setInt(3, chapterIndex)
+        return query.executeQuery().use { rs ->
+            if (rs.next()) {
+                BookmarkChapter(tocUrl.ifBlank { rs.getString(1).orEmpty() }, rs.getString(2))
+            } else {
+                BookmarkChapter(tocUrl, null)
+            }
+        }
+    }
+}
+
+private data class NormalizedBookmarkText(val text: String, val originalStarts: IntArray)
+
+private fun normalizeWithOffsets(text: String): NormalizedBookmarkText {
+    val chars = ArrayList<Char>(text.length)
+    val starts = ArrayList<Int>(text.length)
+    var pendingSpace = false
+    text.forEachIndexed { index, char ->
+        if (isBookmarkWhitespace(char)) {
+            if (chars.isNotEmpty()) pendingSpace = true
+        } else {
+            if (pendingSpace && chars.isNotEmpty()) {
+                chars += ' '
+                starts += index
+            }
+            chars += char
+            starts += index
+            pendingSpace = false
+        }
+    }
+    return NormalizedBookmarkText(chars.joinToString(""), starts.toIntArray())
+}
+
+private fun normalizeBookmarkText(text: String): String {
+    val out = StringBuilder(text.length)
+    var pendingSpace = false
+    text.forEach { char ->
+        if (isBookmarkWhitespace(char)) {
+            if (out.isNotEmpty()) pendingSpace = true
+        } else {
+            if (pendingSpace && out.isNotEmpty()) out.append(' ')
+            out.append(char)
+            pendingSpace = false
+        }
+    }
+    return out.toString()
+}
+
+private fun isBookmarkWhitespace(char: Char): Boolean =
+    char.isWhitespace() || char == '\u00A0' || char == '\u3000'
+
+private fun locateBookmarkStart(content: String, entry: BackupBookmarkEntry): Int? {
+    val normalized = normalizeWithOffsets(content)
+    val full = normalizeBookmarkText(entry.bookText)
+    val title = normalizeBookmarkText(entry.chapterName)
+    val withoutTitle = if (title.isNotEmpty() && full.startsWith(title)) {
+        full.removePrefix(title).trimStart()
+    } else {
+        ""
+    }
+    for (needle in listOf(full, withoutTitle).filter { it.length >= 2 }.distinct()) {
+        val at = normalized.text.indexOf(needle)
+        if (at < 0) continue
+        if (normalized.text.indexOf(needle, at + 1) >= 0) continue
+        return paragraphStartAt(content, normalized.originalStarts[at])
+    }
+    return null
+}
+
+private fun paragraphStartAt(content: String, offset: Int): Int {
+    var start = offset.coerceIn(0, content.length)
+    while (start > 0 && content[start - 1] != '\n' && content[start - 1] != '\r') start--
+    while (start < offset && isBookmarkWhitespace(content[start])) start++
+    return start
+}
+
+private fun paragraphTextAt(content: String, offset: Int): String {
+    var end = offset
+    while (end < content.length && end - offset < 80 && content[end] != '\n' && content[end] != '\r') end++
+    return bookmarkExcerpt(content.substring(offset, end))
+}
+
+private fun bookmarkExcerpt(text: String): String {
+    val clean = normalizeBookmarkText(text)
+    return if (clean.length > 40) "${clean.take(40)}…" else clean
 }
 
 /**

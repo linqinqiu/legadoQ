@@ -201,6 +201,37 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    // ===== 7. 包之间不得存在跨包强连通分量（SCC，长度 ≥ 2）=====
+
+    @Test
+    fun `包之间不得存在跨包强连通分量`() {
+        val edges = packageEdges()
+        // 空转哨兵：与判据 6 同款。空图永远满足"无 SCC"，必须先证明扫描面真的扫到了东西。
+        assertTrue(
+            "扫描面异常：源码里只解析出 ${edges.size} 条包级 import 边，明显偏少。" +
+                "此时'无 SCC'是假绿 —— 请先确认 packageEdges() 的正则与源码根定位有效。",
+            edges.size >= 20,
+        )
+        val components = strongConnectComponents(edges).filter { it.size >= 2 }
+        // 每个 SCC 规范化成一个可比较的标识：成员排序后拼串，顺序无关。
+        val actual = components.map { it.sorted().joinToString(",") }.toSet()
+        val fresh = actual - PACKAGE_SCC_BASELINE
+        val shrunk = PACKAGE_SCC_BASELINE - actual
+        assertTrue(
+            "出现了新的包间强连通分量（长度 ≥ 2 的环）：$fresh\n" +
+                "判据 6 只能看 2-环，看不见 a→b→c→a 这种三节点以上的环 —— " +
+                "实测六个包 cache/content/data/ops/rules/source 已连成一个 SCC，" +
+                "它们事实上是一个模块，却被 2-环判据判为'没有新增环'而放行。\n" +
+                "清法：把环里的依赖逐条下沉成 port/ 端口，让包之间恢复单向。",
+            fresh.isEmpty(),
+        )
+        assertTrue(
+            "包间强连通分量已缩小：$shrunk —— 环断开后请把它们从 PACKAGE_SCC_BASELINE 里删掉。" +
+                "基线只允许单调缩小；留着过期条目就永远看不出还剩多少债。",
+            shrunk.isEmpty(),
+        )
+    }
+
     @Test
     fun `core data 不得反向依赖 app 宿主包`() {
         val dir = productDir().resolve("core/data/src/main/kotlin")
@@ -272,6 +303,86 @@ class ArchitectureBoundaryTest {
             }
         }
         return edges
+    }
+
+    /**
+     * Tarjan 强连通分量：把 [edges] 视为有向图（节点 = 出现过的所有包名），
+     * 返回全部强连通分量。调用方按需过滤 `size >= 2` 得到"环"。
+     *
+     * 为什么不用判据 6 的 2-环近似：2-环只看 `a→b 且 b→a`，看不见
+     * `a→b→c→a` 这种三节点以上的环。判据 6 能报"没有新增双向依赖"，
+     * 而六个包其实已连成一个 SCC —— 这正是 `docs/research` 里点出的盲区。
+     *
+     * 伪节点说明：[packageEdges] 会把 `import io.legado.AppConfig` 这类
+     * 顶层类名当成一个"子包"节点（正则只取第一段）。它们只作为悬空终点出现，
+     * 从不作为边的起点，因此永远不会落进任何 `size >= 2` 的 SCC，不影响判据。
+     *
+     * 用显式栈实现（非递归），与包数量无关地稳。
+     */
+    private fun strongConnectComponents(edges: Set<Pair<String, String>>): List<Set<String>> {
+        // 邻接表 + 入节点集合（节点 = 所有出现在边里的包名）。
+        val adjacency = HashMap<String, MutableList<String>>()
+        val nodes = HashSet<String>()
+        for ((from, to) in edges) {
+            nodes.add(from)
+            nodes.add(to)
+            adjacency.getOrPut(from) { mutableListOf() }.add(to)
+        }
+        var index = 0
+        val discoveryIndex = HashMap<String, Int>()
+        val lowLink = HashMap<String, Int>()
+        val onStack = HashSet<String>()
+        val stack = ArrayDeque<String>()
+        val result = mutableListOf<Set<String>>()
+        for (start in nodes) {
+            if (discoveryIndex.containsKey(start)) continue
+            // 每个起点跑一条显式栈的 DFS；栈元素是 (节点, 下一个待Visit的邻居下标)。
+            val callStack = ArrayDeque<Pair<String, Int>>()
+            discoveryIndex[start] = index
+            lowLink[start] = index
+            index += 1
+            stack.addLast(start)
+            onStack.add(start)
+            callStack.addLast(start to 0)
+            while (callStack.isNotEmpty()) {
+                val (node, neighborPos) = callStack.last()
+                val neighbors = adjacency[node].orEmpty()
+                if (neighborPos < neighbors.size) {
+                    callStack.removeLast()
+                    callStack.addLast(node to (neighborPos + 1))
+                    val next = neighbors[neighborPos]
+                    if (!discoveryIndex.containsKey(next)) {
+                        discoveryIndex[next] = index
+                        lowLink[next] = index
+                        index += 1
+                        stack.addLast(next)
+                        onStack.add(next)
+                        callStack.addLast(next to 0)
+                    } else if (onStack.contains(next)) {
+                        lowLink[node] = minOf(lowLink[node]!!, discoveryIndex[next]!!)
+                    }
+                } else {
+                    callStack.removeLast()
+                    // 回溯到父节点：用本节点的 lowLink 收紧父节点的 lowLink。
+                    if (callStack.isNotEmpty()) {
+                        val (parent, _) = callStack.last()
+                        lowLink[parent] = minOf(lowLink[parent]!!, lowLink[node]!!)
+                    }
+                    if (lowLink[node] == discoveryIndex[node]) {
+                        // node 是一个 SCC 的根：弹出栈直到 node。
+                        val component = mutableSetOf<String>()
+                        var popped: String
+                        do {
+                            popped = stack.removeLast()
+                            onStack.remove(popped)
+                            component.add(popped)
+                        } while (popped != node)
+                        result.add(component)
+                    }
+                }
+            }
+        }
+        return result
     }
 
     /** 扫目录下 .kt，剥掉块注释与行注释，返回每文件的代码行列表（`import` 顶格才计，注释里的示例不误伤）。 */
@@ -394,6 +505,18 @@ class ArchitectureBoundaryTest {
             // data<->ops 已于阶段 3.2 断开：`LogEntry` 搬到 `model/`，data 不再反向 import ops。
             // engine ↔ engine：规则内核与内容处理互相够。
             "content<->rules",
+        )
+
+        /**
+         * 包间强连通分量（SCC，长度 ≥ 2）基线 —— 判据 6 的 2-环只能看见两节点互指，
+         * 看不见 `a→b→c→a` 这种三节点以上的长环；本基线把整条环收成一个 SCC。
+         *
+         * 实测六个包 `cache/content/data/ops/rules/source` 经 `data<->source`、`cache<->data`、
+         * `content<->rules` 等边织成一个 SCC。成员排序后以逗号拼串（与 [strongConnectComponents]
+         * 的规范化一致：`it.sorted().joinToString(",")`）。基线只允许单调缩小。
+         */
+        val PACKAGE_SCC_BASELINE = setOf(
+            "cache,content,data,ops,rules,source",
         )
 
         /**

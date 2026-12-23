@@ -550,6 +550,36 @@ class FixtureBrowser {
   }
 
   /**
+   * 按分栏布局读某一页的第一段，不依赖 track 当前滑到哪一帧。
+   * 用于在翻页动画进行中就捕获目标页锚点，随后立刻改窗口，稳定覆盖「动画未结束就重排」竞争。
+   */
+  async firstParagraphOnPaginatedPage(pageIndex) {
+    return this.page.evaluate(page => {
+      const body = document.querySelector('.reader-paginated-column-body')
+      const viewport = document.querySelector('.reader-paginated-viewport')
+      const track = document.querySelector('.reader-paginated-track')
+      if (!body || !viewport || !track) return null
+      const style = getComputedStyle(body)
+      const stride = Number.parseFloat(getComputedStyle(track).getPropertyValue('--reader-stride'))
+      if (!Number.isFinite(stride) || stride <= 0) return null
+      const bodyLeft = body.getBoundingClientRect().left
+        + (Number.parseFloat(style.borderLeftWidth) || 0)
+        + (Number.parseFloat(style.paddingLeft) || 0)
+      const targetColumn = page * (viewport.classList.contains('is-double-column') ? 2 : 1)
+      const rows = [...body.querySelectorAll('.reader-paragraph[data-paragraph-index]')].flatMap(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return [...range.getClientRects()]
+          .filter(rect => rect.width > 1 && rect.height > 0)
+          .filter(rect => Math.round((rect.left - bodyLeft) / stride) === targetColumn)
+          .map(rect => ({ index: Number(el.dataset.paragraphIndex), top: rect.top }))
+      })
+      rows.sort((a, b) => a.top - b.top)
+      return rows[0]?.index ?? null
+    }, pageIndex)
+  }
+
+  /**
    * 某个段号此刻是否还在视口里（与 firstVisibleParagraphIndex 同一套可见判定）。
    * 分页模式下只看落在当前这一页的那一份：rect.left 在视口内才算「用户看得见」。
    */
@@ -1291,6 +1321,14 @@ try {
       return { dispatched: true, paragraphs: document.querySelectorAll('.reader-paragraph').length }
     })
     const drawerOpen = async () => (await page.$('.reader-drawer.open')) !== null
+    const tocChrome = () => page.$eval('.reader-workspace', node => {
+      const backdrop = node.querySelector('.reader-drawer-backdrop')
+      return {
+        docked: node.classList.contains('is-toc-docked'),
+        overlay: node.classList.contains('is-toc-overlay'),
+        backdrop: backdrop ? getComputedStyle(backdrop).display : null,
+      }
+    })
 
     // 一：手上没选字 → 菜单只该有「章节目录」（上游长按菜单在没有选区时的退化形态）。
     await page.evaluate(() => window.getSelection()?.removeAllRanges())
@@ -1303,8 +1341,26 @@ try {
     await page.click('.context-menu [role="menuitem"]')
     await eventually(drawerOpen, '点「章节目录」应打开目录抽屉')
     assert.equal(await page.$('.context-menu'), null, '选完菜单项后菜单应收起')
+    const docked = await tocChrome()
+    assert.equal(docked.docked, true, `宽屏目录应停靠在正文左侧：${JSON.stringify(docked)}`)
+    assert.equal(docked.backdrop, 'none', '停靠目录不是覆盖层，不应压暗正文')
     await page.keyboard.press('Escape')
-    await eventually(async () => !(await drawerOpen()), 'Esc 应关掉目录抽屉')
+    await pause(100)
+    assert.ok(await drawerOpen(), '停靠目录不归 Esc 关闭')
+
+    // 同一入口在窄屏是覆盖式目录：有遮罩，Esc 也只关掉这一层覆盖面板。
+    await h.resizeTo(760, 844)
+    await eventually(async () => !(await drawerOpen()) && !(await tocChrome()).docked,
+      '缩到窄屏后应退出停靠目录')
+    await fireContextMenu()
+    await page.waitForSelector('.context-menu[role="menu"]', { visible: true })
+    await page.click('.context-menu [role="menuitem"]')
+    await eventually(async () => (await drawerOpen()) && (await tocChrome()).overlay,
+      '窄屏点「章节目录」应打开覆盖式目录')
+    const overlay = await tocChrome()
+    assert.notEqual(overlay.backdrop, 'none', `覆盖式目录应有遮罩：${JSON.stringify(overlay)}`)
+    await page.keyboard.press('Escape')
+    await eventually(async () => !(await drawerOpen()), 'Esc 应关掉覆盖式目录')
 
     // 二：手上选着字 → 先给选段动作（复制/引用/划线/笔记/段评），目录排最后。
     const picked = await page.evaluate(() => {
@@ -1408,13 +1464,39 @@ try {
         在单跑时够，连跑时会读到恢复中的中间位置（约 1.9k px），随后才落到段首。
         等 DOM 真正满足断言再读数；后面的 exact 日志仍单独校验，不能靠比例蒙混。
       */
-      await h.page.waitForFunction(({ chapter, index }) => {
-        const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
-        const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
-        if (!el) return false
-        const metrics = window.__readerProgressScrollMetrics()
-        return Math.abs(el.getBoundingClientRect().top - metrics.rootTop) <= 80 && metrics.top > 200
-      }, { timeout: TIMEOUT }, { chapter: row.body.chapterIndex, index })
+      try {
+        await h.page.waitForFunction(({ chapter, index }) => {
+          const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
+          const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
+          if (!el) return false
+          const metrics = window.__readerProgressScrollMetrics()
+          return Math.abs(el.getBoundingClientRect().top - metrics.rootTop) <= 80 && metrics.top > 200
+        }, { timeout: TIMEOUT }, { chapter: row.body.chapterIndex, index })
+      } catch (error) {
+        const debug = await h.page.evaluate(({ chapter, index }) => {
+          const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
+          const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
+          const metrics = window.__readerProgressScrollMetrics()
+          return {
+            chapter: document.querySelector('.reading-content')?.querySelector('[data-chapter-index]')?.getAttribute('data-chapter-index'),
+            index,
+            exists: !!el,
+            top: el ? Math.round(el.getBoundingClientRect().top - metrics.rootTop) : null,
+            scrollY: Math.round(metrics.top),
+            sections: document.querySelectorAll('.reading-content section[data-chapter-index]').length,
+            visible: section ? [...section.querySelectorAll('[data-paragraph-index]')].map(node => {
+              const rect = node.getBoundingClientRect()
+              return {
+                index: Number(node.getAttribute('data-paragraph-index')),
+                top: Math.round(rect.top - metrics.rootTop),
+                bottom: Math.round(rect.bottom - metrics.rootTop),
+              }
+            }).filter(row => row.bottom > 0 && row.top < metrics.viewport).slice(0, 3) : [],
+            firstText: section?.querySelector('[data-paragraph-index]')?.textContent?.slice(0, 20) ?? null,
+          }
+        }, { chapter: row.body.chapterIndex, index })
+        throw new Error(`${error.message}; ${mode} landed=${JSON.stringify(debug)}`)
+      }
       return h.page.evaluate(({ chapter, index }) => {
         const section = document.querySelector(`.reading-content section[data-chapter-index="${chapter}"]`)
         const el = section?.querySelector(`[data-paragraph-index="${index}"]`)
@@ -1423,6 +1505,7 @@ try {
         return {
           top: Math.round(el.getBoundingClientRect().top - metrics.rootTop),
           scrollY: Math.round(metrics.top),
+          contentVisibility: getComputedStyle(el).contentVisibility,
         }
       }, { chapter: row.body.chapterIndex, index })
     }
@@ -1432,6 +1515,7 @@ try {
       assert.ok(landed, `${mode} 后第 ${row.body.chapterIndex} 章第 ${index} 段应存在`)
       assert.ok(Math.abs(landed.top) <= 80, `${mode} 后应贴回第 ${index} 段段首（top=${landed.top}px）`)
       assert.ok(landed.scrollY > 200, `${mode} 后不允许停在章首附近`)
+      assert.equal(landed.contentVisibility, 'auto', `${mode} 后应恢复离屏段落优化`)
       const grade = lastRestore(h, row.body.chapterIndex)
       assert.ok(grade, `${mode} 后应有落点日志：${JSON.stringify(h.restoreLogs)}`)
       assert.equal(grade.grade, 'exact', `${mode} 后应是精确落点，不许靠比例蒙对：${JSON.stringify(grade)}`)
@@ -1620,7 +1704,11 @@ try {
     assert.equal(grade.grade, 'exact', `深段落点等级应为 exact：${JSON.stringify(grade)}`)
   })
 
-  await scenario('25 H4：用户滚动取消迟到的恢复校正', async h => {
+  /**
+   * H4 公共前置：滚到 0.34 存档并成功落库，挂起生产那一次 120ms 恢复校正，
+   * 重新打开阅读器并确认恢复到精确落点。返回输入前的位置与保存游标。
+   */
+  async function reopenWithHeldRestoreCorrection(h) {
     const count = h.saves.length
     const initialSnapshot = await h.scroll(0.34)
     const saved = (await h.savedAfter(count, initialSnapshot)).body
@@ -1636,14 +1724,23 @@ try {
       const state = await h.page.evaluate(() => window.__readerProgressCheck.restoreCorrectionState())
       return state.held ? state : null
     }, '精确恢复后的真实 120ms 校正已挂起')
+    const grade = lastRestore(h, chapter)
+    assert.equal(grade?.grade, 'exact', `恢复必须先到精确落点：${JSON.stringify(grade)}`)
+    return {
+      chapter,
+      saveCountBeforeInput: h.saves.length,
+      before: await h.page.evaluate(() => window.__readerProgressScrollMetrics().top),
+    }
+  }
 
-    const saveCountBeforeInput = h.saves.length
-    const before = await h.page.evaluate(() => window.__readerProgressScrollMetrics().top)
-    await h.page.keyboard.press('PageDown')
+  async function expectRestoreCorrectionCancelled(h, label) {
     await eventually(async () => {
       const state = await h.page.evaluate(() => window.__readerProgressCheck.restoreCorrectionState())
       return state.cancelled ? state : null
-    }, 'PageDown 键盘输入已取消恢复校正')
+    }, `${label} 输入已取消恢复校正`)
+  }
+
+  async function waitReaderScrollSettled(h) {
     await h.page.evaluate(() => new Promise(resolve => {
       const root = window.__readerProgressScrollMetrics().root || window
       let settled
@@ -1659,7 +1756,10 @@ try {
       reset()
       setTimeout(finish, 3000)
     }))
-    const snapshot = await h.page.evaluate(() => {
+  }
+
+  async function currentScrollSnapshot(h) {
+    return h.page.evaluate(() => {
       const section = document.querySelector('.reading-content .reader-flow-chapter')
       const metrics = window.__readerProgressScrollMetrics()
       const currentTop = metrics.top + section.getBoundingClientRect().top - metrics.rootTop
@@ -1670,11 +1770,114 @@ try {
           (metrics.top - currentTop) / (section.offsetHeight - metrics.viewport))),
       }
     })
+  }
+
+  /** 用户滚动结束后：位置按用户输入的方向保留，且最新位置真实保存成功。 */
+  async function expectUserScrollKeptAndSaved(h, context, direction) {
+    await waitReaderScrollSettled(h)
     const after = await h.page.evaluate(() => window.__readerProgressScrollMetrics().top)
-    assert.ok(after > before + 80, `用户滚动应保留（before=${before}, after=${after}）`)
-    const grade = lastRestore(h, chapter)
-    assert.equal(grade?.grade, 'exact', `恢复必须先到精确落点：${JSON.stringify(grade)}`)
-    await h.savedAfter(saveCountBeforeInput, snapshot)
+    if (direction === 'down') {
+      assert.ok(after > context.before + 80, `用户向下滚动应保留（before=${context.before}, after=${after}）`)
+    } else if (direction === 'up') {
+      assert.ok(after < context.before - 80, `用户向上滚动应保留（before=${context.before}, after=${after}）`)
+    }
+    const snapshot = await currentScrollSnapshot(h)
+    await h.savedAfter(context.saveCountBeforeInput, snapshot)
+    return after
+  }
+
+  /** 没有滚动意图的输入（点击/触摸）：校正已被取消、释放也不会触发，位置不被拽回。 */
+  async function expectCancelledCorrectionDoesNotMove(h, context) {
+    const released = await h.page.evaluate(() => window.__readerProgressCheck.releaseRestoreCorrection())
+    assert.equal(released, 'cancelled', '已取消的校正不得再被释放执行')
+    await pause(300)
+    const after = await h.page.evaluate(() => window.__readerProgressScrollMetrics().top)
+    assert.ok(Math.abs(after - context.before) <= 1,
+      `取消后位置不应被拽回（before=${context.before}, after=${after}）`)
+  }
+
+  await scenario('25 H4：PageDown 用户滚动取消迟到的恢复校正', async h => {
+    const context = await reopenWithHeldRestoreCorrection(h)
+    await h.page.keyboard.press('PageDown')
+    await expectRestoreCorrectionCancelled(h, 'PageDown')
+    await expectUserScrollKeptAndSaved(h, context, 'down')
+  })
+
+  await scenario('26 H4：空格键翻屏取消迟到的恢复校正', async h => {
+    const context = await reopenWithHeldRestoreCorrection(h)
+    await h.page.keyboard.press('Space')
+    await expectRestoreCorrectionCancelled(h, 'Space')
+    await expectUserScrollKeptAndSaved(h, context, 'down')
+  })
+
+  await scenario('27 H4：PageUp 反向翻屏取消迟到的恢复校正', async h => {
+    const context = await reopenWithHeldRestoreCorrection(h)
+    await h.page.keyboard.press('PageUp')
+    await expectRestoreCorrectionCancelled(h, 'PageUp')
+    await expectUserScrollKeptAndSaved(h, context, 'up')
+  })
+
+  await scenario('28 H4：滚轮取消迟到的恢复校正', async h => {
+    const context = await reopenWithHeldRestoreCorrection(h)
+    await h.page.mouse.move(640, 420)
+    await h.page.mouse.wheel({ deltaY: 600 })
+    await expectRestoreCorrectionCancelled(h, 'wheel')
+    await expectUserScrollKeptAndSaved(h, context, 'down')
+  })
+
+  await scenario('29 H4：指针按下取消迟到的恢复校正', async h => {
+    const context = await reopenWithHeldRestoreCorrection(h)
+    await h.page.mouse.click(640, 420)
+    await expectRestoreCorrectionCancelled(h, 'pointerdown')
+    await expectCancelledCorrectionDoesNotMove(h, context)
+  })
+
+  await scenario('30 H4：触摸取消迟到的恢复校正', async h => {
+    const context = await reopenWithHeldRestoreCorrection(h)
+    const client = await h.page.createCDPSession()
+    try {
+      await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 640, y: 420, radiusX: 2, radiusY: 2, force: 1, id: 1 }],
+      })
+      await expectRestoreCorrectionCancelled(h, 'touchstart')
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await client.detach().catch(() => {})
+    }
+    await expectCancelledCorrectionDoesNotMove(h, context)
+  })
+
+  /**
+   * AUD-10：分页的列高等于正文盒高度。窗口只改高度（不动宽度）时正文同样重排，
+   * 沿用旧页码会把读者甩到别的段落。判据与场景 14 宽度变化同口径：改前那一页首段仍在屏内。
+   * 连续翻三页后不等待采样定时器，趁 track 仍在滑动就改高度：这是实际可发生的竞争窗口。
+   */
+  await scenario('31 分页：改窗口高度后原首段不许丢', async h => {
+    for (let i = 0; i < 3; i += 1) await h.turnPage()
+    const before = await h.firstParagraphOnPaginatedPage(await h.pageNumber() - 1)
+    assert.notEqual(before, null, '分页模式应能找到视口内首段')
+    await h.resizeTo(1100, 620)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '改窗口高度后仍应能找到视口内首段')
+    const kept = await h.paragraphVisible(before)
+    console.log(`  · 分页改高度首段 ${before} -> ${after}（原首段${kept ? '仍在屏内' : '已丢失'}）`)
+    assert.ok(kept, `改窗口高度后原首段 ${before} 不在屏内（现在首段是 ${after}）`)
+  }, { mode: 'paginate' })
+
+  /** 滚动模式只改高度不重排正文：不重锚是既定行为，屏首段不应跳章。 */
+  await scenario('32 滚动：改窗口高度后屏首段不许跳', async h => {
+    await h.scroll(0.45)
+    await h.quiet()
+    const before = await h.firstVisibleParagraphIndex()
+    assert.notEqual(before, null, '滚动模式应能找到视口内首段')
+    await h.resizeTo(1100, 620)
+    const after = await h.firstVisibleParagraphIndex()
+    assert.notEqual(after, null, '改窗口高度后仍应能找到视口内首段')
+    const drift = Math.abs(after - before)
+    console.log(`  · 滚动改窗口高度首段漂移 ${drift} 段（${before} -> ${after}）`)
+    assert.ok(drift <= 1, `改窗口高度后屏首段漂了 ${drift} 段（${before} -> ${after}）`)
   })
 
 } catch (error) {

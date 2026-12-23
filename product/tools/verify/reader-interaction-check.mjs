@@ -31,8 +31,10 @@ const syntheticBook = () => {
     const paragraphs = Array.from({ length: 14 }, (_, part) =>
       `探针正文 ${String.fromCharCode(0x4e00 + index * 20 + part)}。${'这一句写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`).join('\n\n')
     // 第一章带一张站内配图（dist 里已有的 favicon），给灯箱判据用。
-    const cover = index === 0 ? '![探针图](/reader-probe.svg)\n\n' : ''
-    return `探针卷${index + 1}\n\n${cover}${paragraphs}`
+    // 配图放在首段正文之后：开头留给点击分区/键盘翻页门禁，避免第 2 页恰好是一张
+    // 会优先打开灯箱的图片，把「图片不翻页」误判成点击分区失效。
+    const cover = index === 0 ? '\n\n![探针图](/reader-probe.svg)' : ''
+    return `探针卷${index + 1}\n\n${paragraphs}${cover}`
   }).join('\n\n')
   return `${BOOK_NAME}\n作者：门禁探针\n\n${chapters}\n`
 }
@@ -156,6 +158,22 @@ try {
       footer,
     }
   })
+
+  const tocIsOpen = () => page.evaluate(() => document.querySelector('.reader-drawer-left')?.classList.contains('open') ?? false)
+  const waitToc = open => page.waitForFunction(expected => {
+    const actual = document.querySelector('.reader-drawer-left')?.classList.contains('open') ?? false
+    return actual === expected
+  }, { timeout: 10000 }, open)
+  const openToc = async () => {
+    if (await tocIsOpen()) return
+    await page.keyboard.press('d')
+    await waitToc(true)
+  }
+  const closeToc = async () => {
+    if (!(await tocIsOpen())) return
+    await page.keyboard.press('d')
+    await waitToc(false)
+  }
 
   const start = await snapshot()
   const contentRequestsAtOpen = contentRequests.length
@@ -450,8 +468,17 @@ try {
 
   // ③.5 灯箱：点正文配图 → 预览打开 → 滚轮放大 → 双击复位 → 关闭。
   // 配图来自第一章的 `![探针图](/reader-probe.svg)`（站内绝对路径，渲染成 <img> 而不是文字）。
-  await page.evaluate(() => document.querySelector('.reader-paginated-column-body')?.scrollTo({ top: 0 }))
-  await new Promise(resolve => setTimeout(resolve, 400))
+  // 配图不在首屏。按真实键盘逐页向后，直到它进入当前页；跨章由 goNextPage 自己处理。
+  const imageInViewport = () => page.evaluate(() => {
+    const image = document.querySelector('.reader-paragraph-image img')?.getBoundingClientRect()
+    const viewport = document.querySelector('.reader-paginated-viewport')?.getBoundingClientRect()
+    return !!image && !!viewport && image.right > viewport.left && image.left < viewport.right
+  })
+  for (let step = 0; step < 80 && !(await imageInViewport()); step += 1) {
+    await page.keyboard.press('ArrowRight')
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  if (!(await imageInViewport())) throw new Error('逐页向后 80 次仍未找到正文配图')
   const imageBox = await page.$('.reader-paragraph-image img')
   if (imageBox) await imageBox.click()
   else await page.evaluate(() => document.querySelector('.reader-paragraph-image img')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
@@ -589,13 +616,18 @@ try {
   await openProbeBook(first.name)
   await page.waitForFunction(() => document.querySelectorAll('.reader-paragraph').length > 0, { timeout: 60000 })
   await new Promise(resolve => setTimeout(resolve, 1500))
-  const scrollStart = await page.evaluate(() => ({ y: window.scrollY, title: document.querySelector('.md3-topbar-title')?.textContent?.trim() ?? '' }))
+  // v5 的窗口本身不滚，正文在 .reader-main 里独立滚动。
+  const scrollState = () => page.evaluate(() => ({
+    y: document.querySelector('.reader-main')?.scrollTop ?? window.scrollY,
+    title: document.querySelector('.md3-topbar-title')?.textContent?.trim() ?? '',
+  }))
+  const scrollStart = await scrollState()
   await new Promise(resolve => setTimeout(resolve, 3500))
-  const scrollAfter = await page.evaluate(() => ({ y: window.scrollY, title: document.querySelector('.md3-topbar-title')?.textContent?.trim() ?? '' }))
-  // 滚动到底后自动翻页会切下一章并把 scrollY 归零，所以「自己往前走」既可能是 y 变大，也可能是章节变了。
+  const scrollAfter = await scrollState()
+  // 滚动到底后自动翻页会切下一章并把 scrollTop 归零，所以「自己往前走」既可能是 y 变大，也可能是章节变了。
   check('自动翻页：滚动模式 1 秒间隔下也会自己往下走（同一套 autoTurn 定时器）',
     scrollAfter.y > scrollStart.y || (scrollAfter.title !== scrollStart.title && scrollAfter.title !== ''),
-    `scrollY ${scrollStart.y} → ${scrollAfter.y}，标题「${scrollStart.title}」→「${scrollAfter.title}」`)
+    `scrollTop ${scrollStart.y} → ${scrollAfter.y}，标题「${scrollStart.title}」→「${scrollAfter.title}」`)
   // 收尾：恢复分页模式、关自动翻页，并回到阅读器，后面的判据都按分页模式写。
   await page.evaluate(key => {
     const raw = localStorage.getItem(key)
@@ -612,29 +644,31 @@ try {
   await page.waitForSelector('.reader-paginated-column-body', { timeout: 60000 })
   await new Promise(resolve => setTimeout(resolve, 1200))
 
-  // ⑤ 目录抽屉：D 打开 → 条目可见 → 点第二章 → 抽屉关闭且正文换成另一章。
+  // ⑤ 目录抽屉：v5 宽屏默认停靠；D 收起再打开 → 条目可见 → 点第二章 → 停靠目录保持打开且正文换成另一章。
   // 这条盯的是 `ReaderCatalog`/`VirtualChapterList` 的接线，以及 `changeChapter` 的卷头跳过规则。
   const beforeToc = await snapshot()
+  check('目录：v5 宽屏首屏默认停靠展开', await tocIsOpen())
   await page.keyboard.press('d')
-  await page.waitForSelector('.reader-drawer-left.open', { timeout: 10000 })
+  await waitToc(false)
+  await page.keyboard.press('d')
+  await waitToc(true)
   const tocCount = await page.evaluate(() => document.querySelectorAll('.reader-chapter-item').length)
   check('目录抽屉：按 D 打开后至少列出 2 章', tocCount >= 2, `${tocCount} 条`)
   await page.evaluate(() => document.querySelectorAll('.reader-chapter-item')[1]?.click())
-  await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 15000 })
   await page.waitForFunction(() => document.querySelectorAll('.reader-paragraph').length > 0, { timeout: 20000 })
   await new Promise(resolve => setTimeout(resolve, 1500))
   const afterToc = await snapshot()
-  check('目录跳章：点第二章后抽屉关闭且正文换章',
-    afterToc.first !== '' && afterToc.first !== beforeToc.first,
-    `${beforeToc.first} → ${afterToc.first}`)
+  const dockedAfterSelect = await page.evaluate(() => document.querySelector('.reader-workspace')?.classList.contains('is-toc-docked') ?? false)
+  check('目录跳章：点第二章后停靠目录保持打开且正文换章',
+    afterToc.first !== '' && afterToc.first !== beforeToc.first && await tocIsOpen() === dockedAfterSelect,
+    `${beforeToc.first} → ${afterToc.first}；目录 ${await tocIsOpen()}`)
   // ⑤b 离线演练：把浏览器标成断网，再跳回第 1 章（正文已在 IndexedDB 里）。
   // 期望走 `preferOfflineFirst` 直接读本地 —— 正文照常出现，且不再向服务端要正文。
   const requestsBeforeOffline = contentRequests.length
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
   })
-  await page.keyboard.press('d')
-  await page.waitForSelector('.reader-chapter-item', { timeout: 10000 })
+  await openToc()
   await page.evaluate(() => document.querySelectorAll('.reader-chapter-item')[0]?.click())
   await page.waitForFunction(() => document.querySelectorAll('.reader-paragraph').length > 0, { timeout: 20000 }).catch(() => null)
   await new Promise(resolve => setTimeout(resolve, 2000))
@@ -663,7 +697,7 @@ try {
   }, longFirst.name)
   await page.waitForSelector('.reader-paginated-column-body', { timeout: 60000 })
   await new Promise(resolve => setTimeout(resolve, 2000))
-  await page.keyboard.press('d')
+  await openToc()
   await page.waitForSelector('.reader-chapters .reader-chapter-item', { timeout: 15000 })
   const virtual = await page.evaluate(() => {
     const nav = document.querySelector('.reader-chapters')
@@ -713,9 +747,10 @@ try {
   const tocStillOpen = await page.evaluate(() => document.querySelector('.reader-drawer-left')?.classList.contains('open') ?? false)
   if (tocStillOpen) {
     await page.keyboard.press('d')
-    await new Promise(resolve => setTimeout(resolve, 300))
+    await waitToc(false)
   }
   await page.keyboard.press('d')
+  await waitToc(true)
   await new Promise(resolve => setTimeout(resolve, 900))
   const centered = await page.evaluate(() => {
     const nav = document.querySelector('.reader-chapters')
@@ -842,8 +877,13 @@ try {
       .map(node => node.textContent?.trim() ?? ''),
     stored: localStorage.getItem('legado.reader.bookSearchScope'),
   }))
+  // 同一章多处命中时行标签带「· 第 k 处」后缀，不能拿整串标签去重来数章节。
+  const chapterScopeRows = chapterScope.labels
+    .map(label => /^第 (\d+) 章/.exec(label))
+    .map(match => (match ? Number(match[1]) - 1 : NaN))
   check('书内搜索：当前章范围只显示当前章命中',
-    chapterScopeSelected && currentChapterRowsOnly && new Set(chapterScope.labels).size === 1 &&
+    chapterScopeSelected && currentChapterRowsOnly && chapterScopeRows.length > 0 &&
+      chapterScopeRows.every(index => index === currentChapterIndex) &&
       Number.isInteger(currentChapterIndex) && chapterScope.count > 0 && chapterScope.count < hitCount,
     `当前第 ${Number(currentChapterIndex) + 1} 章 ${chapterScope.count} 处，全书 ${hitCount} 处`)
   check('书内搜索：范围选择写入本地记忆', chapterScope.stored === 'chapter', `stored=${chapterScope.stored}`)
@@ -955,15 +995,15 @@ try {
   await page.waitForSelector('.context-menu', { timeout: 10000 })
   const blankLabels = await page.evaluate(() => [...document.querySelectorAll('.context-menu button')].map(b => (b.textContent ?? '').trim()))
   check('右键菜单：没选区只剩章节目录', blankLabels.length === 1 && blankLabels[0] === '章节目录', `菜单项「${blankLabels.join('、')}」`)
-  // 菜单项点了要真生效：章节目录打开目录抽屉，Esc 收回去。
+  // 菜单项点了要真生效：先收起停靠目录，再用菜单把它打开。
+  await closeToc()
   await page.evaluate(() => document.querySelector('.context-menu button')?.click())
   await page.waitForSelector('.reader-drawer-left.open', { timeout: 10000 })
   const drawerChapterCount = await page.evaluate(() => document.querySelectorAll('.reader-drawer-left.open .reader-chapter-item').length)
   check('右键菜单：点「章节目录」真的打开目录抽屉', drawerChapterCount > 0, `抽屉里 ${drawerChapterCount} 条章节`)
-  await page.keyboard.press('Escape')
-  await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 10000 }).catch(() => null)
+  await closeToc()
 
-  // ⑫ 抽屉盖着正文时，选中文字不弹划词快捷条；关掉抽屉再选就弹。
+  // ⑫ 停靠目录不是覆盖层：选中文字照常弹快捷条；覆盖式设置抽屉才应屏蔽。
   const selectProbeText = () => page.evaluate(() => {
     const paragraph = [...document.querySelectorAll('.reader-paragraph')].find(el => (el.textContent ?? '').trim().length > 24)
     const node = paragraph && [...paragraph.childNodes].find(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 12)
@@ -977,16 +1017,30 @@ try {
     paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     return (node.textContent ?? '').slice(0, 10)
   })
-  // 用目录抽屉（按 D）验互斥：它比设置抽屉稳定，且和「选正文」同属正文区。
-  await page.keyboard.press('d')
-  await page.waitForSelector('.reader-drawer-left.open', { timeout: 10000 })
+  await openToc()
+  const selectedWithDockedToc = await selectProbeText()
+  await new Promise(resolve => setTimeout(resolve, 500))
+  const menuWithDockedToc = await page.evaluate(() => !!document.querySelector('.reader-marking-menu'))
+  check('停靠目录展开时选中文字照常弹划词快捷条',
+    selectedWithDockedToc !== '' && menuWithDockedToc, `选中「${selectedWithDockedToc}」，有菜单 ${menuWithDockedToc}`)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('.reader-marking-menu'), { timeout: 5000 }).catch(() => null)
+  await clickSettings()
+  // MD3/v5 的设置是弹层（ReaderSheet），旧界面才是右侧抽屉；两种外形都要认。
+  await page.waitForFunction(() => Boolean(
+    document.querySelector('.reader-drawer[aria-label="阅读设置"].open') ||
+      document.querySelector('.dialog-shell[aria-label="阅读设置"]'),
+  ), { timeout: 8000 })
   const selectedBehindDrawer = await selectProbeText()
   await new Promise(resolve => setTimeout(resolve, 500))
   const menuBehindDrawer = await page.evaluate(() => !!document.querySelector('.reader-marking-menu'))
-  check('抽屉盖着正文时选中文字不弹划词快捷条',
+  check('覆盖式设置抽屉打开时选中文字不弹划词快捷条',
     selectedBehindDrawer !== '' && !menuBehindDrawer, `选中「${selectedBehindDrawer}」，有菜单 ${menuBehindDrawer}`)
   await page.keyboard.press('Escape')
-  await page.waitForFunction(() => !document.querySelector('.reader-drawer-left.open'), { timeout: 10000 })
+  await page.waitForFunction(() => !(
+    document.querySelector('.reader-drawer[aria-label="阅读设置"].open') ||
+      document.querySelector('.dialog-shell[aria-label="阅读设置"]')
+  ), { timeout: 10000 })
   await new Promise(resolve => setTimeout(resolve, 300))
   const selectedFree = await selectProbeText()
   await page.waitForSelector('.reader-marking-menu', { timeout: 10000 })

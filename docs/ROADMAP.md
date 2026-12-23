@@ -208,10 +208,11 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 > 这六个仓库是借鉴仓 HapeLee/legado-with-MD3 的 README 致谢清单；本节往源头再挖一层。
 > **硬约束**：legadoQ 是 Web 栈（React/Vite + Kotlin/Ktor），非 Android/Compose——
 > 移植的是**算法思想与 UX 范式**，不是 Compose/View 代码。研究经隔离子代理核实源码级细节。
+> **本表是借鉴映射，不是官方兼容清单**：官方兼容只以 `LegadoTeam/legado` 为准（固定提交见 `product/docs/compatibility.md` §1.1）；Sigma/MD3 等分支能力按独立扩展评估。
 
 | 仓库 | 提供什么 | Web 可移植性 / 落点 | 优先级·状态 |
 |------|----------|---------------------|-------------|
-| **gedoor/legado** | 书源鼻祖：规则方言（@css:/@json:/@XPath:/@js:、&&\|\|%%、@put/@get、{{}}、##净化）、UrlOption、java.* 桥、nextTocUrl/nextContentUrl 翻页、ruleReview 段评、loginCheckJs/coverDecodeJs/jsLib；翻页/缓存/换源/简繁 UX | 服务端兼容基线；C-01/C-02 已交付，C-03 详情只读 API 与阅读器段评浮层均已交付。⚠️原仓因侵权案已清空仅存公告，取证用 gitee 镜像与教程 | 持续对齐基线；具体缺口以兼容台账为准 |
+| **LegadoTeam/legado**（来源署名 `gedoor/legado`） | 书源鼻祖：规则方言（@css:/@json:/@XPath:/@js:、&&\|\|%%、@put/@get、{{}}、##净化）、UrlOption、java.* 桥、nextTocUrl/nextContentUrl 翻页、ruleReview 段评、loginCheckJs/coverDecodeJs/jsLib；翻页/缓存/换源/简繁 UX | 唯一 Android 语义基线（固定 `330e606`）；C-01/C-02 已交付，C-03 详情只读 API 与阅读器段评浮层均已交付。⚠️原仓 `gedoor/legado` 因侵权案已清空仅存公告，仅保留来源署名 | 持续对齐基线；具体缺口以兼容台账为准 |
 | **Luoyacheng/legado-E**（阅读Sigma） | ⚠️**兼容增量**：`[newpage]` 正文分页、副文规则、`@webjs:`、eventListener+customButton、`java.refreshBookInfo/refreshBookToc/refreshContent/reLoginView/showBrowser`(半屏段评)`/showPhoto`、`chapter.update()`、`cache.get(onlyDisk)`、并发 skipRateLimit、登录检查规则、简介 HTML/MD/button、图片 click 键 | 书源会用、服务端不支持即报错。需逐项核实我们 JsSandbox 已支持哪些，再定缺口 | **兼容 backlog 待评估**（C-05+ 候选，先评估再决定是否插队 S0） |
 | **komikku-app/komikku** | 漫画阅读器 UX：隐藏分类、批量收藏/多条目合并/范围选择迁移、**封面自动取色主题**、宽幅封面、更新错误屏+条目迁移、智能更新预览、更新分组、保存搜索芯片、源推荐 Feed；阅读器 tap zones（L形/电纸书/边缘）、webtoon 长条、宽页分割、双击缩放、跳过已读 | Compose 控件不可移植，取 UX 范式。tap zones 我们已有（`reader/interaction/tapZones`） | L2/L3 UX backlog |
 | **FoedusProgramme/Gramophone** | 封面取色：确证**非 Palette API**，而是 Material `DynamicColorsOptions.setContentBasedSource(封面bitmap)` + `ColorUtils` HSL 派生背景/抬升/弱对比色，播放页 300ms 换色 | Web 等价：Canvas `getImageData` 量化选种子 + CSS transition。落点：阅读器/书详封面动态主题 | 封面主题链·组件①（S2 候选） |

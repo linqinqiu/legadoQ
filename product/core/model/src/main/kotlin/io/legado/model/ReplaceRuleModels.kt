@@ -107,7 +107,8 @@ data class SourceHealthCheckItem(
     val statusCode: Int = 0,
     /**
      * valid · slow · empty · blocked · needs_login · needs_webview · unreachable · tls · broken · invalid ·
-     * explore_only · no_search · uncheckable · partial（能搜到书，但深度体检有一环取不到）
+     * explore_only · no_search · uncheckable · partial（能搜到书，但深度体检有一环取不到）·
+     * rate_limited（429 或本地 concurrentRate 等待超预算：是节奏问题，不是源死了）
      */
     val statusCategory: String,
     val error: String? = null,

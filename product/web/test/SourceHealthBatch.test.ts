@@ -70,6 +70,14 @@ test('HEALTH_LABELS - 无法校验有独立中文标签', () => {
   assert.equal(HEALTH_LABELS.uncheckable, '无法校验')
 })
 
+test('HEALTH_LABELS - 限流有独立中文标签，且进待确认档不判死', () => {
+  assert.equal(HEALTH_LABELS.rate_limited, '被限流')
+  // 限流是节奏问题，不是源死了：matchesHealthTab 要能把它归进 pending，绝不能进 dead。
+  assert.equal(matchesHealthTab('rate_limited', 'pending'), true)
+  assert.equal(matchesHealthTab('rate_limited', 'dead'), false)
+  assert.equal(matchesHealthTab('rate_limited', 'all'), true)
+})
+
 test('matchesHealthTab - 无法校验独立筛选，不混进待确认或失效', () => {
   assert.equal(matchesHealthTab('uncheckable', 'uncheckable'), true)
   assert.equal(matchesHealthTab('uncheckable', 'all'), true)

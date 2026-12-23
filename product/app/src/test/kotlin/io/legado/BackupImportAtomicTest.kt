@@ -8,6 +8,7 @@ import io.legado.data.getCookieForUrl
 import io.legado.data.getProgress
 import io.legado.data.listBookGroups
 import io.legado.data.listBookshelf
+import io.legado.data.listNotes
 import io.legado.data.listReplaceRules
 import io.legado.data.listRssSources
 import io.legado.data.listSources
@@ -22,14 +23,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 备份导入原子性（P0-1 2b）：六步落库是一整笔事务，任何一步失败都不许留下半套数据。
+ * 备份导入原子性（P0-1 2b）：各步落库是一整笔事务，任何一步失败都不许留下半套数据。
  *
  * 以前六步各自提交，中途失败会停在「书源进去了、书架没进去」这种状态；
  * 个性化条目（[BackupStore]）还在 commit 之前就写了磁盘，库回滚了文件却留着。
  */
 class BackupImportAtomicTest {
 
-    private val steps = listOf("sources", "rules", "groups", "library", "rss", "subscriptions", "cookies")
+    private val steps = listOf("sources", "rules", "groups", "library", "bookmarks", "rss", "subscriptions", "cookies")
 
     @Test
     fun `显式策略导入在后续阶段失败同样全部回滚`() {
@@ -49,12 +50,13 @@ class BackupImportAtomicTest {
             assertTrue(database.listReplaceRules().isEmpty()); assertTrue(database.listRssSources(null).isEmpty())
             assertTrue(database.listSubscriptions().isEmpty()); assertEquals(before, database.listBookGroups())
             assertNull(database.getProgress("https://atomic.example", "https://atomic.example/book/1"))
+            assertTrue(database.listNotes("https://atomic.example", "https://atomic.example/book/1").isEmpty())
             assertNull(database.getCookieForUrl("https://cookie.example/")); assertTrue(store.list().isEmpty())
         } finally { database.close(); directory.toFile().deleteRecursively() }
     }
 
     @Test
-    fun `六步里任何一步失败 六个域都不落库`() {
+    fun `任一步失败 各域都不落库`() {
         steps.forEach { failing ->
             val directory = Files.createTempDirectory("legado-backup-atomic-$failing")
             val database = Database(directory.resolve("legado.sqlite").toString())
@@ -77,6 +79,7 @@ class BackupImportAtomicTest {
                 assertEquals("$failing 失败后书架不许留下", 0, database.listBookshelf().size)
                 assertEquals("$failing 失败后 RSS 不许留下", 0, database.listRssSources(null).size)
                 assertEquals("$failing 失败后书源订阅不许留下", 0, database.listSubscriptions().size)
+                assertEquals("$failing 失败后书签不许留下", 0, database.listNotes("https://atomic.example", "https://atomic.example/book/1").size)
                 assertNull("$failing 失败后凭据不许留下", database.getCookieForUrl("https://cookie.example/"))
                 assertTrue(
                     "$failing 失败后个性化条目文件不许落盘：${store.list().map { it.name }}",
@@ -90,7 +93,7 @@ class BackupImportAtomicTest {
     }
 
     @Test
-    fun `导入成功后六域齐备 个性化条目在提交之后才落盘`() {
+    fun `导入成功后各域齐备 个性化条目在提交之后才落盘`() {
         val directory = Files.createTempDirectory("legado-backup-atomic-ok")
         val database = Database(directory.resolve("legado.sqlite").toString())
         val store = BackupStore(directory.resolve("kept"))
@@ -106,10 +109,16 @@ class BackupImportAtomicTest {
             assertEquals(1, summary.books)
             assertEquals(1, summary.rssSources)
             assertEquals(1, summary.cookies)
+            assertEquals(1, summary.bookmarks)
+            assertEquals(1, summary.bookmarksStale)
             assertEquals(1, database.listSources(null).size)
             assertEquals(1, database.listReplaceRules().size)
             assertEquals(1, database.listBookshelf().size)
             assertEquals(1, database.listRssSources(null).size)
+            val notes = database.listNotes("https://atomic.example", "https://atomic.example/book/1")
+            assertEquals(1, notes.size)
+            assertTrue(notes.single().bookmark)
+            assertTrue(notes.single().stale)
             assertTrue(database.getCookieForUrl("https://cookie.example/")!!.contains("sid=1"))
             assertTrue("提交成功后才该有文件", store.list().any { it.name.equals("readRecord.json", true) })
         } finally {
@@ -139,6 +148,7 @@ class BackupImportAtomicTest {
             assertEquals(1, second.getValue("books"))
             assertEquals(1, second.getValue("rss"))
             assertEquals(1, second.getValue("subscriptions"))
+            assertEquals(1, second.getValue("bookmarks"))
         } finally {
             database.close()
             directory.toFile().deleteRecursively()
@@ -182,6 +192,7 @@ class BackupImportAtomicTest {
         "books" to database.listBookshelf().size,
         "rss" to database.listRssSources(null).size,
         "subscriptions" to database.listSubscriptions().size,
+        "bookmarks" to database.listNotes("https://atomic.example", "https://atomic.example/book/1").size,
     )
 
     private fun sections(): Map<String, String> = mapOf(
@@ -194,6 +205,8 @@ class BackupImportAtomicTest {
         "rssSources.json" to """[{"sourceUrl":"https://rss-a.example/","sourceName":"甲订阅","enabled":true}]""",
         "sourceSub.json" to """[{"name":"书源订阅","url":"https://sub-a.example/list","type":0,"autoUpdate":true}]""",
         "cookies.json" to BackupAes.encryptBase64("""[{"url":"cookie.example","cookie":"sid=1"}]""", PASSWORD),
+        "bookmark.json" to
+            """[{"time":1782343455600,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":10,"chapterName":"第四章","bookText":"书签指向的段落","content":"书签说明"}]""",
         "readRecord.json" to """[{"bookName":"书一","readTime":100}]""",
     )
 

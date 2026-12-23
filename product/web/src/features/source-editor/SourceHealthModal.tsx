@@ -16,12 +16,12 @@ interface SourceHealthModalProps {
 
 /**
  * 体检结论分档。只有「确认可用性有问题」的四类允许被一键停用/删除；
- * empty / blocked / needs_login / needs_webview 是「我们这边差能力或差登录」，uncheckable 是「源地址不是 HTTP」，
+ * empty / blocked / needs_login / needs_webview / rate_limited 是「我们这边差能力、差登录或节奏太勤」，uncheckable 是「源地址不是 HTTP」，
  * 把它们一起关掉就是上一轮把整库 4,874 个源停成 2 个的那种事故。
  */
 export const HEALTH_LABELS: Record<string, string> = {
   valid: '正常', slow: '迟缓', empty: '零结果', blocked: '访问受限', needs_login: '需登录',
-  needs_webview: '需渲染JS', unreachable: '连不上', tls: '证书问题', broken: '规则失效', invalid: '结构错误',
+  needs_webview: '需渲染JS', rate_limited: '被限流', unreachable: '连不上', tls: '证书问题', broken: '规则失效', invalid: '结构错误',
   // no_search / explore_only 一个请求都没发；uncheckable 的搜索已实跑，只是源地址不是 HTTP。
   explore_only: '仅发现', no_search: '未配搜索', uncheckable: '无法校验',
   partial: '深度失败',
@@ -29,7 +29,9 @@ export const HEALTH_LABELS: Record<string, string> = {
 const DEAD_STATES = ['unreachable', 'tls', 'broken', 'invalid']
 // `partial` = 搜索成功但深度体检某一环失败（详情/目录/首章）。它已证实"这条源读不了"，
 // 但仍不肯直接判成"死源"：失败可能是鉴权/一次性抖动，扔进待确认让用户自己看，比自动停用安全。
-const PENDING_STATES = ['empty', 'blocked', 'needs_login', 'needs_webview', 'partial']
+// rate_limited = 上游 429 或本地 concurrentRate 等待超预算：是节奏问题，站点和规则都没坏，
+// 和 blocked 一样进「待确认」，不许被一键停用圈走（审计结论：限流不能当死源）。
+const PENDING_STATES = ['empty', 'blocked', 'needs_login', 'needs_webview', 'rate_limited', 'partial']
 const UNCONFIGURED_STATES = ['explore_only', 'no_search']
 const UNCHECKABLE_STATES = ['uncheckable']
 const isDead = (state: string) => DEAD_STATES.includes(state)

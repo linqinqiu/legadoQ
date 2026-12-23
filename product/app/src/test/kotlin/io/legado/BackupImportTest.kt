@@ -19,6 +19,8 @@ import io.legado.backup.BackupAes
 import io.legado.backup.BackupImporter
 import io.legado.backup.BackupStore
 import io.legado.data.Database
+import io.legado.data.addReadingLog
+import io.legado.data.cacheBookContent
 import io.legado.data.cookieBucketMentions
 import io.legado.data.createBookGroup
 import io.legado.data.deleteRssSource
@@ -28,15 +30,21 @@ import io.legado.data.importSources
 import io.legado.data.listBookGroups
 import io.legado.data.listBookshelf
 import io.legado.data.listCookieBuckets
+import io.legado.data.listNotes
+import io.legado.data.listReadingLog
 import io.legado.data.listReplaceRules
 import io.legado.data.listRssSources
 import io.legado.data.listSources
 import io.legado.data.listSubscriptions
 import io.legado.data.reorderSources
 import io.legado.data.rssSourceIsEnabled
+import io.legado.data.saveTocCache
 import io.legado.data.saveProgress
 import io.legado.data.setCookieForUrl
 import io.legado.data.setRssSourceEnabled
+import io.legado.model.Chapter
+import io.legado.model.ChapterContent
+import io.legado.model.ReadingLogRequest
 import io.legado.model.ReadingProgress
 
 /** 备份包导入：只认备份内的固定文件名，且不因缺失条目而失败。 */
@@ -254,6 +262,296 @@ class BackupImportTest {
             assertEquals(2, bookmarks.size)
             assertEquals("甲书", bookmarks[0].jsonObject["bookName"]?.jsonPrimitive?.content)
             assertEquals("乙书", bookmarks[1].jsonObject["bookName"]?.jsonPrimitive?.content)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `官方 bookmark json 预览列出书签节 原包留档且唯一匹配后重锚写入书签`() {
+        val directory = Files.createTempDirectory("legado-backup-official-bookmark")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            importBookmarkSeedShelf(
+                database, directory,
+                """[{"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600}]""",
+            )
+            database.saveTocCache(
+                BOOKMARK_SOURCE,
+                BOOKMARK_URL,
+                listOf(
+                    Chapter(index = 2, title = "第三章", url = "https://atomic.example/book/1/c2"),
+                    Chapter(index = 3, title = "第四章", url = "https://atomic.example/book/1/c3"),
+                ),
+            )
+            database.cacheBookContent(
+                BOOKMARK_SOURCE,
+                BOOKMARK_URL,
+                "https://atomic.example/book/1/c3",
+                ChapterContent(title = "第四章", content = "开头段落。\n这是书签指向的段落，包含正文。\n结尾。"),
+                chapterIndex = 3,
+            )
+
+            val archive = directory.resolve("bookmark-only.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookmark.json" to
+                        """[{"time":1782343455600,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":999,"chapterName":"第四章","bookText":"这是书签指向的段落","content":"书签说明"}]""",
+                ),
+            )
+            val importer = BackupImporter(database, keep)
+            val preview = importer.preview(archive)
+            assertEquals(1, preview.sections.single { it.id == "bookmarks" }.items)
+
+            val summary = importer.import(archive)
+
+            assertEquals(1, summary.bookmarks)
+            assertEquals(0, summary.bookmarksStale)
+            assertTrue(summary.keptSections.any { it.name.equals("bookmark.json", ignoreCase = true) })
+            assertNotNull(keep.read("bookmark.json"), "书签原包必须继续留档")
+            val note = database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).single()
+            assertTrue(note.bookmark)
+            assertEquals("书签说明", note.note)
+            assertEquals("这是书签指向的段落，包含正文。", note.excerpt)
+            assertEquals("https://atomic.example/book/1/c3", note.chapterUrl)
+            assertEquals(3, note.chapterIndex)
+            assertEquals("必须重锚到段落起点，不能照抄上游 chapterPos=999", 6, note.startOffset)
+            assertEquals(6, note.endOffset)
+            assertEquals(1782343455600L, note.createdAt)
+            assertFalse(note.stale)
+            assertNull(note.paragraphAnchor)
+            assertNull(note.positionChecksum)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `裸 JSON 书签的根数组与包装键都能有限映射`() {
+        val bookmark =
+            """{"time":1782343455600,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":999,"chapterName":"第四章","bookText":"这是书签指向的段落","content":"书签说明"}"""
+        val shapes = listOf(
+            "root-array" to """[$bookmark]""",
+            "bookmark-wrapper" to """{"bookmark":[$bookmark]}""",
+            "bookmarks-wrapper" to """{"bookmarks":[$bookmark]}""",
+        )
+        shapes.forEach { (label, body) ->
+            val directory = Files.createTempDirectory("legado-backup-bookmark-json-$label")
+            val database = Database(directory.resolve("legado.sqlite").toString())
+            val keep = BackupStore(directory.resolve("kept"))
+            try {
+                database.initialize()
+                importBookmarkSeedShelf(
+                    database, directory,
+                    """[{"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600}]""",
+                )
+                val backup = directory.resolve("bookmark.json")
+                Files.writeString(backup, body)
+
+                val summary = BackupImporter(database, keep).import(backup)
+
+                assertEquals("$label 应识别为可映射书签", 1, summary.bookmarks)
+                assertEquals("$label 的书签应写入笔记表", 1, database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).size)
+                assertNotNull(keep.read("bookmark.json"), "$label 原包仍要留档")
+            } finally {
+                database.close()
+                directory.toFile().deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun `书签匹配不到唯一书架时不猜归属`() {
+        val directory = Files.createTempDirectory("legado-backup-bookmark-unmatched")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            importBookmarkSeedShelf(
+                database, directory,
+                """[{"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600}]""",
+            )
+            val archive = directory.resolve("bookmark-unmatched.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookmark.json" to """[
+                      {"time":1,"bookName":"不存在的书","bookAuthor":"某作者","chapterIndex":3,"chapterPos":10,"chapterName":"第四章","bookText":"段落","content":"说明一"},
+                      {"time":2,"bookName":"书一","bookAuthor":"别的作者","chapterIndex":3,"chapterPos":10,"chapterName":"第四章","bookText":"段落","content":"说明二"}
+                    ]""",
+                ),
+            )
+
+            val summary = BackupImporter(database, keep).import(archive)
+
+            assertEquals(0, summary.bookmarks)
+            assertEquals(2, summary.bookmarksUnmatched)
+            assertTrue(database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).isEmpty())
+            assertTrue(summary.keptSections.any { it.name.equals("bookmark.json", ignoreCase = true) })
+            assertNotNull(keep.read("bookmark.json"))
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `同名同作者多本书架时书签记为歧义不写库`() {
+        val directory = Files.createTempDirectory("legado-backup-bookmark-ambiguous")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            importBookmarkSeedShelf(
+                database, directory,
+                """[
+                  {"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600},
+                  {"name":"书一","author":"某作者","bookUrl":"https://atomic2.example/book/2","origin":"https://atomic2.example","tocUrl":"https://atomic2.example/book/2","durChapterIndex":3,"durChapterTime":1782343455600}
+                ]""",
+            )
+            val archive = directory.resolve("bookmark-ambiguous.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookmark.json" to
+                        """[{"time":1,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":10,"chapterName":"第四章","bookText":"段落","content":"说明"}]""",
+                ),
+            )
+
+            val summary = BackupImporter(database, keep).import(archive)
+
+            assertEquals(0, summary.bookmarks)
+            assertEquals(1, summary.bookmarksAmbiguous)
+            assertTrue(database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).isEmpty())
+            assertTrue(database.listNotes("https://atomic2.example", "https://atomic2.example/book/2").isEmpty())
+            assertTrue(summary.keptSections.any { it.name.equals("bookmark.json", ignoreCase = true) })
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `无缓存或正文不匹配时仍保存书签但标为位置待核验`() {
+        val directory = Files.createTempDirectory("legado-backup-bookmark-stale")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            importBookmarkSeedShelf(
+                database, directory,
+                """[{"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600}]""",
+            )
+            database.saveTocCache(
+                BOOKMARK_SOURCE,
+                BOOKMARK_URL,
+                listOf(
+                    Chapter(index = 3, title = "第四章", url = "https://atomic.example/book/1/c3"),
+                    Chapter(index = 4, title = "第五章", url = "https://atomic.example/book/1/c4"),
+                ),
+            )
+            database.cacheBookContent(
+                BOOKMARK_SOURCE,
+                BOOKMARK_URL,
+                "https://atomic.example/book/1/c3",
+                ChapterContent(title = "第四章", content = "完全不同的正文内容，没有书签文字。"),
+                chapterIndex = 3,
+            )
+            val archive = directory.resolve("bookmark-stale.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookmark.json" to """[
+                      {"time":11,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":999,"chapterName":"第四章","bookText":"书签指向的段落","content":"说明一"},
+                      {"time":12,"bookName":"书一","bookAuthor":"某作者","chapterIndex":4,"chapterPos":888,"chapterName":"第五章","bookText":"另一段文字","content":"说明二"},
+                      {"time":13,"bookName":"书一","bookAuthor":"某作者","chapterIndex":5,"chapterPos":777,"chapterName":"第六章","bookText":"没有目录和正文","content":"说明三"}
+                    ]""",
+                ),
+            )
+
+            val summary = BackupImporter(database).import(archive)
+
+            assertEquals(3, summary.bookmarks)
+            assertEquals(3, summary.bookmarksStale)
+            val notes = database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL)
+            assertEquals(3, notes.size)
+            assertTrue(notes.all { it.bookmark && it.stale && it.startOffset == 0 && it.endOffset == 0 })
+            assertTrue(notes.none { it.startOffset == 999 || it.startOffset == 888 || it.startOffset == 777 })
+            assertEquals("https://atomic.example/book/1/c3", notes.single { it.chapterIndex == 3 }.chapterUrl)
+            assertEquals("https://atomic.example/book/1/c4", notes.single { it.chapterIndex == 4 }.chapterUrl)
+            assertEquals("", notes.single { it.chapterIndex == 5 }.chapterUrl)
+            assertEquals("书签指向的段落", notes.single { it.chapterIndex == 3 }.excerpt)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `同一份书签连导两次 行数稳定且第二次记为重复`() {
+        val directory = Files.createTempDirectory("legado-backup-bookmark-twice")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            importBookmarkSeedShelf(
+                database, directory,
+                """[{"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600}]""",
+            )
+            val archive = directory.resolve("bookmark-dup.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookmark.json" to
+                        """[{"time":1782343455600,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":999,"chapterName":"第四章","bookText":"这是书签指向的段落","content":"书签说明"}]""",
+                ),
+            )
+
+            val first = BackupImporter(database, keep).import(archive)
+            val second = BackupImporter(database, keep).import(archive)
+
+            assertEquals(1, first.bookmarks)
+            assertEquals(0, first.bookmarksDuplicates)
+            assertEquals(0, second.bookmarks)
+            assertEquals(1, second.bookmarksDuplicates)
+            assertEquals(1, database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).size)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `官方书签字段无效时进 errors 而原包仍留档`() {
+        val directory = Files.createTempDirectory("legado-backup-bookmark-errors")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val keep = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val archive = directory.resolve("bookmark-errors.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookmark.json" to """[
+                      "不是对象",
+                      {"time":1,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":-1,"chapterName":"第四章","bookText":"段落","content":"说明"},
+                      {"time":2,"bookName":"书一","bookAuthor":"某作者","chapterIndex":3,"chapterPos":10,"bookText":"段落","content":"说明"}
+                    ]""",
+                ),
+            )
+
+            val summary = BackupImporter(database, keep).import(archive)
+
+            assertEquals(0, summary.bookmarks)
+            assertEquals(3, summary.errors.size)
+            assertTrue(summary.errors.any { it.contains("不是对象") })
+            assertTrue(summary.errors.any { it.contains("负数") })
+            assertTrue(summary.errors.any { it.contains("chapterName") })
+            assertTrue(summary.keptSections.any { it.name.equals("bookmark.json", ignoreCase = true) })
         } finally {
             database.close()
             directory.toFile().deleteRecursively()
@@ -612,6 +910,60 @@ class BackupImportTest {
 
             assertEquals(1, summary.sources)
             assertEquals(listOf("coverrule.json", "sharereadconfig.json"), summary.skippedSections)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `readRecord backup is kept without inventing daily reading log rows`() {
+        val directory = Files.createTempDirectory("legado-backup-read-record")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val store = BackupStore(directory.resolve("kept"))
+        try {
+            database.initialize()
+            val existing = database.addReadingLog(
+                ReadingLogRequest(
+                    sourceId = "https://existing.example",
+                    bookUrl = "https://existing.example/book/1",
+                    bookName = "已有阅读记录",
+                    chapterIndex = 4,
+                    seconds = 321,
+                ),
+            )
+            val raw = """[{"deviceId":"phone-a","bookName":"示例书名","author":"示例作者","readTime":3600000,"lastRead":1782343455600,"lastChapterTitle":"第十章"}]"""
+            val archive = directory.resolve("read-record.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "readRecord.json" to raw,
+                    "bookSource.json" to """[{"bookSourceUrl":"https://read-record.example","bookSourceName":"同包书源"}]""",
+                ),
+            )
+
+            val summary = BackupImporter(database, store).import(archive)
+
+            assertEquals(raw, store.read("readRecord.json"))
+            assertTrue(summary.keptSections.any { it.name.equals("readRecord.json", ignoreCase = true) })
+            assertEquals(emptyList<String>(), summary.skippedSections)
+            assertEquals(listOf(existing), database.listReadingLog(3650))
+
+            val bareText = """
+                [{"deviceId":"phone-b","bookName":"另一本书","author":"另一作者","readTime":7200000,"lastChapterTitle":"第二十章"}]
+            """.trimIndent()
+            val bare = directory.resolve("readRecord.json")
+            Files.writeString(bare, bareText)
+
+            val bareSummary = BackupImporter(database, store).import(bare)
+
+            val kept = Json.parseToJsonElement(store.read("readRecord.json")!!).jsonArray
+            assertEquals(1, kept.size)
+            assertEquals("phone-b", kept.single().jsonObject["deviceId"]?.jsonPrimitive?.content)
+            assertEquals("7200000", kept.single().jsonObject["readTime"]?.jsonPrimitive?.content)
+            assertEquals("第二十章", kept.single().jsonObject["lastChapterTitle"]?.jsonPrimitive?.content)
+            assertTrue(bareSummary.keptSections.any { it.name.equals("readRecord.json", ignoreCase = true) })
+            assertEquals(listOf(existing), database.listReadingLog(3650))
         } finally {
             database.close()
             directory.toFile().deleteRecursively()
@@ -1125,6 +1477,19 @@ class BackupImportTest {
         }
     }
 
+    private fun importBookmarkSeedShelf(database: Database, directory: Path, shelfJson: String) {
+        val seed = directory.resolve("seed.zip")
+        writeArchive(
+            seed,
+            mapOf(
+                "bookSource.json" to
+                    """[{"bookSourceUrl":"https://atomic.example","bookSourceName":"示例源","enabled":true},{"bookSourceUrl":"https://atomic2.example","bookSourceName":"示例源二","enabled":true}]""",
+                "bookshelf.json" to shelfJson,
+            ),
+        )
+        BackupImporter(database).import(seed)
+    }
+
     private fun writeArchive(target: Path, sections: Map<String, String>, charset: Charset = Charsets.UTF_8) {
         ZipOutputStream(Files.newOutputStream(target)).use { zip ->
             sections.forEach { (name, body) ->
@@ -1133,5 +1498,10 @@ class BackupImportTest {
                 zip.closeEntry()
             }
         }
+    }
+
+    private companion object {
+        const val BOOKMARK_SOURCE = "https://atomic.example"
+        const val BOOKMARK_URL = "https://atomic.example/book/1"
     }
 }

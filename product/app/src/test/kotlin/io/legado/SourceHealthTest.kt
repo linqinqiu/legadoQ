@@ -8,6 +8,7 @@ import org.junit.Test
 import javax.net.ssl.SSLHandshakeException
 import java.net.UnknownHostException
 import io.legado.rules.RuleRunner
+import io.legado.rules.RuleExecutionException
 import io.legado.source.SourceHealth
 
 /**
@@ -114,6 +115,49 @@ class SourceHealthTest {
         val tls = SourceHealth(RuleRunner { throw SSLHandshakeException("PKIX path building failed") })
             .probe("https://source.example", "假源", source(), "都市")
         assertEquals("tls", tls.statusCategory)
+    }
+
+    /**
+     * 限流（429 / 站点节奏太勤）是「你来得太急」，不是站点死、不是规则坏：
+     * 单独一档 `rate_limited`，不许被一键停用圈进 bad。这是审计点名的误杀路径。
+     */
+    @Test
+    fun `a 429 upstream answers as rate_limited, not broken or blocked`() = runBlocking {
+        val health = SourceHealth(RuleRunner { throw RuleExecutionException("上游返回 HTTP 429") })
+        val result = health.probe("https://source.example", "假源", source(), "都市")
+        assertEquals("rate_limited", result.statusCategory)
+        assertFalse(result.ok)
+    }
+
+    @Test
+    fun `a too-many-requests hint is rate_limited`() = runBlocking {
+        val health = SourceHealth(RuleRunner { throw RuleExecutionException("上游返回 HTTP 429 Too Many Requests") })
+        val result = health.probe("https://source.example", "假源", source(), "都市")
+        assertEquals("rate_limited", result.statusCategory)
+    }
+
+    @Test
+    fun `a local concurrent-rate wait budget blowup is rate_limited`() = runBlocking {
+        val health = SourceHealth(
+            RuleRunner { throw RuleExecutionException("书源并发率限制：需等待 3000 毫秒，已超出本次等待预算 0 毫秒（concurrentRate=5/10000）") },
+        )
+        val result = health.probe("https://source.example", "假源", source(), "都市")
+        assertEquals("rate_limited", result.statusCategory)
+    }
+
+    @Test
+    fun `401 and 403 stay blocked, 5xx and rule errors stay broken`() = runBlocking {
+        val unauthorized = SourceHealth(RuleRunner { throw RuleExecutionException("上游返回 HTTP 401") })
+            .probe("https://source.example", "假源", source(), "都市")
+        assertEquals("blocked", unauthorized.statusCategory)
+
+        val forbidden = SourceHealth(RuleRunner { throw RuleExecutionException("上游返回 HTTP 403") })
+            .probe("https://source.example", "假源", source(), "都市")
+        assertEquals("blocked", forbidden.statusCategory)
+
+        val serverError = SourceHealth(RuleRunner { throw RuleExecutionException("上游返回 HTTP 500") })
+            .probe("https://source.example", "假源", source(), "都市")
+        assertEquals("broken", serverError.statusCategory)
     }
 
     @Test

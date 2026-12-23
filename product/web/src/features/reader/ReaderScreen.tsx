@@ -79,6 +79,7 @@ import { isTypingTarget, normalizeKey, READER_SHORTCUTS, shortcutFor } from './i
 import { warmContentImages } from './content/contentImages'
 import { splitParagraphs } from './content/paragraphs'
 import { contentHashOf, encodeIdentity, positionMatches, transformHashOf, type PositionIdentity } from './content/contentIdentity'
+import { isSameBookIdentity } from './content/staleBookWriteGuard'
 import { ALGORITHM_VERSION, ENGINE_VERSION, VOCABULARY_REVISION } from './dict/openccRevision'
 
 /**
@@ -260,6 +261,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    */
   const dockedToc = readerUiMode === 'v5' && splitReader && openPanels.includes('toc')
   const overlayToc = readerUiMode === 'v5' && !splitReader && openPanels.includes('toc')
+  // 停靠目录与正文并排，不是盖在正文上的抽屉。只有覆盖式面板才屏蔽手势、
+  // 自动翻页、划词和 Esc；停靠目录本身不能被当成这层遮挡。
+  // 注意只在「最上层就是停靠目录」时排除：停靠目录之上再开设置等覆盖面板时，
+  // 遮挡仍然成立（v5 分栏下 openPanels 形如 ['toc', 'settings']）。
+  const overlayDrawer = dockedToc && activeDrawer === 'toc' ? null : activeDrawer
   useEffect(() => {
     if (readerUiMode !== 'v5') return
     setOpenPanels(prev => (splitReader ? (prev.length > 0 ? prev : ['toc']) : prev.filter(panel => panel !== 'toc')))
@@ -401,6 +407,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   // 异步回调里判断「这一章还是不是当前章」必须用 ref：闭包捕获的 chapter 是发起请求那一刻的。
   const currentChapterUrlRef = useRef('')
   currentChapterUrlRef.current = chapter?.url ?? ''
+  // 同一手法的「这一本还是不是当前书」：目录/正文维护回包写回前必须核对，
+  // 否则换书/换源后迟到的结果会把旧书的章节接进新书的界面。
+  const currentBookIdentityRef = useRef({ sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl })
+  currentBookIdentityRef.current = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
   // AI 闭环：记住「本章原始正文」（AI 覆盖应用之前的那一版），用于「撤销」回滚。
   // 只在正常加载正文时写入；AI 覆盖走 setContent 直接改，不会污染这里。
   const chapterBaseContentRef = useRef('')
@@ -765,8 +775,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (previous !== pageIndex) dismissMarkingMenuIfStale('page-turn')
   }, [pageIndex, dismissMarkingMenuIfStale])
   useEffect(() => {
-    if (activeDrawer !== null) dismissMarkingMenuIfStale('drawer-open')
-  }, [activeDrawer, dismissMarkingMenuIfStale])
+    if (overlayDrawer !== null) dismissMarkingMenuIfStale('drawer-open')
+  }, [overlayDrawer, dismissMarkingMenuIfStale])
 
   // 分页测量：DOM 排成几栏、每章占哪几页、页码落在哪，全在 hook 里；这里只消费结果。
   const {
@@ -1070,6 +1080,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 离屏页坐标落在视口之外，`caretRangeFromPoint` 对那里返回 null，只能退化成
    * 段落首字符；窗口一缩，旧页锚点就会提前几段。每次真实翻页后从可见页重采一次，
    * 覆盖该页的退化值。等过渡结束再采，避免读到还在移动的上一页。
+   *
+   * 不能一提交 pageIndex 就采：此时 track 还在旧页与新页之间，视口首段仍是上一页，
+   * 会把刚翻到的新页覆盖成错误锚点。布局测量已经先给出目标页的近似首段；过渡结束后
+   * 再用可见页校正。若过渡期间改窗口，近似值仍属于目标页，不会退到上一页。
    */
   useLayoutEffect(() => {
     if (settings.pageMode !== 'paginate' || loading || !content || isMangaMode) return
@@ -1081,7 +1095,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         charOffset: position.charOffset,
       })
     }
-    sample()
+    // 立即采样只会读到滑动中的上一页，必须等 280ms 翻页过渡结束。
     const timer = window.setTimeout(sample, 320)
     return () => window.clearTimeout(timer)
   }, [content, isMangaMode, loading, pageIndex, readViewportPosition, settings.pageMode])
@@ -1097,45 +1111,54 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const meta = logicalMetaRef.current
     if (!meta.starts.length) return 'none'
     const scope = document.querySelector<HTMLElement>('.reading-content')
-    const section = scope?.querySelector<HTMLElement>(`[data-chapter-index="${position.chapterIndex}"]`)
-    if (!section) return 'none'
-    const gradeOf = (el: HTMLElement, within = 0): ScrollLanding => {
-      const rect = textOffsetRect(el, within) ?? el.getBoundingClientRect()
-      const metrics = readReaderScrollMetrics(readerMainRef.current)
-      return gradeScrollLanding(
-        { top: readerViewportCoordinate(rect.top, readerMainRef.current), height: rect.height },
-        metrics.viewport,
-      )
-    }
-    // 段落标识优先：`charOffset` 只在内容校验对得上时才有意义，而段号是分页与滚动共用的坐标
-    // （`paragraphStarts` 只由本章正文算出，两种模式同一份）。
-    const anchored = /^p(\d+)$/.exec(position.paragraphAnchor ?? '')
-    if (anchored) {
-      const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)
-      if (el) {
-        const top = Math.max(0, readerContentTop(el, readerMainRef.current) - 8)
-        lastScrollYRef.current = top
-        scrollReaderTo(top, 'auto', readerMainRef.current)
-        return gradeOf(el)
+    if (!scope) return 'none'
+    // content-visibility:auto 下，目标段前面的折叠段只有 3em 估算高。直接按这个位置滚过去，
+    // 目标进入视口后前面的段才真实排版，会把目标再推走（实测第 15 段偏约 1.9k px）。
+    // 定位期间先展开真实布局，gradeOf 量过尺寸后再恢复优化；auto 记住的尺寸保证恢复后不跳。
+    scope.classList.add('is-positioning')
+    try {
+      const section = scope.querySelector<HTMLElement>(`[data-chapter-index="${position.chapterIndex}"]`)
+      if (!section) return 'none'
+      const gradeOf = (el: HTMLElement, within = 0): ScrollLanding => {
+        const rect = textOffsetRect(el, within) ?? el.getBoundingClientRect()
+        const metrics = readReaderScrollMetrics(readerMainRef.current)
+        return gradeScrollLanding(
+          { top: readerViewportCoordinate(rect.top, readerMainRef.current), height: rect.height },
+          metrics.viewport,
+        )
       }
+      // 段落标识优先：`charOffset` 只在内容校验对得上时才有意义，而段号是分页与滚动共用的坐标
+      // （`paragraphStarts` 只由本章正文算出，两种模式同一份）。
+      const anchored = /^p(\d+)$/.exec(position.paragraphAnchor ?? '')
+      if (anchored) {
+        const el = section.querySelector<HTMLElement>(`[data-paragraph-index="${anchored[1]}"]`)
+        if (el) {
+          const top = Math.max(0, readerContentTop(el, readerMainRef.current) - 8)
+          lastScrollYRef.current = top
+          scrollReaderTo(top, 'auto', readerMainRef.current)
+          return gradeOf(el)
+        }
+      }
+      const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
+      if (!els.length) return 'none'
+      const { index, within } = offsetToParagraph(meta.starts, position.charOffset)
+      let target = els.find(el => Number(el.dataset.paragraphIndex ?? 0) === index)
+      if (!target) {
+        // 图片段没有 data-paragraph-index：退到它前面最近的一段文字；再不行就这一段的第一段。
+        const before = els.filter(el => Number(el.dataset.paragraphIndex ?? 0) <= index)
+        target = before[before.length - 1] ?? els[0]
+      }
+      const charRect = textOffsetRect(target, within)
+      const top = Math.max(0, readerContentCoordinate(
+        charRect?.top ?? target.getBoundingClientRect().top,
+        readerMainRef.current,
+      ) - 8)
+      lastScrollYRef.current = top
+      scrollReaderTo(top, 'auto', readerMainRef.current)
+      return gradeOf(target, within)
+    } finally {
+      scope.classList.remove('is-positioning')
     }
-    const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
-    if (!els.length) return 'none'
-    const { index, within } = offsetToParagraph(meta.starts, position.charOffset)
-    let target = els.find(el => Number(el.dataset.paragraphIndex ?? 0) === index)
-    if (!target) {
-      // 图片段没有 data-paragraph-index：退到它前面最近的一段文字；再不行就这一段的第一段。
-      const before = els.filter(el => Number(el.dataset.paragraphIndex ?? 0) <= index)
-      target = before[before.length - 1] ?? els[0]
-    }
-    const charRect = textOffsetRect(target, within)
-    const top = Math.max(0, readerContentCoordinate(
-      charRect?.top ?? target.getBoundingClientRect().top,
-      readerMainRef.current,
-    ) - 8)
-    lastScrollYRef.current = top
-    scrollReaderTo(top, 'auto', readerMainRef.current)
-    return gradeOf(target, within)
   }, [])
 
   /** 搜索高亮是临时的：6 秒后自己消失，不留在正文里（它不是笔记，不该被当成标记）。 */
@@ -2075,13 +2098,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (oldestIndex < 1 || target < 0) return false
     const candidate = currentBook.chapters[target]
     // 同续接窗口，统一走 fetchContent（缓存 / 在飞去重 / 写缓存单点化）。
+    const requestedIdentity = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
     const result = await fetchContent(candidate.url)
     if (!result) return false
+    // await 期间换书/换源：迟到的回包不许把旧书的上一章接进新书的续接窗口。
+    if (!isSameBookIdentity(requestedIdentity, currentBookIdentityRef.current)) return false
     const text = result.content
     pendingPrependRef.current = candidate.url
     setFlowHead(prev => (prev.some(item => item.chapter.url === candidate.url) ? prev : [{ chapter: candidate, content: text ?? '' }, ...prev]))
     return true
-  }, [chapter, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, fetchContent])
+  }, [chapter, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, currentBookIdentityRef, fetchContent])
 
   const goPrevPage = useCallback(() => {
     // 漫画：章内退一屏，退到第一屏再回上一章的末屏。
@@ -2120,7 +2146,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     mode: settings.autoTurnMode,
     pageMode: settings.pageMode,
     isMangaMode,
-    drawerOpen: activeDrawer !== null,
+    drawerOpen: overlayDrawer !== null,
     editing: tapZoneEditing,
     loading,
     ttsActive,
@@ -2391,7 +2417,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       try {
       switch (hit.action) {
         case 'close':
-          if (!activeDrawer) return
+          if (!overlayDrawer) return
           setActiveDrawer(null)
           break
         case 'page-up':
@@ -2471,7 +2497,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeDrawer, changeChapter, chapterIndex, goNextPage, goPrevPage, onSettingsChange, panelDrag, settings, toggleTts, isMangaMode, mangaImages.length])
+  }, [overlayDrawer, changeChapter, chapterIndex, goNextPage, goPrevPage, onSettingsChange, panelDrag, settings, toggleTts, isMangaMode, mangaImages.length])
 
   // Ctrl/⌘ + 滚轮直接调字号：不用先开设置抽屉再拖滑杆。必须 passive:false，否则拦不住浏览器的页面缩放。
   useEffect(() => {
@@ -2552,7 +2578,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (!shouldStartReaderGesture({
       button: event.button,
       loading,
-      drawerOpen: !!activeDrawer,
+      drawerOpen: overlayDrawer !== null,
       interactive: isInteractiveReaderTarget(event.target),
     })) return
     // 「手上选着字」这件事必须在**落下那一刻**记下来，不能等抬手再看：
@@ -2626,7 +2652,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       button: event.button,
       interactiveAtEnd: isInteractiveReaderTarget(event.target),
       interactiveAtStart: isInteractiveReaderTarget(start?.target ?? null),
-      drawerOpen: !!activeDrawer,
+      drawerOpen: overlayDrawer !== null,
       paginate: settings.pageMode === 'paginate' || isMangaMode,
       tapZones: settings.tapZones,
       rect: readingRect(),
@@ -2648,7 +2674,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 等于没有这个功能。
    */
   const onBodyContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
-    if (settings.pageMode === 'paginate' && activeDrawer && !dockedToc) return
+    if (settings.pageMode === 'paginate' && overlayDrawer) return
     const selectedText = (window.getSelection()?.toString() ?? '').trim()
     const built = selectedText ? notesApi.buildSelectionDraft() : null
     const draft = built?.draft ?? null
@@ -2699,7 +2725,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }
 
   const onWheelPaginate = (event: React.WheelEvent) => {
-    if (settings.pageMode !== 'paginate' || (activeDrawer && !dockedToc)) return
+    if (settings.pageMode !== 'paginate' || overlayDrawer) return
     const { action, rest } = paginateWheelStep(event.deltaX, event.deltaY, event.deltaMode, wheelAccumRef.current)
     if (action === null) {
       // 还没攒够一格：继续攒，但停手 500ms 就把零头丢掉，免得下次一上手被旧累计量带翻一页。
@@ -2840,7 +2866,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       refs={{ main: readerMainRef, viewport: viewportRef, body: bodyRef, anchor: anchorSectionRef, sentinel: chunkSentinelRef }}
       events={{
         // 抽屉盖着正文时不弹划词快捷条：菜单会浮在抽屉上面，用户还没看见正文就先看见菜单。
-        onMouseUp: () => { if (canOpenMarkingMenu({ activeDrawer: dockedToc ? null : activeDrawer, loading })) notesApi.onReaderMouseUp() },
+        onMouseUp: () => { if (canOpenMarkingMenu({ activeDrawer: overlayDrawer, loading })) notesApi.onReaderMouseUp() },
         onPointerDown, onPointerUp, onPointerCancel, onWheel: onWheelPaginate, onContextMenu: onBodyContextMenu,
       }}
       pagination={{

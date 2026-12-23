@@ -5,6 +5,8 @@
 > 对照基线：`LegadoTeam/legado` @ `330e606`（2026-11-01）、`HapeLee/legado-with-MD3` @ `97893ac`（2026-11-14）。
 > 方法：读上游 `help/storage/Backup.kt`、`Restore.kt` 与实体类，逐节逐字段对照 legadoQ 的 `BackupImporter.kt`、`BackupStore.kt`、`Schema.kt`。
 > **没有完整备份 zip 样本**：字段名已用一份公开真实样本 `autobcb/read` 的 `bookshelf.json`（13 条书）确认；完整 zip 的端到端导入仍未验证。
+>
+> **2026-12-22 基准角色澄清（不改上文快照）**：备份格式的官方兼容语义以唯一语义基线 `LegadoTeam/legado` @ `330e606` 为准；下文 MD3 多出的 8 项与 MD3 字段差异属于独立扩展档案（`HapeLee/legado-with-MD3` @ `97893ac`），不计入官方兼容。
 
 ## 0. 一句话结论
 
@@ -12,7 +14,7 @@ legadoQ 能**读进来** Legado 备份的六个核心节，但「读进来」不
 
 1. **书架的 `group` 字段名读错**（读 `groupId`，上游写 `group`）——已用真实样本确认，**已修复**（提交见本目录同批整改）。原测试用了同一个错字段名，所以一直没发现。
 2. **章内阅读位置丢失**（`durChapterPos` 不读，`scroll_position` 固定写 0）——**已修复**（提交见本目录同批整改）。
-3. **书签 / 高亮 / 阅读记录 / 搜索历史没有对应表**，只能原样留档，不能在 legadoQ 里使用。
+3. **书签已有限映射到 `book_note`（2026-12-22）**；高亮 / 搜索历史仍没有对应表，只能原样留档。官方 `readRecord.json` 也持续原样留档，但它与本地 `reading_log` 的粒度、单位和身份不同，不能无损映射，当前不能在 legadoQ 里使用。
 4. **导出已补齐**：默认备份可带走原生六域；个性化留档与图片仍不在默认备份中。
 
 ## 1. 上游备份包含什么
@@ -45,10 +47,10 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | `txtTocRule.json` | TXT 分章规则 | 存为文件 + **可套用**（`TocRulesRoutes.kt:134`） | 可用（手动套用） | 不是自动生效 |
 | `readConfig.json` | 阅读样式 | 存为文件 + **可套用** | 可用（手动套用） | |
 | `httpTTS.json` | 朗读引擎 | 存为文件 + **可套用** | 可用（手动套用） | |
-| `bookmark.json` | 书签 | 存为文件；裸 JSON 包装数组或无包装键的顶层书签数组整体留档 | **不可用** | `book_note` 有 `bookmark` 列，但导入器不映射；MD3 新增的 `bookUrl` 不再触发书架误判 |
+| `bookmark.json` | 书签 | **有限映射**到 `book_note`（2026-12-22）+ 原包留档；裸 JSON 根数组与 `{bookmark:[…]}` / `{bookmarks:[…]}` 同样处理 | 部分可用 | 上游书签没有 `bookUrl/origin`，只按 `bookName + bookAuthor` 精确匹配**唯一**书架；0 本记 `bookmarksUnmatched`、多本记 `bookmarksAmbiguous`，都不猜归属。章节地址取 `book_toc_cache`，位置用 `bookText` 在 `book_content_cache` 重锚到段落起点，`excerpt` 取该段；无缓存、正文不匹配或匹配不唯一时仍回填但 `startOffset=0`、`stale=1`、记 `bookmarksStale`。**绝不把上游 `chapterPos` 直接当正文偏移**；`paragraph_anchor/position_checksum` 保持空。按 `(created_at, chapter_index)` 或同章同段落判重（`bookmarksDuplicates`）。缺少 `bookText` 的 MD3/扩展书签只留档、不导入、不报错；官方形态字段缺失/非对象/负数进 `errors`，不整包失败。原包始终继续留档 |
 | `highlight.json` / `highlightRule.json` | 高亮/高亮规则 | 存为文件 | **不可用** | 无对应表 |
 | `bookMemo.json` | 书籍笔记/想法 | 存为文件 | **不可用** | `book_note` 是段落笔记，粒度不同；未做映射 |
-| `readRecord.json` | 阅读记录 | 存为文件 | **不可用** | `reading_log` 表结构接近，可映射但未做 |
+| `readRecord.json` | 阅读记录（设备 × 书累计时长） | 存为文件；不写入 `reading_log` | **不可用（安全留档）** | 上游以 `(deviceId, bookName, author)` 为键，`readTime` 是累计毫秒，另有 `lastRead`、章节快照等字段，且不带书源 / 书籍 URL；本机 `reading_log` 按 `(day, source_id, book_url)` 保存每日累计秒数。累计毫秒无法无损拆成历史按日秒数，也不能塞进 `lastRead` 当天冒充当日阅读。真正恢复需另行设计并批准书籍级累计记录 schema，不能用 `app_meta` 伪造支持 |
 | `searchHistory.json` | 搜索历史 | 存为文件 | **不可用** | 无对应表 |
 | `rssStar.json` | RSS 收藏 | 存为文件 | **不可用** | 无对应表 |
 | `sourceSub.json` | 书源订阅 | **原生导入** `source_subscription` 表 + 原样留档 | 可用（type=0 书源订阅） | 上游 `RuleSub.type=1`（RSS 订阅）/`=3`（替换规则）无本机对应表，跳过但仍留档；`autoUpdate` 对到本机 `enabled`；裸 JSON 中可选 `sourceUrl` 不再触发 RSS 误判，多条订阅数组整体留档、不再逐条覆盖；`name/js/showRule/sourceUrl` 等字段只留在文件里 |
@@ -61,7 +63,7 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 
 **裸 JSON 文件名边界**：上游用固定文件名导出顶层数组。本机在根节点为数组、文件名精确命中 `BackupStore.KEEP_NAMES`（忽略大小写）时按该节整体处理，包括 `bookMemo.json` / `highlightRule.json` 这类上游会写出的空数组；`sourceSub.json` 同时导入订阅表并留档。改名数组仍走字段分类；无包装键书签数组仅在非空且元素都含上游书签字段时识别。
 
-**结论**（2026-11-26 更新：`sourceSub.json` 已接入 `source_subscription` 表）：七个核心节能进库；其余 20+ 节里，只有 3 节能「手动套用」，8 节是「留档但不能用」，其余是刻意不收。对用户来说，「备份导进来了」与「我的书签/高亮/阅读记录回来了」是两件事。
+**结论**（2026-11-26 更新：`sourceSub.json` 已接入 `source_subscription` 表；2026-12-22 更新：`bookmark.json` 已有限映射到 `book_note`，原包仍留档）：七个核心节能进库；书签按上述边界有限可用；其余 20+ 节里，只有 3 节能「手动套用」，高亮/阅读记录/搜索历史等仍「留档但不能用」，其余是刻意不收。对用户来说，「备份导进来了」与「我的书签/高亮/阅读记录回来了」仍是两件事。
 
 ## 2.5 兼容性四问：缺省值 / 未知字段 / 枚举 / 回滚
 
@@ -224,14 +226,14 @@ MD3 在此基础上多写 8 个条目：`bookMarking.json`、`highlightTagRule.j
 | 替换规则不丢 | ⚠️ | `scopeSource` 标记丢；`scope` / `excludeScope` 范围筛选已支持 |
 | RSS 不丢 | ✅ | |
 | 阅读设置不丢 | ⚠️ | 只有 3 类可手动套用，其余留档 |
-| 书签不丢 | ❌ | 文件在，库里没有 |
-| 历史不丢 | ❌ | 文件在，库里没有 |
+| 书签不丢 | ⚠️ 有限映射（2026-12-22） | 原包始终留档；符合固定上游基线的书签按唯一书架映射进 `book_note`，位置核验不了标 `stale`；同名歧义/无书架不猜归属，MD3/扩展形状只留档 |
+| 历史不丢 | ⚠️ 仅保证原始数据留档 | `readRecord.json` / `searchHistory.json` 可留档、下载，但不映射进 `reading_log` 或搜索历史，当前不能在界面使用 |
 | 能迁出 legadoQ | ✅ 原生六域可导出 | 个性化留档与图片不包含在默认备份中 |
 
 ## 6. 建议的兼容层切口（不改代码，只定边界）
 
 1. **先修字段名与位置**（已完成）：`group` → `group_id` 映射、`durChapterPos` → `char_offset`。这两项决定「换过来能不能接着读」。
-2. **再补表**：书签/高亮/阅读记录/搜索历史各自建表或并入现有表，否则永远是「留档不能用」。
+2. **再补表**：书签已并入现有 `book_note`（2026-12-22，有限映射）；高亮/搜索历史仍需各自建表或并入现有表。阅读记录若要真正可用，需先设计并获批书籍级、按设备累计时长模型，不能塞进按日 `reading_log`。
 3. **最后做适配器**：现在 `BackupImporter` 是「解析 → 直接写 DAO」，没有中间模型。要支持 MD3/兄弟包的多套字段，需要 `BackupDocument` 中间层 + 每包一个 adapter；否则每加一个包就改一次 `shelfOf`。
 4. **导出与导入同时设计**：默认六域已支持导出；后续个性化留档与图片适配器的字段映射应当双向复用。
 
@@ -256,7 +258,7 @@ sed -n '/create table if not exists book_shelf (/,/);/p' product/app/src/main/ko
 - 没有完整备份 zip 端到端导入；字段名已用 `autobcb/read` 的 `bookshelf.json`（13 条）确认，但该样本的 `durChapterPos` 全为 0，非零位置只做了单元测试，没有真实数据验证。
 - 未覆盖媒体目录（`covers/`、`bg/`）与封面恢复。
 - 未覆盖 WebDAV 自动备份、局域网备份、加密包密码错误后的部分恢复行为。
-- 未评估 `bookMemo` / `readRecord` 与现有表的字段映射可行性细节，只标了「可映射但未做」。
+- `bookMemo` 与现有表的字段映射可行性尚未细评；`readRecord` 与 `book_source_check_states` 已于 2026-12-22 核验，结论见 §2 与 `UPSTREAM_SCHEMA_MAP.md`。
 
 ## 9. 修订记录
 
@@ -265,3 +267,4 @@ sed -n '/create table if not exists book_shelf (/,/);/p' product/app/src/main/ko
 | 2026-11-14 | `group` / `groupId` 双认 | 真实样本 `autobcb/read/bookshelf.json`：字段为 `group`，无 `groupId` |
 | 2026-11-14 | `durChapterPos` → `reading_progress.char_offset` | 上游 `Book.durChapterPos` 语义为章内字符偏移；legadoQ `char_offset` 同义 |
 | 2026-11-14 | 备份更新进度时清空 `paragraph_anchor` / `position_checksum` | 备份不带这两个字段，留旧值会指向旧内容 |
+| 2026-12-22 | 纠正 `readRecord.json` 为「安全留档、不映射 `reading_log`」 | `LegadoTeam/legado@330e606`：`ReadRecord` 主键为 `(deviceId, bookName, author)`，`readTime` 为累计毫秒；`reading_log` 按日 × 书累计秒数，二者不能无损转换 |

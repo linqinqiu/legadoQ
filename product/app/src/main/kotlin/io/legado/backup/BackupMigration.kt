@@ -79,12 +79,14 @@ internal object BackupMigration {
             }
             return null
         }
-        require(entries.size <= MAX_FILES + nativeNames.size + 1 && entries.map { it.name }.distinct().size == entries.size) {
+        // 根级 `legadoq-manifest.json`（[BackupExporter.MANIFEST_ENTRY]，全量/迁移导出都写）只读信号，
+        // 与六原生域并列；上限 +2 = 迁移 manifest + 根级导出 manifest。
+        require(entries.size <= MAX_FILES + nativeNames.size + 2 && entries.map { it.name }.distinct().size == entries.size) {
             "迁移包条目过多或路径重复"
         }
         val keptNames = entries.filter { it.name.startsWith(PREFIX) }.map { it.name.lowercase() }
         require(keptNames.distinct().size == keptNames.size) { "迁移包留档名称大小写冲突" }
-        require(entries.all { it.name in nativeNames || it.name == MANIFEST ||
+        require(entries.all { it.name in nativeNames || it.name == MANIFEST || it.name == BackupExporter.MANIFEST_ENTRY ||
             (it.name.startsWith(PREFIX) && allowed(it.name.removePrefix(PREFIX))) }) { "迁移包包含未知路径" }
         require(nativeNames.all { name -> entries.any { it.name == name } }) { "迁移包缺少原生域" }
         var actual = 0L

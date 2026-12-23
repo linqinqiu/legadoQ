@@ -5,6 +5,8 @@
 > 对照基线：`LegadoTeam/legado` @ `330e606`（2026-11-01，原版下架后的延续仓）、`HapeLee/legado-with-MD3` @ `97893ac`（2026-11-14）。
 > 真实语料：`liufuyou/read` @ `b148fe2`（2026-11-07）的 `sources/yck-novel.json`（267 条）与 `sources/yiove-novel.json`（714 条），合计 **981 条真实书源**。
 > 方法：规则字符串静态分类 + 逐项到 legadoQ 源码找实现点。**未联网执行任何书源**，所以本矩阵回答的是「实现面」，不是「跑通率」。
+>
+> **2026-12-22 基准角色澄清（不改上文快照）**：官方兼容判定以唯一语义基线 `LegadoTeam/legado` @ `330e606` 为准；下文提到的 MD3（`HapeLee/legado-with-MD3` @ `97893ac`）条目属于独立扩展档案，不计入官方兼容。
 
 ## 0. 一句话结论
 

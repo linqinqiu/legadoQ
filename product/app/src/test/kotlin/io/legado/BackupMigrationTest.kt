@@ -65,9 +65,13 @@ class BackupMigrationTest {
             val second = otherDir.resolve("second.zip"); Files.write(second, native(other))
             ZipFile(first.toFile()).use { a -> ZipFile(second.toFile()).use { b ->
                 a.entries().asSequence().forEach { entry ->
+                    if (entry.name == BackupExporter.MANIFEST_ENTRY) return@forEach
                     assertEquals(Json.parseToJsonElement(a.getInputStream(entry).reader().readText()),
                         Json.parseToJsonElement(b.getInputStream(b.getEntry(entry.name)).reader().readText()))
                 }
+                // 缺口 A：两个全量包都必须带根级导出 manifest（信封，逐字节不等因 generatedAt 时间戳）
+                assertNotNull("first 包缺导出 manifest", a.getEntry(BackupExporter.MANIFEST_ENTRY))
+                assertNotNull("second 包缺导出 manifest", b.getEntry(BackupExporter.MANIFEST_ENTRY))
             } }
         }
     }
@@ -174,6 +178,12 @@ class BackupMigrationTest {
     @Test fun `普通 all 导出仍只有六个原生域`() = fixture { db, store, dir ->
         seed(db, store, dir)
         val file = dir.resolve("all.zip"); Files.newOutputStream(file).use { BackupExporter.exportAll(db, it) }
-        ZipFile(file.toFile()).use { zip -> assertEquals(6, zip.size()); assertNull(zip.getEntry(BackupMigration.MANIFEST)) }
+        ZipFile(file.toFile()).use { zip ->
+            // 全量导出 = 六原生域 + 根级 legadoq-manifest.json（缺口 A）；迁移 manifest 与 kept/ 留档仍不出现。
+            assertEquals(7, zip.size())
+            assertEquals("legadoq-manifest.json", zip.getEntry("legadoq-manifest.json")?.name)
+            assertNull(zip.getEntry(BackupMigration.MANIFEST))
+            assertFalse("普通全量导出不该带留档", zip.entries().asSequence().any { it.name.startsWith("kept/") })
+        }
     }
 }

@@ -1,6 +1,8 @@
 package io.legado.backup
 
+import io.legado.BuildInfo
 import io.legado.data.Database
+import io.legado.data.SchemaVersion
 import io.legado.data.exportReplaceRules
 import io.legado.data.forEachRssPayload
 import io.legado.data.forEachShelfEntry
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.OutputStream
+import java.time.OffsetDateTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -55,6 +58,16 @@ internal object BackupExporter {
 
     /** 书源订阅那份；上游 `Backup.kt:301` 写出的名字就是 `sourceSub.json`。 */
     const val SUBSCRIPTIONS_ENTRY = "sourceSub.json"
+
+    /**
+     * 导出包内的格式 manifest（缺口 A，设计 `docs/research/设计-备份导出manifest-2026-12-23.md`）：
+     * 声明导出器身份、库 schema 版本与各模块「语义键 → 条目名 + 条数」。
+     * 与上游条目**并列**而非嵌套/替换 —— 老导入侧与手机端不认识它就当普通条目忽略。
+     * 条目名刻意取 `legadoq-manifest.json`：`manifest.json` 已在 `BackupStore.KEEP_NAMES`
+     * （会被当留档个性化文件收进数据目录），换个专属名既不撞上游/留档，也免被留档循环认领。
+     * 只随全量导出（[writeAll]）写出；单域导出是排查/迁移路径，保持上游形状不夹带。
+     */
+    const val MANIFEST_ENTRY = "legadoq-manifest.json"
 
     /** 攒到这么大就落一次盘；太小会让小库也写很多次，太大会让峰值内存变难看。 */
     private const val FLUSH_CHARS = 64 * 1024
@@ -158,15 +171,17 @@ internal object BackupExporter {
         zip: ZipOutputStream,
         entryName: String,
         forEachJson: ((String) -> Unit) -> Unit,
-    ) {
+    ): Int {
         zip.putNextEntry(ZipEntry(entryName))
         val buffer = StringBuilder(FLUSH_CHARS + 1024)
         buffer.append('[')
         var first = true
+        var count = 0
         forEachJson { json ->
             if (!first) buffer.append(',')
             buffer.append(json)
             first = false
+            count++
             if (buffer.length >= FLUSH_CHARS) {
                 zip.write(buffer.toString().toByteArray(Charsets.UTF_8))
                 buffer.setLength(0)
@@ -174,6 +189,42 @@ internal object BackupExporter {
         }
         buffer.append(']')
         zip.write(buffer.toString().toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+        return count
+    }
+
+    /**
+     * 写 [MANIFEST_ENTRY]（全量导出专用）：导出器身份 + 库 schema 版本 + 各模块「语义键 → 条目名/条数」。
+     * 设计见 `docs/research/设计-备份导出manifest-2026-12-23.md`。
+     *
+     * [modules] 顺序即各域写出顺序，元素 = (语义键, 条目名, 该域写出的条数)。
+     * 条数取 [writeArrayEntry] 的返回值，与包内数组长度恒等，导入侧据此做截断包检查。
+     * 库版本读**真实** `pragma user_version`（[SchemaVersion.current]）而非代码期望的 TARGET：
+     * 导出时库若停在旧版本，manifest 要如实记录，不粉饰。
+     */
+    internal fun writeManifest(
+        zip: ZipOutputStream,
+        database: Database,
+        modules: List<Triple<String, String, Int>>,
+    ) {
+        val schemaUserVersion = database.connect { SchemaVersion.current(it) }
+        val manifest = buildJsonObject {
+            put("exporter", BuildInfo.title)
+            put("exporterVersion", BuildInfo.version)
+            put("manifestVersion", 1)
+            put("generatedAt", OffsetDateTime.now().toString())
+            put("schemaUserVersion", schemaUserVersion)
+            put("modules", buildJsonObject {
+                modules.forEach { (key, entry, count) ->
+                    put(key, buildJsonObject {
+                        put("entry", entry)
+                        put("count", count)
+                    })
+                }
+            })
+        }.toString()
+        zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
+        zip.write(manifest.toByteArray(Charsets.UTF_8))
         zip.closeEntry()
     }
 
@@ -239,15 +290,18 @@ internal object BackupExporter {
         }
 
     internal fun writeAll(database: Database, zip: ZipOutputStream) {
-            writeArrayEntry(zip, SOURCES_ENTRY) { emit -> database.forEachSourcePayload(emit) }
-            writeArrayEntry(zip, RULES_ENTRY) { emit -> database.exportReplaceRules(null).forEach { emit(ruleJson(it)) } }
-            writeArrayEntry(zip, GROUPS_ENTRY) { emit ->
-                database.listBookGroups().forEachIndexed { order, group -> emit(groupJson(group, order)) }
-            }
-            writeArrayEntry(zip, RSS_ENTRY) { emit -> database.forEachRssPayload(emit) }
-            writeArrayEntry(zip, SUBSCRIPTIONS_ENTRY) { emit ->
-                database.listSubscriptions().forEach { emit(subscriptionJson(it)) }
-            }
-            writeArrayEntry(zip, SHELF_ENTRY) { emit -> database.forEachShelfEntry { emit(shelfJson(it)) } }
+            val modules = listOf(
+                Triple("sources", SOURCES_ENTRY, writeArrayEntry(zip, SOURCES_ENTRY) { emit -> database.forEachSourcePayload(emit) }),
+                Triple("replaceRules", RULES_ENTRY, writeArrayEntry(zip, RULES_ENTRY) { emit -> database.exportReplaceRules(null).forEach { emit(ruleJson(it)) } }),
+                Triple("bookGroups", GROUPS_ENTRY, writeArrayEntry(zip, GROUPS_ENTRY) { emit ->
+                    database.listBookGroups().forEachIndexed { order, group -> emit(groupJson(group, order)) }
+                }),
+                Triple("rssSources", RSS_ENTRY, writeArrayEntry(zip, RSS_ENTRY) { emit -> database.forEachRssPayload(emit) }),
+                Triple("sourceSubscriptions", SUBSCRIPTIONS_ENTRY, writeArrayEntry(zip, SUBSCRIPTIONS_ENTRY) { emit ->
+                    database.listSubscriptions().forEach { emit(subscriptionJson(it)) }
+                }),
+                Triple("bookshelf", SHELF_ENTRY, writeArrayEntry(zip, SHELF_ENTRY) { emit -> database.forEachShelfEntry { emit(shelfJson(it)) } }),
+            )
+            writeManifest(zip, database, modules)
     }
 }

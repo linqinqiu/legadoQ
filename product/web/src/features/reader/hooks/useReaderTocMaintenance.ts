@@ -5,6 +5,7 @@ import { toast } from '../../../components/Toast'
 import { warmContentImages } from '../content/contentImages'
 import { resolveRefreshedIndex } from '../core/refreshedTocIndex'
 import { TocRefreshRunner } from '../core/tocRefresh'
+import { isSameBookIdentity } from '../content/staleBookWriteGuard'
 
 /** 续接窗（`flowHead` / `flowTail`）里的一项：章节 + 已取到的正文。 */
 type FlowEntry = { chapter: Chapter; content: string }
@@ -89,9 +90,12 @@ export function useReaderTocMaintenance({
    */
   const reparseLocalBook = async (ruleKey: string): Promise<string | null> => {
     if (currentBook.details.sourceId !== 'loc_book') return '只有导入到本机的书可以换目录规则'
+    const requestedIdentity = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
     try {
       const result = await tocRules.reparse(currentBook.details.sourceId, currentBook.bookUrl, ruleKey)
       const chapters = await book.chapters(currentBook.details.sourceId, currentBook.bookUrl)
+      // 重切是两步 await：期间换书/换源的话，结果属于旧书，不许写进新书。
+      if (!isSameBookIdentity(requestedIdentity, currentBookIdentityRef.current)) return '书籍已切换，本次重切结果未应用'
       if (!chapters.length) return '按所选规则没有切出章节，请换一条规则再试'
       const next = { ...currentBook, chapters }
       setCurrentBook(next)
@@ -211,23 +215,28 @@ export function useReaderTocMaintenance({
   const handleReplaceRulesChanged = useCallback(() => {
     if (!chapter) return
     const requestedUrl = chapter.url
+    const requestedIdentity = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
     setLoadedChapterUrl('')
     setContent('')
     setLoading(true)
     book.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
       .then(res => {
+        // 章 URL 相同不代表书相同：换书后同一 URL 可能是别本书的章（换源时 URL 常原样保留）。
+        if (!isSameBookIdentity(requestedIdentity, currentBookIdentityRef.current)) return
         if (currentChapterUrlRef.current !== requestedUrl) return
         setContent(res.content)
         setLoadedChapterUrl(requestedUrl)
       })
       .catch(err => {
+        if (!isSameBookIdentity(requestedIdentity, currentBookIdentityRef.current)) return
         if (currentChapterUrlRef.current !== requestedUrl) return
         setMessage(err.message || '加载章节内容失败')
       })
       .finally(() => {
+        if (!isSameBookIdentity(requestedIdentity, currentBookIdentityRef.current)) return
         if (currentChapterUrlRef.current === requestedUrl) setLoading(false)
       })
-  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, setContent, setLoadedChapterUrl, setLoading, setMessage, currentChapterUrlRef])
+  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, currentBookIdentityRef, setContent, setLoadedChapterUrl, setLoading, setMessage, currentChapterUrlRef])
 
   return { reparseLocalBook, handleRefreshToc, handleChaptersRefreshed, handleReplaceRulesChanged }
 }
