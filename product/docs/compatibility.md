@@ -130,7 +130,7 @@
 另外两个字段**有意不读**，不算缺口：`variableComment`（给用户看的注释）与 `lastUpdateTime`（元数据）。
 
 **已收口**（2026-12-09）：`enabledExplore`（181 源显式 `false`）不再属于本表——发现页源列表
-（`SourcesDao.listExploreSourcesFromDb`）已加谓词 `coalesce(json_extract(payload, '$.enabledExplore'), 1) <> 0`
+（`BookSourceDao.listExploreSourcesFromDb`）已加谓词 `coalesce(json_extract(payload, '$.enabledExplore'), 1) <> 0`
 （缺省 true，与上游字段默认值一致），判据见 `DatabaseTest`「discovery listing skips sources with enabledExplore false」。
 另 `downloadUrls` / `canReName` 两个客户端字段仍不执行，但导入时已逐条点名告警
 （`SourceCodec.scanIncompatibilities`，判据 `SourceRepositoryTest`「导入回传客户端专属字段告警」）。

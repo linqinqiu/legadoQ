@@ -11,7 +11,7 @@ import io.legado.cache.CoverCache
 import io.legado.data.Database
 import io.legado.data.BookshelfRepository
 import io.legado.data.switchImpact
-// 这几个是 `ShelfDao.kt` 里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
+// 这几个是 `BookDao.kt` 里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
 // （`BookshelfRepository` 内部也调它们，所以两边都得各自 import。）
 import io.legado.model.ApiError
 import io.legado.model.BatchDeleteRequest
