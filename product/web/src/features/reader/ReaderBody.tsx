@@ -64,6 +64,11 @@ export interface ReaderBodyProps {
   content: {
     chapter: Chapter
     chapterIndex: number
+    /**
+     * 锚点那一节里实际渲染的正文属于哪一章（章节过渡期正文可能还是上一章）。
+     * 写进 `data-chapter-url`，位置采集与重排恢复按它取对应那一章的位置口径。
+     */
+    chapterContentUrl: string
     totalChapters: number
     head: { chapter: Chapter; content: string }[]
     tail: { chapter: Chapter; content: string }[]
@@ -129,7 +134,7 @@ export interface ReaderBodyProps {
  */
 export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, content, actions, children }: ReaderBodyProps) {
   const {
-    chapter, chapterIndex, totalChapters, head, tail, pageFillers,
+    chapter, chapterIndex, chapterContentUrl, totalChapters, head, tail, pageFillers,
     shownTitle, incomingTitle, stale, loading, hasContent, chapterLoaded, message,
     mediaSrc, sourceType, isMangaMode, paragraphs, shownParagraphs,
     chunked, renderLimit, nextChapterTitle, chapterProgress, shownChapterIndex, scrubIndex,
@@ -167,14 +172,14 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
       {head.map((item, headIndex) => (
         <Fragment key={item.chapter.url}>
           {headIndex > 0 && (pageFillers[headIndex - 1] ?? 0) > 0 && <div className="reader-column-filler" aria-hidden="true" />}
-          <section className="reader-page-chapter" data-chapter-index={item.chapter.index}>
+          <section className="reader-page-chapter" data-chapter-index={item.chapter.index} data-chapter-url={item.chapter.url}>
             <h1>{convert(item.chapter.title)}</h1>
             {splitBody(item.content).map((line, index) => renderLine(line, index, item.chapter))}
           </section>
         </Fragment>
       ))}
       {head.length > 0 && (pageFillers[head.length - 1] ?? 0) > 0 && <div className="reader-column-filler" aria-hidden="true" />}
-      <section className="reader-page-chapter" data-chapter-index={chapter?.index ?? 0}>
+      <section className="reader-page-chapter" data-chapter-index={chapter?.index ?? 0} data-chapter-url={chapterContentUrl}>
         <h1>{convert(shownTitle ?? '')}</h1>
         {stale && <p className="reader-chapter-incoming" role="status">正在载入：{convert(incomingTitle)}</p>}
         {/* 出路排在骨架屏**上面**：骨架屏占满一屏，排在它下面等于"首屏之外"，
@@ -203,7 +208,7 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
       {tail.map((item, tailIndex) => (
         <Fragment key={item.chapter.url}>
           {(pageFillers[head.length + tailIndex] ?? 0) > 0 && <div className="reader-column-filler" aria-hidden="true" />}
-          <section className="reader-page-chapter" data-chapter-index={item.chapter.index}>
+          <section className="reader-page-chapter" data-chapter-index={item.chapter.index} data-chapter-url={item.chapter.url}>
             <h1>{convert(item.chapter.title)}</h1>
             {splitBody(item.content).map((line, index) => renderLine(line, index, item.chapter))}
           </section>
@@ -258,7 +263,7 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
         </div>
       ) : (
         <article className={`reading-content chapter-enter${stale ? ' is-stale' : ''}`} key={flowKey}>
-          <section ref={refs.anchor} className="reader-flow-chapter" data-chapter-index={chapter?.index ?? 0}>
+          <section ref={refs.anchor} className="reader-flow-chapter" data-chapter-index={chapter?.index ?? 0} data-chapter-url={chapterContentUrl}>
             <h1>{convert(shownTitle ?? '')}</h1>
             {stale && <p className="reader-chapter-incoming" role="status">正在载入：{convert(incomingTitle)}</p>}
             {loading && !hasContent && slowLoad && !message && (
@@ -289,7 +294,7 @@ export function ReaderBody({ pageMode, uiV2, flowKey, refs, events, pagination, 
             )}
           </section>
           {tail.map(item => (
-            <section key={item.chapter.url} className="reader-flow-chapter reader-flow-tail" data-chapter-index={item.chapter.index}>
+            <section key={item.chapter.url} className="reader-flow-chapter reader-flow-tail" data-chapter-index={item.chapter.index} data-chapter-url={item.chapter.url}>
               <h1>{convert(item.chapter.title)}</h1>
               {splitBody(item.content).map((line, index) => renderLine(line, index, item.chapter))}
             </section>

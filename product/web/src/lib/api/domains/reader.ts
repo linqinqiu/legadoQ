@@ -1,5 +1,6 @@
 /** 阅读器、书架、笔记、缓存、分章规则、封面、本地书相关 API。 */
 import { ApiRequestError, request, requestBlob, requestWithMeta } from '../client'
+import { book } from './search'
 import type {
   BackupImportSummary,
   BookshelfItem,
@@ -241,7 +242,7 @@ export const progress = {
     /** G1-03：写前读到的版本号；带上即发 If-Match 乐观锁。 */
     epoch?: number,
   ) => {
-    const progressItem = {
+    let progressItem = {
       sourceId,
       bookUrl,
       chapterUrl,
@@ -268,15 +269,31 @@ export const progress = {
     try {
       return await put(epoch)
     } catch (err) {
-      // 活动会话以本端为准：409 说明别人先写过，带服务端当前版本重试一次；再冲突则抛给上层。
+      // 活动会话以本端为准：409 说明别人先写过。先重取当前进度和当前目录，把用户正在读的
+      // chapterUrl 重新定位到当前章序，再带最新 epoch 重试一次；目录缺失/重复或请求失败时
+      // 不猜测章序、不盲目重试，直接抛出原始 409。chapter 引用被服务端拒绝的 409 同样不重试。
       if (!(err instanceof ApiRequestError) || err.status !== 409) throw err
-      const current = (err.details as { current?: ReadingProgress } | undefined)?.current
-      if (!current || typeof current.positionEpoch !== 'number') throw err
+      const conflict = err.details as { code?: string; current?: ReadingProgress } | undefined
+      if (conflict?.code && conflict.code !== 'progress_conflict') throw err
+      let latest: ReadingProgress | undefined
+      let chapters: Chapter[]
+      try {
+        ;[latest, chapters] = await Promise.all([
+          progress.get(sourceId, bookUrl),
+          book.chapters(sourceId, bookUrl),
+        ])
+      } catch {
+        throw err
+      }
+      if (!latest || typeof latest.positionEpoch !== 'number') throw err
+      const matches = chapters.filter(chapter => chapter.url === progressItem.chapterUrl)
+      if (matches.length !== 1) throw err
+      progressItem = { ...progressItem, chapterIndex: matches[0].index, updatedAt: Date.now() }
       // 观测一条：本次 409 冲突长什么样（换章 / 往前 / 往回）。
       // console.info 只传一个字符串：对象文本的格式各 Chromium 版本不一，探针只解析我们自己拼的串。
-      const sample = describeOverwrite(progressItem, current)
-      console.info(`progress-conflict-overwrite ${JSON.stringify({ ...sample, serverEpoch: current.positionEpoch })}`)
-      return await put(current.positionEpoch)
+      const sample = describeOverwrite(progressItem, latest)
+      console.info(`progress-conflict-overwrite ${JSON.stringify({ ...sample, serverEpoch: latest.positionEpoch })}`)
+      return await put(latest.positionEpoch)
     }
   },
 }

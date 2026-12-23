@@ -7,6 +7,19 @@
  *
  * 这里只放纯函数与 DOM 小工具；ReaderScreen 只负责"从当前视口取一个偏移"和"把偏移滚回视口"。
  */
+import type { PositionIdentity } from './contentIdentity'
+
+/**
+ * 一章正文的位置口径：段起点表 + 校验值 + 双指纹。
+ *
+ * 分页/滚动窗口同时挂着 head（前接章）+ 锚点章 + tail（后续章），每章各有一份；
+ * 拿锚点章的表去解析邻章的段号，段号越界就会被算成字符偏移 0。
+ */
+export type ChapterPositionMeta = {
+  starts: number[]
+  checksum: string
+  identity: PositionIdentity | null
+}
 
 export type LogicalPosition = {
   charOffset: number

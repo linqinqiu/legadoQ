@@ -30,7 +30,8 @@ test('重试接的是「重拉当前章」，不是刷新整页', () => {
 
   const hook = read('../src/features/reader/useReaderChapterContent.ts')
   assert.match(hook, /const \[reloadToken, setReloadToken\]/, '靠自增 token 触发加载 effect')
-  assert.match(hook, /progress\?\.positionChecksum, reloadToken, fetchContent\]/, 'token 要进依赖数组，否则重试不生效')
+  assert.match(hook, /startIndex, reloadToken, fetchContent\]/, 'token 要进依赖数组，否则重试不生效')
+  assert.doesNotMatch(hook, /progress\?\./, '进度回写不能触发正文重载，否则保存成功后页码会被重置')
   assert.match(hook, /forgetCachedContent\(chapter\.url\)/, '重试要绕开预取缓存，否则命中旧的那份')
 
   // R3 正文单一入口（折叠在此，共用上面的 read，不新增源码文本引用）：

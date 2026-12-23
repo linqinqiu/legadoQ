@@ -12,10 +12,18 @@ import io.legado.model.ReadingProgress
  * 写成同包扩展函数：调用点 `database.foo()` 与成员写法逐字一致；连接、`connect`/`write`（internal）、
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
-/** G1-03 写入结果：`Saved` 带新 epoch；`Conflict` 只在 on 模式且 `If-Match` 落后时出现。 */
+/**
+ * 进度写入结果：`Saved` 带新 epoch；`Conflict` 只在 on 模式且 `If-Match` 落后时出现；
+ * `ChapterReferenceRejected` 表示提交的章地址无法在当前目录唯一落点，未写库且不猜测章序。
+ */
 sealed interface ProgressSaveResult {
     data class Saved(val progress: ReadingProgress) : ProgressSaveResult
     data class Conflict(val current: ReadingProgress) : ProgressSaveResult
+    data class ChapterReferenceRejected(
+        val current: ReadingProgress?,
+        val code: String,
+        val message: String,
+    ) : ProgressSaveResult
 }
 
 /** 兼容旧调用点（无条件写）。新调用点用 [saveProgressChecked]。 */
@@ -28,6 +36,9 @@ fun Database.saveProgress(progress: ReadingProgress): ReadingProgress =
  * - `expectedEpoch == null`：旧客户端/旧标签页，无条件写（行为与改造前一致）。
  * - `mode == "on"` 且 epoch 不匹配：不写，返回 [ProgressSaveResult.Conflict]。
  * - `mode == "dry-run"` 且不匹配：记一行 would-conflict，仍写（观察期）。
+ * - 目录已缓存且非空时，在同一写锁/写连接内按 `chapterUrl` 唯一匹配当前目录下标写回；
+ *   缺失或重复匹配不猜测，返回 [ProgressSaveResult.ChapterReferenceRejected] 且不写任何行。
+ *   目录尚未缓存（或为空）时维持旧行为，避免把“目录还没拉回来”当成引用失效。
  */
 fun Database.saveProgressChecked(
     progress: ReadingProgress,
@@ -37,16 +48,48 @@ fun Database.saveProgressChecked(
     val current = readProgress(db, progress.sourceId, progress.bookUrl)
     val conflict = expectedEpoch != null && current != null && expectedEpoch != current.positionEpoch
     if (conflict && mode == "on") return@write ProgressSaveResult.Conflict(current!!)
+
+    // 目录重排/前插楔子后，客户端仍可能带着旧章序提交同一 chapterUrl。章序由服务端按当前目录
+    // 唯一 URL 定位，不能信任客户端传来的数字（否则 B 会指到新目录的第 1 章 A）。
+    var normalized = progress
+    val toc = readTocChapters(db, progress.sourceId, progress.bookUrl)
+    if (!toc.isNullOrEmpty()) {
+        if (progress.chapterUrl.isBlank()) {
+            return@write ProgressSaveResult.ChapterReferenceRejected(
+                current, "progress_chapter_missing", "当前目录中没有该章节地址，阅读进度未写入",
+            )
+        }
+        val matches = toc.withIndex().filter { it.value.url == progress.chapterUrl }
+        if (matches.isEmpty()) {
+            return@write ProgressSaveResult.ChapterReferenceRejected(
+                current, "progress_chapter_missing", "章节已不在当前目录，阅读进度未写入",
+            )
+        }
+        if (matches.size > 1) {
+            return@write ProgressSaveResult.ChapterReferenceRejected(
+                current, "progress_chapter_ambiguous", "当前目录存在重复的章节地址，未猜测章节序号，阅读进度未写入",
+            )
+        }
+        val canonicalIndex = matches.single().index
+        if (canonicalIndex != progress.chapterIndex) {
+            System.err.println(
+                "progress-chapter-reference normalized source=${progress.sourceId} book=${progress.bookUrl} " +
+                    "url=${progress.chapterUrl} incoming=${progress.chapterIndex} current=$canonicalIndex",
+            )
+            normalized = progress.copy(chapterIndex = canonicalIndex)
+        }
+    }
+
     if (conflict) {
         System.err.println(
-            "progress-conflict would-overwrite source=${progress.sourceId} book=${progress.bookUrl} " +
+            "progress-conflict would-overwrite source=${normalized.sourceId} book=${normalized.bookUrl} " +
                 "expected=$expectedEpoch current=${current?.positionEpoch} " +
-                "chapter=${current?.chapterIndex}->${progress.chapterIndex}",
+                "chapter=${current?.chapterIndex}->${normalized.chapterIndex}",
         )
     }
     val now = System.currentTimeMillis()
     val nextEpoch = (current?.positionEpoch ?: 0) + 1
-    val charOffset = progress.charOffset
+    val charOffset = normalized.charOffset
     if (charOffset == null) {
         // 本次没提交逻辑位置（旧标签页/旧客户端）：只更新阅读位置，position 列一个都不碰。
         // 不能把 null 写进 char_offset —— 它是 not null default 0，旧库也没有可空迁移。
@@ -58,17 +101,17 @@ fun Database.saveProgressChecked(
             position_version=case when chapter_index=? then position_version else 1 end,
             position_checksum=case when chapter_index=? then position_checksum else null end,
             position_epoch=?,chapter_url=?,chapter_index=?,scroll_position=?,updated_at=? where source_id=? and book_url=?""").use {
-            for (i in 1..4) it.setInt(i, progress.chapterIndex)
+            for (i in 1..4) it.setInt(i, normalized.chapterIndex)
             it.setInt(5, nextEpoch)
-            it.setString(6, progress.chapterUrl); it.setInt(7, progress.chapterIndex); it.setDouble(8, progress.scrollPosition); it.setLong(9, now)
-            it.setString(10, progress.sourceId); it.setString(11, progress.bookUrl)
+            it.setString(6, normalized.chapterUrl); it.setInt(7, normalized.chapterIndex); it.setDouble(8, normalized.scrollPosition); it.setLong(9, now)
+            it.setString(10, normalized.sourceId); it.setString(11, normalized.bookUrl)
             it.executeUpdate()
         }
         if (changed == 0) {
             // 新书第一次落库：position 列走表默认值（0 / null / 1 / null），epoch 从 1 起。
             db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at,position_epoch) values(?,?,?,?,?,?,?)""").use {
-                it.setString(1, progress.sourceId); it.setString(2, progress.bookUrl); it.setString(3, progress.chapterUrl)
-                it.setInt(4, progress.chapterIndex); it.setDouble(5, progress.scrollPosition); it.setLong(6, now); it.setInt(7, nextEpoch)
+                it.setString(1, normalized.sourceId); it.setString(2, normalized.bookUrl); it.setString(3, normalized.chapterUrl)
+                it.setInt(4, normalized.chapterIndex); it.setDouble(5, normalized.scrollPosition); it.setLong(6, now); it.setInt(7, nextEpoch)
                 it.executeUpdate()
             }
         }
@@ -76,15 +119,15 @@ fun Database.saveProgressChecked(
         // 显式提交逻辑位置：整组覆盖。charOffset=0 是有效值（章首），不能被当成“没传”。
         db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,updated_at,position_epoch) values(?,?,?,?,?,?,?,?,?,?,?)
         on conflict(source_id,book_url) do update set chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,scroll_position=excluded.scroll_position,char_offset=excluded.char_offset,paragraph_anchor=excluded.paragraph_anchor,position_version=excluded.position_version,position_checksum=excluded.position_checksum,updated_at=excluded.updated_at,position_epoch=excluded.position_epoch""").use {
-            it.setString(1, progress.sourceId); it.setString(2, progress.bookUrl); it.setString(3, progress.chapterUrl); it.setInt(4, progress.chapterIndex); it.setDouble(5, progress.scrollPosition)
-            it.setInt(6, charOffset); it.setString(7, progress.paragraphAnchor); it.setInt(8, progress.positionVersion); it.setString(9, progress.positionChecksum); it.setLong(10, now); it.setInt(11, nextEpoch)
+            it.setString(1, normalized.sourceId); it.setString(2, normalized.bookUrl); it.setString(3, normalized.chapterUrl); it.setInt(4, normalized.chapterIndex); it.setDouble(5, normalized.scrollPosition)
+            it.setInt(6, charOffset); it.setString(7, normalized.paragraphAnchor); it.setInt(8, normalized.positionVersion); it.setString(9, normalized.positionChecksum); it.setLong(10, now); it.setInt(11, nextEpoch)
             it.executeUpdate()
         }
     }
     db.prepareStatement("update book_shelf set last_read_at=? where source_id=? and book_url=?").use {
-        it.setLong(1, now); it.setString(2, progress.sourceId); it.setString(3, progress.bookUrl); it.executeUpdate()
+        it.setLong(1, now); it.setString(2, normalized.sourceId); it.setString(3, normalized.bookUrl); it.executeUpdate()
     }
-    ProgressSaveResult.Saved(progress.copy(updatedAt = now, positionEpoch = nextEpoch))
+    ProgressSaveResult.Saved(normalized.copy(updatedAt = now, positionEpoch = nextEpoch))
 }
 
 /** 读一行进度。`internal`：换源事务（`ShelfDao.switchBookshelf`）要在同一连接里搬运它。 */

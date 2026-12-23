@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { BASE, OUT, launchOptions } from './env.mjs'
+import { BASE, OUT, launchOptions, acceptAgreement } from './env.mjs'
 
 /**
  * 翻页（横版）模式的连续性门禁。
@@ -28,13 +28,18 @@ const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); c
  * 内置分章规则照着把它切成 137 章，每章一栏，整本变成一页一章，判据全在演空戏）。
  */
 const syntheticBook = () => {
+  // 首章（前言）也要够长、多占几页：反向跨章时要落到"上一章的最后一页"，
+  // 前言只有一页时落点会被夹回第 0 页（见 prependLandingPage 的 Math.max(0, ...)），
+  // 那是正确语义，不是回归。行首同样不能踩内置分章规则的标题词。
+  const preface = Array.from({ length: 40 }, (_, part) =>
+    `这是开篇的第${part + 1}段。${'这一句要写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`).join('\n\n')
   const chapters = Array.from({ length: 8 }, (_, index) => {
     const paragraphs = Array.from({ length: 18 }, (_, part) =>
       `这是第${index + 1}节的第${part + 1}段落。${'这一句要写得足够长，好让它在默认字号下真的占满大半栏。'.repeat(4)}`).join('\n\n')
     return `第${index + 1}章 探针\n\n${paragraphs}`
   }).join('\n\n')
   // 书名取的是 TXT 的第一行 —— 把 STAMP 放进去，两次跑的门禁才不会互相认错书
-  return `${BOOK_NAME}\n作者：门禁探针\n\n${chapters}\n`
+  return `${BOOK_NAME}\n作者：门禁探针\n\n${preface}\n\n${chapters}\n`
 }
 
 const upload = async () => {
@@ -73,7 +78,10 @@ try {
     const keys = await caches?.keys?.() ?? []
     await Promise.all(keys.map(key => caches.delete(key)))
   })
-  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ theme: 'light', pageMode: 'paginate' })), 'legado-reader-settings-v2')
+  // 首次运行的协议浮层会盖在正文上，取样和真命中都拿不到段落；先标记已同意。
+  await acceptAgreement(page)
+  // 本门禁量的是"双栏章末垫栏"，必须显式固定双栏：auto 在窄视口下会落成单栏，底色判据全成空判
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ theme: 'light', pageMode: 'paginate', columnMode: 'double' })), 'legado-reader-settings-v2')
   await page.goto(`${BASE}/?t=${Date.now()}#shelf`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(name => [...document.querySelectorAll('.shelf-card-name')]
     .some(node => node.textContent?.trim() === name), { timeout: 60000 }, first.name)
@@ -125,14 +133,23 @@ try {
     const halves = () => {
       const content = document.querySelector('.reader-paginated-column-body')
       const rect = viewport.getBoundingClientRect()
-      const at = x => {
-        for (const ratio of [0.5, 0.35, 0.65, 0.8]) {
-          let node = document.elementFromPoint(x, rect.top + rect.height * ratio)
-          for (let hop = 0; node && hop < 8; hop += 1) {
-            if (node.dataset?.paragraphIndex !== undefined || node.tagName === 'P') break
+      // 用 elementsFromPoint 而不是 elementFromPoint：别层（协议弹层、工具栏）压在上面时，
+      // 仍然能拿到正文里真正位于该坐标的段落，而不是撞到最外层就放弃。
+      const paragraphAt = (x, y) => {
+        if (!content) return null
+        for (const hit of document.elementsFromPoint(x, y)) {
+          let node = hit
+          while (node && node !== content) {
+            if (node.dataset?.paragraphIndex !== undefined) return node
             node = node.parentElement
           }
-          if (node && content?.contains(node)) return (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 16)
+        }
+        return null
+      }
+      const at = x => {
+        for (const ratio of [0.5, 0.35, 0.65, 0.8]) {
+          const node = paragraphAt(x, rect.top + rect.height * ratio)
+          if (node) return (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 16)
         }
         return ''
       }
@@ -245,6 +262,19 @@ try {
   check('往回跨章同样不重挂、没有空白帧', backwards.length >= 1 && badBack.length === 0,
     JSON.stringify(backwards))
 
+  // ④ 的前置条件：窗口最前面必须还有一章可接。往回跨章可能已经走到全书第一章（前言），
+  // 那里按上一页本来就该停在边界、不接章；先向右翻进下一章（跨章会摘掉旧的 head），
+  // 让窗口首章回到中间章节，再量"窗口第一页按上一页接上一章"。
+  let headChapterIndex = -1
+  for (let step = 0; step < 24; step += 1) {
+    headChapterIndex = await page.evaluate(() =>
+      Number(document.querySelector('.reader-page-chapter')?.dataset.chapterIndex ?? -1))
+    if (headChapterIndex > 0) break
+    await turnAndWatch('ArrowRight')
+  }
+  check('④前置：窗口首章不是全书第一章（前面真的还有一章可接）',
+    headChapterIndex > 0, `窗口首章 index=${headChapterIndex}`)
+
   // ③ 反向对照：注入旧别名（page-break-before: always），第②条判据必须变红。
   // 原来这条是量"矩形重叠"的 —— 垫栏上了之后它**再也触发不了**：章末的 break-after: column
   // 已经把换栏这件事定死了，h1 写 column 还是 page 都不改变栏序（实测 underPage 与 restored
@@ -278,10 +308,17 @@ try {
       const viewport = document.querySelector('.reader-paginated-viewport')
       const rect = viewport.getBoundingClientRect()
       const body = document.querySelector('.reader-paginated-column-body')
-      let node = document.elementFromPoint(rect.left + rect.width * 0.25, rect.top + rect.height * 0.5)
-      for (let hop = 0; node && hop < 8; hop += 1) {
-        if (body?.contains(node) && (node.dataset?.paragraphIndex !== undefined || node.tagName === 'P')) break
-        node = node.parentElement
+      let node = null
+      // 上一章的最后一页常常只有顶部几段，采样点要从页面上部开始，否则会把"有字"读成空串。
+      for (let ratio = 0.15; !node && ratio <= 0.8; ratio += 0.15) {
+        for (const hit of document.elementsFromPoint(rect.left + rect.width * 0.25, rect.top + rect.height * ratio)) {
+          let hopNode = hit
+          while (hopNode && hopNode !== body) {
+            if (hopNode.dataset?.paragraphIndex !== undefined) { node = hopNode; break }
+            hopNode = hopNode.parentElement
+          }
+          if (node) break
+        }
       }
       // 接章诊断：每节的实测起始栏（相对 body 左缘、按 stride 折算）、栏数、垫栏个数、track 位移。
       const bodyLeft = body?.getBoundingClientRect().left ?? 0

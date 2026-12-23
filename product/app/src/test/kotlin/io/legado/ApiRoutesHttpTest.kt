@@ -41,6 +41,7 @@ import io.legado.model.GlobalCookieListResponse
 import io.legado.model.ImportRequest
 import io.legado.model.ImportResponse
 import io.legado.model.ReadingProgress
+import io.legado.model.ProgressConflict
 import io.legado.model.SearchRequest
 import io.legado.model.SourceHealthCheckRequest
 import io.legado.model.SourceHealthCheckResponse
@@ -997,6 +998,95 @@ class ApiRoutesHttpTest {
             runCatching { covers.toFile().deleteRecursively() }
         }
     }
+
+    @Test
+    fun `reading progress chapter reference routes normalize by current toc and reject missing or duplicate`() = testApplication {
+        val dbPath = Files.createTempFile("legado-routes-progress-ref", ".sqlite").toString()
+        val covers = Files.createTempDirectory("legado-routes-progress-ref-covers")
+        val sourceId = "https://ref.test"
+        val bookUrl = "https://ref.test/book/1"
+        val duplicateBookUrl = "https://ref.test/book/duplicate"
+        Database(dbPath).use { seed ->
+            seed.initialize()
+            seed.saveTocCache(sourceId, bookUrl, listOf(
+                Chapter(0, "楔子", "x"),
+                Chapter(1, "A", "a"),
+                Chapter(2, "B", "b"),
+            ))
+            seed.saveTocCache(sourceId, duplicateBookUrl, listOf(
+                Chapter(0, "A", "a"),
+                Chapter(1, "B", "b"),
+                Chapter(2, "B 副本", "b"),
+            ))
+        }
+        try {
+            val config = ServerConfig(
+                host = "0.0.0.0", port = 8080, databasePath = dbPath,
+                coverCacheDirectory = covers, allowExternalBind = true,
+            )
+            application {
+                legadoApplication(config)
+                monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
+                    runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+                }
+            }
+            val client = createClient {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
+            }
+            fun body(forBook: String, chapterUrl: String, chapterIndex: Int) =
+                """{"sourceId":"$sourceId","bookUrl":"$forBook","chapterUrl":"$chapterUrl","chapterIndex":$chapterIndex,"scrollPosition":0.1}"""
+
+            // 客户端旧章序 1 + 当前目录 B 实际在第 2 位：HTTP 层返回归一化后的规范进度。
+            val normalized = client.put("/api/reading-progress") {
+                contentType(ContentType.Application.Json)
+                header("If-Match", "\"0\"")
+                setBody(body(bookUrl, "b", 1))
+            }
+            assertEquals(HttpStatusCode.OK, normalized.status)
+            val saved = normalized.body<ReadingProgress>()
+            assertEquals("b", saved.chapterUrl)
+            assertEquals(2, saved.chapterIndex)
+            assertEquals(1, saved.positionEpoch)
+
+            val missing = client.put("/api/reading-progress") {
+                contentType(ContentType.Application.Json)
+                header("If-Match", "\"1\"")
+                setBody(body(bookUrl, "gone", 0))
+            }
+            assertEquals(HttpStatusCode.Conflict, missing.status)
+            val missingConflict = missing.body<ProgressConflict>()
+            assertEquals("progress_chapter_missing", missingConflict.code)
+            assertEquals(1, missingConflict.current?.positionEpoch)
+            assertNotNull(missingConflict.message)
+            assertTrue(missingConflict.message!!.isNotBlank())
+
+            val ambiguous = client.put("/api/reading-progress") {
+                contentType(ContentType.Application.Json)
+                setBody(body(duplicateBookUrl, "b", 1))
+            }
+            assertEquals(HttpStatusCode.Conflict, ambiguous.status)
+            val ambiguousConflict = ambiguous.body<ProgressConflict>()
+            assertEquals("progress_chapter_ambiguous", ambiguousConflict.code)
+            assertNull(ambiguousConflict.current)
+            assertTrue(ambiguousConflict.message!!.isNotBlank())
+
+            // 被拒绝的写入没有改动已有进度（URL、章序、epoch 与更新时间保持原值）。
+            val after = client.get("/api/reading-progress") {
+                parameter("sourceId", sourceId)
+                parameter("bookUrl", bookUrl)
+            }
+            assertEquals(HttpStatusCode.OK, after.status)
+            val current = after.body<ReadingProgress>()
+            assertEquals(saved.chapterUrl, current.chapterUrl)
+            assertEquals(saved.chapterIndex, current.chapterIndex)
+            assertEquals(saved.scrollPosition, current.scrollPosition, 0.0)
+            assertEquals(saved.positionEpoch, current.positionEpoch)
+            assertEquals(saved.updatedAt, current.updatedAt)
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
+            runCatching { covers.toFile().deleteRecursively() }
+        }
+    }
 }
 
 /** 只服务这条判据的回包形状；产品模型里没有它们（写入/删除走的是 Map 回包）。 */
@@ -1008,5 +1098,3 @@ private data class CookieDetailResponse(val domain: String, val cookie: String)
 
 @Serializable
 private data class CookieDeleteResponse(val ok: Boolean, val removed: Boolean)
-
-

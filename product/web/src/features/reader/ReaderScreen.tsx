@@ -45,7 +45,7 @@ import { coverDirection, planNextPage, planPrevPage } from './interaction/pageTu
 import { buildWindow, normalizeEntryWindow } from './core/flow'
 import { flowAdvance, holdScroll, pageProgress, pageWindowShift, prependLandingPage, sectionAtPage, sectionProgress } from './content/readerFlow'
 import { findFirstIntersectingParagraphIndex } from './interaction/readerInteractions'
-import { caretOffsetWithin, checksumText, offsetToParagraph, paragraphAnchor, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
+import { buildParagraphStarts, caretOffsetWithin, checksumText, offsetToParagraph, paragraphAnchor, textOffsetRect, type ChapterPositionMeta, type LogicalPosition } from './content/logicalPosition'
 import { effectiveScrollPosition, hasRestorableBody, planRestore } from './content/restorePosition'
 import { shouldSuppressProgressWrite } from './content/progressWriteGuard'
 import { findViewportAnchor, gradeScrollLanding, type ParagraphBox, type ScrollLanding } from './core/viewportAnchor'
@@ -378,7 +378,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   } | null>(null)
   /** 翻页模式切换的落点：切走前在旧布局量到的屏首第一段，切完在新布局里滚回去。 */
   const pendingModePositionRef = useRef<(LogicalPosition & { chapterIndex: number }) | null>(null)
-  const pageStartsRef = useRef<Map<number, { chapterIndex: number; charOffset: number }>>(new Map())
+  const pageStartsRef = useRef<Map<number, { chapterIndex: number; chapterUrl?: string; charOffset: number }>>(new Map())
   /** `pageIndex` 的 ref 版：窗口宽度变化时，测量要取「旧排版这一页的首段」当锚点。 */
   const pageIndexRef = useRef(0)
   pageIndexRef.current = pageIndex
@@ -778,6 +778,57 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (overlayDrawer !== null) dismissMarkingMenuIfStale('drawer-open')
   }, [overlayDrawer, dismissMarkingMenuIfStale])
 
+  /**
+   * 窗口里现在挂着哪些章 —— 顺序必须和 DOM 里 `.reader-page-chapter` 的顺序一致，
+   * 因为量出来的 `pageSpansRef` 是按 DOM 排的。前面接的章、锚点、后面续的章三段拼成一条。
+   */
+  const visibleFlowWindow = useMemo(() => normalizeEntryWindow(
+    { head: flowHead, current: chapter, tail: flowTail },
+    {
+      entryOf: item => item.chapter,
+      indexOf: item => item.index,
+      keyOf: item => item.url,
+    },
+  ), [chapter, flowHead, flowTail])
+  // 滚动推进、回接和翻页补偿都按 DOM 中的可见窗口取章。原始 head/tail 在换锚点
+  // 的过渡帧里可能仍含重复或倒序项，直接按它算下标会把推进落到错误章节。
+  flowHeadRef.current = visibleFlowWindow.head
+  flowTailRef.current = visibleFlowWindow.tail
+  const chapterContentUrl = loadedChapterUrl || chapter?.url || ''
+  /**
+   * 窗口里每一章各有一份位置口径。分页/滚动同时挂着 head + current + tail 时，
+   * 段起点表必须按正文实际所属章节取；只留锚点章一份，邻章段号越界就会被算成 0。
+   */
+  const chapterPositionMeta = useMemo(() => {
+    const metaOfContent = (text: string): ChapterPositionMeta => {
+      if (!text) return { starts: [], checksum: '', identity: null }
+      const lines = splitParagraphs(text)
+      return {
+        starts: buildParagraphStarts(lines),
+        checksum: checksumText(`${settings.scriptMode}\n${lines.join('\n')}`),
+        identity: identityOf(lines, settings.scriptMode),
+      }
+    }
+    const map = new Map<string, ChapterPositionMeta>()
+    for (const item of visibleFlowWindow.head) map.set(item.chapter.url, metaOfContent(item.content))
+    for (const item of visibleFlowWindow.tail) map.set(item.chapter.url, metaOfContent(item.content))
+    if (chapterContentUrl) {
+      map.set(chapterContentUrl, {
+        starts: paragraphStarts,
+        checksum: positionChecksum,
+        identity: contentMeta.identity,
+      })
+    }
+    return map
+  }, [visibleFlowWindow, chapterContentUrl, paragraphStarts, positionChecksum, contentMeta.identity, settings.scriptMode])
+  const chapterPositionMetaRef = useRef(chapterPositionMeta)
+  chapterPositionMetaRef.current = chapterPositionMeta
+  /** section 上写着正文实际所属章节的 URL；缺失时退回锚点章旧口径。 */
+  const metaForSection = useCallback((section: HTMLElement | null | undefined): ChapterPositionMeta => {
+    const url = section?.dataset.chapterUrl
+    return (url ? chapterPositionMetaRef.current.get(url) : undefined) ?? logicalMetaRef.current
+  }, [])
+
   // 分页测量：DOM 排成几栏、每章占哪几页、页码落在哪，全在 hook 里；这里只消费结果。
   const {
     pageCount,
@@ -803,6 +854,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     initialPagePositionRef,
     initialLogicalPositionRef,
     logicalMetaRef,
+    chapterMetaRef: chapterPositionMetaRef,
     pageStartsRef,
     pageIndexRef,
   })
@@ -871,22 +923,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   // 过渡期间大标题跟着正文走（挂着上一章的标题），新章名只出现在「正在载入」那条里 ——
   // 标题是新的、正文是旧的，比两者都旧更容易让人以为串了章。
   const shownChapterTitle = isStaleContent ? (currentRef.current?.chapter.title || chapter?.title) : chapter?.title
-  /**
-   * 窗口里现在挂着哪些章 —— 顺序必须和 DOM 里 `.reader-page-chapter` 的顺序一致，
-   * 因为量出来的 `pageSpansRef` 是按 DOM 排的。前面接的章、锚点、后面续的章三段拼成一条。
-   */
-  const visibleFlowWindow = useMemo(() => normalizeEntryWindow(
-    { head: flowHead, current: chapter, tail: flowTail },
-    {
-      entryOf: item => item.chapter,
-      indexOf: item => item.index,
-      keyOf: item => item.url,
-    },
-  ), [chapter, flowHead, flowTail])
-  // 滚动推进、回接和翻页补偿都按 DOM 中的可见窗口取章。原始 head/tail 在换锚点
-  // 的过渡帧里可能仍含重复或倒序项，直接按它算下标会把推进落到错误章节。
-  flowHeadRef.current = visibleFlowWindow.head
-  flowTailRef.current = visibleFlowWindow.tail
   const windowChapters = useMemo(() => buildWindow({
     head: visibleFlowWindow.head.map(item => item.chapter),
     current: visibleFlowWindow.current,
@@ -925,8 +961,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 段内偏移反而不稳；这条只在默认"原文"模式追求行级精度。
    */
   const readLogicalPosition = useCallback((targetChapter: Chapter): LogicalPosition | null => {
-    const meta = logicalMetaRef.current
-    if (!meta.starts.length || !meta.checksum) return null
     /*
       漫画模式没有 `[data-paragraph-index]`（一屏是图片，不是段落），DOM 量不出位置。
       但每一页都知道自己是正文里的第几段，于是页号可以换成一个稳定的字符偏移 ——
@@ -935,6 +969,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (isMangaMode) {
       const page = mangaRef.current.pages[mangaRef.current.start]
       if (!page) return null
+      const meta = logicalMetaRef.current
+      if (!meta.starts.length || !meta.checksum) return null
       return {
         charOffset: meta.starts[page.paragraph] ?? 0,
         paragraphAnchor: paragraphAnchor(page.paragraph),
@@ -946,6 +982,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       : document.querySelector<HTMLElement>('.reading-content')
     const section = scope?.querySelector<HTMLElement>(`[data-chapter-index="${targetChapter.index}"]`)
     if (!section) return null
+    const meta = metaForSection(section)
+    if (!meta.starts.length || !meta.checksum) return null
     const els = Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
     if (!els.length) return null
     const viewport = settings.pageMode === 'paginate'
@@ -980,7 +1018,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       paragraphAnchor: paragraphAnchor(index),
       positionChecksum: meta.checksum,
     }
-  }, [settings.pageMode, settings.scriptMode, isMangaMode])
+  }, [settings.pageMode, settings.scriptMode, isMangaMode, metaForSection])
 
   // 书签动作（查重/拼 payload/写库/提示）收进 hook；位置算法仍由本组件读分页测量结果后传入。
   const { toggleBookmark } = useReaderBookmark({
@@ -1000,13 +1038,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * section，页首落在上一章时会被算成 current 的 p0。翻页模式切换要的是「用户此刻看到的第一段」，
    * 所以这里按 DOM 顺序扫所有章节 section，取第一个与视口相交的段落。
    */
-  const readViewportPosition = useCallback((): (LogicalPosition & { chapterIndex: number }) | null => {
-    const meta = logicalMetaRef.current
-    if (!meta.starts.length || !meta.checksum) return null
+  const readViewportPosition = useCallback((): (LogicalPosition & { chapterIndex: number; chapterUrl?: string }) | null => {
     if (isMangaMode) {
       if (!isCurrentChapterLoaded || !chapter) return null
       const page = mangaRef.current.pages[mangaRef.current.start]
       if (!page) return null
+      const meta = logicalMetaRef.current
+      if (!meta.starts.length || !meta.checksum) return null
       return {
         chapterIndex,
         charOffset: meta.starts[page.paragraph] ?? 0,
@@ -1047,7 +1085,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const anchorBox = findViewportAnchor(boxes, viewport, settings.pageMode)
     if (!anchorBox) return null
     const section = sections.find(node => Number(node.dataset.chapterIndex ?? -1) === anchorBox.chapterIndex)
-    const target = section?.querySelector<HTMLElement>(
+    if (!section) return null
+    const meta = metaForSection(section)
+    if (!meta.starts.length || !meta.checksum) return null
+    const target = section.querySelector<HTMLElement>(
       `[data-paragraph-index="${anchorBox.paragraphIndex}"]`,
     )
     /*
@@ -1067,11 +1108,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       : 0
     return {
       chapterIndex: anchorBox.chapterIndex,
+      chapterUrl: section.dataset.chapterUrl ?? '',
       charOffset: (meta.starts[anchorBox.paragraphIndex] ?? 0) + within,
       paragraphAnchor: paragraphAnchor(anchorBox.paragraphIndex),
       positionChecksum: meta.checksum,
     }
-  }, [chapter, chapterIndex, isCurrentChapterLoaded, isMangaMode, settings.pageMode, settings.scriptMode])
+  }, [chapter, chapterIndex, isCurrentChapterLoaded, isMangaMode, settings.pageMode, settings.scriptMode, metaForSection])
 
   /**
    * 分页页首的字符位置必须在**这一页可见时**采样。
@@ -1092,6 +1134,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (!position) return
       pageStartsRef.current.set(pageIndexRef.current, {
         chapterIndex: position.chapterIndex,
+        chapterUrl: position.chapterUrl,
         charOffset: position.charOffset,
       })
     }
@@ -1108,8 +1151,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
    * 只回布尔会把 `anchor` 当成成功 —— 上一级「假成功」一挡，下面的比例兜底就永远不可达。
    */
   const scrollToLogicalPosition = useCallback((position: LogicalPosition & { chapterIndex: number }): ScrollLanding => {
-    const meta = logicalMetaRef.current
-    if (!meta.starts.length) return 'none'
     const scope = document.querySelector<HTMLElement>('.reading-content')
     if (!scope) return 'none'
     // content-visibility:auto 下，目标段前面的折叠段只有 3em 估算高。直接按这个位置滚过去，
@@ -1119,6 +1160,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     try {
       const section = scope.querySelector<HTMLElement>(`[data-chapter-index="${position.chapterIndex}"]`)
       if (!section) return 'none'
+      const meta = metaForSection(section)
       const gradeOf = (el: HTMLElement, within = 0): ScrollLanding => {
         const rect = textOffsetRect(el, within) ?? el.getBoundingClientRect()
         const metrics = readReaderScrollMetrics(readerMainRef.current)
@@ -1159,7 +1201,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     } finally {
       scope.classList.remove('is-positioning')
     }
-  }, [])
+  }, [metaForSection])
 
   /** 搜索高亮是临时的：6 秒后自己消失，不留在正文里（它不是笔记，不该被当成标记）。 */
   useEffect(() => {
@@ -1209,9 +1251,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     bookUrl: currentBook.bookUrl,
     readSnapshot: readProgressSnapshot,
     readEpoch: () => currentBook.progress?.positionEpoch,
-    onSaved: saved => setCurrentBook(book => book.progress
-      ? { ...book, progress: { ...book.progress, positionEpoch: saved.positionEpoch } }
-      : book),
+    // 采纳服务端返回的规范进度（含按当前目录校正后的章引用与最新 epoch）；首次保存也回填，
+    // 否则没有旧 progress 时 epoch 永远传不出去，后续保存无法带 If-Match。
+    onSaved: saved => setCurrentBook(book => ({ ...book, progress: saved })),
   })
 
   // 切模式落点还原（记本页首段 / 离开分页时存落点 / 切到滚动后连帧重试 + 续挂）。
@@ -1226,6 +1268,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     pendingModePositionRef,
     initialLogicalPositionRef,
     logicalMetaRef,
+    chapterMetaRef: chapterPositionMetaRef,
     readerMainRef,
     readViewportPosition,
     scrollToLogicalPosition,
@@ -2878,7 +2921,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         autoActive: continuousAutoTurn && settings.pageMode === 'paginate',
       }}
       content={{
-        chapter, chapterIndex, totalChapters: currentBook.chapters.length,
+        chapter, chapterIndex, chapterContentUrl, totalChapters: currentBook.chapters.length,
         head: visibleFlowWindow.head, tail: visibleFlowWindow.tail, pageFillers,
         shownTitle: shownChapterTitle ?? '', incomingTitle: incomingChapterTitle,
         stale: isStaleContent, loading, hasContent: !!content,

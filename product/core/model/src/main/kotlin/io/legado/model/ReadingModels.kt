@@ -100,10 +100,17 @@ import kotlinx.serialization.Serializable
     val positionEpoch: Int = 0,
     val updatedAt: Long = 0,
 )
-/** 阅读进度写入冲突（409）：`current` 是服务端当前行，客户端据此决定重试或采纳。 */
+/**
+ * 阅读进度写入冲突（409）。
+ *
+ * - `progress_conflict`：`If-Match` 落后于服务端 `current.positionEpoch`；客户端可基于 `current` 重新提交。
+ * - `progress_chapter_missing` / `progress_chapter_ambiguous`：提交的 `chapterUrl` 在当前目录中缺失或重复，
+ *   服务端拒绝写入、不猜测章序；`current` 是未修改的当前行（可能不存在），`message` 给出原因。
+ */
 @Serializable data class ProgressConflict(
     val code: String = "progress_conflict",
-    val current: ReadingProgress,
+    val current: ReadingProgress? = null,
+    val message: String? = null,
 )
 
 /**

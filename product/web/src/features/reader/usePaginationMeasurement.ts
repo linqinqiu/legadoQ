@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { calculatePaginationLayout } from './interaction/readerInteractions'
 import { pageAlignmentPads, pageAlignmentStarts, resolveMeasuredPage } from './content/readerFlow'
-import { caretOffsetWithin, offsetToParagraph, textOffsetRect, type LogicalPosition } from './content/logicalPosition'
+import { caretOffsetWithin, offsetToParagraph, textOffsetRect, type ChapterPositionMeta, type LogicalPosition } from './content/logicalPosition'
 import { positionMatches, type PositionIdentity } from './content/contentIdentity'
 import { performanceMonitor } from '../../lib/performance'
 import type { ReaderSettings } from './settingsPanel/readerSettings'
@@ -20,8 +20,10 @@ export interface PaginationMeasurementOptions {
   /** 语义位置恢复（比 fraction 稳）；校验不过才退回页码。 */
   initialLogicalPositionRef: RefObject<(LogicalPosition & { chapterIndex: number }) | null>
   logicalMetaRef: RefObject<{ starts: number[]; checksum: string; identity?: PositionIdentity | null }>
+  /** 窗口内每章各一份位置口径，按 section 的 `data-chapter-url` 取。 */
+  chapterMetaRef: RefObject<Map<string, ChapterPositionMeta>>
   /** 每页首段的章内字符偏移（页号 → 位置）。切到滚动模式时直接用，不再事后采样视口。 */
-  pageStartsRef: RefObject<Map<number, { chapterIndex: number; charOffset: number }>>
+  pageStartsRef: RefObject<Map<number, { chapterIndex: number; chapterUrl?: string; charOffset: number }>>
   /** 当前页号。窗口宽度变化时用它取「旧排版这一页的首段」当锚点。 */
   pageIndexRef: RefObject<number>
 }
@@ -51,6 +53,7 @@ export function usePaginationMeasurement({
   initialPagePositionRef,
   initialLogicalPositionRef,
   logicalMetaRef,
+  chapterMetaRef,
   pageStartsRef,
   pageIndexRef,
 }: PaginationMeasurementOptions) {
@@ -124,11 +127,21 @@ export function usePaginationMeasurement({
     measuredColumnBoxHeightRef.current = columnBoxHeight
     const layoutChanged = widthChanged || heightChanged
     const previousPageStarts = pageStartsRef.current
+    const metaOfSection = (section: HTMLElement | undefined | null) => {
+      const url = section?.dataset.chapterUrl
+      return (url ? chapterMetaRef.current.get(url) : undefined) ?? logicalMetaRef.current
+    }
 
     // 每一章在窗口里占哪几页。关键：**先算每一章占几栏（精确整数），再累加出起始栏号**，
     // 最后才除以"一屏几栏"。直接按矩形左缘除 stride 取整会丢掉章节起始列的奇偶。
     let effectivePageCount = layout.pageCount
     const sections = [...body.querySelectorAll<HTMLElement>('.reader-page-chapter')]
+    const sectionOf = (position: { chapterIndex: number; chapterUrl?: string } | null | undefined) => {
+      if (!position) return undefined
+      return position.chapterUrl
+        ? sections.find(node => node.dataset.chapterUrl === position.chapterUrl)
+        : sections.find(node => Number(node.dataset.chapterIndex ?? -1) === position.chapterIndex)
+    }
     if (sections.length > 0) {
       const columnsPerPage = layout.isDoubleColumn ? 2 : 1
       // 量栏数不能量 section 的矩形（跨七栏的 section 只报到约两栏宽）；用 Range 量碎片。
@@ -174,9 +187,11 @@ export function usePaginationMeasurement({
       }))
       // 每页「开始于这一页的第一段」的章内偏移：切到滚动模式（或按页号续读）时用这张表，
       // 不再事后从视口矩形反推——翻页动画期间采样会读到上一页。
-      const pageStarts = new Map<number, { chapterIndex: number; charOffset: number }>()
+      const pageStarts = new Map<number, { chapterIndex: number; chapterUrl?: string; charOffset: number }>()
       for (const section of sections) {
         const sectionChapter = Number(section.dataset.chapterIndex ?? -1)
+        const sectionMeta = metaOfSection(section)
+        const sectionUrl = section.dataset.chapterUrl ?? ''
         for (const el of Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]'))) {
           const paragraph = Number(el.dataset.paragraphIndex ?? 0)
           const range = document.createRange()
@@ -189,7 +204,8 @@ export function usePaginationMeasurement({
             const within = caretOffsetWithin(el, rect.left + 2, rect.top + 2) ?? 0
             pageStarts.set(page, {
               chapterIndex: sectionChapter,
-              charOffset: (logicalMetaRef.current.starts[paragraph] ?? 0) + within,
+              chapterUrl: sectionUrl,
+              charOffset: (sectionMeta.starts[paragraph] ?? 0) + within,
             })
           }
         }
@@ -209,21 +225,25 @@ export function usePaginationMeasurement({
       const pendingAnchor = rawPendingLogical && rawPendingLogical.charOffset < 0
         ? /^p(\d+)$/.exec(rawPendingLogical.paragraphAnchor) : null
       const pendingIndex = pendingAnchor ? Number(pendingAnchor[1]) : Number.NaN
+      const pendingMeta = metaOfSection(sectionOf(rawPendingLogical))
       const pendingLogical = rawPendingLogical && Number.isInteger(pendingIndex)
-        && logicalMetaRef.current.starts[pendingIndex] != null
-        ? { ...rawPendingLogical, charOffset: logicalMetaRef.current.starts[pendingIndex] }
+        && pendingMeta.starts[pendingIndex] != null
+        ? { ...rawPendingLogical, charOffset: pendingMeta.starts[pendingIndex] }
         : rawPendingLogical
       // 尺寸变化时拿「改之前那一页的首段」当锚点：pageStartsRef 此刻还是旧排版的表。
       // 语义与首屏恢复、A4-2 字号锚定同一条：按章内字符位置落页，整页吸附。
       const resizeAnchor = pendingLogical ? null : layoutChanged ? previousPageStarts.get(pageIndexRef.current) : null
+      const resizeMeta = metaOfSection(sectionOf(resizeAnchor))
       const logicalTarget = pendingLogical ?? (layoutChanged && resizeAnchor
-        ? { ...resizeAnchor, positionChecksum: logicalMetaRef.current.checksum, ...(logicalMetaRef.current.identity ?? {}) }
+        ? { ...resizeAnchor, positionChecksum: resizeMeta.checksum, ...(resizeMeta.identity ?? {}) }
         : null)
-      if (logicalTarget && positionMatches(logicalTarget, logicalMetaRef.current.identity, logicalMetaRef.current.checksum)) {
-        const section = sections.find(node => Number(node.dataset.chapterIndex ?? -1) === logicalTarget.chapterIndex)
+      const targetSection = sectionOf(logicalTarget)
+      const targetMeta = metaOfSection(targetSection)
+      if (logicalTarget && positionMatches(logicalTarget, targetMeta.identity, targetMeta.checksum)) {
+        const section = targetSection
         const els = section ? Array.from(section.querySelectorAll<HTMLElement>('[data-paragraph-index]')) : []
         if (els.length) {
-          const { index, within } = offsetToParagraph(logicalMetaRef.current.starts, logicalTarget.charOffset)
+          const { index, within } = offsetToParagraph(targetMeta.starts, logicalTarget.charOffset)
           let target = els.find(el => Number(el.dataset.paragraphIndex ?? 0) === index)
           if (!target) {
             const before = els.filter(el => Number(el.dataset.paragraphIndex ?? 0) <= index)

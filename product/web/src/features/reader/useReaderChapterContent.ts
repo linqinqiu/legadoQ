@@ -20,6 +20,11 @@ export interface ReaderChapterContentOptions {
   sourceId: string
   bookUrl: string
   startIndex: number
+  /**
+   * 首屏恢复用的存档位置（由 onLoaded 闭包读取）。**不参与**正文加载 effect：
+   * 保存成功后 onSaved 会把服务端进度回写进来，若它进依赖数组，加载 effect 会重跑、
+   * onLoaded 再按「已恢复」走一遍首屏逻辑，把刚翻到的页重置回存档位置（实测 1.2s 后）。
+   */
   progress?: ReaderChapterProgress | null
   /** 正文落地后的阅读器簿记（字数、缓存标记、首屏定位、图片预热）。 */
   onLoaded: (content: string, mediaUrl: string | null, chapter: Chapter) => void
@@ -43,7 +48,6 @@ export function useReaderChapterContent({
   sourceId,
   bookUrl,
   startIndex,
-  progress,
   onLoaded,
 }: ReaderChapterContentOptions) {
   const [content, setContent] = useState('')
@@ -161,7 +165,7 @@ export function useReaderChapterContent({
       cancelled = true
       controller.abort()
     }
-  }, [chapter, sourceId, bookUrl, startIndex, progress?.scrollPosition, progress?.charOffset, progress?.paragraphAnchor, progress?.positionChecksum, reloadToken, fetchContent])
+  }, [chapter, sourceId, bookUrl, startIndex, reloadToken, fetchContent])
 
   return {
     content,

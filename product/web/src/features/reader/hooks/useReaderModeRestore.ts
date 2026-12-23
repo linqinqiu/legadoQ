@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { offsetToParagraph, paragraphAnchor, type LogicalPosition } from '../content/logicalPosition'
+import { offsetToParagraph, paragraphAnchor, type ChapterPositionMeta, type LogicalPosition } from '../content/logicalPosition'
 import type { ScrollLanding } from '../core/viewportAnchor'
 import { onReaderScroll, readReaderScrollMetrics, readerViewportOffset } from '../core/readerViewport'
 
 type FramePosition = LogicalPosition & { chapterIndex: number }
-type PageStart = { chapterIndex: number; charOffset: number }
+type PageStart = { chapterIndex: number; chapterUrl?: string; charOffset: number }
 
 type Options = {
   pageMode: 'scroll' | 'paginate'
@@ -18,6 +18,7 @@ type Options = {
   /** 分页测量的首屏恢复位（`usePaginationMeasurement` 读它会落到对应页）。 */
   initialLogicalPositionRef: { current: FramePosition | null }
   logicalMetaRef: { current: { starts: number[]; checksum: string } }
+  chapterMetaRef: { current: Map<string, ChapterPositionMeta> }
   readerMainRef: RefObject<HTMLElement | null>
   readViewportPosition: () => FramePosition | null
   scrollToLogicalPosition: (position: FramePosition) => ScrollLanding
@@ -50,6 +51,7 @@ export function useReaderModeRestore({
   pendingModePositionRef,
   initialLogicalPositionRef,
   logicalMetaRef,
+  chapterMetaRef,
   readerMainRef,
   readViewportPosition,
   scrollToLogicalPosition,
@@ -119,16 +121,19 @@ export function useReaderModeRestore({
       const starts = pageStartsRef.current
       const pageStart = starts.get(pageIndex)
       const fallback = lastViewportPositionRef.current
+      const pageMeta = (pageStart?.chapterUrl
+        ? chapterMetaRef.current.get(pageStart.chapterUrl)
+        : undefined) ?? logicalMetaRef.current
       pendingModePositionRef.current = pageStart
         ? {
           chapterIndex: pageStart.chapterIndex,
           charOffset: pageStart.charOffset,
-          paragraphAnchor: paragraphAnchor(offsetToParagraph(logicalMetaRef.current.starts, pageStart.charOffset).index),
-          positionChecksum: logicalMetaRef.current.checksum,
+          paragraphAnchor: paragraphAnchor(offsetToParagraph(pageMeta.starts, pageStart.charOffset).index),
+          positionChecksum: pageMeta.checksum,
         }
         : fallback
     }
-  }, [pageMode, pageIndex, pageStartsRef, pendingModePositionRef, initialLogicalPositionRef, logicalMetaRef])
+  }, [pageMode, pageIndex, pageStartsRef, pendingModePositionRef, initialLogicalPositionRef, logicalMetaRef, chapterMetaRef])
 
   // 切到滚动后，正文挂好再滚到刚才记下的那一段；滚到了才清 pending，避免下一帧再弹回去。
   useEffect(() => {
