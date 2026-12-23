@@ -56,7 +56,7 @@ class ShelfDeletedBookImportTest {
             database.saveBookshelf(BookshelfWriteRequest(SOURCE, BOOK, "测试书", tocUrl = BOOK), null)
             assertEquals(1, database.listBookshelf().size)
 
-            // 用户从书架删掉它（DELETE /bookshelf → BookshelfRepository.removeBook → 同一个 DAO）
+            // 用户从书架删掉它（DELETE /bookshelf → BookshelfRepository.removeBook → 同一个表级函数）
             database.removeBookshelf(SOURCE, BOOK)
             assertEquals("删除后书架必须真的是空的", 0, database.listBookshelf().size)
 

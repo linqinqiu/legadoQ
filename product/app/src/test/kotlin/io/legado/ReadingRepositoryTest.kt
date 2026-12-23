@@ -16,8 +16,8 @@ import io.legado.model.ReadingProgress
 import io.legado.reading.ReadingRepository
 
 /**
- * P1-T4 阅读域模块：`ReadingRepository` 只是把 `io.legado.data.*` 的 DAO 扩展函数组合 / 暴露成
- * 域方法（不重复 SQL）。本测试用内存 sqlite 验证 Repository 正确把读写转发到 DAO：
+ * P1-T4 阅读域模块：`ReadingRepository` 只是把 `io.legado.data.*` 的表级扩展函数组合 / 暴露成
+ * 域方法（不重复 SQL）。本测试用内存 sqlite 验证 Repository 正确把读写转发到数据面：
  * 进度、笔记、阅读记录都经 Repository 落盘并能读回。
  */
 class ReadingRepositoryTest {
@@ -102,7 +102,7 @@ class ReadingRepositoryTest {
             assertEquals(1, notes.size)
             assertEquals("hello", notes[0].excerpt)
             assertEquals("p-2", notes[0].paragraphAnchor)
-            // 删除经 Repository 转发到底层 DAO
+            // 删除经 Repository 转发到底层数据面
             assertTrue(repository.deleteNote(notes[0].id))
             assertEquals(0, repository.listNotes("src", "book").size)
         } finally {
@@ -141,7 +141,7 @@ class ReadingRepositoryTest {
         var repository: ReadingRepository? = null
         try {
             repository = repo(path)
-            // 没有缓存章节正文，应返回空列表而不抛异常（转发到底层 DAO）
+            // 没有缓存章节正文，应返回空列表而不抛异常（转发到底层数据面）
             val hits = repository.searchBookContent("src", "book", "关键词")
             assertTrue(hits.isEmpty())
         } finally {

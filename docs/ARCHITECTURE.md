@@ -106,7 +106,7 @@ flowchart TB
     end
 
     subgraph L4["基础设施"]
-        D1["data/Database.kt 领域门面<br/>业务迁移 / 端口适配<br/>+ 13 个 <面>Dao.kt"]
+        D1["data/Database.kt 领域门面<br/>业务迁移 / 端口适配<br/>+ 17 个 <领域>.kt"]
         D1A[":core:data/DatabaseEngine.kt<br/>连接池 / 单写事务 / 建表<br/>快照 / 碎片回收"]
         D2["SQLite 文件"]
         D3["data/covers<br/>封面落盘"]
@@ -248,7 +248,7 @@ flowchart TB
 | `product/app/src/main/kotlin/io/legado/reading/` | 阅读域收口 | `ReadingRepository.kt`（进度 / 阅读记录 / 笔记划线书签 / 本书检索 / 章节窗口） |
 | `product/app/src/main/kotlin/io/legado/port/` | 规则内核窄接口 | `PortBundle.kt`、`StorePorts.kt`（`rules/` 不直接依赖 `data/`） |
 | `product/app/src/main/kotlin/io/legado/ops/` | 出站闸门与运维面 | `NetworkSecurity.kt`、`PinnedProxy.kt`、`GuardedHttpClient.kt`、`ProxyHeaders.kt`、`ServerIdentity.kt`、`LogService.kt`、`LogRedaction.kt`、`UpdateCheck.kt`、`Metrics.kt`、`UiPrefsStore.kt` |
-| `product/app/src/main/kotlin/io/legado/data/` | 建表、迁移、连接池 + 各数据面 | `Database.kt` 装配点 + 13 个 `<面>Dao.kt`（同包扩展函数）+ `SourceRepository.kt` |
+| `product/app/src/main/kotlin/io/legado/data/` | 建表、迁移、连接池 + 各数据面 | `Database.kt` 装配点 + 17 个 `<领域>.kt`（同包扩展函数）+ `SourceRepository.kt` |
 | `product/app/src/main/kotlin/io/legado/model/` | 纯请求 / 响应数据类型；按系统、书源、发现、阅读、书架、替换规则、备份分文件，同属 `io.legado.model` 包 | `SystemModels.kt`、`SourceModels.kt`、`DiscoveryModels.kt`、`ReadingModels.kt`、`BookshelfModels.kt`、`ReplaceRuleModels.kt`、`BackupModels.kt` |
 | `product/web/src/` | 内置 UI | `main.tsx` · `app/`（`AppHeader.tsx`、`pages.tsx`）· `features/`（reader/bookshelf/explore/source-editor/settings/ai/rss）· `plugins/`（about/backup/changelog/reading-log/source-health）· `components/` · `lib/`（`api/`、`nav.ts`、`pageMeta.ts`、`offlineStorage.ts` 等）· `ui/`（设计内核：`color/` `motion/` `material/` `theme/`）· `i18n/` |
 
@@ -296,7 +296,7 @@ flowchart TB
 │  ─────────────────────────────────────────────────────────  │
 │  ReadingRepository（阅读域收口）                              │
 │  ─────────────────────────────────────────────────────────  │
-│  data/*Dao.kt（表级扩展函数） → Database（单写连接 + 读池）    │
+│  data/*.kt（表级扩展函数） → Database（单写连接 + 读池）      │
 └──────────────────────────────────────────────────────────────┘
         │                        │
         ▼                        ▼
@@ -338,7 +338,7 @@ Route（http/*Routes.kt）
 Repository（reading/ReadingRepository）
    │  业务组合；不拼 SQL
    ▼
-DAO（data/*Dao.kt，全是 Database 的扩展函数）
+数据面（data/*.kt，全是 Database 的扩展函数）
    │  表级 CRUD
    ▼
 Database（data/Database.kt）
@@ -346,20 +346,20 @@ Database（data/Database.kt）
 
 三条纪律（写在新代码里要遵守，也是 code review 的判据）：
 
-1. **DAO 只做表级操作**；跨表业务查询收口到 Repository。
+1. **数据面只做表级操作**；跨表业务查询收口到 Repository。
 2. **Route / Service 不直接拼 SQL**。
 3. **依赖方向单向**：前端「内容 → 框架」（`settingsSections.ts` 是设置分区数据的权威源，页面反过来 import 它，不许反过来）。
 
-`ReadingRepository` 目前覆盖：进度、阅读记录、笔记/划线/书签、本书检索、章节窗口。其余域（书源、订阅、缓存…）仍是 Route → DAO 直连，**尚未收口**（见 §12）。
+`ReadingRepository` 目前覆盖：进度、阅读记录、笔记/划线/书签、本书检索、章节窗口。其余域（书源、订阅、缓存…）仍是 Route → 数据面直连，**尚未收口**（见 §12）。
 
 ### 2.1 域准入规则
 
 什么算一个「域」、域与域之间怎么划界，靠下面五条判定。它们是**准入条件**，不是风格建议：
 
-1. **一个域 = 一张路由文件 + 一组 DAO + （可选）一个 Repository**，装配入口固定为 `fun Route.xxxRoutes(deps)`。
+1. **一个域 = 一张路由文件 + 一组数据面文件 + （可选）一个 Repository**，装配入口固定为 `fun Route.xxxRoutes(deps)`。
 2. **跨域复用必须有第二个消费方**。只有一处用到的东西留在原域，不许"为省一次 import"搬进公共包 —— 公共包一旦长成杂物间，就再也分不清谁能删。
 3. **`AppContainer` 负责构造依赖与生命周期，`Routes.kt` 只挂载域入口**。新增域**不改中央签名**；若发现必须改，说明依赖没归位。
-4. **依赖方向单向**：领域服务不反向依赖 `ai/`（它是扩展面，不是基础设施）；`reading/` 可被任何域引用，但它不引用其他域的 DAO。插件系统已整体移除，不再有 `plugin/` 依赖面。
+4. **依赖方向单向**：领域服务不反向依赖 `ai/`（它是扩展面，不是基础设施）；`reading/` 可被任何域引用，但它不引用其他域的数据面。插件系统已整体移除，不再有 `plugin/` 依赖面。
 5. **一个域只有一个对外动词面**：HTTP 路由只做"入参 → 域方法 → 响应"，业务判断留在域内，别在路由里写 if-else 分支业务。
 
 > 现状：规则 1 已成立（15 个域文件，`Routes.kt` 只做挂载，不再内联端点）；AI 已移出当前构建，不再构成运行时依赖。
@@ -390,7 +390,7 @@ Ktor Call
   → 路由匹配
   → requireSameOriginWrite()（历史遗留的二次检查，见 §8.1）
   → 解析入参（kotlinx.serialization）
-  → 调 DAO / Repository / 领域服务
+  → 调数据面 / Repository / 领域服务
   → respond(...) 或 respondCatching { ... }
   → StatusPages 兜底：BadRequest / ContentTransformation / Serialization → 400，其余 Throwable → 500
 ```
@@ -433,11 +433,11 @@ Ktor Call
 | `reading/` | `ReadingRepository` | 阅读域收口：进度、阅读记录、笔记/划线/书签、本书检索、章节窗口；进度写入一律走 `saveProgressChecked` 门禁（旧无条件 `saveProgress` 转发路径 2026-12-23 收敛） |
 | `port/` | `PortBundle`、`StorePorts` | 规则内核需要的窄接口，`rules/` 只依赖它而不依赖 `data/` |
 
-备份沿用 `POST /api/backup/import`：`preview=true` 将 ZIP / 裸 JSON 准备为内存模型，返回包内模块、数量及书架/进度差异预测。`data/LibraryRestoreDao.kt` 共用规划与执行判据：读连接只读快照预测，写事务最前验证文件、策略和相关本机行的指纹；失效返回 409，其他域也不写。确认重新上传同一文件，以 multipart `sections` JSON 数组选择模块，并带 `libraryPolicy` 与 `previewToken`。新界面默认保留本机元数据、只采用明确且严格较新的进度；可显式覆盖或不恢复进度。删除墓碑与已有书本机分组始终保留。同键重复书取最后一条，明确携带的首章 0 可恢复。修改策略或密码后重新预览；凭据默认不选。同时省略策略和凭证维持旧客户端语义。其他模块数量不预测数据库冲突；数据库域共用事务，书源冲突证据在最终提交前强制写入、失败回滚数据库，普通个性化文件仍在提交后保存；不构成库与文件的跨存储原子事务。
+备份沿用 `POST /api/backup/import`：`preview=true` 将 ZIP / 裸 JSON 准备为内存模型，返回包内模块、数量及书架/进度差异预测。`data/LibraryRestore.kt` 共用规划与执行判据：读连接只读快照预测，写事务最前验证文件、策略和相关本机行的指纹；失效返回 409，其他域也不写。确认重新上传同一文件，以 multipart `sections` JSON 数组选择模块，并带 `libraryPolicy` 与 `previewToken`。新界面默认保留本机元数据、只采用明确且严格较新的进度；可显式覆盖或不恢复进度。删除墓碑与已有书本机分组始终保留。同键重复书取最后一条，明确携带的首章 0 可恢复。修改策略或密码后重新预览；凭据默认不选。同时省略策略和凭证维持旧客户端语义。其他模块数量不预测数据库冲突；数据库域共用事务，书源冲突证据在最终提交前强制写入、失败回滚数据库，普通个性化文件仍在提交后保存；不构成库与文件的跨存储原子事务。
 
 `GET /api/backup/export` 默认除六个原生域外写根级 `legadoq-manifest.json`（导出器身份 / 导出时库 schema / 各模块条目与条数，2026-12-23；导入侧认识则预览给版本声明提示，不认识则当普通条目忽略，老客户端兼容）。显式 `domain=recovery` 由 `backup/BackupMigration.kt` 另带 `kept/` 下的全部已留档文件和 `legadoq-migration.json` 清单，校验后暂存 ZIP 再发送；响应流结束时清理临时文件。导入在写入前校验精确路径、清单、实际大小、留档哈希和源证据冲突索引；根原生域与历史留档分开读取，不自动激活历史书源或套用设置。这不是完整数据库、Android 备份或同一时刻的全域一致快照；容量和恢复边界见 `product/docs/import-conflict-policy.md`。
 
-书源冲突留档由 `backup/BackupSourceVersions.kt` 与 `data/SourceVersionDao.kt` 承接，提供三个同源 POST：`/api/backup/source-versions/list` 按标准化 ID 分组分页列出版本，`/api/backup/source-versions/preview` 只读预测全部关联书籍、缓存与可选别名关联，`/api/backup/source-versions/activate` 在确认后启用。规则按同一标准化 ID **全局替换**，并非只对勾选书籍生效；保留当前启停、排序、缓存、登录与脚本状态，旧缓存不自动联网重抓；旧规则的体检结论与健康分档会清除。别名关联默认不选，仅接受留档证明的原始别名与精确书籍 URL；显式选择后保全迁移书架、阅读进度、笔记、阅读记录及缓存，目标已有冲突记录时拒绝，不做覆盖合并或整源登录状态迁移。
+书源冲突留档由 `backup/BackupSourceVersions.kt` 与 `data/SourceVersions.kt` 承接，提供三个同源 POST：`/api/backup/source-versions/list` 按标准化 ID 分组分页列出版本，`/api/backup/source-versions/preview` 只读预测全部关联书籍、缓存与可选别名关联，`/api/backup/source-versions/activate` 在确认后启用。规则按同一标准化 ID **全局替换**，并非只对勾选书籍生效；保留当前启停、排序、缓存、登录与脚本状态，旧缓存不自动联网重抓；旧规则的体检结论与健康分档会清除。别名关联默认不选，仅接受留档证明的原始别名与精确书籍 URL；显式选择后保全迁移书架、阅读进度、笔记、阅读记录及缓存，目标已有冲突记录时拒绝，不做覆盖合并或整源登录状态迁移。
 
 版本预览令牌绑定留档、所选规则、关联选择及相关本机记录；确认时在写锁内重新计算，源、书架、进度或相关关联记录变化以及旧请求重放返回 409，要求重新预览。缓存任务通过 job gate 与版本启用互斥，并在写入前复查相关书源的活动缓存状态。启用前强制创建并校验完整数据库快照，失败不改库；规则与显式关联共用事务。恢复需到「启动快照（回滚点）」选择返回的快照并排定恢复，重启后执行整库回滚，其后新增改动也会回退，不是单书撤销。
 
@@ -650,7 +650,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | 层 | 位置 | 做法 |
 |---|---|---|
 | 纯函数单测 | `product/app/src/test/kotlin` | 规则解析、版本比较、Cookie 解析、逻辑位置 |
-| DAO / Repository | 同上 | 临时 SQLite 文件当库，真建表真读写 |
+| 数据面 / Repository | 同上 | 临时 SQLite 文件当库，真建表真读写 |
 | HTTP 层 | 同上 | `testApplication { application { legadoApplication(config) } }`，真起服务断言**状态码 + 文案** |
 | 前端单测 | `product/web/test` | `node:test` + tsx，纯函数与组件行为 |
 | 真浏览器门禁 | `product/tools/verify/*.mjs` | 阅读排版、笔记、备份、缓存、书源链路等端到端 |
@@ -667,7 +667,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 |---|---|---|
 | 新端点 | `http/<域>Routes.kt` + `Routes.kt` 挂载 | `agent-api.json`、`ApiCatalog.test.ts` 计数、`docs/API-REFERENCE.md` |
 | 新表/新列 | `data/Database.kt` 建表 + `migrate*` | 老库迁移必须只加不改 |
-| 新业务查询 | `data/*Dao.kt`（表级）→ `reading/ReadingRepository`（组合） | 不许 Route 拼 SQL |
+| 新业务查询 | `data/*.kt`（表级）→ `reading/ReadingRepository`（组合） | 不许 Route 拼 SQL |
 | 新设置项 | `web/src/features/settings/settingsSections.ts` | `SettingsSections.test.ts`（动作数从 actions 派生，不写死） |
 | 新前端页面 | `web/src/features/<域>/` + `app/pages.tsx` | 路由与导航：`lib/nav.ts` + `app/pages.tsx` |
 | 新颜色 / 新主题来源 | `web/src/ui/color/` + `web/src/ui/theme/apply.ts` | 输出**只喂现有 16 个皮肤令牌**（`--canvas`…`--shadow`），不新增第 17 个；`ui/index.ts` 门面同步 |
@@ -693,7 +693,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | 8 | 用户侧仍依赖 Node | **已解决**：`npm start` → `start.mjs` 负责端口/数据目录/开浏览器；`DesktopLauncher.kt` + jpackage + jlink 出免 Java 的 Windows 便携包（`product/scripts/package-desktop.mjs`，CI 的 `desktop` job 负责打包）。剩余缺口是安装器/自动更新/卸载，见 `product/docs/deploy.md` |
 | 9 | 备份导出侧无格式 manifest | **2026-12-23 收口（已提交）**：全量导出写根级 `legadoq-manifest.json`（导出器身份 / 库 `pragma user_version` / 各模块"语义键 → 条目 + 条数"），导入侧解析后预览给版本声明告警，识别失败不阻断（老客户端兼容）；证据 `BackupMigrationTest` / `BackupExportRoundTripTest` 160 项 0 失败，设计见 `docs/research/设计-备份导出manifest-2026-12-23.md` |
 | 10 | 请求级失败归因无模型 | **2026-12-23 收口（已提交）**：`rules/RequestFailure.kt` 8 类归因枚举（各带可重试位）+ 线程级 tracker，`RuleHttp` 七个落点；`RuleRequestFailureTest` 8 项（无网络注入）0 失败；`LOGIN_REQUIRED`/`SITE_CHANGED` 枚举位已就位、识别面待补 |
-| 11 | 进度写入旧路径残留 | **2026-12-23 收口（已提交）**：`ReadingRepository` 不再转发无条件 `saveProgress`，唯一生产调用点走 `saveProgressChecked(expectedEpoch=null, mode="off")`（语义等价）；DAO 扩展函数保留供 `mode=off` 与测试数据准备，审计见 `docs/research/审计-缺口D-saveProgress旧路径清点-2026-12-23.md` |
+| 11 | 进度写入旧路径残留 | **2026-12-23 收口（已提交）**：`ReadingRepository` 不再转发无条件 `saveProgress`，唯一生产调用点走 `saveProgressChecked(expectedEpoch=null, mode="off")`（语义等价）；表级扩展函数保留供 `mode=off` 与测试数据准备，审计见 `docs/research/审计-缺口D-saveProgress旧路径清点-2026-12-23.md` |
 
 > 关于 #3 和 #7 的说明：这两项曾被记为「已完成」，但对照代码不成立 ——
 > `HttpClients` 零调用方（0.2.36 已删，不再假装有这一层）；`ReaderScreen` 的拆分版本引用了
@@ -714,7 +714,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | :--- | :--- | :--- | :--- |
 | 入口与装配 | `Application.kt`、`ServerConfig.kt`、`DesktopLauncher.kt` | Ktor 特性装配、路由注册、启动后台任务 | 端口就绪**不等**订阅同步 / 缓存续跑 / 封面回收，它们挂在 `ApplicationStarted` 之后 |
 | 路由 | `http/Routes.kt` 装配点 + `http/<域>Routes.kt`（15 个域文件，0.8.2 起拆出） | 全部 `/api/*` 与 WebSocket | 装配点只构造依赖并逐个挂载；`SystemRoutes` 也已是独立文件；响应体一律 `@Serializable data class`；`Map<String, Any>` 在 Ktor 这边直接 500 |
-| 数据 | `data/Database.kt` 领域门面 + `data/<面>Dao.kt`（13 个）+ `:core:data/DatabaseEngine.kt` | 核心模块负责连接池、单写事务、建表、快照与碎片回收；`app` 负责业务 DAO、版本迁移和端口适配 | `initialize {}` 是迁移注入 seam，核心模块不得 import 宿主包。源清单在库层缓存，写路径统一失效；DAO 写成同包扩展函数，调用点 `database.foo()` 不变 |
+| 数据 | `data/Database.kt` 领域门面 + `data/<领域>.kt`（17 个）+ `:core:data/DatabaseEngine.kt` | 核心模块负责连接池、单写事务、建表、快照与碎片回收；`app` 负责业务数据面、版本迁移和端口适配 | `initialize {}` 是迁移注入 seam，核心模块不得 import 宿主包。源清单在库层缓存，写路径统一失效；数据面写成同包扩展函数，调用点 `database.foo()` 不变 |
 | 规则引擎 | `rules/RuleSplit.kt`、`rules/RuleValue.kt`、`rules/RuleRunner.kt`、`rules/JsSandbox.kt` | 把 Legado 的取值语法求值成值 | 沙箱**不开真实 Java 反射**：`JavaImporter` 是安全空替身；`{{}}` 模板展开后早退，不再被当选择器二次求值 |
 | 内容管道 | `content/ContentProcessor.kt`、`content/LooseJson.kt` | 正文净化、脏 JSON 兜底 | 净化在落库**之前**执行，离线缓存与朗读因此自动拿到干净文本 |
 | 缓存 | `cache/BookCacheService.kt`、`cache/CoverCache.kt`、`book_*_cache` 表 | 整书离线、封面代理与落盘 | 封面边读边限大小、落盘原子化；正文缓存有 SQLite 层，改章节逻辑时别读已缓存的那一章 |

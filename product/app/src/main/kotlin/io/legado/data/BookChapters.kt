@@ -17,8 +17,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * `Database` 的目录（TOC）缓存、同书刷新锁与版本校验，以及目录重排后的章引用重映射
- * （`reading_progress` / `book_note` / `book_content_cache` / `reading_log`）。原 `CacheDao` 按职责
- * 拆分，本地书入库与正文缓存面见 `BookContentCacheDao.kt`。
+ * （`reading_progress` / `book_note` / `book_content_cache` / `reading_log`）。原 `BookChapters` 按职责
+ * 拆分，本地书入库与正文缓存面见 `BookContentCache.kt`。
  * 写成同包扩展函数：调用点 `database.foo()` 与成员写法逐字一致；连接、`connect`/`write`（internal）、
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
@@ -347,7 +347,7 @@ private fun remapChapterReferences(
  * 目录重排后把 `book_note`（划线/书签）的章序跟着重定位，与进度、正文缓存同源：
  * - 章址仍在当前目录且唯一命中 → 只更新 `chapter_index`（不动 `stale`，避免掩盖既有标记）。
  * - 章址已被删或在目录里重复（进不了唯一映射）→ 不猜下标，`stale=1` 并清 `position_checksum`
- *   （低置信度不让阅读器「精确」跳到错段，与换源搬迁 `ShelfDao` / 备份回填 `ImportDao` 口径一致）。
+ *   （低置信度不让阅读器「精确」跳到错段，与换源搬迁 `Bookshelf` / 备份回填 `BackupImport` 口径一致）。
  */
 private fun remapBookNoteReferences(
     db: java.sql.Connection,

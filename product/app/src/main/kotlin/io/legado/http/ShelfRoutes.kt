@@ -11,7 +11,7 @@ import io.legado.cache.CoverCache
 import io.legado.data.Database
 import io.legado.data.BookshelfRepository
 import io.legado.data.switchImpact
-// 这几个是 `BookDao.kt` 里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
+// 这几个是 `Bookshelf.kt` 里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
 // （`BookshelfRepository` 内部也调它们，所以两边都得各自 import。）
 import io.legado.model.ApiError
 import io.legado.model.BatchDeleteRequest
@@ -127,14 +127,14 @@ fun Route.shelfRoutes(
             if (!call.requireSameOriginWrite()) return@delete
             val id = call.parameters["id"]?.toLongOrNull()
                 ?: return@delete call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", "分组标识无效"))
-            // 仓储把 0（未分组）当非法参数抛错；DAO 当年是返回 false → 404，这里先挡掉以保持同一响应。
+            // 仓储把 0（未分组）当非法参数抛错；原数据面实现是返回 false → 404，这里先挡掉以保持同一响应。
             if (id == 0L || !repository.deleteGroup(id)) call.respond(HttpStatusCode.NotFound, ApiError("not_found", "分组不存在"))
             else call.respond(HttpStatusCode.NoContent)
         }
         put("/bookshelf/group") {
             if (!call.requireSameOriginWrite()) return@put
             val request = call.receive<BookGroupAssignRequest>()
-            // 空白标识在白名单校验里会被仓储抛错，而原 DAO 是「更新 0 行 → null」；先挡成同一个 404。
+            // 空白标识在白名单校验里会被仓储抛错，而原数据面实现是「更新 0 行 → null」；先挡成同一个 404。
             if (request.sourceId.isBlank() || request.bookUrl.isBlank()) {
                 return@put call.respond(HttpStatusCode.NotFound, ApiError("not_found", "分组不存在或这本书不在书架上"))
             }

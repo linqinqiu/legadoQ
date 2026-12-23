@@ -17,7 +17,7 @@
 1. 前置项：写设计（本文）+ 写迁移测试，先证明「旧数据能安全升级、能回滚、身份映射不丢」（已完成）。
 2. 正式集成：把迁移提升为产品代码、注册 v2、提供 `work_id` 桥接与显式合并/拆分（已完成）。
 
-**仍未做**：把产品读写路径切到新模型。切换必须在明确新模型如何与现有 DAO 共存之后进行；在此之前新表只是只读旁路，不改变任何现有行为。
+**仍未做**：把产品读写路径切到新模型。切换必须在明确新模型如何与现有数据面共存之后进行；在此之前新表只是只读旁路，不改变任何现有行为。
 
 ## 2. 现状事实（实测，非假设）
 
@@ -71,7 +71,7 @@ Work (稳定 work_id)
 
 ### 3.2 设计决策（关键）
 
-1. **不等价替换，采用叠加层**：新增 4 张表，不删不改现有 21 张表的任何列。现有 DAO 继续按 `(source_id, book_url)` 读写，零改动。
+1. **不等价替换，采用叠加层**：新增 4 张表，不删不改现有 21 张表的任何列。现有数据面继续按 `(source_id, book_url)` 读写，零改动。
 2. **`work_id` 是稳定 UUID**，不由书名生成。v2 曾把书名/作者作为回填时的**分组线索**（best-effort 种子）；v3 已把多内容作品拆回独立作品，后续只能由用户显式合并/拆分。
 3. **回填是幂等的**：重复运行不产生重复 `work`/`content_item`（`source_entry` 主键预查 + `content_item` 唯一约束）。
 4. **`SourceEntry` 保留原始 `(source_id, book_url)`**，作为新旧模型的桥：现有代码可按这个二元组找到对应的 `work_id`。
@@ -158,7 +158,7 @@ create index if not exists idx_asset_path on local_asset(file_path);
 
 - **新增**：`docs/DATA_ARCHITECTURE.md`（本文）、`ContentIdentityMigration.kt`、`ContentIdentityMigrationTest.kt`。
 - **修改**：`SchemaVersion.kt`（注册 v2/v3）、`SchemaVersionTest.kt`（旧测试钉回 `BASELINE` 语义）、`ContentIdentityMigrationTest.kt`（v3 修复、重入、回滚与完整升级判据）。
-- **未改**：`Schema.kt`（21 张表）、`Migration.kt`、`build.gradle`、任何 DAO/ROUTE/UI。
+- **未改**：`Schema.kt`（21 张表）、`Migration.kt`、`build.gradle`、任何数据面/路由/UI。
 - 迁移逻辑是**产品代码**，已由 `Database.kt:97` 的启动迁移实际调用；测试直接调用同一实现，不再有测试内参考实现。
 - 显式合并/拆分是**数据层能力**，尚未接到任何 UI/API；不会自动触发。
 

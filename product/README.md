@@ -198,7 +198,7 @@ app/                        Ktor 服务端（Kotlin JVM，按职责拆包；Grad
     BuildInfo.kt · DesktopLauncher.kt  版本清单 · 桌面壳（探端口、开浏览器、托盘退出）
     http/                   Guard.kt 写操作同源闸门 · Routes.kt 装配点 + 按面拆组的 <面>Routes.kt（REST 与 WebSocket）· RouteCatalog.kt 端点契约（与 /api/catalog 双向核对）
     rules/                  RuleRunner.kt 规则执行（Rhino + Jsoup + JsonPath + XPath）· JsSandbox.kt · JsGuard.kt · RuleSplit.kt · RuleValue.kt · RuleNodeSelection.kt · ResponseBody.kt
-    data/                   Database.kt 连接与建表 · <面>Dao.kt 各数据面（同包扩展）· SourceRepository.kt 书源编排
+    data/                   Database.kt 连接与建表 · <领域>.kt 各数据面（同包扩展）· SourceRepository.kt 书源编排
     reading/                ReadingRepository.kt 进度 / 阅读记录 / 笔记划线书签 / 章节窗口
     source/                 SourceCodec.kt 书源编解码 · SourceHealth.kt 体检分档 · SourceDebugger.kt 分阶段调试 · WebViewProxy.kt 整站反代 · ExternalBrowserLogin.kt
     content/                ContentPipeline.kt · ContentProcessor.kt 正文净化 · LooseJson.kt 宽松 JSON

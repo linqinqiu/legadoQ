@@ -20,7 +20,7 @@
 |---|---|---|
 | `product/` | 后端源码、内置 UI、后端文档、测试、工具 | 旧前端、旧内嵌模式 |
 | `product/app/` | Kotlin/Ktor 源码与资源 | 前端代码 |
-| `product/core/` | 无业务依赖的基础模块：`model`（纯 DTO）、`ops`（出站网络与指标）、`data`（SQLite 引擎/建表/快照） | 业务 DAO 与版本迁移（留 `app`）、路由 |
+| `product/core/` | 无业务依赖的基础模块：`model`（纯 DTO）、`ops`（出站网络与指标）、`data`（SQLite 引擎/建表/快照） | 业务数据面与版本迁移（留 `app`）、路由 |
 | `product/gradle/` | Gradle wrapper 与版本目录（`libs.versions.toml`） | 依赖升级的手工改动（走 dependabot） |
 | `product/.githooks/` | 仓库内提交的 git 钩子（`npm --prefix product run hooks:install` 装进 `.git/hooks`） | 任何 CI 才该做的强制校验（钩子可被绕过） |
 | `product/web/` | 内置 Web UI 源码与测试 | 独立前端实验 |

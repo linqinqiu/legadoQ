@@ -15,7 +15,7 @@ import java.nio.file.Files
  *
  * - 章址仍在目录里且唯一 → `chapter_index` 重定位到当前下标，`stale` 归 0（位置仍可信）。
  * - 章址被删 / 在目录里重复（不唯一）→ 不猜章序，`stale=1` 并清 `position_checksum`
- *   （低置信度不让阅读器「精确」跳到错段，与换源搬迁 `BookDao` / `ImportDao` 口径一致）。
+ *   （低置信度不让阅读器「精确」跳到错段，与换源搬迁 `Bookshelf` / `BackupImport` 口径一致）。
  */
 class BookNoteTocRemapTest {
 

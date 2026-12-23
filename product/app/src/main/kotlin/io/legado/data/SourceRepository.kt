@@ -47,7 +47,7 @@ class SourceRepository(
     /**
      * 一次对多本书源做同一个动作（启用 / 停用 / 删除 / 改分组 / 打标签 / 摘标签）。
      *
-     * 事务边界在 DAO 里（`batchUpdateSources` 自己 `write { autoCommit = false … }`）——
+     * 事务边界在数据面里（`batchUpdateSources` 自己 `write { autoCommit = false … }`）——
      * 这里**不要**再包一层 `database.write`：池里只有一条写连接，内层退出会把 autoCommit
      * 复位成 true，外层 commit 必抛 `database in auto-commit mode`。
      *

@@ -52,7 +52,7 @@
 
 实测 `io/legado` 下 14 个领域包的 `import io.legado.<pkg>` 计数（排除包内自引）：
 
-正常重力方向（组合根读 DTO/DAO，健康）：`http→model` 107、`http→data` 100、`data→model` 59、`ai→data` 40。
+正常重力方向（组合根读 DTO/数据面，健康）：`http→model` 107、`http→data` 100、`data→model` 59、`ai→data` 40。
 `model` **不反向依赖任何上层 = 0**（已核实，锁死）。
 
 被钉住的六条硬边界：

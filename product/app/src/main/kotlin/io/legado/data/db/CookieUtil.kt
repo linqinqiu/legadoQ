@@ -6,7 +6,7 @@ import java.net.URI
 import java.util.regex.Pattern
 
 /**
- * Cookie 桶与解析工具：从 `Database.kt` / `CookieDao.kt` 拆出的纯函数，
+ * Cookie 桶与解析工具：从 `Database.kt` / `Cookies.kt` 拆出的纯函数，
  * 不依赖 `Database` 实例，可被 `Migration.kt` 直接调用。
  */
 

@@ -566,7 +566,7 @@ fun Route.sourcesRoutes(
                 // 内嵌 iframe 过不了站点风控，这里交给真引擎，登录完自动按域读回 HttpOnly 凭据。
                 route("/external-login") {
                     suspend fun targetHosts(id: String): Pair<String, List<String>> {
-                        // 局部函数拿不到 `call` 的接收者，所以这一处仍直连 DAO。
+                        // 局部函数拿不到 `call` 的接收者，所以这一处仍直连数据面。
                         val source = database.getSource(id) ?: return id to emptyList()
                         return source.id to WebViewProxy.credentialDomains(source.json)
                     }

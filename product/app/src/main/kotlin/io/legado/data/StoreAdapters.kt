@@ -14,7 +14,7 @@ import io.legado.port.ScriptCacheValue
 import io.legado.port.VariableStore
 
 /**
- * [CookieStore] 的 `Database` 落地：把端口方法委托给 `CookieDao` 里既有的 `Database` 扩展函数。
+ * [CookieStore] 的 `Database` 落地：把端口方法委托给 `Cookies` 里既有的 `Database` 扩展函数。
  *
  * 刻意**不删**那些扩展函数（`getCookieForUrl` 等）——它们仍被 http/ai 直接调用，删了波及一片。
  * 这层适配器只是给规则内核一个「按端口索取」的入口，让 `rules/` 不再 import 这些扩展，
@@ -31,7 +31,7 @@ internal class DatabaseCookieStore(private val db: Database) : CookieStore {
 }
 
 /**
- * [VariableStore] 的 `Database` 落地：委托 `LoginDao` 里既有的变量/键值扩展函数。
+ * [VariableStore] 的 `Database` 落地：委托 `SourceLoginState` 里既有的变量/键值扩展函数。
  * 同上，扩展函数保留，只是给规则内核一个端口入口。
  */
 internal class DatabaseVariableStore(private val db: Database) : VariableStore {
@@ -44,7 +44,7 @@ internal class DatabaseVariableStore(private val db: Database) : VariableStore {
 }
 
 /**
- * [ScriptCacheStore] 的 `Database` 落地：委托 `ScriptCacheDao` 里既有的脚本缓存扩展函数。
+ * [ScriptCacheStore] 的 `Database` 落地：委托 `ScriptCache` 里既有的脚本缓存扩展函数。
  * `now` 由调用方传入，适配器原样透传。
  */
 internal class DatabaseScriptCacheStore(private val db: Database) : ScriptCacheStore {
@@ -58,7 +58,7 @@ internal class DatabaseScriptCacheStore(private val db: Database) : ScriptCacheS
 }
 
 /**
- * [LoginStateStore] 的 `Database` 落地：委托 `LoginDao` 里既有的登录态扩展函数。
+ * [LoginStateStore] 的 `Database` 落地：委托 `SourceLoginState` 里既有的登录态扩展函数。
  */
 internal class DatabaseLoginStateStore(private val db: Database) : LoginStateStore {
     override fun getSourceLoginState(sourceId: String): SourceLoginStateRecord? = db.getSourceLoginState(sourceId)
@@ -71,7 +71,7 @@ internal class DatabaseLoginStateStore(private val db: Database) : LoginStateSto
 }
 
 /**
- * [KernelReader] 的 `Database` 落地：委托 BookSourceDao/BookDao/CacheDao/ReplaceRuleDao 里既有的只读扩展。
+ * [KernelReader] 的 `Database` 落地：委托 BookSources/Bookshelf/BookChapters/ReplaceRules 里既有的只读扩展。
  */
 internal class DatabaseKernelReader(private val db: Database) : KernelReader {
     override fun getSource(id: String): SourceRecord? = db.getSource(id)

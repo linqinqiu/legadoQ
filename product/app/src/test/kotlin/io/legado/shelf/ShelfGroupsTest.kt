@@ -20,10 +20,10 @@ import org.junit.Test
 import java.nio.file.Files
 
 /**
- * 分组三端点（建/删/移）从路由直连 DAO 改为走仓储后的回归判据。
+ * 分组三端点（建/删/移）从路由直连数据面改为走仓储后的回归判据。
  *
- * 这几条钉的是「DAO 语义不能被仓储的守卫改掉」的两处细节：
- *  1. `deleteGroup(0)`：DAO 返回 false（路由回 404），仓储抛 `IllegalArgumentException` —— 路由先挡 0；
+ * 这几条钉的是「表级语义不能被仓储的守卫改掉」的两处细节：
+ *  1. `deleteGroup(0)`：表级函数返回 false（路由回 404），仓储抛 `IllegalArgumentException` —— 路由先挡 0；
  *  2. `moveBookToGroup(..., 0)`：0 与 null 一样表示「移出分组」，**不是**「分组不存在」。
  */
 class ShelfGroupsTest {

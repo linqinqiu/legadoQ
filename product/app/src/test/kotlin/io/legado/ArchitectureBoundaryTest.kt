@@ -245,7 +245,7 @@ class ArchitectureBoundaryTest {
         }
         assertTrue(
             "core:data 出现了反向依赖：$violations。核心数据模块只能依赖 model 与自身实现，" +
-                "配置、业务迁移、DAO 和宿主能力必须留在 app。",
+                "配置、业务迁移、数据面和宿主能力必须留在 app。",
             violations.isEmpty(),
         )
     }
@@ -497,7 +497,7 @@ class ArchitectureBoundaryTest {
          * 纯原语类整体搬到合适的那一层（`NetworkSecurity`/`ServerIdentity` 下沉 `ops/` 就是先例）。
          */
         val PACKAGE_CYCLE_BASELINE = setOf(
-            // infra ↔ engine：存储反手够书源层（`data/CookieDao.kt`、`data/db/CookieUtil.kt`、
+            // infra ↔ engine：存储反手够书源层（`data/Cookies.kt`、`data/db/CookieUtil.kt`、
             //   `data/Database.kt` 反向够 `WebViewProxy`）。这是唯一跨层的真环，也是最该先断的一对。
             "data<->source",
             // infra ↔ infra：同层内的双向依赖，说明这两个包该合成一个或重新划线。

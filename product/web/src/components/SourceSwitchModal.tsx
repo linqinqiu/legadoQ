@@ -93,7 +93,7 @@ export function SourceSwitchModal({
   const [searching, setSearching] = useState(true)
   const [switchingSourceId, setSwitchingSourceId] = useState<string | null>(null)
   /**
-   * 换源会从旧书源删掉笔记 / 书签 / 进度 / 缓存（`ShelfDao.switchBookshelf`），
+   * 换源会从旧书源删掉笔记 / 书签 / 进度 / 缓存（`Bookshelf.switchBookshelf`），
    * 但界面上「换源」听着只是换个地址。所以弹层一打开就问服务端要影响面，
    * 有东西要丢时必须点两下（先亮红字，再「确认切换」）。
    */

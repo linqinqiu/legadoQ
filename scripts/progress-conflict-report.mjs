@@ -11,7 +11,7 @@
  *   node scripts/progress-conflict-report.mjs --log <path>       # 指定日志
  *   node scripts/progress-conflict-report.mjs --json             # 机器可读
  *
- * 日志行由 `Database.saveProgressChecked` 的 dry-run 分支产出（`ReadingDao.kt`）：
+ * 日志行由 `Database.saveProgressChecked` 的 dry-run 分支产出（`Reading.kt`）：
  *   progress-conflict would-overwrite source=… book=… expected=… current=… chapter=旧->新
  */
 

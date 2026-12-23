@@ -222,11 +222,11 @@ GROUP BY p ORDER BY 2 DESC;"
 **状态**：已落地（2026-11-21）。
 
 `Database.kt` 早先已提供 `transaction`/`write` 事务函数，并立下规矩「谁都不许自己动 `autoCommit`」；
-但 `ShelfDao`/`SourcesDao`/`SourceHealthDao`/`CacheDao` 约 18 处老函数仍在 `write { db -> }` 块内手动
+但 `Bookshelf`/`BookSources`/`SourceHealth`/`BookChapters` 约 18 处老函数仍在 `write { db -> }` 块内手动
 `autoCommit=false … commit() … autoCommit=true`，正是 0.2.35 批量删书事故的成因（内层 `finally` 把
 `autoCommit` 复位成 true，外层事务被提前提交）。
 
-本次把 4 个 DAO 文件里的手动事务管理（`db.autoCommit = false/true`、`db.commit()`、`db.rollback()`、
+本次把 4 个数据面文件里的手动事务管理（`db.autoCommit = false/true`、`db.commit()`、`db.rollback()`、
 空的 `catch/finally` 壳）全部去掉，语句自动并入 `write` 的外包事务；异常由 `write` 的 SAVEPOINT 机制回滚。
 
 - **验证**：全量后端测试 `BUILD SUCCESSFUL`（数据持久层行为零变化）；全仓仅 `Database.kt` 门面 2 处

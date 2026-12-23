@@ -17,7 +17,7 @@ import io.legado.reading.ReadingRepository
 /**
  * 阅读域路由装配（P1-T4）：把原先散在 `ProgressRoutes.kt` 的阅读相关端点（reading-progress、
  * reading-log、notes、book-search）收口到「阅读域」声明里。处理器逻辑逐字沿用，只是读写经
- * `ReadingRepository` 收口，不再直接调 DAO 扩展函数。
+ * `ReadingRepository` 收口，不再直接调数据面扩展函数。
  *
  * 由 `Routes.kt` 的 `apiRoutes` 挂在 `route("/api")` 内。契约核对：`web/test/ApiCatalog.test.ts`
  * 把本目录全部 `*Routes.kt` 视为挂在 `/api` 之下逐条比对（按缩进推导路径）—— 本文件只是把端点

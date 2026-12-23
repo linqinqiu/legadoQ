@@ -26,7 +26,7 @@ import java.nio.file.Path
  * 3. 事务边界控制
  * 
  * 设计原则:
- * - DAO 只做单表 CRUD
+ * - 数据面只做单表 CRUD
  * - Repository 负责多表关联和业务规则
  * - Route 层只负责解析入参和返回结果
  */
@@ -148,7 +148,7 @@ class BookshelfRepository(
      * 池里只有一条写连接，`removeBookshelf` 自己就是一个 `write {}`，它退出时会把
      * `autoCommit` 复位成 true —— 外层再 `commit()` 就抛 `database in auto-commit mode`。
      * 于是整批会被判成「失败」：每本书其实已经各自提交了，返回的却是 `deleted=0` + error。
-     * 这里按 DAO 的实际粒度逐本删，失败的书进 `failedBooks`，不再假装有整批事务。
+     * 这里按数据面的实际粒度逐本删，失败的书进 `failedBooks`，不再假装有整批事务。
      */
     fun batchDeleteBooks(books: List<BookIdentifier>): BatchDeleteResult {
         require(books.isNotEmpty()) { "书籍列表不能为空" }
@@ -200,7 +200,7 @@ class BookshelfRepository(
      * 批量移动书籍到指定分组。
      *
      * 同 [batchDeleteBooks]：`assignBookGroup` 自己带事务，外层再包一层只会让 commit 抛错。
-     * `null` 表示「移出所有分组」，DAO 用 0 表示未分组。
+     * `null` 表示「移出所有分组」，数据面用 0 表示未分组。
      */
     fun batchMoveToGroup(books: List<BookIdentifier>, groupId: Long?): BatchMoveResult {
         require(books.isNotEmpty()) { "书籍列表不能为空" }
@@ -283,7 +283,7 @@ class BookshelfRepository(
     fun moveBookToGroup(sourceId: String, bookUrl: String, groupId: Long?): BookshelfItem? {
         validateBookIdentifier(sourceId, bookUrl)
         // `null` 与 `0` 都表示「未分组」：路由传的是非空 Long（前端用 0 表示移出分组），
-        // 这里必须放行 0，否则「移出分组」会被误判成分组不存在而返回 404（DAO 侧 0 合法）。
+        // 这里必须放行 0，否则「移出分组」会被误判成分组不存在而返回 404（数据面侧 0 合法）。
         return if (groupId != null && groupId != 0L && !groupExists(groupId)) {
             null
         } else {

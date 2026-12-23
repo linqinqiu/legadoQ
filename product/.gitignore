@@ -41,7 +41,7 @@ app/src/main/resources/static/
 /.trash/
 # 本机部署的数据目录（SQLite + 封面 + WebDAV 落盘），含用户书架，严禁入库。
 # 必须锚住具体位置：不带 / 的 data/ 会连带吞掉 app/src/main/kotlin/io/legado/data/，
-# 那里新拆出来的 DAO 文件对 git 直接不可见（0.8.2 结构重排时抓到）。
+# 那里新拆出来的数据面文件对 git 直接不可见（0.8.2 结构重排时抓到）。
 # 0.8.3 目录重排（server/ → app/）后，实际部署目录变成了 app/data/；旧的
 # /data/ 与 /server/data/ 两条规则一并保留，避免漏放历史路径。
 /data/

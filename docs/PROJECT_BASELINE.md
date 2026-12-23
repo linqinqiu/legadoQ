@@ -27,8 +27,8 @@
 ### 1.2 分层与边界（已建立）
 
 - 组合根：`AppContainer`（领域路由装配）。
-- 业务收口：`ReadingRepository`（阅读域）已收口；其他域仍有 Route → DAO 直连（规划 §4.2 的治理方向）。
-- 数据访问：`data/*Dao.kt`（表级扩展函数）→ `Database`（单写连接 + 读池）。见 `docs/ARCHITECTURE.md:298-300`。
+- 业务收口：`ReadingRepository`（阅读域）已收口；其他域仍有 Route → 数据面直连（规划 §4.2 的治理方向）。
+- 数据访问：`data/*.kt`（表级扩展函数）→ `Database`（单写连接 + 读池）。见 `docs/ARCHITECTURE.md:298-300`。
 - 安全闸门：`AccessTokenGate`、`SameOriginWriteGate`、`BodyLimit`、出站 SSRF（阶段 3.5 收口）。见 `docs/ARCHITECTURE.md:290-292`。
 
 ### 1.3 规则引擎
@@ -91,7 +91,7 @@
 1. 后端 6 个规划领域无独立包（catalog/shelf/manga/media/network/tasks）。
 2. 前端 6 个规划 feature 未建（home/discovery/manga/media/local-files/data-center）。
 3. 统一内容身份（Work 四层）未落地。
-4. Route → DAO 直连未全面收口（ReadingRepository 是先例）。
+4. Route → 数据面直连未全面收口（ReadingRepository 是先例）。
 5. AI 已实现但不在编译路径，无 UI 入口。
 6. 工作树有在途修复（沙箱/代理/兼容测试），未纳入基线。
 

@@ -8,7 +8,7 @@ import { HEALTH_TAGS } from '../src/lib/sourceGrouping.ts'
  * 体检标签的词表前后端各存一份，必须逐字一致。
  *
  * 前端（`sourceGrouping.ts`）负责把体检结论写进 `bookSourceGroup`；
- * 后端（`SourcesDao.kt` 的 `HEALTH_GROUP_TAGS`）负责在「导入备份覆盖分组」时
+ * 后端（`BookSources.kt` 的 `HEALTH_GROUP_TAGS`）负责在「导入备份覆盖分组」时
  * 把这些标签捞回来。两边只要漂一个字，捞回来的就是另一批词 ——
  * 表现是「导完备份，体检结论又没了」，而且不会报任何错。
  *
@@ -16,7 +16,7 @@ import { HEALTH_TAGS } from '../src/lib/sourceGrouping.ts'
  */
 const here = import.meta.dirname
 const kotlin = fs.readFileSync(
-  path.resolve(here, '../../app/src/main/kotlin/io/legado/data/SourcesDao.kt'),
+  path.resolve(here, '../../app/src/main/kotlin/io/legado/data/BookSources.kt'),
   'utf8',
 )
 

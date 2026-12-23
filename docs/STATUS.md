@@ -37,7 +37,7 @@
 |---|---|
 | `http/` | 路由与 HTTP 边界：15 个 `*Routes.kt` 域模块 + `Routes.kt` 只做域声明；系统域（目录/服务/日志/诊断/关于/更新日志）独立成 `http/system/SystemRoutes.kt`；`Guard.kt`（同源写门）、`RouteCatalog.kt`（端点目录） |
 | `AppContainer.kt` | 应用组合根：创建并持有数据库、规则引擎、缓存、订阅、TTS、浏览器登录、备份与反馈依赖；统一后台任务启动和幂等关闭，路由只接收容器 |
-| `data/` | 表级 DAO，全部写成 `Database` 的扩展函数；`Database.kt` 是领域门面并委托 `:core:data`。业务版本迁移在 `data/SchemaVersion.kt`，历史补列在 `data/db/Migration.kt`，Cookie 工具在 `data/db/CookieUtil.kt` |
+| `data/` | 表级数据面，全部写成 `Database` 的扩展函数；`Database.kt` 是领域门面并委托 `:core:data`。业务版本迁移在 `data/SchemaVersion.kt`，历史补列在 `data/db/Migration.kt`，Cookie 工具在 `data/db/CookieUtil.kt` |
 | `reading/` | 阅读域收口 `ReadingRepository`：进度 / 阅读记录 / 笔记划线书签 / 本书检索 / 章节窗口 |
 | `rules/` | 书源规则引擎（Rhino 沙箱、正文/目录/搜索规则、loginUi V1/V2 渲染与动作）；`RuleRunner` 的取值/HTTP/登录段已拆成 `RuleHttp`/`RuleValue`/`RuleLogin` 等同包扩展文件。**`RuleProcessor` 扩展点已于 2026-11-21 整删**（`3650952`：产品内零处理器、包外 import 0，机制空转），不要再照 0.2.34 的说法找它 |
 | `source/` | 书源模型与登录链路（真浏览器登录、跨域凭据抓取、Cookie 罐） |
@@ -224,7 +224,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 - **缺漏核查**：`docs/research/legadoQ-深研缺漏核查-2026-12-23.md` 对照两份外部深研对话与仓库，坐实三个"未做"缺口：A 备份导出侧无格式 manifest、B 请求级失败归因无模型、D 进度写入旧路径残留；C（无定时任务系统）优先级放低，本轮未做。
 - **缺口 A 落地**：全量导出在包内写根级 `legadoq-manifest.json`（导出器身份、导出时库 `pragma user_version`、各模块"语义键 → 条目名 + 条数"）；导入侧优先解析，包库 schema 比本机新时预览给版本声明告警；识别失败回落旧逻辑，老客户端把该条目当普通留档忽略。迁移包校验同步放行（备份 160 项 0 失败）。
 - **缺口 B 落地**：`rules/RequestFailure.kt` 新增请求级 8 类归因枚举（IO/超时/HTTP 状态/重定向异常/规则执行/需登录/限流/站点变化，各带可重试位）+ 线程级 tracker；`RuleHttp` 七个落点归因；`RuleRequestFailureTest` 8 项（无网络注入）0 失败。`LOGIN_REQUIRED`/`SITE_CHANGED` 的枚举位已就位，识别面待补（现无现成信号可挂）。
-- **缺口 D 落地**：`ReadingRepository` 不再转发无条件 `saveProgress`；唯一生产调用方改走 `saveProgressChecked(progress, expectedEpoch=null, mode="off")`（语义等价）；DAO 扩展函数保留供 `mode=off` 与测试数据准备（`ReadingRepositoryTest` 过）。
+- **缺口 D 落地**：`ReadingRepository` 不再转发无条件 `saveProgress`；唯一生产调用方改走 `saveProgressChecked(progress, expectedEpoch=null, mode="off")`（语义等价）；表级扩展函数保留供 `mode=off` 与测试数据准备（`ReadingRepositoryTest` 过）。
 - **门禁现状**：后端全量 `:app:test` 1,486 项 / 0 失败 / 1 跳过；`npm run pr` 全绿：前端 1,792 项 / 0 失败 / 1 跳过，10/10 `:app:test` 通过。此前 9/10 红在 `SourceTextReads.test.ts` 基线 14→15，已随前端「旧书回包身份核对」改动（`staleBookWriteGuard`）落地把基线升到 15，门禁恢复全绿。
 - **边界**：本次提交同时包含不属于三缺口的一批配套改动——备份侧承接上游 `bookmark.json` 导入段、书源体检 429 归 `rate_limited`、兼容样本台账 `product/docs/compat-samples.md`、全局指令文件补兼容基准条款、前端 `ReaderScreen` 系列与旧书回包身份核对。本文档只记三缺口与门禁数字，不替配套改动背书。
 

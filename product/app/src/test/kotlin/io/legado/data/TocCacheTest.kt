@@ -14,7 +14,7 @@ import java.nio.file.Files
  * 「刷新目录」清缓存的判据：`clearTocCache` 必须按 sourceId 隔离、清掉 bookUrl 的派生态地址
  * （目录轮换时旧缓存的 toc_url 不等于当前地址），又不能把 `%`/`_` 当通配符误删别的书。
  */
-class CacheDaoTocTest {
+class TocCacheTest {
 
     private fun temporaryDatabase(): String =
         Files.createTempFile("legado-clear-toc-test", ".sqlite").toString()

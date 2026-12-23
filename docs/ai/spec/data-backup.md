@@ -37,7 +37,7 @@
 
 ## 影响面
 
-- 牵动 `product/core/data`（`DatabaseEngine`、`ConnectionPool`、`Schema`、`DbSnapshot`）与 `product/app` 的 DAO（源、书架与进度、替换规则、分组、RSS、订阅、Cookie、归档）；改字段或语义要连读写两侧、旧库样本一起看。
+- 牵动 `product/core/data`（`DatabaseEngine`、`ConnectionPool`、`Schema`、`DbSnapshot`）与 `product/app` 的数据面（源、书架与进度、替换规则、分组、RSS、订阅、Cookie、归档）；改字段或语义要连读写两侧、旧库样本一起看。
 - 入口横跨 `BackupRoutes.kt`、`BackupWebDavRoutes.kt`、`BackupSourceVersionRoutes.kt`、`BackupWebDav.kt` 与前端 `product/web/src/plugins/backup/BackupPage.tsx`；改响应形状要同步 API 契约与前端预览/汇总。
 - 恢复流程在每次启动、打开库之前执行；改动会影响所有启动路径、测试夹具与从旧版本升级的用户库。
 - 备份兼容面覆盖兄弟项目与上游多种文件名/裸 JSON/旧扁平格式；改导入白名单、留档策略或冲突策略要同时验证老格式与未知条目上报。

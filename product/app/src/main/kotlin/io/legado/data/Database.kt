@@ -79,7 +79,7 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
     @Volatile internal var sourceSummariesCache: List<SourceSummary>? = null
     @Volatile internal var exploreSourcesCache: List<SourceSummary>? = null
 
-    /** 凭据桶「被多少书源提到」的统计缓存，定义与说明见 `CookieDao.kt`。 */
+    /** 凭据桶「被多少书源提到」的统计缓存，定义与说明见 `Cookies.kt`。 */
     internal val cookieMentions = CookieMentions()
 
     /** 读连接：先从池里复用，池空则新建；失效连接直接丢弃并重建。 */
@@ -174,13 +174,13 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
     /** 以 [VariableStore] 端口视角暴露本库的书源变量/键值能力。同上，委托既有扩展，不删扩展。 */
     override fun asVariableStore(): VariableStore = DatabaseVariableStore(this)
 
-    /** 以 [ScriptCacheStore] 端口视角暴露脚本全局 cache 的落盘能力。委托 ScriptCacheDao 扩展。 */
+    /** 以 [ScriptCacheStore] 端口视角暴露脚本全局 cache 的落盘能力。委托 ScriptCache 扩展。 */
     override fun asScriptCacheStore(): ScriptCacheStore = DatabaseScriptCacheStore(this)
 
-    /** 以 [LoginStateStore] 端口视角暴露登录态读写能力。委托 LoginDao 扩展。 */
+    /** 以 [LoginStateStore] 端口视角暴露登录态读写能力。委托 SourceLoginState 扩展。 */
     override fun asLoginStateStore(): LoginStateStore = DatabaseLoginStateStore(this)
 
-    /** 以 [KernelReader] 端口视角暴露只读投影（源/书架/目录缓存/净化规则）。委托各 DAO 扩展。 */
+    /** 以 [KernelReader] 端口视角暴露只读投影（源/书架/目录缓存/净化规则）。委托各数据面扩展。 */
     override fun asReader(): KernelReader = DatabaseKernelReader(this)
 }
 

@@ -130,7 +130,7 @@ fun Database.saveProgressChecked(
     ProgressSaveResult.Saved(normalized.copy(updatedAt = now, positionEpoch = nextEpoch))
 }
 
-/** 读一行进度。`internal`：换源事务（`BookDao.switchBookshelf`）要在同一连接里搬运它。 */
+/** 读一行进度。`internal`：换源事务（`Bookshelf.switchBookshelf`）要在同一连接里搬运它。 */
 internal fun readProgress(db: java.sql.Connection, sourceId: String, bookUrl: String): ReadingProgress? =
     db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,position_epoch,updated_at from reading_progress where source_id=? and book_url=?").use {
         it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs ->
@@ -202,7 +202,7 @@ fun Database.addNote(write: BookNoteWrite): BookNote = write { db ->
 fun Database.listNotes(sourceId: String, bookUrl: String): List<BookNote> = connect { db -> readNotes(db, sourceId, bookUrl) }
 
 /**
- * 读笔记行。`internal` 而不是内联进 [listNotes]：换源事务（`BookDao.switchBookshelf`）要在
+ * 读笔记行。`internal` 而不是内联进 [listNotes]：换源事务（`Bookshelf.switchBookshelf`）要在
  * **写连接**上把旧笔记搬到新键，走 `listNotes` 会另开读连接、看不到事务内未提交的状态。
  */
 internal fun readNotes(db: java.sql.Connection, sourceId: String, bookUrl: String): List<BookNote> =

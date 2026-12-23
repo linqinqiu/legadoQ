@@ -298,7 +298,7 @@ export type SourceSwitchResponse = {
   coverKey?: string | null
 }
 
-/** 换源前的影响面：切换会从旧书源删掉这些数据（见 ShelfDao.switchBookshelf）。 */
+/** 换源前的影响面：切换会从旧书源删掉这些数据（见 Bookshelf.switchBookshelf）。 */
 export type SwitchImpact = {
   sourceId: string
   bookUrl: string

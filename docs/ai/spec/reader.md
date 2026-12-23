@@ -14,7 +14,7 @@
 ## 必跑门禁
 
 - 改阅读器：在 `product/` 下跑 `npm run pr`，并手跑 `node tools/verify/architecture-check.mjs`。
-- 改数据读写：加跑对应的 DAO 单元测试。
+- 改数据读写：加跑对应的数据面单元测试。
 
 ## 已知坑
 

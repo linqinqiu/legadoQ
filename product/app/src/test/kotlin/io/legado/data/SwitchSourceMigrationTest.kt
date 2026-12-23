@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * P0-1 换源迁移（`BookDao.switchBookshelf` + [ChapterMatcher]）。
+ * P0-1 换源迁移（`Bookshelf.switchBookshelf` + [ChapterMatcher]）。
  *
  * 这份测试守的是「换源不再丢用户的东西」这一条底线，三条判据：
  * 1. 匹配本身（纯函数）：标题完全一致 → EXACT；同名多条按出现顺序各归其位；

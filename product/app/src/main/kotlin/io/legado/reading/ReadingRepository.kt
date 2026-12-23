@@ -24,8 +24,8 @@ import io.legado.model.ReadingProgress
 /**
  * 阅读域收口（P1-T4）：把进度 / 阅读记录 / 笔记划线（含书签）/ 本书检索的读写统一到这里。
  *
- * 设计边界（与 `io.legado.data.ReadingDao.kt` 顶部约定对齐）：
- * - DAO 只做表级 CRUD，写成 `Database` 的扩展函数；本 Repository 是把这些扩展函数**组合 / 暴露**
+ * 设计边界（与 `io.legado.data.Reading.kt` 顶部约定对齐）：
+ * - 数据面只做表级 CRUD，写成 `Database` 的扩展函数；本 Repository 是把这些扩展函数**组合 / 暴露**
  *   成域方法的地方，不重复任何 SQL，也不直接拼 SQL —— Route / Service 一律走 Repository。
  * - 章节窗口（P2 的全局页索引 + 滑动窗口）先留 stub（见 [chapterWindow]），实现待 P2 落地，
  *   避免现在就编一版会被 P2 推翻的窗口逻辑。
