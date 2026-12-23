@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
+import java.util.concurrent.atomic.AtomicReference
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.EvaluatorException
 
@@ -139,7 +140,57 @@ class JsGuardLimitsTest {
         assertEquals("前一次超时不能污染后一次执行", "fine", second)
     }
 
+    // ────────────── 原生 toFixed 卡死不能被指令观察器打断（供应链回归） ──────────────
+
+    @Test
+    fun `toFixed 特定极小值在墙钟守卫内快速返回，不卡住原生调用`() {
+        // GHSA-3w8q-xq97-5j7x / CVE-2025-66453：Rhino 1.8.0 在 toFixed 内部调用 DToA.pow5mult，
+        // (4.47118444E-314).toFixed(2) 会长时间占 CPU；这是单次原生调用，observeInstructionCount
+        // 全程不会被回调，所以 BoundedJs 的墙钟上限打不断它。1.8.1 改用 DecimalFormatter 修复。
+        // 放在独立 daemon 线程并设外部截止时间：若有人把 Rhino 降回受影响版本，判据在 5 秒内失败，
+        // 而不是把 Gradle 测试进程挂死（1.8.0 实测加了 500ms 守卫仍持续运行超过 100 秒）。
+        val started = System.currentTimeMillis()
+        val result = evaluateWithDeadline(
+            script = "(4.47118444E-314).toFixed(2)",
+            timeoutMs = 5_000L,
+        )
+        val elapsed = System.currentTimeMillis() - started
+
+        assertEquals("Number.prototype.toFixed(2) 对 4.47118444E-314 的结果", "0.00", result)
+        assertTrue("这次求值必须快速返回（旧版会卡死），实际耗时 ${elapsed}ms", elapsed < 2_000L)
+    }
+
     // ─────────────────────────── 辅助 ───────────────────────────
+
+    /**
+     * 在独立 daemon 线程里跑 [withBoundedJs]，由外部线程等待 [timeoutMs]。
+     * 超时只让判据立即失败，不会等待/依赖被卡住的原生调用返回。
+     */
+    private fun evaluateWithDeadline(script: String, timeoutMs: Long): String {
+        val value = AtomicReference<String>()
+        val failure = AtomicReference<Throwable>()
+        val worker = Thread({
+            try {
+                value.set(
+                    withBoundedJs(timeoutMs = 120L) { cx ->
+                        cx.evaluateString(cx.initSafeStandardObjects(), script, "tofixed.js", 1, null)
+                    } as String,
+                )
+            } catch (t: Throwable) {
+                failure.set(t)
+            }
+        }, "js-guard-tofixed-probe")
+        worker.isDaemon = true
+        worker.start()
+        worker.join(timeoutMs)
+        if (worker.isAlive) {
+            throw AssertionError(
+                "脚本在 ${timeoutMs}ms 内没有返回：指令观察器打不断原生 toFixed（GHSA-3w8q-xq97-5j7x）；脚本=$script",
+            )
+        }
+        failure.get()?.let { throw it }
+        return value.get() ?: throw AssertionError("脚本没有返回值")
+    }
 
     private fun gzipOf(bytes: ByteArray): ByteArray =
         ByteArrayOutputStream().also { out ->

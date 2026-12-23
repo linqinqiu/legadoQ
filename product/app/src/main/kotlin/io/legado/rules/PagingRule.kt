@@ -60,7 +60,7 @@ internal fun referencesPage(script: String): Boolean {
         if (node is Name && node.identifier == "page" && node.definingScope == null) {
             val parent = node.parent
             val isPropertyAccess = (parent is PropertyGet && parent.property === node) ||
-                (parent is ObjectProperty && parent.left === node)
+                (parent is ObjectProperty && parent.key === node)
             if (!isPropertyAccess) found = true
         }
         !found

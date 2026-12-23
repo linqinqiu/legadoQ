@@ -33,9 +33,9 @@ quickChineseTransfer = "0.2.17"
 splitties = "3.0.0"
 desugar = "2.1.5"
 mcpSdk = "0.14.0"
-ktor = "3.4.3"
-# 供应链：ktor 3.4.3 依赖线里 netty 解析到 4.2.12.Final，其中 netty-handler 有 SNI 路由绕过
-# （Critical, GHSA-c4c3-7fpv-j4q5，修复在 4.2.17）。用 BOM 把整条 4.2 线对齐到最新补丁版。
+ktor = "3.4.5"
+# 供应链：历史解析的 netty-handler 4.2.12.Final 存在 SNI 路由绕过
+# （Critical, GHSA-c4c3-7fpv-j4q5，修复在 4.2.17）。用 BOM 把整条 4.2 线对齐到 4.2.17.Final。
 netty = "4.2.17.Final"
 # json-smart 2.5.0 有不受控递归（High, GHSA-pq2g-wx69-c263，修复在 2.5.2）。
 jsonSmart = "2.5.2"
