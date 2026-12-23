@@ -84,6 +84,8 @@ data class BackupImportSummary(
     val skippedSections: List<String> = emptyList(),
     /** 包内条目读得出来但落不了库的原因（某一条书源/RSS 本身坏了）。以前只停在 ImportResponse 里，界面看不见。 */
     val errors: List<String> = emptyList(),
+    /** 导出清单的只读完整性提示；正常 v1 核对会给出中性的“已核对”说明，缺失/无效/条数不符会明确告警。 */
+    val warnings: List<String> = emptyList(),
     /** 没有原生归宿、但已原样收进数据目录的个性化条目（书签/字典/阅读样式/朗读引擎…）。 */
     val keptSections: List<KeptBackupEntry> = emptyList(),
     val libraryDiff: BackupLibraryDiff? = null,

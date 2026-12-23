@@ -99,6 +99,12 @@ export function reportImportSummary(summary: BackupImportSummary) {
   // 单条读坏了以前只停在服务端的 ImportResponse 里，界面上完全看不见 —— 静默丢东西比报错了更难查
   const errors = summary.errors ?? []
   if (errors.length) toast.warning(`${errors.length} 条没读进去：${errors.slice(0, 2).join('；')}${errors.length > 2 ? '…' : ''}`)
+  const warnings = summary.warnings ?? []
+  if (warnings.length) {
+    const text = `${warnings.slice(0, 2).join('；')}${warnings.length > 2 ? `…（共 ${warnings.length} 项）` : ''}`
+    if (warnings.every(warning => warning.startsWith('完整性：已按 v1 清单核对'))) toast.info(text)
+    else toast.warning(text)
+  }
 }
 
 /**

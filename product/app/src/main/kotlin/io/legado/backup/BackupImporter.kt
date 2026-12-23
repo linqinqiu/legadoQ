@@ -151,6 +151,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             previewToken,
             fileHash,
             data.sourceArchive.takeIf { selected("sources") },
+            data.manifest.integrityWarnings,
         ) {
             if (!selected("cookies")) CookieOutcome(0, null)
             else data.cookieNote?.let { CookieOutcome(0, it) }
@@ -204,6 +205,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
                         add("备份包含 LegadoQ 版本声明（${parts.joinToString(" · ")}），已按本仓 manifest 口径识别")
                     }
                 }
+                addAll(manifest.integrityWarnings)
             }
             val bookmarkErrors = data.bookmarkErrors
             if (bookmarkErrors.isNotEmpty()) {
@@ -239,7 +241,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
 
     /**
      * 导出包内 `legadoq-manifest.json`（`BackupExporter.writeManifest` 写出）解析出的版本判据。
-     * 只读、只露信号，不改变任何域的实际导入行为；缺失/读不出/形状不对一律回落 [none]。
+     * 只读、只露信号，不改变任何域的实际导入行为；缺失时回落 [none]，存在但无效时保留可见告警。
      */
     private data class ManifestInfo(
         val present: Boolean,
@@ -249,26 +251,196 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         val schemaUserVersion: Int? = null,
         /** 包的库 schema 比当前代码支持的 [SchemaVersion.TARGET] 更新（降级/跨版本导入的判据）。 */
         val newerSchema: Boolean = false,
+        val integrityWarnings: List<String> = emptyList(),
     ) {
         companion object {
             val none = ManifestInfo(present = false)
         }
     }
 
-    /** 读并解析导出侧的 `legadoq-manifest.json`；缺失/读不出/形状不对一律回落 [ManifestInfo.none]，绝不阻断包内其余域。 */
+    private enum class ManifestEntryProblem { MISSING, AMBIGUOUS }
+
+    private data class LocatedManifestEntry(
+        val entry: ZipEntry? = null,
+        val problem: ManifestEntryProblem? = null,
+    )
+
+    /**
+     * 读并核对导出侧的 `legadoq-manifest.json`。
+     *
+     * v1 只核对条目是否存在、原始顶层数组长度是否等于声明条数；不解析有效条目数，也不改变各域
+     * 已有的尽力恢复行为。无清单的旧包不产生任何完整性提示。
+     */
     private fun parseManifest(zip: ZipFile, entries: List<ZipEntry>): ManifestInfo {
-        val entry = entries.firstOrNull { it.name.substringAfterLast('/').equals(BackupExporter.MANIFEST_ENTRY, ignoreCase = true) }
-            ?: return ManifestInfo.none
-        val text = runCatching { readCappedEntry(zip, entry) }.getOrNull()?.trim() ?: return ManifestInfo.none
-        val root = (runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject) ?: return ManifestInfo.none
+        val exact = entries.filter { it.name == BackupExporter.MANIFEST_ENTRY }
+        val matches = exact.ifEmpty {
+            entries.filter { it.name.substringAfterLast('/').equals(BackupExporter.MANIFEST_ENTRY, ignoreCase = true) }
+        }
+        if (matches.isEmpty()) return ManifestInfo.none
+        if (matches.size > 1) {
+            return unverifiedManifest("包内存在多个 ${BackupExporter.MANIFEST_ENTRY}，无法确定采用哪一份")
+        }
+        val entry = matches.single()
+        val text = try {
+            readCappedEntry(zip, entry)
+        } catch (_: Exception) {
+            return unverifiedManifest("清单 ${displayEntryName(entry.name)} 读取失败")
+        }.trim().removePrefix("\uFEFF")
+        val parsed = try {
+            Json.parseToJsonElement(text)
+        } catch (_: Exception) {
+            return unverifiedManifest("清单 ${displayEntryName(entry.name)} 不是合法 JSON")
+        }
+        val root = parsed as? JsonObject
+            ?: return unverifiedManifest("清单 ${displayEntryName(entry.name)} 顶层不是 JSON 对象")
         val schema = root["schemaUserVersion"]?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() }
-        return ManifestInfo(
+        val info = ManifestInfo(
             present = true,
             exporterVersion = root["exporterVersion"]?.let { (it as? JsonPrimitive)?.contentOrNull },
-            manifestVersion = root["manifestVersion"]?.let { (it as? JsonPrimitive)?.contentOrNull?.toIntOrNull() },
+            manifestVersion = root["manifestVersion"]?.strictIntegerOrNull()
+                ?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt(),
             schemaUserVersion = schema,
             newerSchema = (schema ?: 0) > SchemaVersion.TARGET,
         )
+        val problem = manifestShapeProblem(root)
+            ?: return info.copy(integrityWarnings = verifyManifestModules(zip, entries, root.getValue("modules") as JsonObject))
+        return info.copy(integrityWarnings = listOf("完整性：$problem，未做完整性核对"))
+    }
+
+    private fun unverifiedManifest(reason: String): ManifestInfo = ManifestInfo(
+        present = true,
+        integrityWarnings = listOf("完整性：$reason，未做完整性核对"),
+    )
+
+    private fun manifestShapeProblem(root: JsonObject): String? {
+        if (root["exporter"]?.strictStringOrNull() != "legadoQ") {
+            return "清单 exporter 字段缺失或不是 legadoQ"
+        }
+        val version = root["manifestVersion"]?.strictIntegerOrNull()
+            ?: return "清单 manifestVersion 不是整数"
+        if (version != 1L) return "清单版本 $version 不受支持（本机仅支持 v1）"
+        val modules = root["modules"] as? JsonObject
+            ?: return "清单 modules 缺失或不是对象"
+        for ((key, value) in modules) {
+            val label = safeModuleLabel(key)
+            val module = value as? JsonObject
+                ?: return "清单 modules.$label 字段无效"
+            val entry = module["entry"]?.strictStringOrNull()
+            if (entry == null || !isPlainManifestEntryName(entry)) {
+                return "清单 modules.$label.entry 不是非空普通文件名"
+            }
+            val count = module["count"]?.strictIntegerOrNull()
+            if (count == null || count < 0L) {
+                return "清单 modules.$label.count 不是非负整数"
+            }
+        }
+        return null
+    }
+
+    private fun verifyManifestModules(
+        zip: ZipFile,
+        entries: List<ZipEntry>,
+        modules: JsonObject,
+    ): List<String> {
+        val warnings = mutableListOf<String>()
+        for ((key, expectedEntry) in MANIFEST_MODULES) {
+            val module = modules[key] as? JsonObject
+            if (module == null) {
+                warnings += "完整性：清单未声明模块 $key（预期条目 $expectedEntry），未核对该模块"
+                continue
+            }
+            val declaredEntry = module["entry"]?.strictStringOrNull() ?: continue
+            val declaredCount = module["count"]?.strictIntegerOrNull() ?: continue
+            if (!declaredEntry.equals(expectedEntry, ignoreCase = true)) {
+                warnings += "完整性：模块 $key 声明条目 $declaredEntry 与本机 v1 预期条目 $expectedEntry 不符，" +
+                    "未核对该模块"
+                continue
+            }
+            val located = locateManifestEntry(entries, declaredEntry)
+            when (located.problem) {
+                ManifestEntryProblem.MISSING -> {
+                    warnings += "完整性：模块 $key 声明条目 $declaredEntry，但包内缺失；导入不会补造缺失条目"
+                    continue
+                }
+                ManifestEntryProblem.AMBIGUOUS -> {
+                    warnings += "完整性：模块 $key 声明条目 $declaredEntry 在包内匹配到多个条目，" +
+                        "条目名歧义，未核对该模块"
+                    continue
+                }
+                null -> Unit
+            }
+            val entry = located.entry ?: continue
+            val actualNote = if (entry.name != declaredEntry) {
+                "，实际条目 ${displayEntryName(entry.name)}"
+            } else {
+                ""
+            }
+            val text = try {
+                readCappedEntry(zip, entry)
+            } catch (_: Exception) {
+                warnings += "完整性：模块 $key 的声明条目 $declaredEntry 读取失败$actualNote，未核对该模块"
+                continue
+            }
+            val parsed = try {
+                Json.parseToJsonElement(text.trim().removePrefix("\uFEFF"))
+            } catch (_: Exception) {
+                warnings += "完整性：模块 $key（$declaredEntry）不是合法 JSON$actualNote，清单与内容不符"
+                continue
+            }
+            if (parsed !is JsonArray) {
+                warnings += "完整性：模块 $key（$declaredEntry）顶层不是 JSON 数组$actualNote，清单与内容不符"
+                continue
+            }
+            if (parsed.size.toLong() != declaredCount) {
+                warnings += "完整性：模块 $key（$declaredEntry）清单声明 $declaredCount 条，" +
+                    "原始数组实际 ${parsed.size} 条$actualNote；导入不会补造缺失条目"
+            }
+        }
+
+        val expectedKeys = MANIFEST_MODULES.map { it.first }.toSet()
+        modules.keys.filterNot { it in expectedKeys }.sorted().forEach { key ->
+            val module = modules[key] as? JsonObject ?: return@forEach
+            val entry = module["entry"]?.strictStringOrNull() ?: return@forEach
+            warnings += "完整性：模块 ${safeModuleLabel(key)}（$entry）不在本机 v1 核对范围，未核对该模块"
+        }
+        if (warnings.isEmpty()) {
+            warnings += "完整性：已按 v1 清单核对 ${MANIFEST_MODULES.size} 个模块" +
+                "（仅核对条目存在与原始数组条数，不校验内容哈希）"
+        }
+        return warnings
+    }
+
+    private fun locateManifestEntry(entries: List<ZipEntry>, declaredEntry: String): LocatedManifestEntry {
+        // 导入侧 readSection 按 ZIP 顺序取第一个 basename 命中的条目；只要 basename（忽略大小写）
+        // 命中多个条目，就无法用某一个条目（包括精确命中的根条目）证明“导入读到的就是清单声明的数据”。
+        val folded = entries.filter { it.name.substringAfterLast('/').equals(declaredEntry, ignoreCase = true) }
+        return when (folded.size) {
+            0 -> LocatedManifestEntry(problem = ManifestEntryProblem.MISSING)
+            1 -> LocatedManifestEntry(entry = folded.single())
+            else -> LocatedManifestEntry(problem = ManifestEntryProblem.AMBIGUOUS)
+        }
+    }
+
+    private fun isPlainManifestEntryName(name: String): Boolean =
+        name.isNotBlank() && name == name.trim() && name.length <= 255 &&
+            name != "." && name != ".." &&
+            name.none {
+                it == '/' || it == '\\' || it == ':' || it.isISOControl() ||
+                    it == '\u2028' || it == '\u2029'
+            }
+
+    private fun safeModuleLabel(key: String): String =
+        key.takeIf {
+            it.length in 1..40 && it.all { char ->
+                char.isLetterOrDigit() || char == '_' || char == '-'
+            }
+        } ?: "未知模块"
+
+    private fun displayEntryName(name: String): String {
+        val visible = name.map {
+            if (it.isISOControl() || it == '\u2028' || it == '\u2029') '?' else it
+        }.joinToString("")
+        return if (visible.length <= 120) visible else visible.take(119) + "…"
     }
 
     private fun prepare(file: Path, password: String?): PreparedBackup {
@@ -498,6 +670,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         previewToken: String?,
         fileHash: String,
         sourceArchive: BackupSourceArchive?,
+        manifestWarnings: List<String>,
         cookies: () -> CookieOutcome,
     ): BackupImportSummary {
         var sourceResult = ImportResponse(0, 0, 0, emptyList())
@@ -582,6 +755,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             skippedSections = skippedSections(present, keptNames),
             keptSections = kept.sortedBy { it.name.lowercase() },
             errors = bookmarkErrors + sourceResult.errors + rssResult.errors,
+            warnings = manifestWarnings,
         )
     }
 
@@ -949,12 +1123,24 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
     private fun JsonObject.flag(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
     private fun JsonObject.number(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull()
+    private fun JsonElement.strictStringOrNull(): String? =
+        (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    private fun JsonElement.strictIntegerOrNull(): Long? =
+        (this as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
     internal companion object {
         val SECTION_IDS = setOf("sources", "rules", "shelf", "groups", "bookmarks", "rss", "subscriptions", "cookies", "kept")
         const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
         const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
         const val MAX_JSON_BYTES = 64L * 1024 * 1024
+        val MANIFEST_MODULES = listOf(
+            "sources" to BackupExporter.SOURCES_ENTRY,
+            "replaceRules" to BackupExporter.RULES_ENTRY,
+            "bookGroups" to BackupExporter.GROUPS_ENTRY,
+            "rssSources" to BackupExporter.RSS_ENTRY,
+            "sourceSubscriptions" to BackupExporter.SUBSCRIPTIONS_ENTRY,
+            "bookshelf" to BackupExporter.SHELF_ENTRY,
+        )
 
         /*
          * 兄弟项目（官方 LegadoTeam、legado-with-MD3、Legado_Max、Ink、Sigma…）核心小节

@@ -324,6 +324,31 @@ test('导入结果播报：空包要警告而不是报"完成"', () => {
   assert.ok(shown.join('\n').includes('highlight.json'), '顺带说明跳过了什么')
 })
 
+test('导入汇总显示服务端清单完整性告警与中性核对结果', () => {
+  const before: string[] = []
+  const stopBaseline = toast.subscribe(items => { before.splice(0, before.length, ...items.map(item => item.message)) })
+  stopBaseline()
+  const baseline = before.length
+  const messages: string[] = []
+  const unsubscribe = toast.subscribe(items => { messages.splice(0, messages.length, ...items.map(item => item.message)) })
+  const base = { sources: 0, sourcesUpdated: 0, rules: 0, rulesUpdated: 0, books: 0, booksUpdated: 0, progress: 0 }
+  try {
+    reportImportSummary({
+      ...base,
+      warnings: ['完整性：模块 sources（bookSource.json）清单声明 2 条，原始数组实际 1 条'],
+    })
+    reportImportSummary({
+      ...base,
+      warnings: ['完整性：已按 v1 清单核对 6 个模块（仅核对条目存在与原始数组条数，不校验内容哈希）'],
+    })
+    const fresh = messages.slice(baseline).join('\n')
+    assert.ok(fresh.includes('模块 sources（bookSource.json）清单声明 2 条'))
+    assert.ok(fresh.includes('已按 v1 清单核对 6 个模块'))
+  } finally {
+    unsubscribe()
+  }
+})
+
 test('只有书源订阅的包不能报"没有可导入的内容"', () => {
   const shown: string[] = []
   const unsubscribe = toast.subscribe(items => { items.forEach(item => { if (!shown.includes(item.message)) shown.push(item.message) }) })

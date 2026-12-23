@@ -710,6 +710,8 @@ export type BackupImportSummary = {
   bookmarksDuplicates?: number
   /** 包内条目读出来但没落库的原因（某一条本身坏了，不是整节跳过） */
   errors?: string[]
+  /** 导出清单的只读完整性提示；正常 v1 核对也可能给出中性的已核对说明 */
+  warnings?: string[]
   /** 备份包里有、服务端既没导入也没收进数据目录的条目名，由服务端报，不在前端写死 */
   skippedSections?: string[]
   /** 没有原生归宿、但已原样收进服务器数据目录的个性化条目（书签/阅读样式/朗读引擎…） */
