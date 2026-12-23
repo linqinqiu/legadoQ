@@ -12,6 +12,8 @@ import io.legado.model.ContentProcess
 import io.legado.model.ContentProcessRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * `Database` 的目录缓存、本地书入库、正文缓存与缓存任务状态面（0.8.2 结构重排从 `Database.kt` 逐字拆出）。
@@ -93,6 +95,16 @@ fun Database.saveTocCache(sourceId: String, tocUrl: String, chapters: List<Chapt
 
 internal data class TocCacheVersion(val bookshelfTocUrl: String?, val aliasUpdatedAt: Long?)
 
+internal object TocRefreshLocks {
+    private const val STRIPE_COUNT = 64
+    private val stripes = Array(STRIPE_COUNT) { Mutex() }
+
+    suspend fun <T> withLock(sourceId: String, bookUrl: String, block: suspend () -> T): T {
+        val key = "$sourceId\u0000$bookUrl"
+        return stripes[Math.floorMod(key.hashCode(), STRIPE_COUNT)].withLock { block() }
+    }
+}
+
 internal fun Database.tocCacheVersion(sourceId: String, bookUrl: String): TocCacheVersion = connect { db ->
     readTocCacheVersion(db, sourceId, bookUrl)
 }
@@ -119,6 +131,7 @@ internal fun Database.saveTocCacheIfUnchanged(
     expected: TocCacheVersion,
 ): Boolean = transaction { db ->
     if (readTocCacheVersion(db, sourceId, bookUrl) != expected) return@transaction false
+    val previousChapters = readCurrentToc(db, sourceId, bookUrl, expected)
     val now = System.currentTimeMillis()
     db.prepareStatement("""
         insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)
@@ -135,6 +148,7 @@ internal fun Database.saveTocCacheIfUnchanged(
         }
         stmt.executeBatch()
     }
+    remapChapterReferences(db, sourceId, bookUrl, previousChapters, chapters)
     true
 }
 
@@ -143,9 +157,32 @@ fun Database.replaceTocCacheAndBookshelfUrl(
     bookUrl: String,
     tocUrl: String,
     chapters: List<Chapter>,
-) = transaction { db ->
+): Boolean = transaction { db ->
+    replaceTocCacheAndBookshelfUrl(db, sourceId, bookUrl, tocUrl, chapters, expected = null)
+}
+
+internal fun Database.replaceTocCacheAndBookshelfUrlIfUnchanged(
+    sourceId: String,
+    bookUrl: String,
+    tocUrl: String,
+    chapters: List<Chapter>,
+    expected: TocCacheVersion,
+): Boolean = transaction { db ->
+    replaceTocCacheAndBookshelfUrl(db, sourceId, bookUrl, tocUrl, chapters, expected)
+}
+
+private fun replaceTocCacheAndBookshelfUrl(
+    db: java.sql.Connection,
+    sourceId: String,
+    bookUrl: String,
+    tocUrl: String,
+    chapters: List<Chapter>,
+    expected: TocCacheVersion?,
+): Boolean {
     val previousVersion = readTocCacheVersion(db, sourceId, bookUrl)
+    if (expected != null && previousVersion != expected) return false
     val previousTocUrl = previousVersion.bookshelfTocUrl
+    val previousChapters = readCurrentToc(db, sourceId, bookUrl, previousVersion)
     db.prepareStatement("delete from book_toc_cache where source_id=? and toc_url=?").use { stmt ->
         listOf(bookUrl, bookUrl.removeSuffix("/toc") + "/toc", previousTocUrl)
             .filterNotNull()
@@ -177,6 +214,248 @@ fun Database.replaceTocCacheAndBookshelfUrl(
         stmt.setString(2, sourceId)
         stmt.setString(3, bookUrl)
         stmt.executeUpdate()
+    }
+    remapChapterReferences(db, sourceId, bookUrl, previousChapters, chapters)
+    return true
+}
+
+private data class ChapterReference(val url: String, val index: Int)
+
+private fun readCurrentToc(
+    db: java.sql.Connection,
+    sourceId: String,
+    bookUrl: String,
+    version: TocCacheVersion,
+): List<Chapter> = listOfNotNull(
+    version.bookshelfTocUrl,
+    bookUrl,
+    bookUrl.removeSuffix("/toc") + "/toc",
+)
+    .distinct()
+    .firstNotNullOfOrNull { tocUrl -> readTocCache(db, sourceId, tocUrl) }
+    .orEmpty()
+
+private fun uniqueIndexByUrl(chapters: List<Chapter>): Map<String, Int> =
+    chapters.mapIndexedNotNull { index, chapter ->
+        chapter.url.takeIf { it.isNotBlank() }?.let { url -> url to index }
+    }.groupBy(
+        keySelector = { it.first },
+        valueTransform = { it.second },
+    ).mapNotNull { (url, indexes) ->
+        indexes.singleOrNull()?.let { index -> url to index }
+    }.toMap()
+
+private fun remapChapterReference(
+    previousChapters: List<Chapter>,
+    previousIndex: Int,
+    previousUrl: String,
+    currentChapters: List<Chapter>,
+    currentIndexByUrl: Map<String, Int>,
+): ChapterReference? {
+    currentIndexByUrl[previousUrl]?.let { index ->
+        return currentChapters[index].let { chapter -> ChapterReference(chapter.url, index) }
+    }
+    val oldIndex = when {
+        previousChapters.getOrNull(previousIndex)?.url == previousUrl -> previousIndex
+        else -> previousChapters.indices.singleOrNull { index -> previousChapters[index].url == previousUrl }
+    } ?: return null
+    val currentIndex = ChapterMatcher.matchOne(
+        previousChapters.map { chapter -> TocEntry(chapter.title, chapter.url) },
+        oldIndex,
+        currentChapters.map { chapter -> TocEntry(chapter.title, chapter.url) },
+    ).takeIf { match -> match.trustworthy }?.index ?: return null
+    val chapter = currentChapters.getOrNull(currentIndex) ?: return null
+    return chapter.url.takeIf { it.isNotBlank() }?.let { url -> ChapterReference(url, currentIndex) }
+}
+
+private fun remapChapterReferences(
+    db: java.sql.Connection,
+    sourceId: String,
+    bookUrl: String,
+    previousChapters: List<Chapter>,
+    currentChapters: List<Chapter>,
+) {
+    if (currentChapters.isEmpty()) return
+    val currentIndexByUrl = uniqueIndexByUrl(currentChapters)
+    db.prepareStatement(
+        "select chapter_url,chapter_index from reading_progress where source_id=? and book_url=?",
+    ).use { select ->
+        select.setString(1, sourceId)
+        select.setString(2, bookUrl)
+        select.executeQuery().use { rs ->
+            if (rs.next()) {
+                val previousUrl = rs.getString(1)
+                val previousIndex = rs.getInt(2)
+                val target = remapChapterReference(
+                    previousChapters,
+                    previousIndex,
+                    previousUrl,
+                    currentChapters,
+                    currentIndexByUrl,
+                )
+                if (target != null && (target.url != previousUrl || target.index != previousIndex)) {
+                    db.prepareStatement(
+                        """update reading_progress
+                           set chapter_url=?,chapter_index=?,position_epoch=position_epoch+1
+                           where source_id=? and book_url=?""",
+                    ).use { update ->
+                        update.setString(1, target.url)
+                        update.setInt(2, target.index)
+                        update.setString(3, sourceId)
+                        update.setString(4, bookUrl)
+                        update.executeUpdate()
+                    }
+                }
+            }
+        }
+    }
+    val cached = buildList {
+        db.prepareStatement(
+            "select chapter_url,chapter_index from book_content_cache where source_id=? and book_url=?",
+        ).use { select ->
+            select.setString(1, sourceId)
+            select.setString(2, bookUrl)
+            select.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val chapterUrl = rs.getString(1)
+                    val targetIndex = currentIndexByUrl[chapterUrl]
+                    if (targetIndex != null && targetIndex != rs.getInt(2)) add(chapterUrl to targetIndex)
+                }
+            }
+        }
+    }
+    remapBookNoteReferences(db, sourceId, bookUrl, currentIndexByUrl)
+    remapReadingLogReferences(db, sourceId, bookUrl, previousChapters, currentIndexByUrl)
+    if (cached.isEmpty()) return
+    db.prepareStatement(
+        "update book_content_cache set chapter_index=? where source_id=? and book_url=? and chapter_url=?",
+    ).use { update ->
+        for ((chapterUrl, targetIndex) in cached) {
+            update.setInt(1, targetIndex)
+            update.setString(2, sourceId)
+            update.setString(3, bookUrl)
+            update.setString(4, chapterUrl)
+            update.addBatch()
+        }
+        update.executeBatch()
+    }
+}
+
+/**
+ * 目录重排后把 `book_note`（划线/书签）的章序跟着重定位，与进度、正文缓存同源：
+ * - 章址仍在当前目录且唯一命中 → 只更新 `chapter_index`（不动 `stale`，避免掩盖既有标记）。
+ * - 章址已被删或在目录里重复（进不了唯一映射）→ 不猜下标，`stale=1` 并清 `position_checksum`
+ *   （低置信度不让阅读器「精确」跳到错段，与换源搬迁 `ShelfDao` / 备份回填 `ImportDao` 口径一致）。
+ */
+private fun remapBookNoteReferences(
+    db: java.sql.Connection,
+    sourceId: String,
+    bookUrl: String,
+    currentIndexByUrl: Map<String, Int>,
+) {
+    // 1) 唯一命中：重定位 chapter_index。stale 不动，避免掩盖既有标记。
+    val remap = buildList {
+        db.prepareStatement(
+            "select chapter_url,chapter_index from book_note where source_id=? and book_url=?",
+        ).use { select ->
+            select.setString(1, sourceId)
+            select.setString(2, bookUrl)
+            select.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val url = rs.getString(1)
+                    val target = currentIndexByUrl[url]
+                    if (target != null && target != rs.getInt(2)) add(url to target)
+                }
+            }
+        }
+    }
+    if (remap.isNotEmpty()) {
+        db.prepareStatement(
+            "update book_note set chapter_index=? where source_id=? and book_url=? and chapter_url=?",
+        ).use { update ->
+            for ((url, target) in remap) {
+                update.setInt(1, target)
+                update.setString(2, sourceId)
+                update.setString(3, bookUrl)
+                update.setString(4, url)
+                update.addBatch()
+            }
+            update.executeBatch()
+        }
+    }
+    // 2) 章址已删/重复（不在唯一映射里）：不猜下标，标 stale 并清校验值。
+    val stale = buildList {
+        db.prepareStatement(
+            "select chapter_url from book_note where source_id=? and book_url=?",
+        ).use { select ->
+            select.setString(1, sourceId)
+            select.setString(2, bookUrl)
+            select.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val url = rs.getString(1)
+                    if (currentIndexByUrl[url] == null) add(url)
+                }
+            }
+        }
+    }
+    if (stale.isNotEmpty()) {
+        db.prepareStatement(
+            "update book_note set stale=1,position_checksum=null where source_id=? and book_url=? and chapter_url=?",
+        ).use { update ->
+            for (url in stale) {
+                update.setString(1, sourceId)
+                update.setString(2, bookUrl)
+                update.setString(3, url)
+                update.addBatch()
+            }
+            update.executeBatch()
+        }
+    }
+}
+
+/**
+ * 目录重排后把 `reading_log`（阅读统计，一天一本书一行）的章序跟着重定位：
+ * - 该行章序在旧目录里能定位到章址，且章址在新目录唯一命中 → 更新 `chapter_index`。
+ * - 旧目录缺失、旧下标越界、章址已删或在新目录重复 → 不猜下标，保留原值
+ *   （该表没有 stale 列；它只用于统计展示「读到第 N 章」，不参与跳转或精确位置恢复）。
+ */
+private fun remapReadingLogReferences(
+    db: java.sql.Connection,
+    sourceId: String,
+    bookUrl: String,
+    previousChapters: List<Chapter>,
+    currentIndexByUrl: Map<String, Int>,
+) {
+    if (previousChapters.isEmpty()) return
+    val remap = buildList {
+        db.prepareStatement(
+            "select day,chapter_index from reading_log where source_id=? and book_url=?",
+        ).use { select ->
+            select.setString(1, sourceId)
+            select.setString(2, bookUrl)
+            select.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val day = rs.getString(1)
+                    val oldIndex = rs.getInt(2)
+                    val chapterUrl = previousChapters.getOrNull(oldIndex)?.url?.takeIf { it.isNotBlank() } ?: continue
+                    val targetIndex = currentIndexByUrl[chapterUrl] ?: continue
+                    if (targetIndex != oldIndex) add(day to targetIndex)
+                }
+            }
+        }
+    }
+    if (remap.isEmpty()) return
+    db.prepareStatement(
+        "update reading_log set chapter_index=? where day=? and source_id=? and book_url=?",
+    ).use { update ->
+        for ((day, targetIndex) in remap) {
+            update.setInt(1, targetIndex)
+            update.setString(2, day)
+            update.setString(3, sourceId)
+            update.setString(4, bookUrl)
+            update.addBatch()
+        }
+        update.executeBatch()
     }
 }
 

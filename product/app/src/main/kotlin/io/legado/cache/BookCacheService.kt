@@ -32,17 +32,35 @@ import io.legado.data.evictBookContentCache
 import io.legado.data.getProgress
 import io.legado.data.getSource
 import io.legado.data.listBookshelf
-import io.legado.data.saveTocCache
+import io.legado.data.saveTocCacheIfUnchanged
+import io.legado.data.tocCacheVersion
+import io.legado.data.TocRefreshLocks
 import io.legado.data.updateBookCacheProgress
 import io.legado.localbook.LocalBookParser
 import io.legado.model.CachedBookRequest
 import io.legado.rules.RuleExecutionException
 import io.legado.rules.RuleRunner
 
-class BookCacheService(private val database: Database, private val runner: RuleRunner, private val coverCache: CoverCache, private val log: (String) -> Unit) {
+class BookCacheService internal constructor(
+    private val database: Database,
+    private val runner: RuleRunner,
+    private val coverCache: CoverCache,
+    private val log: (String) -> Unit,
+    private val workerObserver: (String, Throwable?) -> Unit,
+) {
+    constructor(database: Database, runner: RuleRunner, coverCache: CoverCache, log: (String) -> Unit) :
+        this(database, runner, coverCache, log, { _, _ -> })
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val sourceVersionLock = Any()
+
+    private fun observeWorker(stage: String, error: Throwable? = null) {
+        try {
+            workerObserver(stage, error)
+        } catch (_: Exception) {
+        }
+    }
 
     /** Block new background cache jobs while a source version and its book keys are replaced. */
     internal fun <T> withSourcesIdle(sourceIds: Set<String>, action: () -> T): T = synchronized(sourceVersionLock) {
@@ -62,9 +80,20 @@ class BookCacheService(private val database: Database, private val runner: RuleR
         val key = "${book.sourceId}\u0000${book.bookUrl}"
         if (jobs[key]?.isCompleted == false) return@synchronized
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            try { cache(book) } finally { jobs.remove(key, coroutineContext[Job]!!) }
+            try {
+                observeWorker("worker_started")
+                cache(book)
+                observeWorker("worker_returned")
+            } catch (error: Throwable) {
+                if (error is CancellationException) observeWorker("worker_cancelled", error)
+                else observeWorker("worker_failed", error)
+                throw error
+            } finally {
+                jobs.remove(key, coroutineContext[Job]!!)
+            }
         }
         jobs[key] = job
+        observeWorker("queued")
         job.start()
     }
 
@@ -82,13 +111,45 @@ class BookCacheService(private val database: Database, private val runner: RuleR
                 log("book cache completed: ${book.bookUrl}, local book already cached")
                 return
             }
+            observeWorker("loading_source")
             val source = database.getSource(book.sourceId) ?: throw IllegalArgumentException("书源不存在")
-            val chapters = withContext(Dispatchers.IO) { runner.chapters(source.json, book.tocUrl) }
-            if (chapters.isEmpty()) throw RuleExecutionException("目录规则未提取到章节")
-            database.saveTocCache(book.sourceId, book.tocUrl, chapters)
-            if (book.bookUrl != book.tocUrl) {
-                database.saveTocCache(book.sourceId, book.bookUrl, chapters)
-            }
+            observeWorker("source_loaded")
+            observeWorker("reading_initial_toc_version")
+            val initialVersion = database.tocCacheVersion(book.sourceId, book.bookUrl)
+            observeWorker("initial_toc_version_read")
+            observeWorker("waiting_toc_lock")
+            val chapters = TocRefreshLocks.withLock(book.sourceId, book.bookUrl) {
+                observeWorker("toc_lock_acquired")
+                observeWorker("reading_locked_toc_version")
+                val lockedVersion = database.tocCacheVersion(book.sourceId, book.bookUrl)
+                observeWorker("locked_toc_version_read")
+                if ((initialVersion.bookshelfTocUrl == null) != (lockedVersion.bookshelfTocUrl == null)) {
+                    observeWorker("toc_save_skipped")
+                    log("book cache skipped: ${book.bookUrl}, reason=shelf changed")
+                    return@withLock null
+                }
+                // 等锁期间目录地址被别的刷新换过才改用它；否则沿用入队请求自带的地址。
+                val tocUrl = lockedVersion.bookshelfTocUrl?.takeIf { it != initialVersion.bookshelfTocUrl } ?: book.tocUrl
+                observeWorker("fetching_toc")
+                val fetched = withContext(Dispatchers.IO) { runner.chapters(source.json, tocUrl) }
+                observeWorker("toc_fetched")
+                if (fetched.isEmpty()) throw RuleExecutionException("目录规则未提取到章节")
+                observeWorker("saving_toc")
+                if (!database.saveTocCacheIfUnchanged(
+                        book.sourceId,
+                        book.bookUrl,
+                        listOf(tocUrl, book.bookUrl),
+                        fetched,
+                        lockedVersion,
+                    )
+                ) {
+                    observeWorker("toc_save_skipped")
+                    log("book cache skipped: ${book.bookUrl}, reason=toc changed")
+                    return@withLock null
+                }
+                observeWorker("toc_saved")
+                fetched
+            } ?: return
 
             // Slice chapters by range if specified
             val startIdx = book.startIndex
@@ -188,6 +249,7 @@ class BookCacheService(private val database: Database, private val runner: RuleR
             log("book cache completed: ${book.bookUrl}, chapters=${chapters.size}, cacheable=${cacheableChapters.size}, sharedUrl=$sharedUrlChapters, skipped=${alreadyCached.size}, failures=$totalFailures")
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
+            observeWorker("worker_failed", error)
             database.finishBookCache(book.sourceId, book.bookUrl, error.message ?: "缓存失败")
             log("book cache failed: ${book.bookUrl}, error=${error.message}")
         }

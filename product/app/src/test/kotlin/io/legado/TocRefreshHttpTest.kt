@@ -14,14 +14,21 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import io.legado.data.Database
 import io.legado.data.cacheBookContent
+import io.legado.data.cachedContent
+import io.legado.data.listBookshelf
+import io.legado.data.removeBookshelf
 import io.legado.data.saveBookshelf
 import io.legado.data.saveSource
 import io.legado.data.saveTocCache
 import io.legado.data.shelfBook
 import io.legado.data.getTocCache
+import io.legado.data.switchBookshelf
+import io.legado.cache.BookCacheService
+import io.legado.cache.CoverCache
 import io.legado.http.readingRoutes
 import io.legado.model.BookRequest
 import io.legado.model.BookshelfWriteRequest
+import io.legado.model.CachedBookRequest
 import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.rules.RuleRunner
@@ -36,12 +43,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -252,10 +261,10 @@ class TocRefreshHttpTest {
     }
 
     @Test
-    fun `force 提交后迟到的普通请求不能覆盖新目录缓存`() {
-        val normalStarted = CountDownLatch(1)
-        val resumeNormal = CountDownLatch(1)
-        Fixture(seedCache = false, pauseFirstBookFetch = normalStarted, resumeFirstBookFetch = resumeNormal).use { f ->
+    fun `并发 force 刷新按书互斥，前一次完成前后一次不抓取`() {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        Fixture(pauseFirstBookFetch = firstStarted, resumeFirstBookFetch = releaseFirst).use { f ->
             testApplication {
                 application {
                     install(ServerContentNegotiation) { json() }
@@ -263,28 +272,165 @@ class TocRefreshHttpTest {
                 }
                 val client = createClient { install(ContentNegotiation) { json() } }
                 coroutineScope {
-                    val normal = async {
+                    val first = async {
                         client.post("/api/books/chapters") {
                             contentType(ContentType.Application.Json)
-                            setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl)))
+                            setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
                         }
                     }
                     withTimeout(10_000) {
-                        while (normalStarted.count > 0) delay(10)
+                        while (firstStarted.count > 0) delay(10)
                     }
-                    val forced = client.post("/api/books/chapters") {
-                        contentType(ContentType.Application.Json)
-                        setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
+                    val second = async {
+                        client.post("/api/books/chapters") {
+                            contentType(ContentType.Application.Json)
+                            setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
+                        }
                     }
-                    assertEquals(forced.bodyAsText(), HttpStatusCode.OK, forced.status)
+                    delay(300)
+                    assertFalse("第二次刷新必须等待第一次释放目录锁", second.isCompleted)
+                    assertEquals("等待锁期间不能发起第二次详情抓取", 1, f.bookFetchCalls.get())
+
+                    releaseFirst.countDown()
+                    val firstResponse = first.await()
+                    val secondResponse = second.await()
+                    assertEquals(firstResponse.bodyAsText(), HttpStatusCode.OK, firstResponse.status)
+                    assertEquals(secondResponse.bodyAsText(), HttpStatusCode.OK, secondResponse.status)
                     assertEquals("新第一章", f.db.getTocCache(f.sourceId, f.bookUrl)?.single()?.title)
-                    resumeNormal.countDown()
-                    val stale = normal.await()
-                    assertEquals(stale.bodyAsText(), HttpStatusCode.OK, stale.status)
-                    val staleChapters = Json.decodeFromString<List<Chapter>>(stale.bodyAsText())
-                    assertEquals(listOf("旧第一章"), staleChapters.map { it.title })
-                    assertEquals("新第一章", f.db.getTocCache(f.sourceId, f.bookUrl)?.single()?.title)
+                    assertEquals(f.newTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)?.tocUrl)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun `force 抓取期间删书返回409且不复活旧目录`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        Fixture(pauseFirstBookFetch = started, resumeFirstBookFetch = release).use { f ->
+            testApplication {
+                application {
+                    install(ServerContentNegotiation) { json() }
+                    routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                }
+                val client = createClient { install(ContentNegotiation) { json() } }
+                coroutineScope {
+                    val pending = async {
+                        client.post("/api/books/chapters") {
+                            contentType(ContentType.Application.Json)
+                            setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
+                        }
+                    }
+                    withTimeout(10_000) {
+                        while (started.count > 0) delay(10)
+                    }
+                    f.db.removeBookshelf(f.sourceId, f.bookUrl)
+                    release.countDown()
+
+                    val response = pending.await()
+                    assertEquals(response.bodyAsText(), HttpStatusCode.Conflict, response.status)
+                    assertTrue(response.bodyAsText().contains("toc_refresh_conflict"))
+                    assertNull(f.db.shelfBook(f.sourceId, f.bookUrl))
+                    assertNull(f.db.getTocCache(f.sourceId, f.bookUrl))
+                    assertNull(f.db.getTocCache(f.sourceId, f.newTocUrl))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `force 抓取期间换源返回409且旧源目录不写入新记录`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        Fixture(pauseFirstBookFetch = started, resumeFirstBookFetch = release).use { f ->
+            val targetSourceId = "https://switch-target.example"
+            val targetBookUrl = "$targetSourceId/book/1"
+            val targetTocUrl = "$targetSourceId/toc/1"
+            testApplication {
+                application {
+                    install(ServerContentNegotiation) { json() }
+                    routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                }
+                val client = createClient { install(ContentNegotiation) { json() } }
+                coroutineScope {
+                    val pending = async {
+                        client.post("/api/books/chapters") {
+                            contentType(ContentType.Application.Json)
+                            setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
+                        }
+                    }
+                    withTimeout(10_000) {
+                        while (started.count > 0) delay(10)
+                    }
+                    f.db.switchBookshelf(
+                        f.sourceId,
+                        f.bookUrl,
+                        BookshelfWriteRequest(targetSourceId, targetBookUrl, "换源后的书", tocUrl = targetTocUrl),
+                        null,
+                    )
+                    release.countDown()
+
+                    val response = pending.await()
+                    assertEquals(response.bodyAsText(), HttpStatusCode.Conflict, response.status)
+                    assertNull(f.db.shelfBook(f.sourceId, f.bookUrl))
+                    assertEquals(targetBookUrl, f.db.shelfBook(targetSourceId, targetBookUrl)?.bookUrl)
+                    assertNull(f.db.getTocCache(f.sourceId, f.newTocUrl))
+                    assertNull(f.db.getTocCache(targetSourceId, targetBookUrl))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `后台目录缓存等待手动刷新并按最新目录地址抓取`() {
+        val forceStarted = CountDownLatch(1)
+        val releaseForce = CountDownLatch(1)
+        Fixture(pauseFirstBookFetch = forceStarted, resumeFirstBookFetch = releaseForce).use { f ->
+            val service = BookCacheService(
+                f.db,
+                f.runner,
+                CoverCache(Files.createTempDirectory("legado-toc-refresh-cover")),
+                {},
+            )
+            try {
+                testApplication {
+                    application {
+                        install(ServerContentNegotiation) { json() }
+                        routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                    }
+                    val client = createClient { install(ContentNegotiation) { json() } }
+                    coroutineScope {
+                        val forced = async {
+                            client.post("/api/books/chapters") {
+                                contentType(ContentType.Application.Json)
+                                setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
+                            }
+                        }
+                        withTimeout(10_000) {
+                            while (forceStarted.count > 0) delay(10)
+                        }
+                        service.enqueue(CachedBookRequest(f.sourceId, f.bookUrl, f.oldTocUrl))
+                        delay(300)
+                        assertTrue("手动刷新持锁期间后台任务不能读旧目录", f.tocFetchUrls.isEmpty())
+
+                        releaseForce.countDown()
+                        val forcedResponse = forced.await()
+                        assertEquals(forcedResponse.bodyAsText(), HttpStatusCode.OK, forcedResponse.status)
+                        withTimeout(10_000) {
+                            while (f.db.listBookshelf().single().cacheState != "ready") delay(20)
+                        }
+
+                        assertEquals(setOf(f.newTocUrl), f.tocFetchUrls)
+                        val chapters = f.db.getTocCache(f.sourceId, f.bookUrl)!!
+                        assertEquals(listOf("新第一章"), chapters.map { it.title })
+                        assertEquals(
+                            "新正文",
+                            f.db.cachedContent(f.sourceId, f.bookUrl, chapters.single().url)?.content,
+                        )
+                    }
+                }
+            } finally {
+                service.stop()
             }
         }
     }
@@ -306,7 +452,8 @@ class TocRefreshHttpTest {
         val newTocUrl = "$sourceId/toc/new"
         val oldChapters = listOf(Chapter(0, "旧第一章", "$sourceId/chapter/old-1"))
         private val fetchFinished = CountDownLatch(1)
-        private val bookFetchCalls = AtomicInteger()
+        val bookFetchCalls = AtomicInteger()
+        val tocFetchUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val runner: RuleRunner
 
         init {
@@ -315,7 +462,8 @@ class TocRefreshHttpTest {
                 "bookSourceUrl":"$sourceId",
                 "bookSourceName":"目录刷新测试源",
                 "ruleBookInfo":{"init":"$.data","name":"$.title","tocUrl":"$.toc"},
-                "ruleToc":{"chapterList":"$.data","chapterName":"$.title","chapterUrl":"$.url","preUpdateJs":"throw new Error('preUpdateJs must not run')"}
+                "ruleToc":{"chapterList":"$.data","chapterName":"$.title","chapterUrl":"$.url","preUpdateJs":"throw new Error('preUpdateJs must not run')"},
+                "ruleContent":{"content":"$.content"}
             }"""), null)
             if (addToShelf) {
                 db.saveBookshelf(BookshelfWriteRequest(sourceId, bookUrl, "测试书", tocUrl = oldTocUrl), null)
@@ -335,14 +483,17 @@ class TocRefreshHttpTest {
                                 pauseFirstBookFetch?.countDown()
                                 check(resumeFirstBookFetch?.await(5, TimeUnit.SECONDS) == true)
                             }
-                            if (pauseFirstBookFetch != null && fetchCall % 2 == 1) {
-                                """{"data":{"title":"旧版测试书","toc":"/toc/old"}}"""
-                            } else {
-                                """{"data":{"title":"测试书","toc":"/toc/new"}}"""
-                            }
+                            """{"data":{"title":"测试书","toc":"/toc/new"}}"""
                         }
-                        newTocUrl -> if (failToc) error("目录上游不可用") else tocJson
-                        oldTocUrl -> """{"data":[{"title":"旧第一章","url":"/chapter/old-1"}]}"""
+                        newTocUrl -> {
+                            tocFetchUrls.add(url)
+                            if (failToc) error("目录上游不可用") else tocJson
+                        }
+                        oldTocUrl -> {
+                            tocFetchUrls.add(url)
+                            """{"data":[{"title":"旧第一章","url":"/chapter/old-1"}]}"""
+                        }
+                        else if url.endsWith("/chapter/new-1") -> """{"content":"新正文"}"""
                         else -> error("unexpected URL: $url")
                     }
                 } finally {

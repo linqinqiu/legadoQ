@@ -109,6 +109,8 @@ internal data class RuleFailure(
     val leaked: Boolean = false,
 )
 
+internal class TocRefreshConflictException : RuntimeException("目录刷新期间书籍状态已变化，请重新刷新")
+
 /**
  * 规则执行链的失败分类。
  *
@@ -121,6 +123,10 @@ internal data class RuleFailure(
  * 说"客户端请求非法"会把人引到错的地方（对比：AI 连接那组是自己填的 baseUrl，才用 400）。
  */
 internal fun classifyRuleFailure(error: Throwable): RuleFailure = when (error) {
+    is TocRefreshConflictException -> RuleFailure(
+        HttpStatusCode.Conflict,
+        ApiError("toc_refresh_conflict", error.message ?: "目录刷新期间书籍状态已变化，请重新刷新"),
+    )
     is NetworkSecurity.BlockedAddressException -> RuleFailure(
         HttpStatusCode.BadGateway,
         ApiError("source_execution_failed", "书源指向被拒绝的地址（内网或本机）：${error.message ?: "已拦截"}"),

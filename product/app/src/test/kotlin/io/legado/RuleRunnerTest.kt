@@ -325,7 +325,7 @@ class RuleRunnerTest {
     }
 
     @Test
-    fun `formatJs 章节属性按 Java setter 语义转换包装类型`() {
+    fun `formatJs 章节属性按 Java setter 语义转换包装类型并规范化序号`() {
         val source = """{
             "bookSourceUrl":"https://format-wrapped.example",
             "ruleToc":{"chapterList":"$.data","chapterName":"title","chapterUrl":"url",
@@ -341,7 +341,7 @@ class RuleRunnerTest {
         assertEquals(listOf(true, false), chapters.map { it.isVolume })
         assertEquals(listOf(true, false), chapters.map { it.isVip })
         assertEquals(listOf("123", null), chapters.map { it.updateTime })
-        assertEquals(listOf(4, 1), chapters.map { it.index })
+        assertEquals(listOf(0, 1), chapters.map { it.index })
     }
 
     @Test

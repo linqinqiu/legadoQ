@@ -24,7 +24,8 @@ import io.legado.data.getEnabledReplaceRulesForScope
 import io.legado.data.getSource
 import io.legado.data.getTocCache
 import io.legado.data.listBookshelf
-import io.legado.data.replaceTocCacheAndBookshelfUrl
+import io.legado.data.replaceTocCacheAndBookshelfUrlIfUnchanged
+import io.legado.data.TocRefreshLocks
 import io.legado.localbook.LocalBookParser
 import io.legado.model.ApiError
 import io.legado.model.BookDetails
@@ -127,40 +128,62 @@ fun Route.readingRoutes(
             call.respondCatching {
                 try {
                     withContext(Dispatchers.IO) {
-                        withTimeout(4000) {
-                            RuleIoCancellation.run {
-                                if (request.force) {
-                                    val details = runner.details(source.json, request.bookUrl)
-                                    val chapters = runner.chapters(source.json, details.tocUrl)
-                                    if (chapters.isEmpty()) throw RuleExecutionException("刷新目录失败：书源返回空目录")
-                                    database.replaceTocCacheAndBookshelfUrl(request.sourceId, request.bookUrl, details.tocUrl, chapters)
-                                    TocRefreshResult(chapters, details.tocUrl)
-                                } else {
-                                    val direct = runCatching { runner.chapters(source.json, request.bookUrl) }.getOrNull()
-                                    // 目录地址常常不等于书页地址（`tocUrl` 要从详情里再取一次），
-                                    // 按书页取目录会安静地返回空列表而不是报错，所以空结果同样要回落到详情。
-                                    if (!direct.isNullOrEmpty()) {
-                                        database.saveTocCacheIfUnchanged(
-                                            request.sourceId,
-                                            request.bookUrl,
-                                            listOf(request.bookUrl),
-                                            direct,
-                                            cacheVersion,
-                                        )
-                                        direct
-                                    } else {
+                        TocRefreshLocks.withLock(request.sourceId, request.bookUrl) {
+                            val lockedVersion = database.tocCacheVersion(request.sourceId, request.bookUrl)
+                            if (request.force &&
+                                (cacheVersion.bookshelfTocUrl == null) != (lockedVersion.bookshelfTocUrl == null)
+                            ) {
+                                throw TocRefreshConflictException()
+                            }
+                            if (!request.force) {
+                                val lockedToc = database.getTocCache(request.sourceId, request.bookUrl)
+                                    ?: database.getTocCache(request.sourceId, request.bookUrl.removeSuffix("/toc") + "/toc")
+                                if (!lockedToc.isNullOrEmpty()) return@withLock lockedToc
+                            }
+                            withTimeout(4000) {
+                                RuleIoCancellation.run {
+                                    if (request.force) {
                                         val details = runner.details(source.json, request.bookUrl)
                                         val chapters = runner.chapters(source.json, details.tocUrl)
-                                        if (chapters.isNotEmpty()) {
+                                        if (chapters.isEmpty()) throw RuleExecutionException("刷新目录失败：书源返回空目录")
+                                        if (!database.replaceTocCacheAndBookshelfUrlIfUnchanged(
+                                                request.sourceId,
+                                                request.bookUrl,
+                                                details.tocUrl,
+                                                chapters,
+                                                lockedVersion,
+                                            )
+                                        ) {
+                                            throw TocRefreshConflictException()
+                                        }
+                                        TocRefreshResult(chapters, details.tocUrl)
+                                    } else {
+                                        val direct = runCatching { runner.chapters(source.json, request.bookUrl) }.getOrNull()
+                                        // 目录地址常常不等于书页地址（`tocUrl` 要从详情里再取一次），
+                                        // 按书页取目录会安静地返回空列表而不是报错，所以空结果同样要回落到详情。
+                                        if (!direct.isNullOrEmpty()) {
                                             database.saveTocCacheIfUnchanged(
                                                 request.sourceId,
                                                 request.bookUrl,
-                                                listOf(details.tocUrl, request.bookUrl),
-                                                chapters,
-                                                cacheVersion,
+                                                listOf(request.bookUrl),
+                                                direct,
+                                                lockedVersion,
                                             )
+                                            direct
+                                        } else {
+                                            val details = runner.details(source.json, request.bookUrl)
+                                            val chapters = runner.chapters(source.json, details.tocUrl)
+                                            if (chapters.isNotEmpty()) {
+                                                database.saveTocCacheIfUnchanged(
+                                                    request.sourceId,
+                                                    request.bookUrl,
+                                                    listOf(details.tocUrl, request.bookUrl),
+                                                    chapters,
+                                                    lockedVersion,
+                                                )
+                                            }
+                                            chapters
                                         }
-                                        chapters
                                     }
                                 }
                             }
@@ -168,6 +191,7 @@ fun Route.readingRoutes(
                     }
                 } catch (error: Throwable) {
                     // 客户端真取消要原样上抛；本地超时和 force 刷新失败都不能冒充旧目录成功。
+                    if (error is TocRefreshConflictException) throw error
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
                     if (!request.force && fallbackFromContent.isNotEmpty()) {
                         fallbackFromContent

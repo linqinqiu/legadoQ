@@ -983,7 +983,7 @@ class RuleRunner(
             val returned = if (values[6] is Wrapper) (values[6] as Wrapper).unwrap() else values[6]
             val directTitle = if (returned == null || returned is Undefined) null else returned.toString()
             Chapter(
-                index = (values[0] as? Number)?.toInt() ?: original.index,
+                index = index,
                 title = directTitle ?: stringValue(values[1]) ?: original.title,
                 url = stringValue(values[2]) ?: original.url,
                 isVolume = values[3] as? Boolean ?: original.isVolume,
