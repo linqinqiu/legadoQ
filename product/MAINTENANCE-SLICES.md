@@ -222,7 +222,7 @@ GROUP BY p ORDER BY 2 DESC;"
 **状态**：已落地（2026-11-21）。
 
 `Database.kt` 早先已提供 `transaction`/`write` 事务函数，并立下规矩「谁都不许自己动 `autoCommit`」；
-但 `Bookshelf`/`BookSources`/`SourceHealth`/`BookChapters` 约 18 处老函数仍在 `write { db -> }` 块内手动
+但 `Bookshelf`/`BookSources`/`SourceHealth`/`BookTocCache`/`BookContentCache`（原 `CacheDao.kt`）约 18 处老函数仍在 `write { db -> }` 块内手动
 `autoCommit=false … commit() … autoCommit=true`，正是 0.2.35 批量删书事故的成因（内层 `finally` 把
 `autoCommit` 复位成 true，外层事务被提前提交）。
 

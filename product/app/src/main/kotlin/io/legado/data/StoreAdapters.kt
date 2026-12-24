@@ -71,7 +71,7 @@ internal class DatabaseLoginStateStore(private val db: Database) : LoginStateSto
 }
 
 /**
- * [KernelReader] 的 `Database` 落地：委托 BookSources/Bookshelf/BookChapters/ReplaceRules 里既有的只读扩展。
+ * [KernelReader] 的 `Database` 落地：委托 BookSources/Bookshelf/BookTocCache/ReplaceRules 里既有的只读扩展。
  */
 internal class DatabaseKernelReader(private val db: Database) : KernelReader {
     override fun getSource(id: String): SourceRecord? = db.getSource(id)

@@ -27,7 +27,7 @@ import java.util.zip.ZipInputStream
  * `BookshelfRepository.exportBook` 的判据：目录顺序、未缓存章跳过、整本无缓存返回 null。
  *
  * 这些是导出链路里唯一「读库」的一段 —— 纯格式化器 `BookExportTest` 覆盖不到它。
- * 走真实 SQLite（临时文件）+ 真实 `BookChapters` 写入，避免手搓缓存表结构。
+ * 走真实 SQLite（临时文件）+ 真实 `BookContentCache` 写入，避免手搓缓存表结构。
  */
 class BookExportRepositoryTest {
 
