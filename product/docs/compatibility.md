@@ -97,6 +97,22 @@
 | **注册域是 16 条启发式表，不是完整 PSL** | 上游 `utils/NetworkUtils.kt` 的 `getSubDomain()` / `getSubDomainOrNull()` 调 `okhttp3.internal.publicsuffix.PublicSuffixDatabase.getEffectiveTldPlusOne()`；Cookie 桶（`help/http/CookieStore.kt` 的 `saveCookie()` / `getCookie()`）与登录头同站判定（`model/analyzeRule/AnalyzeUrl.kt` 的 `isLoginHeaderSite()`）都建立在它上面。我们只有 `RegistrableDomain.kt` 里手抄的 16 条多段后缀表 | **凭据外发面**：`github.io`、`blogspot.com`、`s3.amazonaws.com` 这类在 PSL 里本身就是公共后缀的名字，会被折成共享后缀——`alice.github.io` 与 `bob.github.io` 进同一个 Cookie 桶、互相被当同站带登录头。本仓未依赖 okhttp（`libs.versions.toml` 里的 okhttp/media3/glide 只是 JS 桥白名单用的坐标，未被任何模块声明），拿不到那份数据。**待裁决**：是否随包一份 public suffix 列表（新增数据资产 + 许可标注）。现状已由 `RegistrableDomainTest` 的「未收录的多段公共后缀会被过度折叠」钉住，落地那天该判据转红提示改预期 |
 | **书架分组是单值 ID，上游是位掩码多分组** | 上游 `data/entities/BookGroup.kt` 的 `groupId` 默认 `0b1`，`data/dao/BookGroupDao.kt` 的 `getUnusedId()` 按位移取未用位、`isInRules()` 要求 2 的幂、`canAddGroup` 是 `count(*) < 63`，`books.group` 列按位与匹配（一本书可属多组），另有 `-1…-6`、`-11` 等内置智能分组。我们 `data/BookGroups.kt` 的 `createBookGroup()` 用 `max(group_id) + 1` 取号，`book_shelf.group_id` 只能存一个组 | **备份往返回**：手机→本仓导入时，上游 `group=3`（即 1\|2 两组）在我们这里匹配不到单值组，只能落回未分组（不崩、但多分组信息丢失，`data/BackupImport.kt` 的 `importBookGroupsOn()` 按组名映射已尽力保住名字）。本仓→手机回导时风险更大：我们导出的 `groupId=3` 会被上游当位掩码解析成「组 1 + 组 2」，**分组显示错乱**。**待裁决**：是否把取号改为 2 的幂并支持多分组（属数据迁移 + schema 语义，按 `AGENTS.md §四` 需先批准）；未迁移前不得宣称与上游分组语义兼容 |
 
+### 4.2.1 真机样本执行结果（2026-10-01-V2425A，2026-12-24）
+
+样本来自手机 Legado 2425 导出，登记与计数见 `compat-samples.md` §2 第 5–6 行；执行命令
+`node tools/verify/backup-real-sample-check.mjs <样本>`，81 项判据全通过。三条**新事实**：
+
+| 事实 | 证据 | 影响 |
+| :--- | :--- | :--- |
+| `durChapterPos` 是**首行字符索引**，不是百分比 | 上游 `data/entities/Book.kt` 该字段注释「当前阅读的进度(首行字符的索引位置)」；真机 82 本里 10 本取值 >100（最大 4482） | 我们 `char_offset` 与之同概念，往返逐值一致（判据「导出书架身份、元数据、进度、分组与样本一致」）。规格 §4 里「`charOffset` 是否比上游 `startText/startTextOffset` 更值」的这一半有了现场依据：**页内位置我们存对了**；该包里 `startText` / `startTextOffset` 82/82 全缺 |
+| 该版本备份**没有** `bookSourceType` | 82/82 本无此键（2425 版尚未引入） | 旧版备份是真实形态而非假设：书架类型要从 `type` 位掩码回落（`backup/LegacyBackup.kt` 的 `toNewShelfJson()`，含 `bookSourceType=="AUDIO"` 字符串旧写法）。导入未因此掉书（82 本全进、进度 82 条全采用） |
+| 书源同 ID 冲突量级 **1,870 条（7,441 → 5,571 个 ID，1,126 组）** | 样本导入计数 + 36 MB 恢复留档（12 个留档文件） | 「同名/同址多版本书源」不是假想问题：归一化去重与版本留档必须保留，不能简化成"后者覆盖前者" |
+
+**该样本没有证明的**（别引用成"已支持"）：手机 App 反向恢复我们导出包的真机验证（只在服务端实例之间往返）；
+`bookmark.json` 承接（该包**不含**书签条目）；加密码备份（该包未加密）；本地书与封面文件；WebDAV 通道；
+以及 §4.2 的两条待裁决差异 —— 尤其分组：该用户 `group` 只出现 0/1/8（**没有**跨组书籍），
+所以本样本**测不出**分组位掩码错乱，风险仍在，不得因"样本通过"改口。
+
 ## 5. 归属、许可与随包数据（"哪些内容是我们的"）
 
 | 内容 | 归属 | 依据 |

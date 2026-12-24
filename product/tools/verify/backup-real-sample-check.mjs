@@ -214,12 +214,21 @@ try {
   for (const name of ['bookSource.json', 'bookshelf.json', 'bookGroup.json', 'rssSources.json', 'replaceRule.json', 'sourceSub.json']) {
     check(`第二空库原生域往返一致：${name}`, sortJson(entryJson(secondExport, name)), sortJson(entryJson(exported, name)))
   }
-  // Ordinary imports intentionally keep the root sourceSub JSON as well as importing its native rows.
-  check('普通六域恢复只留存本次原生订阅文件，不携带历史留档',
-    (await json(second, '/api/backup/kept')).map(k => k.name), ['sourceSub.json'])
-  check('普通恢复的订阅留档来自本次原生域',
-    hash(Buffer.from(await (await request(second, '/api/backup/kept/sourceSub.json')).arrayBuffer())),
-    hash(archiveEntry(exported, 'sourceSub.json')))
+  // 留档只在「本次包里确有订阅条目」时才产生：`sourceSub.json` 是空数组时没有条目可留。
+  // 这条判据要守的是「第二台不许带上第一台的历史留档」，不是硬钉一个条目名 ——
+  // 真机样本 backup2026-10-01-V2425A.zip 就是 0 条订阅，旧写法在这里必然假红。
+  const secondKeeps = (await json(second, '/api/backup/kept')).map(k => k.name).sort()
+  const firstHistoryKeeps = (await json(base, '/api/backup/kept')).map(k => k.name)
+    .filter(name => name !== 'sourceSub.json')
+  check('普通六域恢复不携带第一台的历史留档',
+    secondKeeps.filter(name => firstHistoryKeeps.includes(name)), [])
+  check('普通六域恢复除本次订阅文件外不留其它条目',
+    secondKeeps.filter(name => name !== 'sourceSub.json'), [])
+  if (secondKeeps.includes('sourceSub.json')) {
+    check('普通恢复的订阅留档来自本次原生域',
+      hash(Buffer.from(await (await request(second, '/api/backup/kept/sourceSub.json')).arrayBuffer())),
+      hash(archiveEntry(exported, 'sourceSub.json')))
+  }
   const migration = await exportAll(base, 'migration.zip', 'recovery')
   const migrationManifest = entryJson(migration, 'legadoq-migration.json')
   check('显式迁移格式标记正确', migrationManifest.format, 'legadoq-migration-v1')
