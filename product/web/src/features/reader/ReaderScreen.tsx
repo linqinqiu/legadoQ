@@ -445,7 +445,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const handleChapterLoaded = useCallback((nextContent: string, nextMediaUrl: string | null, loadedChapter: Chapter) => {
     chapterBaseContentRef.current = nextContent
     // 「当获取到内容的时候」就把这一章的字数记进表里：服务端这一刻同时把正文写进了缓存
-    // （ReadingRoutes 的 cacheBookContent），但界面不该等下一轮同步才显示出眼前这一章的字数。
+    // （BookContentRoutes 的 cacheBookContent），但界面不该等下一轮同步才显示出眼前这一章的字数。
     if (nextContent.length > 0) {
       setChapterWordCounts(prev => {
         if (prev.get(loadedChapter.url) === nextContent.length) return prev

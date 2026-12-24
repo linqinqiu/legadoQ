@@ -130,7 +130,7 @@ class ContentReprocessTest {
         val raw = "广告正文水印尾巴"
         val rebuilt = ContentReprocess.rebuild(raw, "第1章", rules, null, "书名")
         assertEquals("正文尾巴", rebuilt.content)
-        // ReadingRoutes 的读时重算与 RuleRunner 回源净化必须同一条规则链，否则切缓存会跳正文。
+        // BookContentRoutes 的读时重算与 RuleRunner 回源净化必须同一条规则链，否则切缓存会跳正文。
         assertEquals(ContentProcessor.processContent(raw, rules), rebuilt.content)
     }
 }

@@ -46,7 +46,7 @@ fun Route.apiRoutes(container: AppContainer) {
         backupWebDavRoutes(container.database, container.backupKeep)
         backupSourceVersionRoutes(container.database, container.backupKeep, container.bookCache)
         rssRoutes(container.database, container.runner)
-        readingRoutes(container.database, container.runner)
+        bookContentRoutes(container.database, container.runner)
         replaceRulesRoutes(container.database, container.runner)
         shelfRoutes(
             container.database,
@@ -69,7 +69,7 @@ fun Route.apiRoutes(container: AppContainer) {
             container.config.localBooksDirectory,
             container.runner,
         )
-        readerRoutes(container.database)
+        readingRoutes(container.database)
         ttsRoutes(container.edgeTts, container.ttsSessions)
         feedbackRoutes(container.feedbackService)
     }

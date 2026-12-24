@@ -236,7 +236,7 @@ flowchart TB
 | 目录 | 职责 | 关键文件 |
 |---|---|---|
 | `product/app/src/main/kotlin/io/legado/` | 入口与装配 | `Application.kt`、`AppContainer.kt`、`ServerConfig.kt`、`AppConfig.kt`、`StaticWeb.kt`、`BuildInfo.kt`、`DesktopLauncher.kt` |
-| `product/app/src/main/kotlin/io/legado/http/` | 路由、写门、目录生成 | `Routes.kt` 装配点 + 15 个域文件（`SourcesRoutes`/`SearchRoutes`/`SubscriptionsRoutes`/`BackupRoutes`/`RssRoutes`/`ReadingRoutes`/`ReplaceRulesRoutes`/`ShelfRoutes`/`TocRulesRoutes`/`MediaRoutes`/`ReadersRoutes`/`PrefsRoutes`/`TtsRoutes`/`FeedbackRoutes`/`SystemRoutes`）、`Guard.kt`、`BodyLimit.kt`（请求体上限）、`RouteCatalog.kt` |
+| `product/app/src/main/kotlin/io/legado/http/` | 路由、写门、目录生成 | `Routes.kt` 装配点 + 17 个域文件（`SourcesRoutes`/`SearchRoutes`/`SubscriptionsRoutes`/`BackupRoutes`/`BackupWebDavRoutes`/`BackupSourceVersionRoutes`/`RssRoutes`/`BookContentRoutes`/`ReplaceRulesRoutes`/`ShelfRoutes`/`BookUrlImportRoutes`/`TocRulesRoutes`/`MediaRoutes`/`ReadingRoutes`/`PrefsRoutes`/`TtsRoutes`/`FeedbackRoutes`/`SystemRoutes`）、`Guard.kt`、`BodyLimit.kt`（请求体上限）、`RouteCatalog.kt` |
 | `product/app/src/main/kotlin/io/legado/rules/` | 规则解析与求值 | `RuleRunner.kt`、`RuleSplit.kt`、`RuleValue.kt`、`RuleNodeSelection.kt`、`ResponseBody.kt`、`JsSandbox.kt`、`JavaPackages.kt` |
 | `product/app/src/main/kotlin/io/legado/source/` | 书源、登录、体检、调试 | `SourceCodec.kt`、`SourceHealth.kt`、`SourceDebugger.kt`、`WebViewProxy.kt`、`ExternalBrowserLogin.kt` |
 | `product/app/src/main/kotlin/io/legado/content/` | 正文净化 | `ContentPipeline.kt`、`ContentProcessor.kt`、`LooseJson.kt` |
@@ -376,11 +376,11 @@ Database（data/Database.kt）
 
 ```kotlin
 systemRoutes · sourcesRoutes · searchRoutes · subscriptionsRoutes · backupRoutes
-rssRoutes · readingRoutes · replaceRulesRoutes · shelfRoutes · tocRulesRoutes
-mediaRoutes · readerRoutes · ttsRoutes · feedbackRoutes
+rssRoutes · bookContentRoutes · replaceRulesRoutes · shelfRoutes · tocRulesRoutes
+mediaRoutes · readingRoutes · ttsRoutes · feedbackRoutes
 ```
 
-15 个域文件：`BackupRoutes` `FeedbackRoutes` `MediaRoutes` `PrefsRoutes` `ReadersRoutes` `ReadingRoutes` `ReplaceRulesRoutes` `RssRoutes` `SearchRoutes` `ShelfRoutes` `SourcesRoutes` `SubscriptionsRoutes` `SystemRoutes` `TocRulesRoutes` `TtsRoutes`。
+17 个域文件：`BackupRoutes` `BackupSourceVersionRoutes` `BackupWebDavRoutes` `BookContentRoutes`（正文 / 目录 / 详情 / 段评）`BookUrlImportRoutes` `FeedbackRoutes` `MediaRoutes` `PrefsRoutes` `ReadingRoutes`（进度 / 阅读记录 / 笔记书签 / 本书检索）`ReplaceRulesRoutes` `RssRoutes` `SearchRoutes` `ShelfRoutes` `SourcesRoutes` `SubscriptionsRoutes` `SystemRoutes` `TocRulesRoutes` `TtsRoutes`。
 
 ### 3.2 一次请求的生命周期
 

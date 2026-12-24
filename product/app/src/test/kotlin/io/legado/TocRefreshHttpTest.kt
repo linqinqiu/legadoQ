@@ -25,7 +25,7 @@ import io.legado.data.getTocCache
 import io.legado.data.switchBookshelf
 import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
-import io.legado.http.readingRoutes
+import io.legado.http.bookContentRoutes
 import io.legado.model.BookRequest
 import io.legado.model.BookshelfWriteRequest
 import io.legado.model.CachedBookRequest
@@ -61,7 +61,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val cached = client.post("/api/books/chapters") {
@@ -94,7 +94,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -114,7 +114,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -133,7 +133,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -158,7 +158,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -178,7 +178,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -198,7 +198,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -221,7 +221,7 @@ class TocRefreshHttpTest {
         testApplication {
             application {
                 install(ServerContentNegotiation) { json() }
-                routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
             }
             val client = createClient { install(ContentNegotiation) { json() } }
             val response = client.post("/api/books/chapters") {
@@ -244,7 +244,7 @@ class TocRefreshHttpTest {
             testApplication {
                 application {
                     install(ServerContentNegotiation) { json() }
-                    routing { route("/api") { readingRoutes(db, RuleRunner { error("本地书不应回源") }) } }
+                    routing { route("/api") { bookContentRoutes(db, RuleRunner { error("本地书不应回源") }) } }
                 }
                 val client = createClient { install(ContentNegotiation) { json() } }
                 val response = client.post("/api/books/chapters") {
@@ -268,7 +268,7 @@ class TocRefreshHttpTest {
             testApplication {
                 application {
                     install(ServerContentNegotiation) { json() }
-                    routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                    routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
                 }
                 val client = createClient { install(ContentNegotiation) { json() } }
                 coroutineScope {
@@ -311,7 +311,7 @@ class TocRefreshHttpTest {
             testApplication {
                 application {
                     install(ServerContentNegotiation) { json() }
-                    routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                    routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
                 }
                 val client = createClient { install(ContentNegotiation) { json() } }
                 coroutineScope {
@@ -349,7 +349,7 @@ class TocRefreshHttpTest {
             testApplication {
                 application {
                     install(ServerContentNegotiation) { json() }
-                    routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                    routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
                 }
                 val client = createClient { install(ContentNegotiation) { json() } }
                 coroutineScope {
@@ -396,7 +396,7 @@ class TocRefreshHttpTest {
                 testApplication {
                     application {
                         install(ServerContentNegotiation) { json() }
-                        routing { route("/api") { readingRoutes(f.db, f.runner) } }
+                        routing { route("/api") { bookContentRoutes(f.db, f.runner) } }
                     }
                     val client = createClient { install(ContentNegotiation) { json() } }
                     coroutineScope {
