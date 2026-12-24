@@ -1,7 +1,5 @@
 package io.legado.data.db
 
-import io.legado.data.cookieBucket
-import io.legado.data.parseCookieString
 import io.legado.data.readTocChapters
 import kotlinx.serialization.json.Json
 import kotlin.collections.buildSet

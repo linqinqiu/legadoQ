@@ -17,19 +17,15 @@ import kotlinx.serialization.json.jsonPrimitive
  * 写成同包扩展函数：调用点 `database.foo()` 与成员写法逐字一致；连接、`connect`/`write`（internal）、
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
-/** 书源模板里的地址常带 `{{key}}` / 中文路径，URI 解析会失败，所以裸域名要单独抓。 */
-internal val HOST_IN_URL = Regex("""https?://([^/\s"'<>\\:?#]+)""", RegexOption.IGNORE_CASE)
-
 /**
  * 凭据桶的键：注册域（eTLD+1），与上游 `NetworkUtils.getSubDomain(url)` 同口径。
  * `www.a.com` 与 `m.a.com` 因此是同一个桶 —— 「登录一次、同域全都带」就是这么来的。
+ *
+ * 提取规则的唯一实现在 `db/CookieUtil.kt` 的纯函数 `cookieBucket`（那份要能被不持
+ * `Database` 实例的迁移直接调用）。这里原本逐字重复过一遍 —— 两份迟早会对同一个 URL
+ * 判出不同桶，表现是登录态莫名丢失或 A 站 Cookie 写进 B 站桶，所以改成单一来源。
  */
-fun Database.cookieBucket(urlOrHost: String): String {
-    val host = runCatching { java.net.URI(urlOrHost).host }.getOrNull()?.takeIf { it.isNotBlank() }
-        ?: HOST_IN_URL.find(urlOrHost)?.groupValues?.get(1)?.lowercase()?.trim('.', ' ')
-        ?: urlOrHost.trim().lowercase().trim('/').substringBefore('/').substringBefore(':')
-    return WebViewProxy.registrableDomain(host)
-}
+fun Database.cookieBucket(urlOrHost: String): String = io.legado.data.db.cookieBucket(urlOrHost)
 
 /**
  * 一条 `Cookie` 请求头的字符上限。浏览器与多数网关都在 4 KB 附近截断，
@@ -376,7 +372,7 @@ private fun Database.scanSourceMentions(): Map<String, Int> = connect { db ->
 /**
  * 从书源 JSON 的 UTF-8 字节里抽出「它指向哪些注册域」。
  *
- * 原先用 `HOST_IN_URL.findAll(text)`：正则每命中一次还要走一趟 `URI` 解析。全库 24 MB
+ * 原先用 `HOST_IN_URL` 正则扫文本（该正则现只存在于 `db/CookieUtil.kt`）：每命中一次还要走一趟 `URI` 解析。全库 24 MB
  * 实测 4~5 秒，其中光正则就要 2.8 秒 —— 大小写不敏感让 java.util.regex 走了最慢的路径。
  * 现在直接扫字节：认 `http`/`https` + `://` 前缀，主机名按与正则同一套结束符收边
  * （`/ \ 空白 " ' < > : ? #`，非 ASCII 字节照收），边扫边归桶，不再把 24 MB 解成字符串。
@@ -695,5 +691,6 @@ internal fun parseCookiePairs(cookieStr: String): Map<String, String> {
     return result
 }
 
-/** 既有调用点（登录弹层、JsSandbox、凭据路由）沿用的写法，实现见 [parseCookiePairs]。 */
-fun Database.parseCookieString(cookieStr: String): Map<String, String> = parseCookiePairs(cookieStr)
+/** 既有调用点（登录弹层、凭据路由）沿用的写法；解析实现只在 [parseCookiePairs] 一处，
+ *  `db/CookieUtil.kt` 的纯函数版也走它，避免同一个 Cookie 串被两套解析器判成不同键值。 */
+fun Database.parseCookieString(cookieStr: String): Map<String, String> = io.legado.data.db.parseCookieString(cookieStr)
