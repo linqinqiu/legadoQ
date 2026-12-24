@@ -278,6 +278,14 @@ owner 口径：持久层不用 `Dao` 这个词，文件按**领域/上游实体*
 | `rules/ScriptCache.kt` 的 `internal object ScriptCache` | `rules/CacheManager.kt` 的 `object CacheManager`（上游 `help/CacheManager.kt` 同名；`data/ScriptCache.kt` 是 `script_cache` 表的落盘，两者不再是同一个名字） |
 | `data/SourceHealth.kt` | `data/SourceHealthResults.kt`（体检**结论表**；跑体检的服务仍是 `source/SourceHealth.kt`） |
 
+重复规则收口（同日第三批，不只是改名）：
+
+| 原先的重复实现 | 现在的单一来源 |
+|---|---|
+| `source/WebViewProxy.registrableDomain` 与 `rules/RuleUrlSupport.registrableDomainOf` 各写一遍 eTLD+1 折取（且已漂移：一处剥 `host:port`、一处不剥） | `RegistrableDomain.kt`（根包）的 `registrableDomain()`，两处委托；判据钉在 `RegistrableDomainTest` |
+| `data/db/CookieUtil.kt` 与 `data/Cookies.kt` 各写一遍 Cookie 归桶与主机名提取正则 | 归桶唯一实现在 `data/db/CookieUtil.kt` 的 `cookieBucket()`（`Database.cookieBucket` 委托它），主机名正则共享根包 `HOST_IN_URL`；顺带断开 `data → source.WebViewProxy` 一条反向依赖 |
+| `JsSandbox` 内私有 `parseCookieString`（第三份 Cookie 串解析） | **未收口**：`rules/` 不得 import `data/`，共享解析器要先定落点（根包或端口），属需裁决项 |
+
 全部为**改名与拆文件**，函数语义、SQL、路径、`agent-api.json` 契约未动。
 
 ---

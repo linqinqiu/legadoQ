@@ -1,3 +1,5 @@
+> ⚠️ 本文按日期分段记录事实快照；**2026-12-24 起持久层文件已去掉 `Dao` 后缀**（旧名→新名见 `docs/ARCHITECTURE.md` §7.6），文中旧名只作当时记录。
+
 # 现场事实清单（facts）
 
 > **FROZEN（2026-12-15 起，只出不进）**：本文件是历史快照，新事实写入 `product/docs/facts/`（repo / runtime / hotspots / gates，每条带采集命令与日期）。
