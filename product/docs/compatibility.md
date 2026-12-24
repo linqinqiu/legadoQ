@@ -120,7 +120,7 @@
 | 字段 | 语料 | 为什么不动 |
 | --- | --- | --- |
 | `enabledCookieJar` | 3,741 | Cookie 由 `RuleHttp` 的 Cookie 追踪统一处理，不按源区分；该开关不生效 |
-| `respondTime` | 7,000 | 体检结果写在独立的 `source_health` 表（`SourceHealth`），不回写书源 JSON |
+| `respondTime` | 7,000 | 体检结果写在独立的 `source_health` 表（数据面 `data/SourceHealthResults.kt`），不回写书源 JSON |
 | `downloadUrls` | 223 | 客户端「下载全本」规则，服务端没有下载队列（按章缓存是另一套语义；导入会告警） |
 | `canReName` | 169 | 客户端允许重命名书名的开关（服务端不限制重命名，导入会告警） |
 | `coverDecodeJs` | 1 | 无读取点 |

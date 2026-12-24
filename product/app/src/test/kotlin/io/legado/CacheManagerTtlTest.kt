@@ -6,7 +6,7 @@ import io.legado.data.getScriptCacheEntry
 import io.legado.data.putScriptCache
 import io.legado.rules.ResponseBody
 import io.legado.rules.RuleExecutionException
-import io.legado.rules.ScriptCache
+import io.legado.rules.CacheManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,7 +22,7 @@ import java.nio.file.Files
  * 响应超限抛成 `IllegalArgumentException`，表现是用户看到 `400 invalid_request`，
  * 于是去改自己的书源。
  */
-class ScriptCacheTtlTest {
+class CacheManagerTtlTest {
 
     private fun freshDb(): Database =
         Database(Files.createTempFile("legado-script-cache", ".sqlite").toString()).apply { initialize() }
@@ -31,15 +31,15 @@ class ScriptCacheTtlTest {
     fun `从库里回填的内存条目也认 deadline`() {
         val db = freshDb()
         val source = "https://ttl.example.com"
-        ScriptCache.put(source, "token", "v1", 1, db)
+        CacheManager.put(source, "token", "v1", 1, db)
 
         // 模拟进程重启之后内存层为空、只能从库里的那份回填。
-        ScriptCache.deleteMemory(source, "token")
-        assertEquals("v1", ScriptCache.get(source, "token", db))
+        CacheManager.deleteMemory(source, "token")
+        assertEquals("v1", CacheManager.get(source, "token", db))
 
         // 回填时若把 deadline 洗成 0（永不过期），这里仍会返回旧值 —— 那正是这条判据要拦的。
         Thread.sleep(1100)
-        assertNull(ScriptCache.get(source, "token", db))
+        assertNull(CacheManager.get(source, "token", db))
     }
 
     @Test

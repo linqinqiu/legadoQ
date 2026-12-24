@@ -1120,7 +1120,7 @@ class JsSandbox(
      * 上游 `put` 只做 `value.toString()`；这里对对象/数组先 `JSON.stringify`，脚本 `JSON.parse(cache.get(…))`
      * 才取得到东西（数组走 JS 的 `toString()` 会把值用逗号拼成一串，解析必失败）。
      *
-     * 键按书源隔离、内存层认 deadline（与上游的差异见 ScriptCache 的注释）。
+     * 键按书源隔离、内存层认 deadline（与上游的差异见 CacheManager 的注释）。
      */
     private fun createCacheBridge(scope: Scriptable, sourceId: String?, db: PortBundle?): NativeObject = NativeObject().also { api ->
         api.parentScope = scope
@@ -1141,13 +1141,13 @@ class JsSandbox(
         // get 只认字符串（与上游 `if (it is String) return it` 一致）；非字符串的内存值（putMemory 放了对象）跳过内存去读盘。
         fun readText(key: String, onlyDisk: Boolean): String? {
             if (!onlyDisk) {
-                val mem = ScriptCache.getFromMemory(sourceId, key)
+                val mem = CacheManager.getFromMemory(sourceId, key)
                 if (mem is CharSequence) return mem.toString()
             }
-            return ScriptCache.get(sourceId, key, db, onlyDisk = true)?.toString()
+            return CacheManager.get(sourceId, key, db, onlyDisk = true)?.toString()
         }
         fun number(key: String): Number? {
-            ScriptCache.getFromMemory(sourceId, key)?.let { if (it is Number) return it }
+            CacheManager.getFromMemory(sourceId, key)?.let { if (it is Number) return it }
             val text = readText(key, onlyDisk = false) ?: return null
             return text.trim().toDoubleOrNull()
         }
@@ -1156,7 +1156,7 @@ class JsSandbox(
             val value = storeText(cx, args.getOrNull(1))
             val saveTime = (args.getOrNull(2) as? Number)?.toInt() ?: 0
             val storedKey = if (file) FILE_CACHE_PREFIX + key else key
-            ScriptCache.put(sourceId, storedKey, value, saveTime, db)
+            CacheManager.put(sourceId, storedKey, value, saveTime, db)
             return true
         }
 
@@ -1164,7 +1164,7 @@ class JsSandbox(
         ScriptableObject.putProperty(api, "putFile", fn { cx, a -> putEntry(cx, a, file = true) })
         ScriptableObject.putProperty(api, "putMemory", fn { _, a ->
             val key = a.getOrNull(0)?.toString() ?: return@fn false
-            ScriptCache.putMemory(sourceId, key, a.getOrNull(1))
+            CacheManager.putMemory(sourceId, key, a.getOrNull(1))
             true
         })
         ScriptableObject.putProperty(api, "get", fn { _, a ->
@@ -1178,16 +1178,16 @@ class JsSandbox(
         })
         ScriptableObject.putProperty(api, "getFromMemory", fn { _, a ->
             val key = a.getOrNull(0)?.toString() ?: return@fn null
-            ScriptCache.getFromMemory(sourceId, key)
+            CacheManager.getFromMemory(sourceId, key)
         })
         ScriptableObject.putProperty(api, "getInt", fn { _, a ->
             val key = a.getOrNull(0)?.toString() ?: return@fn null
-            ScriptCache.getFromMemory(sourceId, key)?.let { if (it is Number) return@fn it.toInt() }
+            CacheManager.getFromMemory(sourceId, key)?.let { if (it is Number) return@fn it.toInt() }
             number(key)?.toInt()
         })
         ScriptableObject.putProperty(api, "getLong", fn { _, a ->
             val key = a.getOrNull(0)?.toString() ?: return@fn null
-            ScriptCache.getFromMemory(sourceId, key)?.let { if (it is Number) return@fn it.toLong() }
+            CacheManager.getFromMemory(sourceId, key)?.let { if (it is Number) return@fn it.toLong() }
             number(key)?.toLong()
         })
         ScriptableObject.putProperty(api, "getDouble", fn { _, a ->
@@ -1200,13 +1200,13 @@ class JsSandbox(
         })
         ScriptableObject.putProperty(api, "delete", fn { _, a ->
             val key = a.getOrNull(0)?.toString() ?: return@fn Context.getUndefinedValue()
-            ScriptCache.delete(sourceId, key, db)
-            ScriptCache.delete(sourceId, FILE_CACHE_PREFIX + key, db)
+            CacheManager.delete(sourceId, key, db)
+            CacheManager.delete(sourceId, FILE_CACHE_PREFIX + key, db)
             Context.getUndefinedValue()
         })
         ScriptableObject.putProperty(api, "deleteMemory", fn { _, a ->
             val key = a.getOrNull(0)?.toString() ?: return@fn Context.getUndefinedValue()
-            ScriptCache.deleteMemory(sourceId, key)
+            CacheManager.deleteMemory(sourceId, key)
             Context.getUndefinedValue()
         })
     }
@@ -1461,10 +1461,10 @@ class JsSandbox(
             val key = "dl:" + md5Hex16(url)
             val sourceId = execContext?.sourceId
             val db = execContext?.database
-            val cached = ScriptCache.get(sourceId, key, db)
+            val cached = CacheManager.get(sourceId, key, db)
             if (cached is CharSequence && cached.isNotBlank()) return cached.toString()
             val body = runCatching { runner?.fetch(url, sourceId, db, useCookieJar = execContext?.enabledCookieJar ?: true) }.getOrNull().orEmpty()
-            if (body.isNotBlank()) ScriptCache.put(sourceId, key, body, saveTime, db)
+            if (body.isNotBlank()) CacheManager.put(sourceId, key, body, saveTime, db)
             return body
         }
 

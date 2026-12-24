@@ -267,13 +267,16 @@ owner 口径：持久层不用 `Dao` 这个词，文件按**领域/上游实体*
 | `data/RssDao.kt` → `RssSourceDao.kt` | `data/RssSources.kt` |
 | `data/ReadingDao.kt` | `data/Reading.kt` |
 | `data/CookieDao.kt` / `ReplaceRuleDao.kt` / `LogDao.kt` / `LoginDao.kt` | `data/Cookies.kt` / `ReplaceRules.kt` / `Logs.kt` / `SourceLoginState.kt` |
-| `data/ScriptCacheDao.kt` / `SourceHealthDao.kt` / `SourceVersionDao.kt` / `SubscriptionDao.kt` | `data/ScriptCache.kt` / `SourceHealth.kt` / `SourceVersions.kt` / `Subscriptions.kt` |
+| `data/ScriptCacheDao.kt` / `SourceHealthDao.kt` / `SourceVersionDao.kt` / `SubscriptionDao.kt` | `data/ScriptCache.kt` / `SourceHealthResults.kt` / `SourceVersions.kt` / `Subscriptions.kt` |
 | `data/ImportDao.kt` / `BookUrlImportDao.kt` / `LibraryRestoreDao.kt` | `data/BackupImport.kt` / `BookUrlImport.kt` / `LibraryRestore.kt` |
 | 测试 `data/CacheDaoTocTest.kt` | `test/data/TocCacheTest.kt` |
 | `http/ReadingRoutes.kt`（实为正文域） | `http/BookContentRoutes.kt`，函数 `bookContentRoutes` |
 | `http/ReadersRoutes.kt`（进度 / 记录 / 笔记 / 本书检索） | `http/ReadingRoutes.kt`，函数 `readingRoutes` |
 | `http/ShelfRoutes.kt` | `http/BookshelfRoutes.kt`，函数 `bookshelfRoutes` |
 | 符号 `shelfBook` / `clampShelfProgress` / `forEachShelfEntry` / `SHELF_SELECT` / `ResultSet.toShelf` | `getBookshelfItem` / `clampBookshelfProgress` / `forEachBookshelfEntry` / `BOOKSHELF_SELECT` / `toBookshelfItem` |
+
+| `rules/ScriptCache.kt` 的 `internal object ScriptCache` | `rules/CacheManager.kt` 的 `object CacheManager`（上游 `help/CacheManager.kt` 同名；`data/ScriptCache.kt` 是 `script_cache` 表的落盘，两者不再是同一个名字） |
+| `data/SourceHealth.kt` | `data/SourceHealthResults.kt`（体检**结论表**；跑体检的服务仍是 `source/SourceHealth.kt`） |
 
 全部为**改名与拆文件**，函数语义、SQL、路径、`agent-api.json` 契约未动。
 
