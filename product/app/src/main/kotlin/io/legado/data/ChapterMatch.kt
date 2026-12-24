@@ -53,9 +53,27 @@ data class TocMatch(
 
 object ChapterMatcher {
 
-    /** 归一化：去全角空格与所有空白、统一小写。 */
+    /**
+     * 全角转半角，逐字照上游 `utils/StringUtils.kt` 的 `fullToHalf()`：
+     * 全角空格 12288 → 32，65281..65374 → 减 65248。
+     *
+     * 为什么要它：上游 `help/book/BookHelp.kt` 的 `getPureChapterName()` 第一步就转半角，
+     * 所以「第３章 交锋」与「第3章 交锋」在上游算同一章。我们原先不转，这类标题一路走到
+     * 最后一级「按章号近似」，用户看到的是换源后位置漂 —— 而全角数字在目录里很常见。
+     */
+    fun fullToHalf(raw: String): String = buildString(raw.length) {
+        raw.forEach { ch ->
+            when {
+                ch.code == 12288 -> append(' ')
+                ch.code in 65281..65374 -> append((ch.code - 65248).toChar())
+                else -> append(ch)
+            }
+        }
+    }
+
+    /** 归一化：先全角转半角（照上游），再去所有空白、统一小写。 */
     fun normalizeTitle(raw: String): String =
-        raw.replace('\u3000', ' ').replace(WHITESPACE, "").lowercase()
+        fullToHalf(raw).replace(WHITESPACE, "").lowercase()
 
     /**
      * 宽松归一化：在 [normalizeTitle] 之上再去掉「第 N 章 / 第 N 节 / 第 N 回 / 第 N 卷」前缀。
@@ -165,5 +183,6 @@ object ChapterMatcher {
     private fun pickOccurrence(hits: List<Int>, rank: Int): Int = hits.getOrElse(rank) { hits.first() }
 
     private val WHITESPACE = Regex("\\s+")
-    private val CHAPTER_PREFIX = Regex("^第[0-9零一二三四五六七八九十百千万两]+[章节回卷话集篇]")
+    /** 章节序号前缀，覆盖照上游 `help/book/BookHelp.kt` 的 `regexB`：中文大写数字、以及「1、」「1,」「1.」这类不带「第」的写法。 */
+    private val CHAPTER_PREFIX = Regex("^(?:第[0-9零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+[章节回卷话集篇]|[0-9零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+[,:、]|[0-9]+\\.(?=[^0-9]))")
 }

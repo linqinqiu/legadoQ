@@ -48,6 +48,24 @@ class SwitchSourceMigrationTest {
         assertEquals(2, ChapterMatcher.matchOne(old, 2, new).index)
     }
 
+    /**
+     * 照上游 `help/book/BookHelp.kt` 的 `getPureChapterName()`：先 `StringUtils.fullToHalf`
+     * 再比。全角目录（`第３章`）与中文大写序号（`壹、`）在真实书源里很常见，
+     * 折叠前它们一路掉到「按章号近似」，换源后用户看到的是位置漂。
+     */
+    @Test
+    fun `全角数字与大写序号折叠后才算对上（照上游 getPureChapterName）`() {
+        val full = listOf(TocEntry("第３章　交锋", "o1"))
+        val half = listOf(TocEntry("第3章 交锋", "n1"))
+        assertEquals("全角数字要折成半角再比", ChapterMatchConfidence.HIGH, ChapterMatcher.matchOne(full, 0, half).confidence)
+        assertEquals("反向也一样", ChapterMatchConfidence.HIGH, ChapterMatcher.matchOne(half, 0, full).confidence)
+
+        val caps = listOf(TocEntry("壹、起点", "o1"), TocEntry("3. 夜行", "o2"))
+        val plain = listOf(TocEntry("起点", "n1"), TocEntry("第3章 夜行", "n2"))
+        assertEquals(ChapterMatchConfidence.MEDIUM, ChapterMatcher.matchOne(caps, 0, plain).confidence)
+        assertEquals(ChapterMatchConfidence.MEDIUM, ChapterMatcher.matchOne(caps, 1, plain).confidence)
+    }
+
     @Test
     fun `去掉章号前缀后相等是 medium，全对不上是 low`() {
         val old = listOf(TocEntry("第3章 交锋", "o1"), TocEntry("第4章 夜行", "o2"))
