@@ -9,9 +9,9 @@ import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import io.legado.backup.BackupStore
 import io.legado.data.Database
-import io.legado.data.clampShelfProgress
+import io.legado.data.clampBookshelfProgress
 import io.legado.data.importLocalBook
-import io.legado.data.shelfBook
+import io.legado.data.getBookshelfItem
 import io.legado.localbook.LocalBookParser
 import io.legado.localbook.TocRules
 import io.legado.model.ApiError
@@ -169,7 +169,7 @@ fun Route.tocRulesRoutes(
             if (request.sourceId != LocalBookParser.LOC_BOOK_SOURCE_ID || bookId.isEmpty()) {
                 return@post call.respond(HttpStatusCode.BadRequest, ApiError("not_local_book", "只有导入到本机的书才有目录规则可换"))
             }
-            val existing = database.shelfBook(request.sourceId, request.bookUrl)
+            val existing = database.getBookshelfItem(request.sourceId, request.bookUrl)
                 ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("book_missing", "书架上没有这本书"))
             val file = runCatching {
                 localBooksDirectory.toFile().listFiles()?.firstOrNull { it.isFile && it.name.startsWith("$bookId.") }
@@ -197,7 +197,7 @@ fun Route.tocRulesRoutes(
                 )
             }
             database.importLocalBook(bookId, parsed, null, existing.groupId)
-            database.clampShelfProgress(request.sourceId, request.bookUrl, parsed.chapters.size)
+            database.clampBookshelfProgress(request.sourceId, request.bookUrl, parsed.chapters.size)
             val used = parsed.tocRuleUsed ?: TocRules.BUILTIN
             call.respond(
                 LocalBookReparseResult(

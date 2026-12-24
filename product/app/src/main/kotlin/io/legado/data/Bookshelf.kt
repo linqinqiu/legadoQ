@@ -23,7 +23,7 @@ import kotlinx.serialization.json.Json
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
 /** 书架列表与单本查询共用同一份 SELECT：两处各写一遍迟早会漂移成不同字段。 */
-internal const val SHELF_SELECT = "select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_id,(select max(t.updated_at) from book_toc_cache t where t.source_id=s.source_id and (t.toc_url=s.toc_url or t.toc_url=s.book_url)),s.toc_rule,coalesce(json_extract(src.payload,'\$.bookSourceType'),0),(select ci.work_id from source_entry se join content_item ci on ci.content_id=se.content_id where se.source_id=s.source_id and se.book_url=s.book_url) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url left join source src on src.id=s.source_id"
+internal const val BOOKSHELF_SELECT = "select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_id,(select max(t.updated_at) from book_toc_cache t where t.source_id=s.source_id and (t.toc_url=s.toc_url or t.toc_url=s.book_url)),s.toc_rule,coalesce(json_extract(src.payload,'\$.bookSourceType'),0),(select ci.work_id from source_entry se join content_item ci on ci.content_id=se.content_id where se.source_id=s.source_id and se.book_url=s.book_url) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url left join source src on src.id=s.source_id"
 
 fun Database.saveBookshelf(request: BookshelfWriteRequest, cover: CachedCover?): BookshelfItem = write { db ->
     val now = System.currentTimeMillis()
@@ -94,16 +94,16 @@ fun Database.updateBookshelfCover(sourceId: String, bookUrl: String, coverKey: S
     }
 }
 
-fun Database.listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement(SHELF_SELECT + " order by s.last_read_at desc").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
+fun Database.listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement(BOOKSHELF_SELECT + " order by s.last_read_at desc").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toBookshelfItem()) } } } }
 
 /**
  * 单本书的书架记录。规则求值每翻一章都要读一次上下文，
  * 不能拿 listBookshelf() 的全表 JOIN 顶替 —— 离线缓存一本 5,000 章的书就是 5,000 次全表扫。
  */
-fun Database.shelfBook(sourceId: String, bookUrl: String): BookshelfItem? = connect { db ->
-    db.prepareStatement(SHELF_SELECT + " where s.source_id=? and s.book_url=? limit 1").use {
+fun Database.getBookshelfItem(sourceId: String, bookUrl: String): BookshelfItem? = connect { db ->
+    db.prepareStatement(BOOKSHELF_SELECT + " where s.source_id=? and s.book_url=? limit 1").use {
         it.setString(1, sourceId); it.setString(2, bookUrl)
-        it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null }
+        it.executeQuery().use { rs -> if (rs.next()) rs.toBookshelfItem() else null }
     }
 }
 
@@ -111,7 +111,7 @@ fun Database.shelfBook(sourceId: String, bookUrl: String): BookshelfItem? = conn
  * 换规则重切目录后，把阅读进度夹回新的章节数范围内。
  * 读到第 900 章的书被切成 12 章时，进度不能留在 900 —— 那既进不去也不该被悄悄清零。
  */
-fun Database.clampShelfProgress(sourceId: String, bookUrl: String, chapterCount: Int): Int = write { db ->
+fun Database.clampBookshelfProgress(sourceId: String, bookUrl: String, chapterCount: Int): Int = write { db ->
     val last = ChapterIndexPolicy.clamp(chapterCount - 1, chapterCount)
     db.prepareStatement("update reading_progress set chapter_index = ? where source_id = ? and book_url = ? and chapter_index > ?").use {
         it.setInt(1, last)
@@ -177,7 +177,7 @@ fun Database.deleteBookGroup(groupId: Long): Boolean = write { db ->
  * 复用 [BackupShelfEntry] 而不是另造一个导出 DTO：导出与导入必须认同一个字段集，
  * 两个类型迟早会漂成两套（备份这种「写出去了还得能读回来」的东西尤其不能容忍）。
  */
-fun Database.forEachShelfEntry(block: (BackupShelfEntry) -> Unit): Unit = connect { db ->
+fun Database.forEachBookshelfEntry(block: (BackupShelfEntry) -> Unit): Unit = connect { db ->
     db.createStatement().use { statement ->
         statement.executeQuery(
             """select s.source_id, s.book_url, s.name, s.author, s.toc_url, s.cover_url, s.completed,
@@ -623,9 +623,9 @@ fun Database.forgetCover(key: String) = write { db ->
 }
 
 // `internal` 而不是 `private`：`BookshelfRepository` 复用同一套列映射，否则只能复制一遍
-// `SHELF_SELECT` 的 20 个下标 —— 那正是这类映射最容易漂移的地方（加一列就两边对不上）。
+// `BOOKSHELF_SELECT` 的 20 个下标 —— 那正是这类映射最容易漂移的地方（加一列就两边对不上）。
 // 新列一律追加在 SELECT 末尾（当前 work_id 为第 20 列），避免挪动既有下标。
-internal fun java.sql.ResultSet.toShelf(): BookshelfItem {
+internal fun java.sql.ResultSet.toBookshelfItem(): BookshelfItem {
     val altJson = getString(15)
     val altSources = if (!altJson.isNullOrBlank()) {
         runCatching { Json.decodeFromString<List<SearchResult>>(altJson) }.getOrDefault(emptyList())
@@ -658,4 +658,4 @@ internal fun java.sql.ResultSet.toShelf(): BookshelfItem {
     )
 }
 
-internal fun Database.getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement(SHELF_SELECT + " where s.source_id=? and s.book_url=?").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
+internal fun Database.getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement(BOOKSHELF_SELECT + " where s.source_id=? and s.book_url=?").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toBookshelfItem() else null } }

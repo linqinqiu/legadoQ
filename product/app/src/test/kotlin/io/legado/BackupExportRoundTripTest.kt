@@ -12,7 +12,7 @@ import io.legado.data.Database
 import io.legado.data.assignBookGroup
 import io.legado.data.createBookGroup
 import io.legado.data.forEachRssPayload
-import io.legado.data.forEachShelfEntry
+import io.legado.data.forEachBookshelfEntry
 import io.legado.data.importBookGroups
 import io.legado.data.importRssSources
 import io.legado.data.importSources
@@ -437,7 +437,7 @@ class BackupExportRoundTripTest {
     /** 按导出同款顺序（书名升序）取书架条目。 */
     private fun shelfEntries(database: Database): List<BackupShelfEntry> {
         val list = mutableListOf<BackupShelfEntry>()
-        database.forEachShelfEntry { list += it }
+        database.forEachBookshelfEntry { list += it }
         return list
     }
 

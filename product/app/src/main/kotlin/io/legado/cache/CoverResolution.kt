@@ -8,7 +8,7 @@ import io.legado.model.SearchResult
  * ## 为什么放在 `io.legado.cache` 而不是路由或仓库里
  *
  * 这两件事只依赖 [CoverCache]，与 HTTP 路由、书架表结构都无关 —— 它们本来就是
- * `CoverCache` 的延伸，不是某一层的业务流程。早先它们作为顶层函数写在 `ShelfRoutes.kt`
+ * `CoverCache` 的延伸，不是某一层的业务流程。早先它们作为顶层函数写在 `BookshelfRoutes.kt`
  * 里（`io.legado.http`），后来被挪进 `BookshelfRepository` 的私有成员，
  * 结果 `CoverCacheTest` 再也够不着、测试编译不过 ——
  * 「逻辑该住在哪」被来回搬，最后是靠测试报错才暴露出来。

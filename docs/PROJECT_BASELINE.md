@@ -22,7 +22,7 @@
 | 域路由文件 | 24 个（见 `http/`），装配点 `Routes.kt` + `RouteCatalog.kt` | `ls product/app/src/main/kotlin/io/legado/http/*.kt` |
 | 端点 | 154 条 / 19 组 | `npm --prefix product run docs:api-check` |
 
-说明：规划中的 `catalog`/`shelf`/`manga`/`media`/`network`/`tasks` 等领域**当前无独立包**；相关职责散在 `http/`（如 `MediaRoutes.kt`、`ShelfRoutes.kt`）与各领域包内。这是目标态与现状的主要差距。
+说明：规划中的 `catalog`/`shelf`/`manga`/`media`/`network`/`tasks` 等领域**当前无独立包**；相关职责散在 `http/`（如 `MediaRoutes.kt`、`BookshelfRoutes.kt`）与各领域包内。这是目标态与现状的主要差距。
 
 ### 1.2 分层与边界（已建立）
 

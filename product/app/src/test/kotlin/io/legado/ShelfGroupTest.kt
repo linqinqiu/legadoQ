@@ -162,7 +162,7 @@ class ShelfGroupTest {
             fixture.database.saveTocCache(sourceId, tocUrl, listOf(Chapter(index = 0, title = "第一章", url = "$bookUrl/1")))
             val after = System.currentTimeMillis()
 
-            // 命中 SHELF_SELECT 里 toc_url = s.toc_url 那一支。
+            // 命中 BOOKSHELF_SELECT 里 toc_url = s.toc_url 那一支。
             val refreshed = fixture.database.listBookshelf().first { it.bookUrl == bookUrl }.tocUpdatedAt
             assertTrue("更新时间应落在写入区间内：$refreshed not in $before..$after", refreshed in before..after)
         } finally {

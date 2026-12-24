@@ -3,7 +3,7 @@ package io.legado.data
 /**
  * 章节序号的边界口径，集中成纯函数。
  *
- * 为什么要单独抽：这些判断原先散在 `Bookshelf.clampShelfProgress`（夹回末章）、
+ * 为什么要单独抽：这些判断原先散在 `Bookshelf.clampBookshelfProgress`（夹回末章）、
  * `BookChapters.evictBookContentCache`（窗口外才算淘汰候选）等处，写法各不相同却又互相依赖 ——
  * 夹取的边界一旦与淘汰窗口的边界不一致，就会出现「进度夹到第 900 章、缓存却认为第 899 章在窗口外」
  * 这类没人单测得到的错位。抽成纯函数后，边界本身可以被逐条钉住。

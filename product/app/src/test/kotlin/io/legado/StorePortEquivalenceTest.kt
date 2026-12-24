@@ -12,7 +12,7 @@ import io.legado.data.getSourceLoginState
 import io.legado.data.getSourceVariable
 import io.legado.data.getTocCache
 import io.legado.data.putScriptCache
-import io.legado.data.shelfBook
+import io.legado.data.getBookshelfItem
 import io.legado.data.saveSourceKv
 import io.legado.data.saveSourceLoginHeader
 import io.legado.data.saveSourceLoginInfo
@@ -96,7 +96,7 @@ class StorePortEquivalenceTest {
         val id = "https://nope.example"
         // 空库下"未命中"路径：端口与扩展必须给同样的 null / 空集，锁住委托接线不漂移。
         assertEquals(db.getSource(id), db.asReader().getSource(id))
-        assertEquals(db.shelfBook(id, "b"), db.asReader().shelfBook(id, "b"))
+        assertEquals(db.getBookshelfItem(id, "b"), db.asReader().getBookshelfItem(id, "b"))
         assertEquals(db.getTocCache(id, "t"), db.asReader().getTocCache(id, "t"))
         assertEquals(db.getEnabledReplaceRulesForScope(null, id, null), db.asReader().getEnabledReplaceRulesForScope(null, id, null))
     }

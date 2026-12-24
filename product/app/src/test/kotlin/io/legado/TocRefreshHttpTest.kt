@@ -20,7 +20,7 @@ import io.legado.data.removeBookshelf
 import io.legado.data.saveBookshelf
 import io.legado.data.saveSource
 import io.legado.data.saveTocCache
-import io.legado.data.shelfBook
+import io.legado.data.getBookshelfItem
 import io.legado.data.getTocCache
 import io.legado.data.switchBookshelf
 import io.legado.cache.BookCacheService
@@ -71,7 +71,7 @@ class TocRefreshHttpTest {
             assertEquals(HttpStatusCode.OK, cached.status)
             assertTrue("普通请求必须继续返回章节数组", Json.parseToJsonElement(cached.bodyAsText()) is kotlinx.serialization.json.JsonArray)
 
-            val before = f.db.shelfBook(f.sourceId, f.bookUrl)!!
+            val before = f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!
             val response = client.post("/api/books/chapters") {
                 contentType(ContentType.Application.Json)
                 setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
@@ -81,8 +81,8 @@ class TocRefreshHttpTest {
             assertEquals(f.newTocUrl, body.getValue("tocUrl").jsonPrimitive.content)
             val chapters = Json.decodeFromString<List<Chapter>>(body.getValue("chapters").toString())
             assertEquals(listOf("新第一章"), chapters.map { it.title })
-            assertEquals(f.newTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)!!.tocUrl)
-            assertEquals(before.lastReadAt, f.db.shelfBook(f.sourceId, f.bookUrl)!!.lastReadAt)
+            assertEquals(f.newTocUrl, f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!.tocUrl)
+            assertEquals(before.lastReadAt, f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!.lastReadAt)
             assertEquals(chapters, f.db.getTocCache(f.sourceId, f.newTocUrl))
             assertEquals(chapters, f.db.getTocCache(f.sourceId, f.bookUrl))
             assertNull(f.db.getTocCache(f.sourceId, f.oldTocUrl))
@@ -124,7 +124,7 @@ class TocRefreshHttpTest {
             assertEquals(response.bodyAsText(), HttpStatusCode.BadGateway, response.status)
             assertTrue(response.bodyAsText().contains("空目录"))
             assertEquals(f.oldChapters, f.db.getTocCache(f.sourceId, f.oldTocUrl))
-            assertEquals(f.oldTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)!!.tocUrl)
+            assertEquals(f.oldTocUrl, f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!.tocUrl)
         }
     }
 
@@ -143,7 +143,7 @@ class TocRefreshHttpTest {
             assertEquals(response.bodyAsText(), HttpStatusCode.BadGateway, response.status)
             assertTrue(!response.bodyAsText().contains("缓存旧章"))
             assertEquals(f.oldChapters, f.db.getTocCache(f.sourceId, f.oldTocUrl))
-            assertEquals(f.oldTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)!!.tocUrl)
+            assertEquals(f.oldTocUrl, f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!.tocUrl)
         }
     }
 
@@ -168,7 +168,7 @@ class TocRefreshHttpTest {
             assertEquals(response.bodyAsText(), HttpStatusCode.BadGateway, response.status)
             assertEquals(f.oldChapters, f.db.getTocCache(f.sourceId, f.oldTocUrl))
             assertEquals(f.oldChapters, f.db.getTocCache(f.sourceId, f.bookUrl))
-            assertEquals(f.oldTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)!!.tocUrl)
+            assertEquals(f.oldTocUrl, f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!.tocUrl)
             assertNull(f.db.getTocCache(f.sourceId, f.newTocUrl))
         }
     }
@@ -188,7 +188,7 @@ class TocRefreshHttpTest {
             assertEquals(response.bodyAsText(), HttpStatusCode.BadGateway, response.status)
             assertEquals(f.oldChapters, f.db.getTocCache(f.sourceId, f.oldTocUrl))
             assertEquals(f.oldChapters, f.db.getTocCache(f.sourceId, f.bookUrl))
-            assertEquals(f.oldTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)!!.tocUrl)
+            assertEquals(f.oldTocUrl, f.db.getBookshelfItem(f.sourceId, f.bookUrl)!!.tocUrl)
             assertNull(f.db.getTocCache(f.sourceId, f.newTocUrl))
         }
     }
@@ -206,7 +206,7 @@ class TocRefreshHttpTest {
                 setBody(Json.encodeToString(BookRequest(f.sourceId, f.bookUrl, force = true)))
             }
             assertEquals(response.bodyAsText(), HttpStatusCode.OK, response.status)
-            assertNull(f.db.shelfBook(f.sourceId, f.bookUrl))
+            assertNull(f.db.getBookshelfItem(f.sourceId, f.bookUrl))
             assertEquals(1, f.db.getTocCache(f.sourceId, f.newTocUrl)?.size)
         }
     }
@@ -297,7 +297,7 @@ class TocRefreshHttpTest {
                     assertEquals(firstResponse.bodyAsText(), HttpStatusCode.OK, firstResponse.status)
                     assertEquals(secondResponse.bodyAsText(), HttpStatusCode.OK, secondResponse.status)
                     assertEquals("新第一章", f.db.getTocCache(f.sourceId, f.bookUrl)?.single()?.title)
-                    assertEquals(f.newTocUrl, f.db.shelfBook(f.sourceId, f.bookUrl)?.tocUrl)
+                    assertEquals(f.newTocUrl, f.db.getBookshelfItem(f.sourceId, f.bookUrl)?.tocUrl)
                 }
             }
         }
@@ -330,7 +330,7 @@ class TocRefreshHttpTest {
                     val response = pending.await()
                     assertEquals(response.bodyAsText(), HttpStatusCode.Conflict, response.status)
                     assertTrue(response.bodyAsText().contains("toc_refresh_conflict"))
-                    assertNull(f.db.shelfBook(f.sourceId, f.bookUrl))
+                    assertNull(f.db.getBookshelfItem(f.sourceId, f.bookUrl))
                     assertNull(f.db.getTocCache(f.sourceId, f.bookUrl))
                     assertNull(f.db.getTocCache(f.sourceId, f.newTocUrl))
                 }
@@ -372,8 +372,8 @@ class TocRefreshHttpTest {
 
                     val response = pending.await()
                     assertEquals(response.bodyAsText(), HttpStatusCode.Conflict, response.status)
-                    assertNull(f.db.shelfBook(f.sourceId, f.bookUrl))
-                    assertEquals(targetBookUrl, f.db.shelfBook(targetSourceId, targetBookUrl)?.bookUrl)
+                    assertNull(f.db.getBookshelfItem(f.sourceId, f.bookUrl))
+                    assertEquals(targetBookUrl, f.db.getBookshelfItem(targetSourceId, targetBookUrl)?.bookUrl)
                     assertNull(f.db.getTocCache(f.sourceId, f.newTocUrl))
                     assertNull(f.db.getTocCache(targetSourceId, targetBookUrl))
                 }

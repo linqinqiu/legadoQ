@@ -75,7 +75,7 @@ internal class DatabaseLoginStateStore(private val db: Database) : LoginStateSto
  */
 internal class DatabaseKernelReader(private val db: Database) : KernelReader {
     override fun getSource(id: String): SourceRecord? = db.getSource(id)
-    override fun shelfBook(sourceId: String, bookUrl: String): BookshelfItem? = db.shelfBook(sourceId, bookUrl)
+    override fun getBookshelfItem(sourceId: String, bookUrl: String): BookshelfItem? = db.getBookshelfItem(sourceId, bookUrl)
     override fun getTocCache(sourceId: String, tocUrl: String): List<Chapter>? = db.getTocCache(sourceId, tocUrl)
     override fun getEnabledReplaceRulesForScope(bookName: String?, sourceUrl: String?, sourceName: String?): List<ReplaceRule> =
         db.getEnabledReplaceRulesForScope(bookName, sourceUrl, sourceName)

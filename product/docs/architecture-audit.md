@@ -78,13 +78,13 @@
 | **VariableStorePort** | 4 | `getSourceVariable` `saveSourceVariable` `getSourceKv` `saveSourceKv` |
 | **ScriptCachePort** | 3 | `getScriptCache` `putScriptCache` `deleteScriptCache` |
 | **LoginStatePort** | 5 | `getSourceLoginState` `saveSourceLoginInfo` `removeSourceLoginInfo` `saveSourceLoginHeader` `removeSourceLoginHeader` |
-| **书源/书籍读取 + DB 句柄** | 5 | `Database`（类型本身）`getSource` `shelfBook` `getTocCache` `getEnabledReplaceRulesForScope` |
+| **书源/书籍读取 + DB 句柄** | 5 | `Database`（类型本身）`getSource` `getBookshelfItem` `getTocCache` `getEnabledReplaceRulesForScope` |
 
 **切口顺序（以"基线条目单调下降"为验收）**：
 
 - ✅ **P0 第一刀（已完成）= `CookieStorePort`(6) + `VariableStorePort`(4) = 10 条**。落地方式：`io.legado.port` 放两个窄接口，`data` 侧 `DatabaseCookieStore/DatabaseVariableStore` 适配器**委托既有扩展（不删扩展，http/ai 调用零波及）**，`Database` 加成员 `asCookieStore()/asVariableStore()`。rules 改调 `db.asCookieStore()?.xxx(...)`——返回类型靠推断、rules **连 `io.legado.port` 都不用 import**。做完 `rules→data` 23→13、总基线 24→14（930 项测试全绿）。
 - ✅ **P1（已完成）= `ScriptCachePort`(3) + `LoginStatePort`(5)**：同 P0 手法（`Database.asScriptCacheStore()/asLoginStateStore()` 委托扩展，rules 改走成员、不 import 端口类型）。基线 14→6。行为由 `StorePortEquivalenceTest` 锁「端口↔扩展」等值。
-- ✅ **P-final-A（已完成）= 只读投影 `KernelReader`(4)**：`getSource/shelfBook/getTocCache/getEnabledReplaceRulesForScope` 经 `Database.asReader()` 端口化（同 P0/P1 手法，零构造波及）。基线 **5→1**。
+- ✅ **P-final-A（已完成）= 只读投影 `KernelReader`(4)**：`getSource/getBookshelfItem/getTocCache/getEnabledReplaceRulesForScope` 经 `Database.asReader()` 端口化（同 P0/P1 手法，零构造波及）。基线 **5→1**。
 - ✅ **P-final-B（已完成，基线清零）= 宽 `data.Database` 句柄（最后 1 条）**：实测发现 `rules/` **从未调用 `Database` 的任何原始方法** —— 所有调用都经由 `asCookieStore()`(10) / `asVariableStore()`(4) / `asScriptCacheStore()`(3) / `asLoginStateStore()`(14) / `asReader()`(5) 这组适配器访问器。也就是说这条横穿**只剩一个类型名**，能力面早已收敛。于是把这组访问器提成 `io.legado.port.PortBundle` 接口、让 `Database` 实现它，`rules/` 只认接口。
   > ⚠️ **本条原先的预判是错的，此处更正**：原文写「清零要把两个宽句柄换成端口集合（`KernelPorts`），牵动 `Application.kt` + **49 个 `RuleRunner(db)` 测试构造点**，是面最广、需专门一轮」。那个预判假定**必须把 5 个端口作为独立参数传进构造器**，于是每个构造点都要改写 —— 但换一种接口形状就不必：让 `Database` **实现** `PortBundle`，`Database` 就是它的子类型，`RuleRunner(db)` 等 **53 个既有构造点因类型兼容一处都不用动**。实际改动只有 1 个新接口文件 + `Database` 声明 + 4 个文件里的类型名。
   > 教训：**"牵面最广"往往是接口形状选出来的，不是问题本身的属性。** 评估重构面之前先问一句"能不能让改动只落在类型关系上"。

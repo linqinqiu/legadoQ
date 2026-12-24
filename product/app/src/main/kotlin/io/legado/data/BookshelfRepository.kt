@@ -53,13 +53,13 @@ class BookshelfRepository(
         } else {
             database.connect { db ->
                 db.prepareStatement("""
-                    ${SHELF_SELECT.replace("order by s.last_read_at desc", "")}
+                    ${BOOKSHELF_SELECT.replace("order by s.last_read_at desc", "")}
                     where s.group_id = ?
                     order by s.last_read_at desc
                 """).use { stmt ->
                     stmt.setLong(1, groupId)
                     stmt.executeQuery().use { rs ->
-                        buildList { while (rs.next()) add(rs.toShelf()) }
+                        buildList { while (rs.next()) add(rs.toBookshelfItem()) }
                     }
                 }
             }
@@ -114,7 +114,7 @@ class BookshelfRepository(
 
         // removeBookshelf 返回的是被顺带回收的孤儿封面，不能拿它判断这本书是否真的在架上。
         // 先确认记录存在，既让路由能如实返回 404，也避免对不存在的书取消任务、删本地文件或立墓碑。
-        if (database.shelfBook(sourceId, bookUrl) == null) return false
+        if (database.getBookshelfItem(sourceId, bookUrl) == null) return false
         
         // 取消缓存任务
         bookCache.cancel(sourceId, bookUrl)
@@ -136,7 +136,7 @@ class BookshelfRepository(
      */
     fun getBook(sourceId: String, bookUrl: String): BookshelfItem? {
         validateBookIdentifier(sourceId, bookUrl)
-        return database.shelfBook(sourceId, bookUrl)
+        return database.getBookshelfItem(sourceId, bookUrl)
     }
     
     // ==================== 批量操作 ====================
@@ -163,7 +163,7 @@ class BookshelfRepository(
 
                 // 判据必须是「删之前它在不在架上」，不能拿 removeBookshelf 的返回值：
                 // 它回的是「顺手回收掉的孤儿封面」，没封面的书回 null。
-                val existed = database.shelfBook(book.sourceId, book.bookUrl) != null
+                val existed = database.getBookshelfItem(book.sourceId, book.bookUrl) != null
                 if (!existed) {
                     failedBooks.add(book)
                     continue
@@ -297,7 +297,7 @@ class BookshelfRepository(
      * 启用离线缓存
      */
     fun enableOfflineCache(request: BookCacheRangeRequest): CacheQueueStatus? {
-        val book = database.shelfBook(request.sourceId, request.bookUrl)
+        val book = database.getBookshelfItem(request.sourceId, request.bookUrl)
             ?: return null
         
         bookCache.enqueue(CachedBookRequest(
@@ -628,8 +628,8 @@ class BookshelfRepository(
      */
     fun getMostRecentlyRead(): BookshelfItem? {
         return database.connect { db ->
-            db.prepareStatement(SHELF_SELECT + " order by s.last_read_at desc limit 1").use {
-                it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null }
+            db.prepareStatement(BOOKSHELF_SELECT + " order by s.last_read_at desc limit 1").use {
+                it.executeQuery().use { rs -> if (rs.next()) rs.toBookshelfItem() else null }
             }
         }
     }
@@ -639,13 +639,13 @@ class BookshelfRepository(
      */
     fun getReadingBooks(): List<BookshelfItem> {
         return database.connect { db ->
-            db.prepareStatement(SHELF_SELECT + """
+            db.prepareStatement(BOOKSHELF_SELECT + """
                 where p.chapter_index is not null 
                   and p.chapter_index >= 0
                 order by s.last_read_at desc
             """).use {
                 it.executeQuery().use { rs ->
-                    buildList { while (rs.next()) add(rs.toShelf()) }
+                    buildList { while (rs.next()) add(rs.toBookshelfItem()) }
                 }
             }
         }

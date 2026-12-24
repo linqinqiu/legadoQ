@@ -1109,7 +1109,7 @@ class RuleRunner(
         val withChapter = base.copy(chapterUrl = chapterUrl)
         val db = database ?: return withChapter
         if (sourceId.isNullOrBlank() || bookUrl.isNullOrBlank()) return withChapter
-        val shelf = db.asReader().shelfBook(sourceId, bookUrl) ?: return withChapter
+        val shelf = db.asReader().getBookshelfItem(sourceId, bookUrl) ?: return withChapter
         val chapters = db.asReader().getTocCache(sourceId, shelf.tocUrl)
         val index = chapters?.indexOfFirst { it.url == chapterUrl }?.takeIf { it >= 0 }
         return withChapter.copy(

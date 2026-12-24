@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * 章节序号边界口径的判据。
  *
- * 这几条原来分别埋在 `Bookshelf.clampShelfProgress` 与 `BookChapters.evictBookContentCache` 里，
+ * 这几条原来分别埋在 `Bookshelf.clampBookshelfProgress` 与 `BookChapters.evictBookContentCache` 里，
  * 只能靠「跑一遍看结果」验；抽成纯函数后边界本身可以被钉住：
  * 目录未知时不能把非负序号判非法（否则刚进书就 400），已知章数时越界必须被挡，
  * 淘汰窗口的边界必须与进度夹取的边界同源。

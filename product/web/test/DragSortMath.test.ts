@@ -48,7 +48,7 @@ test('书架不再提供自定义排序（书源那一档不受影响）', () =>
   assert.doesNotMatch(shelf, /useDragSort|reorderShelf|clearShelfOrder/, '书架页不该再接拖动与排序接口')
   const layout = read('../src/lib/shelfLayout.ts')
   assert.doesNotMatch(layout, /'custom'/, '自定义不再是合法的持久排序值')
-  const server = read('../..', 'app/src/main/kotlin/io/legado/http/ShelfRoutes.kt')
+  const server = read('../..', 'app/src/main/kotlin/io/legado/http/BookshelfRoutes.kt')
   assert.doesNotMatch(server, /bookshelf\/order/, '服务端不该再有书架排序路由')
   const sources = read('../src/features/source-editor/SourcesPage.tsx')
   assert.match(sources, /useDragSort/, '书源的自定义排序还在，这条判据不是把两者一起删掉')

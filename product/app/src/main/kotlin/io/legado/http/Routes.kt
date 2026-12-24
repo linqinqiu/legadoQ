@@ -48,7 +48,7 @@ fun Route.apiRoutes(container: AppContainer) {
         rssRoutes(container.database, container.runner)
         bookContentRoutes(container.database, container.runner)
         replaceRulesRoutes(container.database, container.runner)
-        shelfRoutes(
+        bookshelfRoutes(
             container.database,
             container.bookCache,
             container.coverCache,

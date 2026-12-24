@@ -5,7 +5,7 @@ import io.legado.data.Database
 import io.legado.data.SchemaVersion
 import io.legado.data.exportReplaceRules
 import io.legado.data.forEachRssPayload
-import io.legado.data.forEachShelfEntry
+import io.legado.data.forEachBookshelfEntry
 import io.legado.data.forEachSourcePayload
 import io.legado.data.listBookGroups
 import io.legado.data.listSubscriptions
@@ -107,7 +107,7 @@ internal object BackupExporter {
      * 导出书架 + 阅读进度（第五域，也是最麻烦的一域）。
      *
      * 三条都得对上，否则「恢复了但位置不对 / 分组全丢」：
-     * 1. 进度在 `reading_progress`、分组在 `book_shelf.group_id`，见 forEachShelfEntry；
+     * 1. 进度在 `reading_progress`、分组在 `book_shelf.group_id`，见 forEachBookshelfEntry；
      * 2. `completed` 是布尔，上游是 `kind` 文本（`contains("完结")`），这里写「完结」/空串；
      * 3. `group` 写**原 group_id**：导入侧 importBookGroupsOn 按名字重映射成本机号。
      */
@@ -124,7 +124,7 @@ internal object BackupExporter {
                 }
             }
             writeArrayEntry(zip, SHELF_ENTRY) { emit ->
-                database.forEachShelfEntry { entry -> emit(shelfJson(entry)) }
+                database.forEachBookshelfEntry { entry -> emit(shelfJson(entry)) }
             }
         }
 
@@ -300,7 +300,7 @@ internal object BackupExporter {
                 Triple("sourceSubscriptions", SUBSCRIPTIONS_ENTRY, writeArrayEntry(zip, SUBSCRIPTIONS_ENTRY) { emit ->
                     database.listSubscriptions().forEach { emit(subscriptionJson(it)) }
                 }),
-                Triple("bookshelf", SHELF_ENTRY, writeArrayEntry(zip, SHELF_ENTRY) { emit -> database.forEachShelfEntry { emit(shelfJson(it)) } }),
+                Triple("bookshelf", SHELF_ENTRY, writeArrayEntry(zip, SHELF_ENTRY) { emit -> database.forEachBookshelfEntry { emit(shelfJson(it)) } }),
             )
             writeManifest(zip, database, modules)
     }

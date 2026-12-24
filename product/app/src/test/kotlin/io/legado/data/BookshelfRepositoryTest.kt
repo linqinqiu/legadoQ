@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 /**
  * `BookshelfRepository` 的判据。
  *
- * 这些用例盯的是**从 `ShelfRoutes` 搬到 Repository 时最容易搬丢的东西**：
+ * 这些用例盯的是**从 `BookshelfRoutes` 搬到 Repository 时最容易搬丢的东西**：
  * 批量操作到底按什么计数、`null` 分组是「移出」还是「不动」、本地书导入是不是真的
  * 与传输层解耦。搬动过程中这些语义一旦漂移，界面上只会显示「已删除 0 本书」这类
  * 说不出所以然的结果，不会报错。
@@ -318,7 +318,7 @@ class BookshelfRepositoryTest {
             val book = addBook(fixture.database, "$SOURCE/book/1")
             val workId = book.workId
             assertNotNull("加书后应立刻有 work_id", workId)
-            assertEquals(workId, fixture.database.shelfBook(SOURCE, "$SOURCE/book/1")?.workId)
+            assertEquals(workId, fixture.database.getBookshelfItem(SOURCE, "$SOURCE/book/1")?.workId)
             assertEquals(workId, fixture.database.listBookshelf().single().workId)
             assertEquals(Triple(1, 1, 1), fixture.database.identityCounts())
 
@@ -397,7 +397,7 @@ class BookshelfRepositoryTest {
             ).item
 
             assertEquals("换源前后 work_id 必须稳定", original, switched.workId)
-            assertNull("旧键不再在架", fixture.database.shelfBook(SOURCE, "$SOURCE/book/1"))
+            assertNull("旧键不再在架", fixture.database.getBookshelfItem(SOURCE, "$SOURCE/book/1"))
             assertEquals(original, fixture.database.listBookshelf().single().workId)
             assertEquals(Triple(1, 1, 1), fixture.database.identityCounts())
         } finally {
@@ -422,7 +422,7 @@ class BookshelfRepositoryTest {
             )
             val result = fixture.database.importLibrary(listOf(entry))
             assertEquals(1, result.imported)
-            val imported = fixture.database.shelfBook(SOURCE, "$SOURCE/backup/1")
+            val imported = fixture.database.getBookshelfItem(SOURCE, "$SOURCE/backup/1")
             assertNotNull("备份导入的书也要有 work_id", imported?.workId)
 
             val txt = "第一章 起风\n正文一。\n第二章 落雨\n正文二。".trimIndent().toByteArray(Charsets.UTF_8)

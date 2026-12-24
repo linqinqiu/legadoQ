@@ -41,7 +41,7 @@ import java.nio.file.Path
  * 处理器文本逐字未动；本函数由 `Routes.kt` 的 `apiRoutes` 挂在 `route("/api")` 内，顺序与拆前一致。
  * 契约核对：`web/test/ApiCatalog.test.ts` 把本目录全部 `*Routes.kt` 视为挂在 `/api` 之下逐条比对。
  */
-fun Route.shelfRoutes(
+fun Route.bookshelfRoutes(
     database: Database,
     bookCache: BookCacheService,
     coverCache: CoverCache,

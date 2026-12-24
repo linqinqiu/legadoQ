@@ -14,7 +14,7 @@ import io.legado.model.SourceRecord
  *
  * 方法集只声明 `rules` 真正用到的 6 个能力（与 `java` 桥白名单同纪律：不多声明一个），
  * 具体落地由 `data` 侧的 `DatabaseCookieStore` 适配器委托给既有数据面扩展实现。
- * 留在 `rules` 里的 `getSource/shelfBook/…` 等读取仍是 data 直连（端口化后续批次再收）。
+ * 留在 `rules` 里的 `getSource/getBookshelfItem/…` 等读取仍是 data 直连（端口化后续批次再收）。
  */
 interface CookieStore {
     /** url/主机 → 所属桶 id（Cookies.cookieBucket）。 */
@@ -98,7 +98,7 @@ interface LoginStateStore {
  */
 interface KernelReader {
     fun getSource(id: String): SourceRecord?
-    fun shelfBook(sourceId: String, bookUrl: String): BookshelfItem?
+    fun getBookshelfItem(sourceId: String, bookUrl: String): BookshelfItem?
     fun getTocCache(sourceId: String, tocUrl: String): List<Chapter>?
     fun getEnabledReplaceRulesForScope(bookName: String?, sourceUrl: String?, sourceName: String?): List<ReplaceRule>
 }
