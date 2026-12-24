@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
  * 这里把最基础的契约钉死 —— 合法源能解析、缺地址的源被拒、URL 归一化、空规则与
  * 特殊字段（webView / preUpdateJs…）给出兼容性警告。
  */
-class SourceCodecTest {
+class SourceCodecValidationTest {
 
     private val fullSource = """
     {

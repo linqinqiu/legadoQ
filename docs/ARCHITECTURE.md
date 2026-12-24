@@ -392,7 +392,7 @@ Database（data/Database.kt）
 4. **依赖方向单向**：领域服务不反向依赖 `ai/`（它是扩展面，不是基础设施）；`reading/` 可被任何域引用，但它不引用其他域的数据面。插件系统已整体移除，不再有 `plugin/` 依赖面。
 5. **一个域只有一个对外动词面**：HTTP 路由只做"入参 → 域方法 → 响应"，业务判断留在域内，别在路由里写 if-else 分支业务。
 
-> 现状：规则 1 已成立（15 个域文件，`Routes.kt` 只做挂载，不再内联端点）；AI 已移出当前构建，不再构成运行时依赖。
+> 现状：规则 1 已成立（17 个域文件 + 装配点 `Routes.kt`，只挂载、不再内联端点）；AI 已移出当前构建，不再构成运行时依赖。
 
 ---
 
@@ -743,7 +743,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | 层 | 文件 | 负责什么 | 边界 |
 | :--- | :--- | :--- | :--- |
 | 入口与装配 | `Application.kt`、`ServerConfig.kt`、`DesktopLauncher.kt` | Ktor 特性装配、路由注册、启动后台任务 | 端口就绪**不等**订阅同步 / 缓存续跑 / 封面回收，它们挂在 `ApplicationStarted` 之后 |
-| 路由 | `http/Routes.kt` 装配点 + `http/<域>Routes.kt`（15 个域文件，0.8.2 起拆出） | 全部 `/api/*` 与 WebSocket | 装配点只构造依赖并逐个挂载；`SystemRoutes` 也已是独立文件；响应体一律 `@Serializable data class`；`Map<String, Any>` 在 Ktor 这边直接 500 |
+| 路由 | `http/Routes.kt` 装配点 + `http/<域>Routes.kt`（17 个域文件，0.8.2 起拆出） | 全部 `/api/*` 与 WebSocket | 装配点只构造依赖并逐个挂载；`SystemRoutes` 也已是独立文件；响应体一律 `@Serializable data class`；`Map<String, Any>` 在 Ktor 这边直接 500 |
 | 数据 | `data/Database.kt` 领域门面 + `data/<领域>.kt`（18 个）+ `:core:data/DatabaseEngine.kt` | 核心模块负责连接池、单写事务、建表、快照与碎片回收；`app` 负责业务数据面、版本迁移和端口适配 | `initialize {}` 是迁移注入 seam，核心模块不得 import 宿主包。源清单在库层缓存，写路径统一失效；数据面写成同包扩展函数，调用点 `database.foo()` 不变 |
 | 规则引擎 | `rules/RuleSplit.kt`、`rules/RuleValue.kt`、`rules/RuleRunner.kt`、`rules/JsSandbox.kt` | 把 Legado 的取值语法求值成值 | 沙箱**不开真实 Java 反射**：`JavaImporter` 是安全空替身；`{{}}` 模板展开后早退，不再被当选择器二次求值 |
 | 内容管道 | `content/ContentProcessor.kt`、`content/LooseJson.kt` | 正文净化、脏 JSON 兜底 | 净化在落库**之前**执行，离线缓存与朗读因此自动拿到干净文本 |
