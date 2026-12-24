@@ -106,7 +106,7 @@ flowchart TB
     end
 
     subgraph L4["基础设施"]
-        D1["data/Database.kt 领域门面<br/>业务迁移 / 端口适配<br/>+ 17 个 <领域>.kt"]
+        D1["data/Database.kt 领域门面<br/>业务迁移 / 端口适配<br/>+ 18 个 <领域>.kt"]
         D1A[":core:data/DatabaseEngine.kt<br/>连接池 / 单写事务 / 建表<br/>快照 / 碎片回收"]
         D2["SQLite 文件"]
         D3["data/covers<br/>封面落盘"]
@@ -248,9 +248,36 @@ flowchart TB
 | `product/app/src/main/kotlin/io/legado/reading/` | 阅读域收口 | `ReadingRepository.kt`（进度 / 阅读记录 / 笔记划线书签 / 本书检索 / 章节窗口） |
 | `product/app/src/main/kotlin/io/legado/port/` | 规则内核窄接口 | `PortBundle.kt`、`StorePorts.kt`（`rules/` 不直接依赖 `data/`） |
 | `product/app/src/main/kotlin/io/legado/ops/` | 出站闸门与运维面 | `NetworkSecurity.kt`、`PinnedProxy.kt`、`GuardedHttpClient.kt`、`ProxyHeaders.kt`、`ServerIdentity.kt`、`LogService.kt`、`LogRedaction.kt`、`UpdateCheck.kt`、`Metrics.kt`、`UiPrefsStore.kt` |
-| `product/app/src/main/kotlin/io/legado/data/` | 建表、迁移、连接池 + 各数据面 | `Database.kt` 装配点 + 17 个 `<领域>.kt`（同包扩展函数）+ `SourceRepository.kt` |
+| `product/app/src/main/kotlin/io/legado/data/` | 建表、迁移、连接池 + 各数据面 | `Database.kt` 装配点 + 18 个 `<领域>.kt`（同包扩展函数）+ `SourceRepository.kt` / `BookshelfRepository.kt` |
 | `product/app/src/main/kotlin/io/legado/model/` | 纯请求 / 响应数据类型；按系统、书源、发现、阅读、书架、替换规则、备份分文件，同属 `io.legado.model` 包 | `SystemModels.kt`、`SourceModels.kt`、`DiscoveryModels.kt`、`ReadingModels.kt`、`BookshelfModels.kt`、`ReplaceRuleModels.kt`、`BackupModels.kt` |
 | `product/web/src/` | 内置 UI | `main.tsx` · `app/`（`AppHeader.tsx`、`pages.tsx`）· `features/`（reader/bookshelf/explore/source-editor/settings/ai/rss）· `plugins/`（about/backup/changelog/reading-log/source-health）· `components/` · `lib/`（`api/`、`nav.ts`、`pageMeta.ts`、`offlineStorage.ts` 等）· `ui/`（设计内核：`color/` `motion/` `material/` `theme/`）· `i18n/` |
+
+## 7.6 数据面与路由改名对照（2026-12-24）
+
+owner 口径：持久层不用 `Dao` 这个词，文件按**领域/上游实体**平实名；一个文件一个领域。
+历史文档（`docs/research/`、`docs/archive/`、`docs/engineering/audit/`、`docs/design/`、
+`product/docs/restructure/`）保留改名当时的旧文件名，不作现状引用；按此表换算：
+
+| 旧名（历史文档里会看到） | 现文件 |
+|---|---|
+| `data/SourcesDao.kt` → `BookSourceDao.kt` | `data/BookSources.kt` |
+| `data/ShelfDao.kt` → `BookDao.kt` | `data/Bookshelf.kt`（分组部分 → `data/BookGroups.kt`） |
+| `data/CacheDao.kt`（1008 行）→ `BookChapterDao.kt` | `data/BookTocCache.kt`（目录缓存 / 发布 / 章引用重映射） |
+| `data/CacheDao.kt` 的正文与本地书部分 → `BookContentCacheDao.kt` | `data/BookContentCache.kt` |
+| `data/RssDao.kt` → `RssSourceDao.kt` | `data/RssSources.kt` |
+| `data/ReadingDao.kt` | `data/Reading.kt` |
+| `data/CookieDao.kt` / `ReplaceRuleDao.kt` / `LogDao.kt` / `LoginDao.kt` | `data/Cookies.kt` / `ReplaceRules.kt` / `Logs.kt` / `SourceLoginState.kt` |
+| `data/ScriptCacheDao.kt` / `SourceHealthDao.kt` / `SourceVersionDao.kt` / `SubscriptionDao.kt` | `data/ScriptCache.kt` / `SourceHealth.kt` / `SourceVersions.kt` / `Subscriptions.kt` |
+| `data/ImportDao.kt` / `BookUrlImportDao.kt` / `LibraryRestoreDao.kt` | `data/BackupImport.kt` / `BookUrlImport.kt` / `LibraryRestore.kt` |
+| 测试 `data/CacheDaoTocTest.kt` | `test/data/TocCacheTest.kt` |
+| `http/ReadingRoutes.kt`（实为正文域） | `http/BookContentRoutes.kt`，函数 `bookContentRoutes` |
+| `http/ReadersRoutes.kt`（进度 / 记录 / 笔记 / 本书检索） | `http/ReadingRoutes.kt`，函数 `readingRoutes` |
+| `http/ShelfRoutes.kt` | `http/BookshelfRoutes.kt`，函数 `bookshelfRoutes` |
+| 符号 `shelfBook` / `clampShelfProgress` / `forEachShelfEntry` / `SHELF_SELECT` / `ResultSet.toShelf` | `getBookshelfItem` / `clampBookshelfProgress` / `forEachBookshelfEntry` / `BOOKSHELF_SELECT` / `toBookshelfItem` |
+
+全部为**改名与拆文件**，函数语义、SQL、路径、`agent-api.json` 契约未动。
+
+---
 
 ## 8. 接口分组
 
@@ -714,7 +741,7 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 | :--- | :--- | :--- | :--- |
 | 入口与装配 | `Application.kt`、`ServerConfig.kt`、`DesktopLauncher.kt` | Ktor 特性装配、路由注册、启动后台任务 | 端口就绪**不等**订阅同步 / 缓存续跑 / 封面回收，它们挂在 `ApplicationStarted` 之后 |
 | 路由 | `http/Routes.kt` 装配点 + `http/<域>Routes.kt`（15 个域文件，0.8.2 起拆出） | 全部 `/api/*` 与 WebSocket | 装配点只构造依赖并逐个挂载；`SystemRoutes` 也已是独立文件；响应体一律 `@Serializable data class`；`Map<String, Any>` 在 Ktor 这边直接 500 |
-| 数据 | `data/Database.kt` 领域门面 + `data/<领域>.kt`（17 个）+ `:core:data/DatabaseEngine.kt` | 核心模块负责连接池、单写事务、建表、快照与碎片回收；`app` 负责业务数据面、版本迁移和端口适配 | `initialize {}` 是迁移注入 seam，核心模块不得 import 宿主包。源清单在库层缓存，写路径统一失效；数据面写成同包扩展函数，调用点 `database.foo()` 不变 |
+| 数据 | `data/Database.kt` 领域门面 + `data/<领域>.kt`（18 个）+ `:core:data/DatabaseEngine.kt` | 核心模块负责连接池、单写事务、建表、快照与碎片回收；`app` 负责业务数据面、版本迁移和端口适配 | `initialize {}` 是迁移注入 seam，核心模块不得 import 宿主包。源清单在库层缓存，写路径统一失效；数据面写成同包扩展函数，调用点 `database.foo()` 不变 |
 | 规则引擎 | `rules/RuleSplit.kt`、`rules/RuleValue.kt`、`rules/RuleRunner.kt`、`rules/JsSandbox.kt` | 把 Legado 的取值语法求值成值 | 沙箱**不开真实 Java 反射**：`JavaImporter` 是安全空替身；`{{}}` 模板展开后早退，不再被当选择器二次求值 |
 | 内容管道 | `content/ContentProcessor.kt`、`content/LooseJson.kt` | 正文净化、脏 JSON 兜底 | 净化在落库**之前**执行，离线缓存与朗读因此自动拿到干净文本 |
 | 缓存 | `cache/BookCacheService.kt`、`cache/CoverCache.kt`、`book_*_cache` 表 | 整书离线、封面代理与落盘 | 封面边读边限大小、落盘原子化；正文缓存有 SQLite 层，改章节逻辑时别读已缓存的那一章 |
