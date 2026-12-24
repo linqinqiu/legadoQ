@@ -229,8 +229,10 @@ private fun readCurrentToc(
     bookUrl: String,
     version: TocCacheVersion,
 ): List<Chapter> = listOfNotNull(
-    version.bookshelfTocUrl,
+    // 普通目录保存只写 bookUrl / 新 tocUrl 行，不更新 book_shelf.toc_url；
+    // 和 readTocChapters 一样先认 bookUrl 别名，否则下一次重映射会拿旧 shelf 目录当基准。
     bookUrl,
+    version.bookshelfTocUrl,
     bookUrl.removeSuffix("/toc") + "/toc",
 )
     .distinct()
@@ -460,4 +462,3 @@ private fun remapReadingLogReferences(
         update.executeBatch()
     }
 }
-

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { type Chapter, tocRules, book } from '../../../lib/api'
 import type { OpenBook } from '../../../lib/openBook'
 import { toast } from '../../../components/Toast'
@@ -19,7 +19,8 @@ type FlowEntry = { chapter: Chapter; content: string }
  */
 export type ReaderTocMaintenanceDeps = {
   currentBook: OpenBook
-  setCurrentBook: (book: OpenBook) => void
+  /** 传 useState 的 setter：回包要和「此刻已排队的最新状态」合并，不能整份覆盖。 */
+  setCurrentBook: Dispatch<SetStateAction<OpenBook>>
   chapterIndex: number
   /** A3-2：换章唯一入口（自愈时把越界下标夹回来）。不再直接把 setState 传进来。 */
   goToChapter: (index: number) => void
@@ -76,6 +77,9 @@ export function useReaderTocMaintenance({
   /** 异步目录/正文维护回写前核对当前书籍；同一 chapterUrl 可能属于不同书。 */
   const currentBookIdentityRef = useRef({ sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl })
   currentBookIdentityRef.current = { sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl }
+  /** 异步维护回包要落在**此刻**的书籍快照上，不能用发起请求时闭包里的 `currentBook`。 */
+  const currentBookRef = useRef(currentBook)
+  currentBookRef.current = currentBook
   /** 「刷新目录」一次只有一个在飞请求；连点/关阅读器时前一次真中止（R3 取消语义）。 */
   const tocRefresh = useRef<TocRefreshRunner<{ chapters: Chapter[]; tocUrl: string }> | null>(null)
   // 书换了也要中止：同一本阅读器实例可能直接换成另一本（换源/从详情页开新书），
@@ -134,9 +138,15 @@ export function useReaderTocMaintenance({
         toast.error('没取到目录，可能书源暂时不可用')
         return
       }
-      const nextIndex = resolveRefreshedIndex(chapters, currentUrl, chapterIndex)
-      const next = { ...currentBook, chapters, details: { ...currentBook.details, tocUrl } }
-      setCurrentBook(next)
+      // 请求在途时读者可能继续翻章、保存进度；回包必须落在**此刻**所在的那一章和最新书快照上。
+      // 用发起时闭包里的 currentUrl / chapterIndex / currentBook 会把读者拉回旧章，并写回旧进度。
+      const liveBook = currentBookRef.current
+      const liveUrl = currentChapterUrlRef.current || currentUrl
+      const liveIndex = liveBook.chapters.findIndex(item => item.url === liveUrl)
+      const nextIndex = resolveRefreshedIndex(chapters, liveUrl, liveIndex >= 0 ? liveIndex : chapterIndex)
+      const next = { ...liveBook, chapters, details: { ...liveBook.details, tocUrl } }
+      // 函数式更新：请求在途时 onSaved 可能已把新进度排进更新队列，整份 next 覆盖会把进度回退。
+      setCurrentBook(prev => ({ ...prev, chapters, details: { ...prev.details, tocUrl } }))
       goToChapter(nextIndex)
       setFlowKey(chapters[nextIndex]?.url ?? `toc-${nextIndex}`)
       setFlowTail([])

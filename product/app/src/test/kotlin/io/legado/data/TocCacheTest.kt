@@ -397,4 +397,70 @@ class TocCacheTest {
             Files.deleteIfExists(java.nio.file.Path.of(path))
         }
     }
+
+    @Test
+    fun `toc publication remaps from the latest cache when shelf toc url lags behind`() {
+        val path = temporaryDatabase()
+        val database = Database(path).also { it.initialize() }
+        try {
+            val sourceId = "src"
+            val bookUrl = "https://src.com/book/lagging-toc"
+            val oldTocUrl = "https://src.com/toc/old"
+            val movedTocUrl = "https://src.com/toc/moved"
+            val newestTocUrl = "https://src.com/toc/newest"
+            val oldChapters = listOf(
+                Chapter(0, "第一章", "https://src.com/c/0-old"),
+                Chapter(1, "第二章", "https://src.com/c/1-old"),
+            )
+            val movedChapters = listOf(
+                Chapter(0, "新增章", "https://src.com/c/new"),
+                Chapter(1, "第一章", "https://src.com/c/0-moved"),
+                Chapter(2, "第二章", "https://src.com/c/1-moved"),
+            )
+            val newestChapters = listOf(
+                Chapter(0, "更早的序章", "https://src.com/c/preface"),
+                Chapter(1, "新增章", "https://src.com/c/new"),
+                Chapter(2, "第一章", "https://src.com/c/0-newest"),
+                Chapter(3, "第二章", "https://src.com/c/1-newest"),
+            )
+            database.transaction { db ->
+                db.prepareStatement(
+                    "insert into book_shelf(source_id,book_url,name,author,toc_url,last_read_at) values(?,?,?,?,?,?)",
+                ).use { statement ->
+                    statement.setString(1, sourceId)
+                    statement.setString(2, bookUrl)
+                    statement.setString(3, "目录滞后测试")
+                    statement.setString(4, "作者")
+                    statement.setString(5, oldTocUrl)
+                    statement.setLong(6, 0L)
+                    statement.executeUpdate()
+                }
+            }
+            // 带 tocUrl 的刷新同时写 book_url 与 tocUrl 两行，并把 shelf.toc_url 指向 oldTocUrl。
+            assertTrue(database.replaceTocCacheAndBookshelfUrl(sourceId, bookUrl, oldTocUrl, oldChapters))
+            assertEquals(oldTocUrl, database.tocCacheVersion(sourceId, bookUrl).bookshelfTocUrl)
+            database.saveProgress(ReadingProgress(sourceId, bookUrl, oldChapters[1].url, 1, charOffset = 8))
+            // 普通目录保存会同时刷新 book_url/newTocUrl 两行，但不更新 book_shelf.toc_url。
+            assertTrue(
+                database.saveTocCacheIfUnchanged(
+                    sourceId,
+                    bookUrl,
+                    listOf(movedTocUrl, bookUrl),
+                    movedChapters,
+                    database.tocCacheVersion(sourceId, bookUrl),
+                ),
+            )
+            assertEquals(2, database.getProgress(sourceId, bookUrl)!!.chapterIndex)
+
+            // 站点再次更换章址：索引 3 的「第二章」必须由上一版目录的索引 2 接上，而不是旧 shelf 目录的索引 1。
+            assertTrue(database.replaceTocCacheAndBookshelfUrl(sourceId, bookUrl, newestTocUrl, newestChapters))
+
+            val progress = database.getProgress(sourceId, bookUrl)!!
+            assertEquals(3, progress.chapterIndex)
+            assertEquals(newestChapters[3].url, progress.chapterUrl)
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
 }
