@@ -12,8 +12,19 @@ package io.legado
  * `rules/` 不得 import `source/` 的具体实现（`ArchitectureBoundaryTest` 钉着），所以公共实现
  * 放在根包 `io.legado`，与 `TextDecoding.kt` 的字符集判定同一套纪律。
  *
- * 上游对照：`model/analyzeRule/AnalyzeUrl.kt` 的 `isLoginHeaderSite` 按 `getSubDomain` 的
- * 注册域比较，而不是按 host 精确比较；本实现口径与之一致。
+ * 上游对照（`LegadoTeam/legado` @ `330e606`）：**思路一致，精度不一致**。
+ * - 一致：上游也按注册域比较，`model/analyzeRule/AnalyzeUrl.kt` 的 `isLoginHeaderSite()`
+ *   用 `NetworkUtils.getSubDomain()` 的结果判「登录头该不该发」，
+ *   `help/http/CookieStore.kt` 的 `saveCookie()` / `getCookie()` 也按它归 Cookie 桶。
+ * - 不一致：上游 `utils/NetworkUtils.kt` 的 `getSubDomain()` 走
+ *   `okhttp3.internal.publicsuffix.PublicSuffixDatabase`（完整 PSL），我们是下面这张
+ *   手抄的 16 条多段后缀表。后果是 PSL 里存在、表里没有的后缀会被过度折叠：
+ *   `alice.github.io` 与 `bob.github.io` 都折成 `github.io`（上游给的是各自 eTLD+1），
+ *   `*.blogspot.com`、`*.amazonaws.com` 同理 —— 表现为**不同站点共用一个凭据桶**，
+ *   登录头也会被当成同站带过去。本仓没引 okhttp，收不到那份 PSL 数据。
+ * - 处置：已作为差异台账记入 `product/docs/compatibility.md` §4.1「注册域是启发式近似」，
+ *   是否随包 public suffix 列表属新增数据资产 + 依赖决策，待人裁决。裁决前**不要**把这里
+ *   当成上游等价实现来引用。
  */
 
 /** IP 直连的书源（库里就有 `http://154.37.154.143/` 这种）不能按"最后两段"归桶，整串就是域。 */

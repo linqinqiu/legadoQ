@@ -86,6 +86,17 @@
 | **RSS/Atom 无列表规则直解（已支持，2026-11-12）** | 曾把"有 `ruleArticles`"当作可列目的前提；现在 `ruleArticles` 缺失/空白时由 `rules/RssFeedParser.kt` 直解标准 feed：RSS 语义照上游 `model/rss/RssParserDefault.kt`（item 边界、title/link/pubDate，取图优先级 media:thumbnail → enclosure(image/) → description 首图 → content:encoded 首图，空标题不列），Atom entry 为**扩展**（上游默认解析器只认 RSS item；取 alternate link、published/updated、summary/content）；link/image 归一复用规则路径的 `absolute()` | 现成 RSS/Atom 订阅地址**无需写任何规则即可列目**；返回的不是 feed 才报"没有配置 ruleArticles，也不是标准 RSS/Atom feed"。判据：`RssFeedParserTest`（字段映射/取图优先级/实体解码/null 与空表之分）+ `RssSubscriptionTest`（引擎端到端：RSS/Atom/空 feed/非 feed 报错）。界面"只看能读的"筛选与徽章措辞已同步；静态 `hasListRule` 口径不变（仍表示"有显式列表规则"，默认折叠保守处理） |
 | **段评详情层只读（已支持，2026-11-12）** | 对齐原版 gedoor 详情层（借鉴仓 MD3 已把段评 stub）：`RuleRunner.reviews()` 执行 `reviewDetailUrl` → `detailListRule` 取节点 → 逐项 id/avatar/name/badge/content；`detailContentRule` 是内容协议，按 JSON 解析 text/img/audio/time/likeCount/replyCount/replyToName，非 JSON 回落纯文本；空内容丢弃、avatar 归一、`-` 前缀倒序、缺 `detailListRule` 明确报因。端点 `POST /api/books/reviews`（契约 161→162）。统计徽章/回复层/翻页/写操作不在本刀范围 | 配了 `ruleReview.detailListRule` 的书源，服务端可**只读**取段评详情（`POST /api/books/reviews`，传入解析后的详情地址）；**阅读器已接入该 API**（2026-11-14：段评浮层 = `features/reader/reviews/`，入口在选中浮层与正文右键，地址从书源 `reviewDetailUrl`/`reviewSummaryUrl` 读，没配规则的源平静提示「这个书源没有段评」而不是报错）。判据：`ChapterReviewTest`（字段映射/内容协议 JSON 与回落/纯图保留/倒序/缺规则报因，7 项）+ `ApiRoutesHttpTest`（路由 400/404）。导入告警与 §4/§6 文案已同步 |
 
+## 4.2 本轮对照上游源码新增的两条待裁决差异（2026-12-24）
+
+> 取证方式：下载 `LegadoTeam/legado` @ `330e606c4d57e08adc056ff8ab7a4132c784da9a` 全仓到
+> `tmp/legado-330e606c…/`，逐文件读实现（下表引用**文件 + 符号**，按本文纪律不写行号）。
+> 两条都是"我们能跑、但不等于上游"，且都会影响用户能感知的行为，故进台账而非只写注释。
+
+| 差异 | 事实（上游实现） | 影响与处置 |
+| :--- | :--- | :--- |
+| **注册域是 16 条启发式表，不是完整 PSL** | 上游 `utils/NetworkUtils.kt` 的 `getSubDomain()` / `getSubDomainOrNull()` 调 `okhttp3.internal.publicsuffix.PublicSuffixDatabase.getEffectiveTldPlusOne()`；Cookie 桶（`help/http/CookieStore.kt` 的 `saveCookie()` / `getCookie()`）与登录头同站判定（`model/analyzeRule/AnalyzeUrl.kt` 的 `isLoginHeaderSite()`）都建立在它上面。我们只有 `RegistrableDomain.kt` 里手抄的 16 条多段后缀表 | **凭据外发面**：`github.io`、`blogspot.com`、`s3.amazonaws.com` 这类在 PSL 里本身就是公共后缀的名字，会被折成共享后缀——`alice.github.io` 与 `bob.github.io` 进同一个 Cookie 桶、互相被当同站带登录头。本仓未依赖 okhttp（`libs.versions.toml` 里的 okhttp/media3/glide 只是 JS 桥白名单用的坐标，未被任何模块声明），拿不到那份数据。**待裁决**：是否随包一份 public suffix 列表（新增数据资产 + 许可标注）。现状已由 `RegistrableDomainTest` 的「未收录的多段公共后缀会被过度折叠」钉住，落地那天该判据转红提示改预期 |
+| **书架分组是单值 ID，上游是位掩码多分组** | 上游 `data/entities/BookGroup.kt` 的 `groupId` 默认 `0b1`，`data/dao/BookGroupDao.kt` 的 `getUnusedId()` 按位移取未用位、`isInRules()` 要求 2 的幂、`canAddGroup` 是 `count(*) < 63`，`books.group` 列按位与匹配（一本书可属多组），另有 `-1…-6`、`-11` 等内置智能分组。我们 `data/BookGroups.kt` 的 `createBookGroup()` 用 `max(group_id) + 1` 取号，`book_shelf.group_id` 只能存一个组 | **备份往返回**：手机→本仓导入时，上游 `group=3`（即 1\|2 两组）在我们这里匹配不到单值组，只能落回未分组（不崩、但多分组信息丢失，`data/BackupImport.kt` 的 `importBookGroupsOn()` 按组名映射已尽力保住名字）。本仓→手机回导时风险更大：我们导出的 `groupId=3` 会被上游当位掩码解析成「组 1 + 组 2」，**分组显示错乱**。**待裁决**：是否把取号改为 2 的幂并支持多分组（属数据迁移 + schema 语义，按 `AGENTS.md §四` 需先批准）；未迁移前不得宣称与上游分组语义兼容 |
+
 ## 5. 归属、许可与随包数据（"哪些内容是我们的"）
 
 | 内容 | 归属 | 依据 |

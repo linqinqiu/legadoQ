@@ -18,8 +18,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
 /**
- * 凭据桶的键：注册域（eTLD+1），与上游 `NetworkUtils.getSubDomain(url)` 同口径。
+ * 凭据桶的键：注册域（eTLD+1）。上游 `help/http/CookieStore.kt` 的 `saveCookie()` /
+ * `getCookie()` 也是同一思路（按 `NetworkUtils.getSubDomain()` 归桶），
  * `www.a.com` 与 `m.a.com` 因此是同一个桶 —— 「登录一次、同域全都带」就是这么来的。
+ * 但**精度不等价**：上游查完整 PSL，我们用 16 条自维护多段后缀表，`*.github.io`
+ * 这类会被过度折叠（不同站点共用一桶），差异与处置见 `RegistrableDomain.kt`
+ * 与 `product/docs/compatibility.md` §4.1。
  *
  * 提取规则的唯一实现在 `db/CookieUtil.kt` 的纯函数 `cookieBucket`（那份要能被不持
  * `Database` 实例的迁移直接调用）。这里原本逐字重复过一遍 —— 两份迟早会对同一个 URL
@@ -31,6 +35,8 @@ fun Database.cookieBucket(urlOrHost: String): String = io.legado.data.db.cookieB
  * 一条 `Cookie` 请求头的字符上限。浏览器与多数网关都在 4 KB 附近截断，
  * 超了不是"少带几个键"而是**整个请求被站点拒掉**（常见表现是 400，且不告诉你为什么）。
  * 借自 legado-with-MD3 的 `CookieStore.getCookie`：它在拼头时同样按 4096 淘汰。
+ * 官方基线 `LegadoTeam/legado` @ `330e606` 的 `help/http/CookieStore.kt` `getCookie()` 也是
+ * 4096 上限，但每轮**随机**丢一个键 —— 我们不照抄，理由见 [composeCookieHeader]。
  */
 const val MAX_COOKIE_HEADER_CHARS = 4096
 

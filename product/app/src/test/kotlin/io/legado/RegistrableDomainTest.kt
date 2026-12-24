@@ -67,4 +67,27 @@ class RegistrableDomainTest {
             database.close()
         }
     }
+
+    /**
+     * **已知差异的现状快照**（不是认可的行为）。
+     *
+     * 上游 `utils/NetworkUtils.kt` 的 `getSubDomain()` 查 okhttp `PublicSuffixDatabase`
+     * （完整 PSL）：`github.io`、`blogspot.com`、`s3.amazonaws.com` 本身就是公共后缀，
+     * 所以 `alice.github.io` 的 eTLD+1 是它自己。我们这张 16 条表没有这些项，
+     * 于是**不同站点被折进同一个凭据桶**，登录头也会被当同站带出去。
+     *
+     * 这条判据故意钉住"当前过度折叠"：随包 PSL 落地那天它会变红，那时把预期改成上游结果
+     * （各自独立），并在 `product/docs/compatibility.md` §4.1 划掉该差异。
+     * 别把它当"设计如此"直接改断言。
+     */
+    @Test
+    fun `未收录的多段公共后缀会被过度折叠（待人裁决是否随包 PSL）`() {
+        assertEquals("github.io", registrableDomain("alice.github.io"))
+        assertEquals("github.io", registrableDomain("bob.github.io"))
+        assertEquals("blogspot.com", registrableDomain("a.blogspot.com"))
+        assertEquals("amazonaws.com", registrableDomain("bucket.s3.amazonaws.com"))
+        // 表里已收录的与上游一致：
+        assertEquals("b.co.uk", registrableDomain("a.b.co.uk"))
+        assertEquals("example.com.cn", registrableDomain("www.example.com.cn"))
+    }
 }
