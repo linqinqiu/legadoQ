@@ -401,17 +401,8 @@ class WebViewProxy(private val database: Database) {
 
         private val MOBILE_HOST = Regex("""^(m|wap|3g|mobile|i)\.[\w.-]+$|\.m\.[\w.-]+$""")
 
-        private val MULTI_PART_TLDS = setOf(
-            "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
-            "com.tw", "org.tw", "com.hk", "co.jp", "ne.jp", "co.uk", "com.au", "com.sg", "com.my", "com.br",
-        )
-
         private val URL_PATTERN = Regex("""https?://[^\s"'<>\\]+""", RegexOption.IGNORE_CASE)
 
-        /** IP 直连的书源（库里就有 `http://154.37.154.143/` 这种）不能按"最后两段"归桶，整串就是域。 */
-        private val IPV4_PATTERN = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
-        /** 直接抓主机名，避免书源模板（如 {{key}}）或中文路径导致 URI 解析失败 */
-        private val HOST_PATTERN = Regex("""https?://([^/\s"'<>\\:?#]+)""", RegexOption.IGNORE_CASE)
         private val CSS_URL_PATTERN = Regex("""url\(\s*(['"]?)([^'")]+)\1\s*\)""", RegexOption.IGNORE_CASE)
         private val CSS_IMPORT_PATTERN = Regex("""@import\s+(['"])([^'"]+)\1""", RegexOption.IGNORE_CASE)
 
@@ -420,19 +411,14 @@ class WebViewProxy(private val database: Database) {
             val value = raw.trim()
             if (value.isEmpty()) return null
             runCatching { URI(value) }.getOrNull()?.host?.takeIf { it.isNotBlank() }?.let { return it }
-            return HOST_PATTERN.find(value)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+            return io.legado.HOST_IN_URL.find(value)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
         }
 
-        /** 取可注册域名（eTLD+1 近似），用于把同站子域一并纳入白名单。 */
-        fun registrableDomain(host: String): String {
-            val normalized = host.lowercase().trim().trim('.')
-            if (IPV4_PATTERN.matches(normalized) || normalized.contains(':')) return normalized
-            val parts = normalized.split('.').filter { it.isNotEmpty() }
-            if (parts.size <= 2) return normalized
-            val lastTwo = parts.takeLast(2).joinToString(".")
-            if (lastTwo in MULTI_PART_TLDS && parts.size >= 3) return parts.takeLast(3).joinToString(".")
-            return lastTwo
-        }
+        /**
+         * 取可注册域名（eTLD+1 近似），用于把同站子域一并纳入白名单。
+         * 实现只在根包 `RegistrableDomain.kt` 一处，`rules/` 的「同站」判定用的也是同一份。
+         */
+        fun registrableDomain(host: String): String = io.legado.registrableDomain(host)
 
         /**
          * 书源未配置 loginUrl、bookSourceUrl 又是自定义标识时的兜底入口：

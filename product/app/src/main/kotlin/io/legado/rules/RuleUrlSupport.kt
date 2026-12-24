@@ -201,31 +201,12 @@ internal fun supportsPageSelection(rule: String?): PageSelectionSupport {
 /**
  * 「同站」判定用的注册域（eTLD+1）折取。
  *
- * 与 `io.legado.source.WebViewProxy.registrableDomain` 同口径，但**不能直接调它**：
- * `ArchitectureBoundaryTest` 规定 `rules/` 不得 import `source/` 的具体实现类（基线相等）。
- * 多段 TLD 表因此在这里保留一份，改表时两处一起改（上游同表见
- * `up:app/src/main/java/io/legado/app/constant/AppPattern.kt` 的 `IPV4_PATTERN` 邻域）。
+ * 实现只在根包 `io.legado.registrableDomain`（`RegistrableDomain.kt`）一处。这里曾按
+ * `WebViewProxy.registrableDomain` 逐字复制过一份（因为 `ArchitectureBoundaryTest` 不许
+ * `rules/` import `source/` 的具体实现），两份各自演化过一次，导致同一主机名在
+ * 「Cookie 归哪个桶」与「登录头该不该带」上被判成不同站点，故收口到共享实现。
  */
-private val MULTI_PART_TLDS = setOf(
-    "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
-    "com.tw", "org.tw", "com.hk", "co.jp", "ne.jp", "co.uk", "com.au", "com.sg", "com.my", "com.br",
-)
-
-private val IPV4_OR_IPV6 = Regex("""^\d{1,3}(\.\d{1,3}){3}$|:""")
-
-/** 纯函数：域名 → 注册域。IP、localhost、单段都原样返回。 */
-internal fun registrableDomainOf(host: String?): String {
-    var normalized = host?.lowercase()?.trim()?.trim('.') ?: return ""
-    if (normalized.isEmpty()) return ""
-    // 去掉非 IPv6 的端口后缀（`host:port`）；IPv6 有多个冒号，原样交给下面的判断。
-    if (normalized.count { it == ':' } == 1) normalized = normalized.substringBefore(':')
-    if (IPV4_OR_IPV6.containsMatchIn(normalized)) return normalized
-    val parts = normalized.split('.').filter { it.isNotEmpty() }
-    if (parts.size <= 2) return normalized
-    val lastTwo = parts.takeLast(2).joinToString(".")
-    if (lastTwo in MULTI_PART_TLDS && parts.size >= 3) return parts.takeLast(3).joinToString(".")
-    return lastTwo
-}
+internal fun registrableDomainOf(host: String?): String = io.legado.registrableDomain(host)
 
 /**
  * 登录头是否发往「同站」——对应上游 `AnalyzeUrl.isLoginHeaderSite`（`:154-170`）的粒度：

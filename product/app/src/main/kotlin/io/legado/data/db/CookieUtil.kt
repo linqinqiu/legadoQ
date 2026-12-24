@@ -1,38 +1,34 @@
 package io.legado.data.db
 
+import io.legado.HOST_IN_URL
 import io.legado.data.parseCookiePairs
-import io.legado.source.WebViewProxy
+import io.legado.registrableDomain
 import java.net.URI
-import java.util.regex.Pattern
 
 /**
  * Cookie 桶与解析工具：从 `Database.kt` / `Cookies.kt` 拆出的纯函数，
  * 不依赖 `Database` 实例，可被 `Migration.kt` 直接调用。
  */
 
-/** URL 中的主机名正则。 */
-private val HOST_IN_URL = Pattern.compile("https?://([^/\\s\"'<>\\\\:?#]+)", Pattern.CASE_INSENSITIVE)
-
 /**
- * 从 URL 或裸域名推断注册域桶名。
+ * 从 URL 或裸域名推断注册域桶名 —— 这条规则的唯一实现，`Database.cookieBucket`
+ * 反过来委托到这里（此前两份逐字重复，会对同一个 URL 判出不同桶）。
  *
- * 与 `Database.cookieBucket(urlOrHost)` 逐字一致，但不依赖 `Database` 扩展函数：
- * 只依赖 `WebViewProxy.registrableDomain`。
+ * 主机名提取用根包共享的 [HOST_IN_URL]，注册域折取用根包 [registrableDomain]：
+ * 于是 `data → source.WebViewProxy` 这条反向依赖也少一处。
  */
 fun cookieBucket(urlOrHost: String): String {
     val host = runCatching { URI(urlOrHost).host }.getOrNull()?.takeIf { it.isNotBlank() }
-        ?: HOST_IN_URL.matcher(urlOrHost).run {
-            if (find()) group(1).lowercase().trim('.', ' ') else null
-        }
+        ?: HOST_IN_URL.find(urlOrHost)?.groupValues?.get(1)?.lowercase()?.trim('.', ' ')
         ?: urlOrHost.trim().lowercase().trim('/').substringBefore('/').substringBefore(':')
-    return WebViewProxy.registrableDomain(host)
+    return registrableDomain(host)
 }
 
 /**
  * 解析 Cookie 字符串为键值映射。
  *
- * 与 `Database.parseCookieString(cookieStr)` 逐字一致，但不依赖 `Database`：
- * 直接复用 `parseCookiePairs`。
+ * 解析实现只在 `data/Cookies.kt` 的 [parseCookiePairs] 一处 —— 两套解析器迟早对同一个
+ * 串判出不同键值（本仓库在 Cookie 上栽过一次：登录弹层与落库用的解析不同）。
  */
 fun parseCookieString(cookieStr: String): Map<String, String> =
     parseCookiePairs(cookieStr)

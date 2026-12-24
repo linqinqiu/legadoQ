@@ -2,7 +2,7 @@ package io.legado.data
 
 import io.legado.model.CookieBucket
 import io.legado.model.CookieBucketState
-import io.legado.source.WebViewProxy
+import io.legado.registrableDomain
 import java.nio.file.Path
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -409,7 +409,7 @@ internal fun sourceBucketsIn(bytes: ByteArray, bucketOf: MutableMap<String, Stri
         }
         if (end > start) {
             val host = String(bytes, start, end - start, Charsets.UTF_8).lowercase()
-            buckets.add(bucketOf.getOrPut(host) { WebViewProxy.registrableDomain(host) })
+            buckets.add(bucketOf.getOrPut(host) { registrableDomain(host) })
         }
         index = end
     }
@@ -593,7 +593,7 @@ fun Database.removeCookieKey(url: String, key: String): Boolean {
 
 /**
  * 某些地址里已经存了凭据 —— 用来回答「这本书源带得出凭据吗」。传入的是该书源
- * 实际会访问的主机（`WebViewProxy.credentialDomains`），逐域去全局表里查桶。
+ * 实际会访问的主机（`source/WebViewProxy.kt` 的 `credentialDomains`），逐域去全局表里查桶。
  * 注意语义：**有凭据 ≠ 已登录**，上游也没有"判定登录态"这回事，所以调用方只能说"有/无凭据"。
  */
 fun Database.cookieBucketsForHosts(hosts: List<String>): List<CookieBucket> {
