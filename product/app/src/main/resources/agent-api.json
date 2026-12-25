@@ -914,13 +914,13 @@
       "path": "/api/books/chapters",
       "write": true,
       "group": "阅读",
-      "purpose": "取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：重取详情拿最新目录地址，成功后清旧缓存、保存新地址并回传结果，失败不回落旧缓存",
+      "purpose": "取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：重取详情拿最新目录地址，成功后清旧缓存、保存新地址并回传结果，失败不回落旧缓存；force=true 若刷新期间书架 tocUrl 的有无发生变化，或加锁时读到的目录缓存版本在落库前被并发改写，回 409 toc_refresh_conflict（本次不写、不回落旧缓存，请重新刷新）",
       "body": {
         "sourceId": "书源地址",
         "bookUrl": "书页地址",
         "force": "可选，默认 false；true=强制回源重取目录并覆盖缓存（用户点「刷新目录」时用）"
       },
-      "response": "普通请求 [{index,title,url,isVolume}]；force=true 返回 {chapters,tocUrl}；本地书没有目录 404，强制刷新空目录或失败 502"
+      "response": "普通请求 [{index,title,url,isVolume}]；force=true 返回 {chapters,tocUrl}；本地书没有目录 404，强制刷新空目录或失败 502；force=true 的 409 toc_refresh_conflict 体为 {code,message}，不写、不回落旧缓存"
     },
     {
       "method": "POST",
@@ -1535,15 +1535,15 @@
       "path": "/api/reading-progress",
       "write": true,
       "group": "进度与笔记",
-      "purpose": "存阅读进度（scrollPosition 是章内 0–1 的比例）",
+      "purpose": "存阅读进度（scrollPosition 是章内 0–1 的比例）。可选请求头 If-Match=上次成功写入的 positionEpoch（整数，引号可有可无）；不带=无条件写，非整数 400 invalid_epoch；LEGADO_PROGRESS_EPOCH=on 且不符回 409 progress_conflict，默认 dry-run 只记日志仍写、off 忽略。存在当前目录缓存时 chapterIndex 按 chapterUrl 唯一匹配由服务端归一；缺失/重复回 409 progress_chapter_missing / progress_chapter_ambiguous，不写",
       "body": {
         "sourceId": "哪本书",
         "bookUrl": "哪本书",
         "chapterUrl": "哪一章",
-        "chapterIndex": "第几章，不能为负",
+        "chapterIndex": "第几章，不能为负；存在目录缓存时服务端按 chapterUrl 唯一匹配归一，不看客户端序号",
         "scrollPosition": "0.0–1.0，必须是有限数"
       },
-      "response": "存下来的那一条（带新的 updatedAt）；越界 400 invalid_progress"
+      "response": "成功返回落库后的 ReadingProgress（含新的 updatedAt 与 positionEpoch，每次成功写入 +1）；越界 400 invalid_progress；If-Match 非整数 400 invalid_epoch；LEGADO_PROGRESS_EPOCH=on 且 If-Match 不符 409 progress_conflict；目录缓存非空时 chapterUrl 缺失/重复 409 progress_chapter_missing/progress_chapter_ambiguous；409 体 {code,current,message?}，均不写"
     },
     {
       "method": "GET",

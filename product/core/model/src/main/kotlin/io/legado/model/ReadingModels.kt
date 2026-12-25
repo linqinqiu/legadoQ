@@ -134,6 +134,13 @@ import kotlinx.serialization.Serializable
     val bookName: String = "",
     val chapterIndex: Int = 0,
     val seconds: Int,
+    /**
+     * 上报时刻的当前章节地址。非空时服务端按目录缓存唯一匹配归一章序
+     * （与 `saveProgressChecked` 同款语义），避免换章后旧闭包/节流段把旧章序拉回 `max`；
+     * 缺省空串走旧路径，老客户端零影响。目录缺失或重复匹配时不猜测，保留提交的章序。
+     * 放在 `seconds` 之后：JSON 按字段名反序列化，追加在尾不破坏既有位置传参的构造点。
+     */
+    val chapterUrl: String = "",
 )
 /**
  * 笔记 / 划线（PROPOSAL-019 E）。偏移是**章节内字符偏移**，不是像素 / 列号 ——

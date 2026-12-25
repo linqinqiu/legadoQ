@@ -26,9 +26,14 @@ sealed interface ProgressSaveResult {
     ) : ProgressSaveResult
 }
 
-/** 兼容旧调用点（无条件写）。新调用点用 [saveProgressChecked]。 */
-fun Database.saveProgress(progress: ReadingProgress): ReadingProgress =
-    (saveProgressChecked(progress, null, "off") as ProgressSaveResult.Saved).progress
+/**
+ * 兼容旧调用点：不做 epoch 并发校验（`expectedEpoch == null`、`mode == "off"`）。
+ * 目录已缓存且非空时仍受当前目录的章引用守卫约束，可能返回
+ * [ProgressSaveResult.ChapterReferenceRejected] 且不写库；调用方应按返回值判断是否写入成功。
+ * 新调用点用 [saveProgressChecked]。
+ */
+fun Database.saveProgress(progress: ReadingProgress): ProgressSaveResult =
+    saveProgressChecked(progress, null, "off")
 
 /**
  * 写入阅读进度并推进 `position_epoch`（G1-03）。
@@ -149,17 +154,37 @@ fun Database.addReadingLog(request: ReadingLogRequest): ReadingLogEntry = write 
     val day = java.time.LocalDate.now().toString()
     val now = System.currentTimeMillis()
     val seconds = request.seconds.coerceAtLeast(0)
+    // 客户端可能带着旧章序提交（换章后 cleanup 先于新 effect 执行、节流段跨章）。
+    // 提交了 chapterUrl 时按当前目录缓存唯一匹配归一章序（与 `saveProgressChecked` 同款语义）；
+    // 缺失 / 重复匹配不猜测，保留提交的章序。chapterUrl 为空（老客户端）走原路径。
+    var logRequest = request
+    if (request.chapterUrl.isNotBlank()) {
+        val toc = readTocChapters(db, request.sourceId, request.bookUrl)
+        if (!toc.isNullOrEmpty()) {
+            val matches = toc.withIndex().filter { it.value.url == request.chapterUrl }
+            if (matches.size == 1) {
+                val canonicalIndex = matches.single().index
+                if (canonicalIndex != request.chapterIndex) {
+                    System.err.println(
+                        "reading-log-chapter normalized source=${request.sourceId} book=${request.bookUrl} " +
+                            "url=${request.chapterUrl} incoming=${request.chapterIndex} current=$canonicalIndex",
+                    )
+                    logRequest = request.copy(chapterIndex = canonicalIndex)
+                }
+            }
+        }
+    }
     db.prepareStatement("""insert into reading_log(day,source_id,book_url,book_name,chapter_index,seconds,updated_at) values(?,?,?,?,?,?,?)
         on conflict(day,source_id,book_url) do update set
           seconds = reading_log.seconds + excluded.seconds,
           chapter_index = max(reading_log.chapter_index, excluded.chapter_index),
           book_name = case when excluded.book_name <> '' then excluded.book_name else reading_log.book_name end,
           updated_at = excluded.updated_at""").use {
-        it.setString(1, day); it.setString(2, request.sourceId); it.setString(3, request.bookUrl)
-        it.setString(4, request.bookName); it.setInt(5, request.chapterIndex); it.setInt(6, seconds); it.setLong(7, now)
+        it.setString(1, day); it.setString(2, logRequest.sourceId); it.setString(3, logRequest.bookUrl)
+        it.setString(4, logRequest.bookName); it.setInt(5, logRequest.chapterIndex); it.setInt(6, seconds); it.setLong(7, now)
         it.executeUpdate()
     }
-    ReadingLogEntry(day, request.sourceId, request.bookUrl, request.bookName, request.chapterIndex, seconds.toLong(), now)
+    ReadingLogEntry(day, logRequest.sourceId, logRequest.bookUrl, logRequest.bookName, logRequest.chapterIndex, seconds.toLong(), now)
 }
 
 /** 清空阅读记录（设置 › 其它 › 阅读统计里的「清除统计」）；返回删掉的行数。只删统计，不碰进度与书架。 */

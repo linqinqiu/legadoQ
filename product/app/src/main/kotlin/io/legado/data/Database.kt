@@ -79,7 +79,7 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
     @Volatile internal var sourceSummariesCache: List<SourceSummary>? = null
     @Volatile internal var exploreSourcesCache: List<SourceSummary>? = null
 
-    /** 凭据桶「被多少书源提到」的统计缓存，定义与说明见 `Cookies.kt`。 */
+    /** 凭据桶「被多少书源提到」的统计缓存，定义与说明见 `CookieDao.kt`。 */
     internal val cookieMentions = CookieMentions()
 
     /** 读连接：先从池里复用，池空则新建；失效连接直接丢弃并重建。 */

@@ -16,7 +16,7 @@ import { HEALTH_TAGS } from '../src/lib/sourceGrouping.ts'
  */
 const here = import.meta.dirname
 const kotlin = fs.readFileSync(
-  path.resolve(here, '../../app/src/main/kotlin/io/legado/data/BookSources.kt'),
+  path.resolve(here, '../../app/src/main/kotlin/io/legado/data/BookSourceDao.kt'),
   'utf8',
 )
 

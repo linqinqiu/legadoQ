@@ -67,6 +67,19 @@ test('接线：阅读页真的按停留上报（readingLog.add + 30 秒一段）
   assert.match(reader, /visibilitychange/, '切走标签页 / 锁屏不算在读')
 })
 
+test('接线：换章后旧闭包段也要带 chapterUrl 上报（服务端据此归一章序）', () => {
+  // 6.5：换章后 cleanup 先于新 effect 执行，旧段还带着旧 chapterIndex；服务端 `addReadingLog`
+  // 按 chapterUrl 唯一命中目录现查值归一，旧章序不会把当天最远章拉回。前端只需把章址传上去。
+  const hook = fs.readFileSync(path.resolve(import.meta.dirname, '../src/features/reader/useReadingLog.ts'), 'utf8')
+  const api = fs.readFileSync(path.resolve(import.meta.dirname, '../src/lib/api/domains/reader.ts'), 'utf8')
+  const screen = fs.readFileSync(path.resolve(import.meta.dirname, '../src/features/reader/ReaderScreen.tsx'), 'utf8')
+  assert.match(hook, /chapterUrl\?: string/, 'ReadingLogOptions 要能接章址（可选，缺省走旧路径）')
+  assert.match(hook, /readingLog\.add\(\s*\{[^}]*chapterUrl/m, '上报 payload 必须带上 chapterUrl')
+  assert.match(api, /chapterUrl\?: string/, 'readingLog.add 的请求体类型要能带章址')
+  assert.match(api, /body: JSON\.stringify\(entry\)/, '整段 entry 序列化，chapterUrl 随请求体发出')
+  assert.match(screen, /chapterUrl:\s*chapter\?\.url/, '阅读页把当前章址交给 hook')
+})
+
 test('接线：「我的」菜单有「阅读记录」入口，且开的是同一个悬浮层', () => {
   const header = fs.readFileSync(path.resolve(import.meta.dirname, '../src/app/AppHeader.tsx'), 'utf8')
   assert.match(header, /onOpenReadingLog/, '菜单要能触发')

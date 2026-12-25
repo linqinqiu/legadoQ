@@ -38,7 +38,7 @@ test('顺序只有一个来源：筛选后拖动只移动被拖项，不重排�
     '不能把筛选后的可见区当成完整清单重新编号')
   assert.match(main, /items: visibleSources,\s*\n\s*onReorder: applySourceOrder/, '拖的是屏幕上这一列')
   // 0.8.2 数据面拆组：这条 SQL 住在 BookSources.kt（Database.kt 只剩连接/建表/迁移）
-  const server = read('../../app/src/main/kotlin/io/legado/data/BookSources.kt')
+  const server = read('../../app/src/main/kotlin/io/legado/data/BookSourceDao.kt')
   assert.match(server, /order by sort_order is null, sort_order, name collate nocase/,
     '排过序的在前、没排过的按名称跟在后面（全 NULL 时等价于原来的按名称排）')
 })

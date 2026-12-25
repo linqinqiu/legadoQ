@@ -113,7 +113,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -140,7 +140,7 @@ class CrossFeatureBackendTest {
             assertNull("Old content cache must be cleared", database.cachedContent("source-old", "https://old/book/1", "https://old/c2"))
 
             // Reader continues on new source and persists progress
-            val newProgress = database.saveProgress(ReadingProgress("source-new", "https://new/book/1", "https://new/c5", chapterIndex = 4, scrollPosition = 0.42))
+            database.saveProgress(ReadingProgress("source-new", "https://new/book/1", "https://new/c5", chapterIndex = 4, scrollPosition = 0.42))
             val loadedProgress = database.getProgress("source-new", "https://new/book/1")
             assertNotNull(loadedProgress)
             assertEquals(4, loadedProgress!!.chapterIndex)
@@ -157,7 +157,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -204,7 +204,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -274,7 +274,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -330,7 +330,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -363,7 +363,10 @@ class CrossFeatureBackendTest {
             coroutineScope {
                 val reader = async {
                     repeat(10) { idx ->
-                        database.saveProgress(ReadingProgress("https://src.com", "https://src.com/book/1", "https://src.com/c$idx", chapterIndex = idx, scrollPosition = 0.2))
+                        val chapter = idx + 1
+                        // 目录只含 c1..c30；并发落目录后进度必须仍引用目录里存在的章，
+                        // 否则会被章引用守卫拒绝，测不到原本要测的“并发读写不损坏库”。
+                        database.saveProgress(ReadingProgress("https://src.com", "https://src.com/book/1", "https://src.com/c$chapter", chapterIndex = chapter, scrollPosition = 0.2))
                         val progress = database.getProgress("https://src.com", "https://src.com/book/1")
                         assertNotNull(progress)
                     }
@@ -384,7 +387,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -430,7 +433,7 @@ class CrossFeatureBackendTest {
         runCatching { database.close() }
         Unit
         } finally {
-            Files.deleteIfExists(java.nio.file.Path.of(path))
+            cleanup(path)
         }
     }
 
@@ -444,4 +447,17 @@ class CrossFeatureBackendTest {
     }
 
     private fun temporaryDatabase(): String = Files.createTempFile("legado-cross-test", ".sqlite").toString()
+
+    /**
+     * 关掉库之后立刻删文件，在 Windows 上偶尔会被后台统计线程（MentionsWarmer）或杀软/索引器占着。
+     * 判据是功能断言，不是临时文件删没删掉，所以重试几次、删不掉就算了（系统临时目录自己会清）。
+     */
+    private fun cleanup(path: String) {
+        repeat(3) {
+            if (runCatching { Files.deleteIfExists(java.nio.file.Path.of(path)) }.getOrNull() == true) return
+            Thread.sleep(150)
+        }
+        runCatching { Files.deleteIfExists(java.nio.file.Path.of("$path-wal")) }
+        runCatching { Files.deleteIfExists(java.nio.file.Path.of("$path-shm")) }
+    }
 }

@@ -224,7 +224,12 @@ try {
     secondKeeps.filter(name => firstHistoryKeeps.includes(name)), [])
   check('普通六域恢复除本次订阅文件外不留其它条目',
     secondKeeps.filter(name => name !== 'sourceSub.json'), [])
-  if (secondKeeps.includes('sourceSub.json')) {
+  // 订阅留档必须贴合本次包：有订阅条目才留，且与本次原生域逐字节一致；空/缺文件则不留。
+  // 不能只写「如果有就校验哈希」——那样本次非空订阅漏留档时会被静默放过。
+  const exportedSubscriptions = entryJson(exported, 'sourceSub.json')
+  check('普通恢复只按本次订阅条目留档',
+    secondKeeps.includes('sourceSub.json'), exportedSubscriptions.length > 0)
+  if (exportedSubscriptions.length > 0) {
     check('普通恢复的订阅留档来自本次原生域',
       hash(Buffer.from(await (await request(second, '/api/backup/kept/sourceSub.json')).arrayBuffer())),
       hash(archiveEntry(exported, 'sourceSub.json')))

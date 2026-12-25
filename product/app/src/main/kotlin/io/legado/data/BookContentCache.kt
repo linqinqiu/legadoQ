@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * `Database` 的本地书入库与正文缓存、缓存任务状态面。
- * 从原 `data/CacheDao.kt` 按职责拆出（目录缓存与章引用重映射见 BookTocCache.kt）。
+ * 承接原 `data/CacheDao.kt` 正文缓存职责（目录缓存与章引用重映射在 `BookChapterDao.kt`）。
  * 同包扩展函数，调用点 database.foo() 不变。
  */
 fun Database.importLocalBook(

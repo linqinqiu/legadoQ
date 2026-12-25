@@ -307,6 +307,7 @@ export const readingLog = {
     bookUrl: string
     bookName?: string
     chapterIndex?: number
+      chapterUrl?: string
     seconds: number
   }) =>
     request<ReadingLogEntry>('/api/reading-log', {

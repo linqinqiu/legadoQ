@@ -151,7 +151,7 @@ class TocCacheTest {
                 Chapter(3, "第三章", "https://src.com/c/2"),
             )
             database.saveTocCache(sourceId, bookUrl, oldChapters)
-            val before = database.saveProgress(
+            val before = (database.saveProgress(
                 ReadingProgress(
                     sourceId = sourceId,
                     bookUrl = bookUrl,
@@ -161,7 +161,7 @@ class TocCacheTest {
                     charOffset = 42,
                     positionChecksum = "checksum",
                 ),
-            )
+            ) as ProgressSaveResult.Saved).progress
             oldChapters.forEach { chapter ->
                 database.cacheBookContent(
                     sourceId,
@@ -209,12 +209,12 @@ class TocCacheTest {
             )
             database.saveTocCache(sourceId, movedBook, oldChapters)
             database.saveTocCache(sourceId, removedBook, oldChapters)
-            val movedBefore = database.saveProgress(
+            val movedBefore = (database.saveProgress(
                 ReadingProgress(sourceId, movedBook, oldChapters[1].url, 1, charOffset = 12),
-            )
-            val removedBefore = database.saveProgress(
+            ) as ProgressSaveResult.Saved).progress
+            val removedBefore = (database.saveProgress(
                 ReadingProgress(sourceId, removedBook, oldChapters[1].url, 1, charOffset = 12),
-            )
+            ) as ProgressSaveResult.Saved).progress
             database.cacheBookContent(
                 sourceId,
                 movedBook,

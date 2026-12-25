@@ -12,6 +12,8 @@ export interface ReadingLogOptions {
   bookUrl: string
   bookName: string
   chapterIndex: number
+  /** 当前章节地址：服务端据此把章序归一到目录现查值（旧客户端/缺省时走原路径）。 */
+  chapterUrl?: string
 }
 
 /**
@@ -23,13 +25,20 @@ export interface ReadingLogOptions {
  *
  * 从 `ReaderScreen.tsx` 搬出来，行为与依赖未改。
  */
-export function useReadingLog({ sourceId, bookUrl, bookName, chapterIndex }: ReadingLogOptions) {
+export function useReadingLog({ sourceId, bookUrl, bookName, chapterIndex, chapterUrl }: ReadingLogOptions) {
   useEffect(() => {
     const index = chapterIndex
     let clock = createReadingLogClock(Date.now(), document.visibilityState !== 'hidden')
     const report = (seconds: number) => {
       if (seconds <= 0) return
-      void readingLog.add({ sourceId, bookUrl, bookName, chapterIndex: index, seconds }).catch(() => undefined)
+      void readingLog.add({
+        sourceId,
+        bookUrl,
+        bookName,
+        chapterIndex: index,
+        chapterUrl,
+        seconds,
+      }).catch(() => undefined)
     }
     const advance = (visible = clock.visible) => {
       const next = tickReadingLogClock(clock, Date.now(), visible)

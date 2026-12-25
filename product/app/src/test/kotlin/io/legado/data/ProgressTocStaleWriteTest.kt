@@ -168,4 +168,26 @@ class ProgressTocStaleWriteTest {
             assertEquals(1, row.positionEpoch)
         }
     }
+
+    @Test
+    fun `legacy saveProgress wrapper never hides a chapter reference rejection behind a cast`() {
+        withDatabase { database ->
+            database.saveTocCache(sourceId, bookUrl, chapters("a", "b"))
+            val first = runCatching {
+                database.saveProgress(ReadingProgress(sourceId, bookUrl, "b", 0, 0.2))
+            }
+            // 旧包装不做 epoch 校验，但目录章引用守卫仍在；被拒绝时不能伪装成写入成功。
+            assertTrue("合法章地址应写入成功，实际=${first.exceptionOrNull()}", first.exceptionOrNull() == null)
+            val before = database.getProgress(sourceId, bookUrl)!!
+
+            val outcome = runCatching {
+                database.saveProgress(before.at("gone", 0, 0.9, charOffset = 5))
+            }
+            val rejected = outcome.getOrNull()
+            assertTrue("旧包装应返回拒绝结果而不是抛异常（实际=${outcome.exceptionOrNull()}）", rejected is ProgressSaveResult.ChapterReferenceRejected)
+            assertEquals("progress_chapter_missing", (rejected as ProgressSaveResult.ChapterReferenceRejected).code)
+            assertEquals(before, rejected.current)
+            assertEquals(before, database.getProgress(sourceId, bookUrl))
+        }
+    }
 }

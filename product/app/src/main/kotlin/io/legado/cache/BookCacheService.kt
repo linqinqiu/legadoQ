@@ -33,6 +33,7 @@ import io.legado.data.getProgress
 import io.legado.data.getSource
 import io.legado.data.listBookshelf
 import io.legado.data.saveTocCacheIfUnchanged
+import io.legado.data.tocChapters
 import io.legado.data.tocCacheVersion
 import io.legado.data.TocRefreshLocks
 import io.legado.data.updateBookCacheProgress
@@ -183,6 +184,14 @@ class BookCacheService internal constructor(
             // 总章数按"可缓存章"算：共用地址的章没有独立缓存位，算进去只会让进度永远差几章。
             database.beginBookCache(book.sourceId, book.bookUrl, cacheableChapters.size)
 
+            // 正文批写前重读当前目录：锁只在目录阶段持有，批写期间并发刷新可能已重排目录。
+            // 用"写时当前目录"的下标给每章定位，避免把锁内目录快照里的旧 index 写进正文缓存
+            // （旧 index 要等下一次目录刷新 remap 才被校正，期间离线读会落到旧章位）。
+            val currentIndexByUrl = database.tocChapters(book.sourceId, book.bookUrl)
+                ?.distinctBy { it.url }
+                ?.associateBy({ it.url }, { it.index })
+                .orEmpty()
+
             val failures = AtomicInteger(0)
             val cachedCount = AtomicInteger(alreadyCached.size)
             val lastProgressUpdate = AtomicLong(0L)
@@ -211,7 +220,7 @@ class BookCacheService internal constructor(
                                         database.cacheBookContent(
                                             book.sourceId, book.bookUrl, chapter.url,
                                             fetched.content.copy(title = fetched.content.title ?: chapter.title),
-                                            chapter.index,
+                                            currentIndexByUrl[chapter.url],
                                             raw = fetched.raw,
                                             version = fetched.version,
                                         )

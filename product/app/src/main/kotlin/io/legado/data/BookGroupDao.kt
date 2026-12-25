@@ -5,10 +5,10 @@ import java.sql.Connection
 
 /**
  * `Database` 的书架分组面 —— 对应上游 `data/entities/BookGroup.kt` + `data/dao/BookGroupDao.kt`
- * 那一个实体。原先这几个函数混在 `Bookshelf.kt` 里，按上游实体边界拆出来。
+ * 那一个实体。原先这几个函数混在 `BookDao.kt`（原 `Bookshelf.kt`）里，按上游实体边界拆出来。
  *
  * 分工判据：**只碰 `book_group` 表的**（建组、删组、列组）在这里；**改 `book_shelf.group_id` 的**
- * （`assignBookGroup` / `batchUpdateBookshelfGroup` / 墓碑与换源时的分组保全）仍留在 `Bookshelf.kt`，
+ * （`assignBookGroup` / `batchUpdateBookshelfGroup` / 墓碑与换源时的分组保全）仍留在 `BookDao.kt`，
  * 因为它们的主语是书架行而不是组。
  * 写成同包扩展函数：调用点 `database.foo()` 与成员写法逐字一致。
  */

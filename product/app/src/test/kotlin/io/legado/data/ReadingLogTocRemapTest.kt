@@ -1,6 +1,7 @@
 package io.legado.data
 
 import io.legado.model.Chapter
+import io.legado.model.ReadingLogRequest
 import java.nio.file.Files
 import java.sql.DriverManager
 import java.time.LocalDate
@@ -173,6 +174,102 @@ class ReadingLogTocRemapTest {
             assertTrue(database.replaceTocCacheAndBookshelfUrl(sourceId, bookUrl, "https://src.com/toc/log-no-old-toc-new", fresh))
 
             assertEquals("没有旧目录可依据时不猜", 1, indexByDay(database, bookUrl).getValue(dayOne))
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `add reading log normalizes stale chapter index via chapter url`() {
+        val path = temporaryDatabase()
+        val database = Database(path).also { it.initialize() }
+        try {
+            val sourceId = "src"
+            val bookUrl = "https://src.com/book/log-normalize"
+            val toc = listOf(
+                Chapter(0, "楔子", "https://src.com/nm/extra"),
+                Chapter(1, "第一章", "https://src.com/nm/0"),
+                Chapter(2, "第二章", "https://src.com/nm/1"),
+            )
+            database.saveTocCache(sourceId, bookUrl, toc)
+
+            // 旧闭包的节流段：章序还停在 0，但当前章地址已是第二章（目录重排后下标 2）。
+            val entry = database.addReadingLog(
+                ReadingLogRequest(
+                    sourceId = sourceId,
+                    bookUrl = bookUrl,
+                    bookName = "书",
+                    chapterIndex = 0,
+                    chapterUrl = "https://src.com/nm/1",
+                    seconds = 30,
+                ),
+            )
+
+            assertEquals("章序归一到当前目录现查值", 2, entry.chapterIndex)
+            assertEquals("统计行按归一后的章序落库", 2, indexByDay(database, bookUrl).getValue(LocalDate.now().toString()))
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `add reading log keeps submitted index when chapter url is missing from toc`() {
+        val path = temporaryDatabase()
+        val database = Database(path).also { it.initialize() }
+        try {
+            val sourceId = "src"
+            val bookUrl = "https://src.com/book/log-url-missing"
+            database.saveTocCache(
+                sourceId,
+                bookUrl,
+                listOf(
+                    Chapter(0, "第一章", "https://src.com/mi/0"),
+                    Chapter(1, "第二章", "https://src.com/mi/1"),
+                ),
+            )
+
+            val entry = database.addReadingLog(
+                ReadingLogRequest(
+                    sourceId = sourceId,
+                    bookUrl = bookUrl,
+                    bookName = "书",
+                    chapterIndex = 1,
+                    chapterUrl = "https://src.com/mi/gone",
+                    seconds = 15,
+                ),
+            )
+
+            assertEquals("目录里查不到的地址不猜章序", 1, entry.chapterIndex)
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `add reading log without chapter url stays on legacy path`() {
+        val path = temporaryDatabase()
+        val database = Database(path).also { it.initialize() }
+        try {
+            val sourceId = "src"
+            val bookUrl = "https://src.com/book/log-legacy"
+            database.saveTocCache(
+                sourceId,
+                bookUrl,
+                listOf(
+                    Chapter(0, "楔子", "https://src.com/lg/extra"),
+                    Chapter(1, "第一章", "https://src.com/lg/0"),
+                ),
+            )
+
+            // 老客户端不传章址：目录缓存再新也不碰章序（零影响路径）。
+            val entry = database.addReadingLog(
+                ReadingLogRequest(sourceId = sourceId, bookUrl = bookUrl, bookName = "书", chapterIndex = 0, seconds = 20),
+            )
+
+            assertEquals("缺省空章址走原路径", 0, entry.chapterIndex)
         } finally {
             database.close()
             Files.deleteIfExists(java.nio.file.Path.of(path))

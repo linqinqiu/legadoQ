@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
  * 一个凭据桶的完整状态，给「凭据管理」界面如实交代：哪些来自库里、哪些只是本次会话、
  * 实际会发出哪几条、哪几条因为超过 4096 被丢下。
  *
- * 阶段 3.2 从 `data/Cookies.kt` 归位：它是 `GET /api/cookies/buckets` 的响应体，
+ * 阶段 3.2 从 `data/CookieDao.kt` 归位：它是 `GET /api/cookies/buckets` 的响应体，
  * 不是数据面的内部结构。
  */
 @Serializable

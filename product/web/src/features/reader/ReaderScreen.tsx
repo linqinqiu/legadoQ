@@ -558,6 +558,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     bookUrl: currentBook.bookUrl,
     bookName: currentBook.details.name,
     chapterIndex,
+    chapterUrl: chapter?.url,
   })
 
   /** 读本地书时才去取规则清单；取不到就整档不出现，不摆一个点了没反应的控件。 */

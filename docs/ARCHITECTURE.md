@@ -254,7 +254,9 @@ flowchart TB
 
 ## 7.6 数据面与路由改名对照（2026-12-24）
 
-owner 口径：持久层不用 `Dao` 这个词，文件按**领域/上游实体**平实名；一个文件一个领域。
+**命名归因更正（2026-12-25 owner 澄清）**：`*Dao` 是 LegadoQ owner 自己的命名，不是官方 Legado 的命名；LegadoQ
+不是官方、也不是参考实现。2026-12-24 的 `6f620482` 曾以“owner 否决 Dao 后缀”为由把 17 个 `*Dao.kt` 改为平实名，
+该 owner 归因没有一手记录且已被 owner 否认。下表只记录当时的改名事实，不作为命名获认可的依据；是否恢复 `*Dao` 命名待 owner 决定。
 历史文档（`docs/research/`、`docs/archive/`、`docs/engineering/audit/`、`docs/design/`、
 `product/docs/restructure/`）保留改名当时的旧文件名，不作现状引用；按此表换算：
 
@@ -440,7 +442,7 @@ Ktor Call
 | 400 | 客户端可修：字段缺失、地址非法、被出站闸门拒绝 | `invalid_request`、`invalid_process` |
 | 403 | 跨站写被拒 | `cross_origin` |
 | 404 | 资源不存在 | `not_found` |
-| 409 | 前置条件不满足（书源版本冲突、反馈未配置） | `version_conflict`、`feedback_not_configured` |
+| 409 | 前置条件不满足（书源版本冲突、反馈未配置、进度乐观锁/章引用冲突、目录刷新竞争） | `version_conflict`、`feedback_not_configured`、`progress_conflict`、`progress_chapter_missing`/`progress_chapter_ambiguous`、`toc_refresh_conflict` |
 | 502 | 上游到不了 / 规则执行失败 | `upstream_unreachable`、`source_execution_failed` |
 
 `respondCatching` 专门把 `RuleExecutionException` 映射成 502，避免书源规则异常被当成服务端 bug。
@@ -569,7 +571,7 @@ pageSpans（章节 → 页区间） + pageFillers（双栏奇偶垫白）→ pag
                                             否则走书源规则抓取并顺手写缓存）
   → 前端挂 CSS 分栏 + DOM 量栏（`usePaginationMeasurement`）
   → 渲染当前章 + 前后各一章窗口
-  → 阅读中滚动/翻页 → 更新 pageIndex → 节流上报 PUT /api/reading-progress（逻辑位置）
+  → 阅读中滚动/翻页 → 更新 pageIndex → 节流上报 PUT /api/reading-progress（逻辑位置；If-Match=上次返回的 positionEpoch 做乐观锁）
 ```
 
 ### 6.5 本书检索
@@ -822,3 +824,19 @@ CONNECT 从读请求头到隧道转发持续使用同一缓冲输入流，保留
 - 内置 Web UI：`product/web/`
 - 文档：`docs/`（总览/研究/日志）与 `product/docs/`（产品手册）
 - 版本号唯一来源：`product/app/build.gradle`
+
+**2026-12-25 官方命名恢复（owner 决定：有官方对照的数据面文件跟官方 `data/dao` 命名走）**：上表「现文件」列中以下 8 处已改回官方名（纯 `git mv`，函数、SQL、行为未动；官方 `CacheDao` 是 `caches` 键值运行缓存，非正文缓存，故正文缓存文件**不**叫 `CacheDao`，保留 `BookContentCache.kt`）：
+
+| 上表「现文件」旧写法 | 2026-12-25 起实际文件（对齐官方 `330e606` `data/dao/`） |
+|---|---|
+| `data/Bookshelf.kt` | `data/BookDao.kt` |
+| `data/BookGroups.kt` | `data/BookGroupDao.kt` |
+| `data/BookSources.kt` | `data/BookSourceDao.kt` |
+| `data/RssSources.kt` | `data/RssSourceDao.kt` |
+| `data/ReplaceRules.kt` | `data/ReplaceRuleDao.kt` |
+| `data/Cookies.kt` | `data/CookieDao.kt` |
+| `data/BookTocCache.kt`（目录缓存/章引用重映射） | `data/BookChapterDao.kt` |
+| `data/BookContentCache.kt`（正文/本地书缓存） | 不变（无官方对等） |
+
+无官方对等的文件保持原名：`Reading.kt`、`ScriptCache.kt`、`SourceHealthResults.kt`、`SourceVersions.kt`、`Subscriptions.kt`、`BackupImport.kt`、`BookUrlImport.kt`、`LibraryRestore.kt`、`Logs.kt`、`SourceLoginState.kt`。
+验证（2026-12-25 实跑）：`:app:compileKotlin/:app:compileTestKotlin` exit 0；web `HealthTagVocabulary`/`SourceOrder`/`SearchJump` 14/14；`:app:test TocCacheTest+ArchitectureBoundaryTest+ContentCacheEvictionTest+ChapterIndexPolicyTest` BUILD SUCCESSFUL；web `tsc -b` exit 0。全量 `npm run pr` 留待并行会话 17 个未提交文件收口后统一跑。

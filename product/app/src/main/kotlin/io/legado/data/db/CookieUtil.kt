@@ -6,7 +6,7 @@ import io.legado.registrableDomain
 import java.net.URI
 
 /**
- * Cookie 桶与解析工具：从 `Database.kt` / `Cookies.kt` 拆出的纯函数，
+ * Cookie 桶与解析工具：从 `Database.kt` / `CookieDao.kt` 拆出的纯函数，
  * 不依赖 `Database` 实例，可被 `Migration.kt` 直接调用。
  */
 
@@ -27,7 +27,7 @@ fun cookieBucket(urlOrHost: String): String {
 /**
  * 解析 Cookie 字符串为键值映射。
  *
- * 解析实现只在 `data/Cookies.kt` 的 [parseCookiePairs] 一处 —— 两套解析器迟早对同一个
+ * 解析实现只在 `data/CookieDao.kt` 的 [parseCookiePairs] 一处 —— 两套解析器迟早对同一个
  * 串判出不同键值（本仓库在 Cookie 上栽过一次：登录弹层与落库用的解析不同）。
  */
 fun parseCookieString(cookieStr: String): Map<String, String> =

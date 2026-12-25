@@ -1,6 +1,6 @@
 # legadoQ API 参考
 
-> 版本：0.5.0 · 端点数：159 · 生成时间：2026-12-21
+> 版本：0.5.0 · 端点数：159 · 生成时间：2026-12-25
 > 本文由 `node scripts/gen-api-reference.mjs` 从 `app/src/main/resources/agent-api.json` 生成；
 > 那份 JSON 就是 `GET /api/catalog` 吐出去的契约，以此为准，不要在手写正文里改端点。
 
@@ -177,7 +177,7 @@
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
 | POST | `/api/books/details` | 是 | 取一本书的详情（顺带把封面异步抓进缓存）；请求体：sourceId=书源地址，bookUrl=书页地址 |
-| POST | `/api/books/chapters` | 是 | 取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：重取详情拿最新目录地址，成功后清旧缓存、保存新地址并回传结果，失败不回落旧缓存；请求体：sourceId=书源地址，bookUrl=书页地址，force=可选，默认 false；true=强制回源重取目录并覆盖缓存（用户点「刷新目录」时用） |
+| POST | `/api/books/chapters` | 是 | 取这本书的目录（有缓存先给缓存；在线书挂了可能回落到按正文切章）；force=true 时手动刷新目录：重取详情拿最新目录地址，成功后清旧缓存、保存新地址并回传结果，失败不回落旧缓存；force=true 若刷新期间书架 tocUrl 的有无发生变化，或加锁时读到的目录缓存版本在落库前被并发改写，回 409 toc_refresh_conflict（本次不写、不回落旧缓存，请重新刷新）；请求体：sourceId=书源地址，bookUrl=书页地址，force=可选，默认 false；true=强制回源重取目录并覆盖缓存（用户点「刷新目录」时用） |
 | POST | `/api/books/reviews` | 是 | 取某章/某段的段评详情列表（只读；书源须配 ruleReview.detailListRule，统计徽章/子评论/发帖不在此端点）；请求体：sourceId=书源地址，url=段评详情地址（reviewDetailUrl 解析后的地址），page=可选，页码，默认 1 |
 | POST | `/api/books/content` | 是 | 取一章正文（净化规则已套上；离线缓存命中就直接给缓存；有 AI 覆盖就回覆盖版）；请求体：sourceId=书源地址，chapterUrl=章节地址，bookUrl=可选，用于查缓存与套书级净化规则，force=可选，true = 跳过缓存强制回源重取并覆盖（失败不回旧正文） |
 | POST | `/api/books/content-refresh` | 是 | 批量刷新正文：只回源列出的这些章并覆盖缓存（单次最多 60 章，并发 3）；请求体：sourceId=书源地址，bookUrl=书页地址，chapterUrls=["章节地址数组"] |
@@ -258,7 +258,7 @@
 | 方法 | 路径 | 写门 | 说明 |
 |---|---|---|---|
 | GET | `/api/reading-progress` | 否 | 读一本书上次读到哪；query：sourceId=哪本书（必填），bookUrl=哪本书（必填） |
-| PUT | `/api/reading-progress` | 是 | 存阅读进度（scrollPosition 是章内 0–1 的比例）；请求体：sourceId=哪本书，bookUrl=哪本书，chapterUrl=哪一章，chapterIndex=第几章，不能为负，scrollPosition=0.0–1.0，必须是有限数 |
+| PUT | `/api/reading-progress` | 是 | 存阅读进度（scrollPosition 是章内 0–1 的比例）。可选请求头 If-Match=上次成功写入的 positionEpoch（整数，引号可有可无）；不带=无条件写，非整数 400 invalid_epoch；LEGADO_PROGRESS_EPOCH=on 且不符回 409 progress_conflict，默认 dry-run 只记日志仍写、off 忽略。存在当前目录缓存时 chapterIndex 按 chapterUrl 唯一匹配由服务端归一；缺失/重复回 409 progress_chapter_missing / progress_chapter_ambiguous，不写；请求体：sourceId=哪本书，bookUrl=哪本书，chapterUrl=哪一章，chapterIndex=第几章，不能为负；存在目录缓存时服务端按 chapterUrl 唯一匹配归一，不看客户端序号，scrollPosition=0.0–1.0，必须是有限数 |
 | GET | `/api/reading-log` | 否 | 最近几天的阅读时长（界面「今日已读」那一栏就是它）；query：days=回几天 |
 | POST | `/api/reading-log` | 是 | 累加一段阅读时长到「今天」这一行（同一天同一本书只有一行，秒数相加）；请求体：sourceId=哪本书，bookUrl=哪本书，bookName=书名，chapterIndex=读到第几章，seconds=这一段读了多少秒，负数按 0 |
 | DELETE | `/api/reading-log` | 是 | 清空全部阅读记录（设置 › 其它 › 阅读统计里的「清除统计」）；只删统计，不碰进度与书架 |

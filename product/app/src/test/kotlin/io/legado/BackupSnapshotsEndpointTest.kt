@@ -29,7 +29,7 @@ class BackupSnapshotsEndpointTest {
         val dir = Files.createTempDirectory("legado-snap-ep")
         val cfg = ServerConfig(
             host = "127.0.0.1", port = 8080,
-            databasePath = Files.createTempFile("legado-snap-ep", ".sqlite").toString(),
+            databasePath = dir.resolve("legado.sqlite").toString(),
             coverCacheDirectory = dir,
         )
         try {
@@ -53,7 +53,7 @@ class BackupSnapshotsEndpointTest {
         val dir = Files.createTempDirectory("legado-snap-restore-ep")
         val cfg = ServerConfig(
             host = "127.0.0.1", port = 8080,
-            databasePath = Files.createTempFile("legado-snap-restore-ep", ".sqlite").toString(),
+            databasePath = dir.resolve("legado.sqlite").toString(),
             coverCacheDirectory = dir,
         )
         try {

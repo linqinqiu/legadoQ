@@ -983,7 +983,9 @@ class RuleRunner(
             val returned = if (values[6] is Wrapper) (values[6] as Wrapper).unwrap() else values[6]
             val directTitle = if (returned == null || returned is Undefined) null else returned.toString()
             Chapter(
-                index = index,
+                // 与上游 BookChapterList 一致：formatJs 前已按顺序归一化 index，
+                // 脚本对 chapter.index 的改写保持生效，脚本未赋值时才沿用原值。
+                index = (values[0] as? Number)?.toInt() ?: original.index,
                 title = directTitle ?: stringValue(values[1]) ?: original.title,
                 url = stringValue(values[2]) ?: original.url,
                 isVolume = values[3] as? Boolean ?: original.isVolume,

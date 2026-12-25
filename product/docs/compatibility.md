@@ -105,19 +105,21 @@
 | 事实 | 证据 | 影响 |
 | :--- | :--- | :--- |
 | `durChapterPos` 是**首行字符索引**，不是百分比 | 上游 `data/entities/Book.kt` 该字段注释「当前阅读的进度(首行字符的索引位置)」；真机 82 本里 10 本取值 >100（最大 4482） | 我们 `char_offset` 与之同概念，往返逐值一致（判据「导出书架身份、元数据、进度、分组与样本一致」）。规格 §4 里「`charOffset` 是否比上游 `startText/startTextOffset` 更值」的这一半有了现场依据：**页内位置我们存对了**；该包里 `startText` / `startTextOffset` 82/82 全缺 |
-| 该版本备份**没有** `bookSourceType` | 82/82 本无此键（2425 版尚未引入） | 旧版备份是真实形态而非假设：书架类型要从 `type` 位掩码回落（`backup/LegacyBackup.kt` 的 `toNewShelfJson()`，含 `bookSourceType=="AUDIO"` 字符串旧写法）。导入未因此掉书（82 本全进、进度 82 条全采用） |
-| 书源同 ID 冲突量级 **1,870 条（7,441 → 5,571 个 ID，1,126 组）** | 样本导入计数 + 36 MB 恢复留档（12 个留档文件） | 「同名/同址多版本书源」不是假想问题：归一化去重与版本留档必须保留，不能简化成"后者覆盖前者" |
+| 该版本备份的 82 本**没有** `bookSourceType`，但有 **`type` 位掩码**；书架类型**未被承接** | 书架 82/82 无 `bookSourceType`、82/82 带 `type`（取值 8/24/64/80/264/776） | 别把「没掉书」当成类型兼容：现行导入 `BackupImporter.shelfOf()` 白名单逐字段读取，不读 `type`，`book_shelf` 也没有该列，音频书会按文本处理（见 `docs/engineering/audit/BACKUP_MATRIX.md` §3）。`LegacyBackup.toNewSourceJson()` 的 `bookSourceType=="AUDIO"→1` 只处理旧**书源**对象，与此处书架 `type` 无关，`toNewShelfJson()` 也不读它。本包 82 本全进、进度 82 条全采用只证明书架与进度未掉。 |
+| 书源同 ID 去重减少 **1,870 条**（7,441 → 5,571 个 ID；1,126 组） | 样本导入计数 + 36 MB 恢复留档（12 个留档文件） | 冲突组内共 **2,996 条**原始书源版本（1,126 组）全部进留档；「同名/同址多版本书源」不是假想问题：归一化去重与版本留档必须保留，不能简化成"后者覆盖前者" |
 
 真机包里还有**阅读统计**两个条目我们只留档、不承接：`readRecord.json` 632 行（按书 + 设备聚合，
 累计约 34.4 小时）与 `readRecordDetail.json` 526 行（日期跨度 2026-05-28 → 2026-10-01，
 该版本 `readWords` 全为 0）。字段是 `bookName/bookAuthor/deviceId/durChapterIndex/durChapterTitle/lastRead/readTime`，
 **没有 `bookUrl` / `origin`**（与 `bookmark.json` 同一个坑）。按「书名 + 作者」能匹配到该包书架的只有
-**61 / 632 行** —— 其余记录对应的书早已从书架删除，即使实现导入也无处安放。
+**61 / 632 行** —— 其余 571 行按「书名 + 作者」匹配不到该包书架（可能早已删除、改名或同书信息不同，未逐条核验）；即使实现导入也未必能全部落位。
 结论：**要不要承接阅读统计**是产品判断（收益只有约一成行能落进统计页），不是兼容性缺口；
 按 `AGENTS.md §四` 需先立项，再同时动 `backup/` 与 `data/reading_log` 两侧。
 
 **该样本没有证明的**（别引用成"已支持"）：手机 App 反向恢复我们导出包的真机验证（只在服务端实例之间往返）；
+书源订阅的导入或更新（样本 23 个条目里**没有** `sourceSub.json`，脚本只覆盖了空订阅不留历史留档）；
 `bookmark.json` 承接（该包**不含**书签条目）；加密码备份（该包未加密）；本地书与封面文件；WebDAV 通道；
+书架 `type` 位掩码（导入不承接，音频书类型仍是已知缺口）；
 以及 §4.2 的两条待裁决差异 —— 尤其分组：该用户 `group` 只出现 0/1/8（**没有**跨组书籍），
 所以本样本**测不出**分组位掩码错乱，风险仍在，不得因"样本通过"改口。
 
@@ -192,3 +194,5 @@ grep -n "explore_only\|no_search" app/src/main/kotlin/io/legado/source/SourceHea
 # ③ 前端判据（本文每条差异都有对应测试）
 npx tsx web/test/run-all.ts
 ```
+
+> **文件名注记（2026-12-25）**：本文上文按行号引用 `data/BookGroups.kt` 等旧平实名处，该文件已按官方 `data/dao` 命名恢复为 `data/BookGroupDao.kt`（同批恢复：`BookDao.kt`/`BookSourceDao.kt`/`RssSourceDao.kt`/`ReplaceRuleDao.kt`/`CookieDao.kt`/`BookChapterDao.kt`；`BookContentCache.kt` 无官方对等、不变）。历史行文不追改，按本注记换算。

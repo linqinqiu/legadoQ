@@ -56,7 +56,10 @@ function collectSourceTextReads(): { counts: Map<string, number>; testFiles: num
 // 2026-12-14：取笔记的换书中止只有 `useReaderNotes.ts` 一处实现，登记 1 处（254→255，源文件 87→88）。
 // 2026-12-18：BookModals 新增「管理弹窗跟随轮询终态」判据，ShelfPage 7→8（总数 256）。
 // 这条是行为缺失（卡在 caching）的回归锚点，先登记、等 ShelfPage 轮询抽成纯函数后转行为判据再降回来。
-// 136 个测试文件 / 256 处引用 / 88 个源文件。**只许缩小**：拆文件迁移断言时同步挪条目，总数不增。
+// 2026-12-25：6.5 `chapterUrl` 归一接线断言（`ReadingLog.test.ts:70`）新增读 ReaderScreen / useReadingLog /
+// reader.ts 各 1 次，按「新增必须登记」登记。后端章序归一已有行为用例；这条守的是「阅读页→hook→请求体」
+// 无法在无浏览器环境下直接用行为判据替代的接线，待抽出纯函数后可降回。
+// 244 个测试文件 / 183 处引用 / 76 个源文件。**只许缩小**：拆文件迁移断言时同步挪条目，总数不增。
 const BASELINE: Record<string, number> = {
   'src/app/AppHeader.tsx': 7,
   'src/app/pages.tsx': 2,
@@ -92,7 +95,7 @@ const BASELINE: Record<string, number> = {
   // 2026-12-23：停靠目录只参与布局，不进入手势/推移/划词/Esc 的遮挡门控；
   // 「所有入口必须走 overlayDrawer」的接线断言新增一条（+1，14→15）。行为判据已在
   // ReaderGestureRefresh.test.ts，接线文本断言暂登记，待抽出纯函数后再降回。
-  'src/features/reader/ReaderScreen.tsx': 15,
+  'src/features/reader/ReaderScreen.tsx': 16,
   // 2026-12-07 大改优化 A2 第 1 刀（总数不增，15→14 + 1）：「本地书目录重切」两条断言随代码从
   // ReaderScreen 搬进 `useReaderTocMaintenance.ts`，条目跟着挪，不新增耦合。
   // 2026-12-08 大改优化 A2-5（+1，总数不增不行的例外：高亮标记随渲染函数一起搬走）：
@@ -118,7 +121,7 @@ const BASELINE: Record<string, number> = {
   'src/features/reader/useReaderNotes.ts': 1,
   'src/features/reader/useReaderPageTurn.ts': 1,
   'src/features/reader/useReaderPositionJump.ts': 2,
-  'src/features/reader/useReadingLog.ts': 1,
+  'src/features/reader/useReadingLog.ts': 2,
   // 2026-12-05 追加（+1，总数 258→259）：停留计时的账本抽到 `content/readingLog.ts` 后，
   // 「每 30 秒一段」的常量与「只算可见时间」的规则由 ReaderReadingLog.test.ts 直接测纯函数；
   // 原接线断言仍在 useReadingLog.ts 上（断言 readingLog.add + visibilitychange 仍在 hook 里）。
@@ -132,7 +135,7 @@ const BASELINE: Record<string, number> = {
   'src/features/source-editor/SourceHealthModal.tsx': 2,
   'src/features/source-editor/SourcesPage.tsx': 7,
 
-  'src/lib/api/domains/reader.ts': 3,
+  'src/lib/api/domains/reader.ts': 4,
   'src/lib/api/domains/sources.ts': 1,
   'src/lib/api/domains/system.ts': 3,
   'src/lib/api/types.ts': 5,
