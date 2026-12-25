@@ -8,7 +8,7 @@ pluginManagement {
 
 // 让 Gradle 在锁定 toolchain=17 时按需自动解析/下载 JDK17（CI 只装了 21 也能构建）。
 plugins {
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
 
 dependencyResolutionManagement {
