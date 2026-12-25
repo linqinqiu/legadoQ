@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 function commandContext(env) {
-  const gradle = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+  const gradle = process.platform === 'win32' ? '.\\gradlew.bat' : './gradlew';
   // process.execPath 不依赖 PATH；整串命令交给 shell，因此路径可能带空格时必须加引号。
   const node = `"${process.execPath}"`;
   const webBuild = env.LEGADO_WEB_BUILD === 'fallback'
