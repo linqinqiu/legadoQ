@@ -353,7 +353,7 @@ dependencies {
     // JsoupXpath 会带进 commons-lang3 3.12.0（GHSA-j288-q9x7-2f5v，修在 3.18.0）。
     // 显式写高版本让 Gradle 取它，不改 JsoupXpath 本身。
     implementation "org.apache.commons:commons-lang3:3.18.0"
-    implementation "com.jayway.jsonpath:json-path:2.9.0"
+    implementation "com.jayway.jsonpath:json-path:3.0.0"
     // 供应链：1.8.0 受 GHSA-3w8q-xq97-5j7x / CVE-2025-66453（toFixed 原生调用可长时间占 CPU，
     // 指令观察器守卫打不断）影响；1.8.1 修复，这里取当前 Maven Central 最新 1.9.3。
     implementation "org.mozilla:rhino:1.9.3"
