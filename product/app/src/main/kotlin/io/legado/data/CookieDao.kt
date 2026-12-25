@@ -471,22 +471,50 @@ internal object MentionsWarmer {
     private val scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "cookie-mentions-warm").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
-    private var pending: java.util.concurrent.ScheduledFuture<*>? = null
+    /**
+     * 每个 Database 一条未开始的调度。原实现是全局单槽：库 A 的任务还没跑完时，
+     * 库 B 的 schedule 直接 return（多库测试 / 多实例场景后调度的库被丢掉）。
+     */
+    private val pending = java.util.concurrent.ConcurrentHashMap<Database, java.util.concurrent.ScheduledFuture<*>>()
 
     /**
      * @param delayMs 启动时传 0：这一跑要跟 Ktor 自身启动并行，晚 1.5 秒开始就可能拖到
      *   「服务已就绪」之后才扫完，正好让第一下打开凭据管理撞上那次冷扫描。
      */
     fun schedule(db: Database, delayMs: Long = 1500) {
+        if (db.isClosed.get()) return
         synchronized(this) {
-            if (pending?.isDone == false) return
-            pending = scheduler.schedule(
+            if (db.isClosed.get()) return
+            // 本库已有未开始/在跑的任务就不重排（1.5 秒防抖语义不变：写路径排过就不再排）。
+            if (pending[db]?.isDone == false) return
+            // 完成时按任务身份自清理：只删仍指向本次任务的条目（重排会换成新任务，身份不符就留着），
+            // 避免映射长期持有已关闭的库。
+            val slot = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.ScheduledFuture<*>?>()
+            val task = Runnable {
                 // 一定要走 "Now"：普通入口在有过期旧值时会把旧值原样返回，永远等不到重算。
-                { runCatching { db.cookieBucketMentionsNow() } },
-                delayMs, java.util.concurrent.TimeUnit.MILLISECONDS,
-            )
+                try {
+                    runCatching {
+                        // 调度到执行之间库可能已关闭（close 只取消还没开始的）：
+                        // 在飞任务由 DatabaseEngine 的关闭闸门排空，这里不再新起连接。
+                        if (!db.isClosed.get()) db.cookieBucketMentionsNow()
+                    }
+                } finally {
+                    if (pending[db] === slot.get()) pending.remove(db)
+                }
+            }
+            val future = scheduler.schedule(task, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            slot.set(future)
+            pending[db] = future
         }
     }
+
+    /** 库关闭时取消还没开始的任务；已在跑的任务由 DatabaseEngine 的关闭闸门等它结束。 */
+    internal fun cancel(db: Database) {
+        pending.remove(db)?.cancel(false)
+    }
+
+    /** 测试钩子：该库是否还有未跑完（未开始或在跑）的预热任务。 */
+    internal fun hasPending(db: Database): Boolean = pending[db]?.isDone == false
 }
 
 /**

@@ -73,7 +73,8 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
         snapshotMinIntervalMs = AppConfig.dbSnapshotMinIntervalMs,
     )
 
-    @Volatile internal var isClosed = false
+    /** 关闭标志（R30 收口）：原子 CAS，并发 close 只有一方进闸。 */
+    internal val isClosed = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** 书源清单缓存：两张清单只在 source 表写入时变化。所有写入路径统一走 invalidateSourceCaches()。 */
     @Volatile internal var sourceSummariesCache: List<SourceSummary>? = null
@@ -133,7 +134,7 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
             } catch (_: InterruptedException) {
                 return@Thread
             }
-            if (isClosed) return@Thread
+            if (isClosed.get()) return@Thread
             runCatching { engine.reclaimFreePages() }
                 .onFailure { error ->
                     System.err.println(
@@ -144,8 +145,11 @@ class Database(private val path: String) : Closeable, AutoCloseable, PortBundle 
     }
 
     override fun close() {
-        if (isClosed) return
-        isClosed = true
+        // CAS 收口（R30）：并发 close 只有一方进闸，不双入。
+        // 先取消本库还没开始的预热任务，再让 engine.close() 排空在飞的读/写——
+        // 返回时没有晚到的 MentionsWarmer 连接，文件句柄才能及时释放。
+        if (!isClosed.compareAndSet(false, true)) return
+        MentionsWarmer.cancel(this)
         engine.close()
     }
 

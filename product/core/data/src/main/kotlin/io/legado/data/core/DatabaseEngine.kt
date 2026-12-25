@@ -2,6 +2,7 @@ package io.legado.data.core
 
 import java.io.Closeable
 import java.sql.Connection
+import java.util.concurrent.locks.ReentrantReadWriteLock
 
 class DatabaseEngine(
     val dbPath: String,
@@ -13,19 +14,38 @@ class DatabaseEngine(
     private val pool = ConnectionPool(dbPath, maxPoolSize)
     private val transactionDepth = ThreadLocal.withInitial { 0 }
     @Volatile private var closed = false
+    /**
+     * 操作闸门：read / write / transaction 共享读锁，close 取写锁。
+     * 公平模式：close 的写锁申请排在所有在飞读操作之后，不会被新到读锁饿死。
+     * close 返回即保证：没有进行中的读/写、不会再有晚到连接。
+     */
+    private val gate = ReentrantReadWriteLock(true)
 
     fun <T> read(block: (Connection) -> T): T {
-        check(!closed) { "Database is closed" }
-        val connection = pool.borrowRead()
-        return try {
-            block(connection).also { pool.releaseRead(connection) }
-        } catch (error: Throwable) {
-            pool.releaseRead(connection)
-            throw error
+        gate.readLock().lock()
+        try {
+            check(!closed) { "Database is closed" }
+            val connection = pool.borrowRead()
+            return try {
+                block(connection).also { pool.releaseRead(connection) }
+            } catch (error: Throwable) {
+                pool.releaseRead(connection)
+                throw error
+            }
+        } finally {
+            gate.readLock().unlock()
         }
     }
 
-    fun <T> write(block: (Connection) -> T): T = pool.useWrite(block)
+    fun <T> write(block: (Connection) -> T): T {
+        gate.readLock().lock()
+        try {
+            check(!closed) { "Database is closed" }
+            return pool.useWrite(block)
+        } finally {
+            gate.readLock().unlock()
+        }
+    }
 
     /** 内层事务用 SAVEPOINT，只有最外层提交或回滚。 */
     fun <T> transaction(block: (Connection) -> T): T = write { db ->
@@ -109,8 +129,15 @@ class DatabaseEngine(
     }
 
     override fun close() {
-        if (closed) return
-        closed = true
-        pool.close()
+        // 写锁排空所有在飞 read/write 后才关池：close 返回即保证没有进行中的读/写，
+        // 已借出的读连接也不会被关池提前关掉（借用人归还前文件仍被占用）。
+        gate.writeLock().lock()
+        try {
+            if (closed) return
+            closed = true
+            pool.close()
+        } finally {
+            gate.writeLock().unlock()
+        }
     }
 }

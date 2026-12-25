@@ -36,6 +36,9 @@ internal class ConnectionPool(private val path: String, private val maxPoolSize:
 
     /** 取出读连接：先从池里复用，池空则新建；失效连接直接丢弃并重建。 */
     fun borrowRead(): Connection {
+        // 关闭后不再新建连接（正常路径下本方法只在 DatabaseEngine 的闸门读锁内被调用，
+        // close 持写锁期间不会进来；这里兜底，杜绝任何绕过闸门的路径在关闭后超发连接）。
+        check(!isClosed) { "ConnectionPool is closed" }
         var connection = readPool.poll()?.takeIf { !it.isClosed } ?: createConnection()
         // 轻量健康检查：失效连接不回池，直接丢弃。
         if (!isConnectionAlive(connection)) {

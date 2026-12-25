@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
  * 建表与迁移留在 `Database.kt`。跨包调用这些面需 `import io.legado.data.<方法>`（顶层扩展不是成员）。
  */
 fun Database.listSources(query: String?): List<SourceSummary> {
-    check(!isClosed) { "Database is closed" }
+    check(!isClosed.get()) { "Database is closed" }
     if (!query.isNullOrBlank()) return listSourcesFromDb(query)
     sourceSummariesCache?.let { return it }
     return listSourcesFromDb(null).also { sourceSummariesCache = it }
@@ -90,7 +90,7 @@ fun Database.getSource(id: String): SourceRecord? = connect { db -> db.prepareSt
  * 只把命中的那一部分行取回来。`json_valid` 兜底非法 JSON（等价于旧写法里 runCatching 跳过）。
  */
 fun Database.listExploreSources(): List<SourceSummary> {
-    check(!isClosed) { "Database is closed" }
+    check(!isClosed.get()) { "Database is closed" }
     exploreSourcesCache?.let { return it }
     return listExploreSourcesFromDb().also { exploreSourcesCache = it }
 }
