@@ -13,7 +13,7 @@ import java.nio.file.Files
  * 目录发布（`replaceTocCacheAndBookshelfUrl`）必须把笔记/书签的章节引用跟着重排，
  * 否则高亮不再落在当前章、跳转跳错章、面板显示错章号（与阅读进度 remap 同类，落在笔记域）。
  *
- * - 章址仍在目录里且唯一 → `chapter_index` 重定位到当前下标，`stale` 归 0（位置仍可信）。
+ * - 章址仍在目录里且唯一 → `chapter_index` 重定位到当前下标；`stale` 不动（已有标记不掩盖）。
  * - 章址被删 / 在目录里重复（不唯一）→ 不猜章序，`stale=1` 并清 `position_checksum`
  *   （低置信度不让阅读器「精确」跳到错段，与换源搬迁 `Bookshelf` / `BackupImport` 口径一致）。
  */
@@ -89,5 +89,42 @@ class BookNoteTocRemapTest {
             Files.deleteIfExists(java.nio.file.Path.of(path))
         }
     }
-}
 
+    @Test
+    fun `toc reorder keeps an existing stale flag when the chapter url is still unique`() {
+        val path = temporaryDatabase()
+        val database = Database(path).also { it.initialize() }
+        try {
+            val sourceId = "src"
+            val bookUrl = "https://src.com/book/note-stale"
+            val old = listOf(
+                Chapter(0, "第一章", "https://src.com/s/0"),
+                Chapter(1, "第二章", "https://src.com/s/1"),
+            )
+            val fresh = listOf(
+                Chapter(0, "楔子", "https://src.com/s/extra"),
+                Chapter(1, "第一章", "https://src.com/s/0"),
+                Chapter(2, "第二章", "https://src.com/s/1"),
+            )
+            database.saveTocCache(sourceId, bookUrl, old)
+            database.addNote(BookNoteWrite(sourceId, bookUrl, "书", "https://src.com/s/1", 1, 10, 20, "二", positionChecksum = "chk-s1"))
+            database.transaction { db ->
+                db.prepareStatement("update book_note set stale=1 where source_id=? and book_url=?").use { statement ->
+                    statement.setString(1, sourceId)
+                    statement.setString(2, bookUrl)
+                    statement.executeUpdate()
+                }
+            }
+
+            assertTrue(database.replaceTocCacheAndBookshelfUrl(sourceId, bookUrl, "https://src.com/toc/note-stale-new", fresh))
+
+            val note = database.note(sourceId, bookUrl, "https://src.com/s/1")!!
+            assertEquals(2, note.chapterIndex)
+            assertTrue("已有 stale 不因 URL 唯一命中被清掉", note.stale)
+            assertEquals("chk-s1", note.positionChecksum)
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+}

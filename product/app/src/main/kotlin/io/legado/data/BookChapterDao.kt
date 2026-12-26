@@ -61,7 +61,11 @@ internal fun readTocChapters(db: java.sql.Connection, sourceId: String, bookUrl:
     return readTocCache(db, sourceId, tocUrl)
 }
 
-/** 章号从目录里查（正文缓存表按 URL 存正文，章号的权威在目录）。查不到返回 0。 */
+/**
+ * 章号从目录里查（正文缓存表按 URL 存正文，章号的权威在目录）。查不到返回 0。
+ * 注意这里是 `firstOrNull`：重复 URL 取第一条；与 [ChapterReferenceResolver.uniqueIndexByUrl]
+ * 的「重复 URL 拒绝歧义」语义不同，本轮不并入 resolver（零行为变更）。
+ */
 internal fun tocChapterIndex(db: java.sql.Connection, sourceId: String, bookUrl: String, chapterUrl: String): Int =
     readTocChapters(db, sourceId, bookUrl)?.firstOrNull { it.url == chapterUrl }?.index ?: 0
 
@@ -221,8 +225,6 @@ private fun replaceTocCacheAndBookshelfUrl(
     return true
 }
 
-private data class ChapterReference(val url: String, val index: Int)
-
 private fun readCurrentToc(
     db: java.sql.Connection,
     sourceId: String,
@@ -239,38 +241,18 @@ private fun readCurrentToc(
     .firstNotNullOfOrNull { tocUrl -> readTocCache(db, sourceId, tocUrl) }
     .orEmpty()
 
-private fun uniqueIndexByUrl(chapters: List<Chapter>): Map<String, Int> =
-    chapters.mapIndexedNotNull { index, chapter ->
-        chapter.url.takeIf { it.isNotBlank() }?.let { url -> url to index }
-    }.groupBy(
-        keySelector = { it.first },
-        valueTransform = { it.second },
-    ).mapNotNull { (url, indexes) ->
-        indexes.singleOrNull()?.let { index -> url to index }
-    }.toMap()
-
 private fun remapChapterReference(
-    previousChapters: List<Chapter>,
+    previousEntries: List<TocEntry>,
     previousIndex: Int,
     previousUrl: String,
-    currentChapters: List<Chapter>,
-    currentIndexByUrl: Map<String, Int>,
-): ChapterReference? {
-    currentIndexByUrl[previousUrl]?.let { index ->
-        return currentChapters[index].let { chapter -> ChapterReference(chapter.url, index) }
-    }
-    val oldIndex = when {
-        previousChapters.getOrNull(previousIndex)?.url == previousUrl -> previousIndex
-        else -> previousChapters.indices.singleOrNull { index -> previousChapters[index].url == previousUrl }
-    } ?: return null
-    val currentIndex = ChapterMatcher.matchOne(
-        previousChapters.map { chapter -> TocEntry(chapter.title, chapter.url) },
-        oldIndex,
-        currentChapters.map { chapter -> TocEntry(chapter.title, chapter.url) },
-    ).takeIf { match -> match.trustworthy }?.index ?: return null
-    val chapter = currentChapters.getOrNull(currentIndex) ?: return null
-    return chapter.url.takeIf { it.isNotBlank() }?.let { url -> ChapterReference(url, currentIndex) }
-}
+    currentEntries: List<TocEntry>,
+): ChapterReferenceResolution? = ChapterReferenceResolver.resolve(
+    previousUrl = previousUrl,
+    previousIndex = previousIndex,
+    oldChapters = previousEntries,
+    newChapters = currentEntries,
+    policy = ChapterReferencePolicies.TOC_PROGRESS_REMAP,
+)
 
 private fun remapChapterReferences(
     db: java.sql.Connection,
@@ -280,7 +262,8 @@ private fun remapChapterReferences(
     currentChapters: List<Chapter>,
 ) {
     if (currentChapters.isEmpty()) return
-    val currentIndexByUrl = uniqueIndexByUrl(currentChapters)
+    val previousEntries = previousChapters.map { chapter -> TocEntry(chapter.title, chapter.url) }
+    val currentEntries = currentChapters.map { chapter -> TocEntry(chapter.title, chapter.url) }
     db.prepareStatement(
         "select chapter_url,chapter_index from reading_progress where source_id=? and book_url=?",
     ).use { select ->
@@ -291,11 +274,10 @@ private fun remapChapterReferences(
                 val previousUrl = rs.getString(1)
                 val previousIndex = rs.getInt(2)
                 val target = remapChapterReference(
-                    previousChapters,
+                    previousEntries,
                     previousIndex,
                     previousUrl,
-                    currentChapters,
-                    currentIndexByUrl,
+                    currentEntries,
                 )
                 if (target != null && (target.url != previousUrl || target.index != previousIndex)) {
                     db.prepareStatement(
@@ -322,14 +304,21 @@ private fun remapChapterReferences(
             select.executeQuery().use { rs ->
                 while (rs.next()) {
                     val chapterUrl = rs.getString(1)
-                    val targetIndex = currentIndexByUrl[chapterUrl]
-                    if (targetIndex != null && targetIndex != rs.getInt(2)) add(chapterUrl to targetIndex)
+                    val oldIndex = rs.getInt(2)
+                    val target = ChapterReferenceResolver.resolve(
+                        previousUrl = chapterUrl,
+                        previousIndex = oldIndex,
+                        oldChapters = previousEntries,
+                        newChapters = currentEntries,
+                        policy = ChapterReferencePolicies.TOC_CONTENT_INDEX_REMAP,
+                    )
+                    if (target != null && target.index != oldIndex) add(chapterUrl to target.index)
                 }
             }
         }
     }
-    remapBookNoteReferences(db, sourceId, bookUrl, currentIndexByUrl)
-    remapReadingLogReferences(db, sourceId, bookUrl, previousChapters, currentIndexByUrl)
+    remapBookNoteReferences(db, sourceId, bookUrl, previousEntries, currentEntries)
+    remapReadingLogReferences(db, sourceId, bookUrl, previousEntries, currentEntries)
     if (cached.isEmpty()) return
     db.prepareStatement(
         "update book_content_cache set chapter_index=? where source_id=? and book_url=? and chapter_url=?",
@@ -355,9 +344,10 @@ private fun remapBookNoteReferences(
     db: java.sql.Connection,
     sourceId: String,
     bookUrl: String,
-    currentIndexByUrl: Map<String, Int>,
+    previousEntries: List<TocEntry>,
+    currentEntries: List<TocEntry>,
 ) {
-    // 1) 唯一命中：重定位 chapter_index。stale 不动，避免掩盖既有标记。
+    // 1) URL 唯一命中：重定位 chapter_index（不标题兜底）。stale 不动，避免掩盖既有标记。
     val remap = buildList {
         db.prepareStatement(
             "select chapter_url,chapter_index from book_note where source_id=? and book_url=?",
@@ -367,8 +357,15 @@ private fun remapBookNoteReferences(
             select.executeQuery().use { rs ->
                 while (rs.next()) {
                     val url = rs.getString(1)
-                    val target = currentIndexByUrl[url]
-                    if (target != null && target != rs.getInt(2)) add(url to target)
+                    val oldIndex = rs.getInt(2)
+                    val target = ChapterReferenceResolver.resolve(
+                        previousUrl = url,
+                        previousIndex = oldIndex,
+                        oldChapters = previousEntries,
+                        newChapters = currentEntries,
+                        policy = ChapterReferencePolicies.TOC_NOTE_REMAP,
+                    )
+                    if (target != null && target.index != oldIndex) add(url to target.index)
                 }
             }
         }
@@ -387,17 +384,24 @@ private fun remapBookNoteReferences(
             update.executeBatch()
         }
     }
-    // 2) 章址已删/重复（不在唯一映射里）：不猜下标，标 stale 并清校验值。
+    // 2) 章址已删/重复（resolver 未命中）：不猜下标，标 stale 并清校验值。
     val stale = buildList {
         db.prepareStatement(
-            "select chapter_url from book_note where source_id=? and book_url=?",
+            "select chapter_url,chapter_index from book_note where source_id=? and book_url=?",
         ).use { select ->
             select.setString(1, sourceId)
             select.setString(2, bookUrl)
             select.executeQuery().use { rs ->
                 while (rs.next()) {
                     val url = rs.getString(1)
-                    if (currentIndexByUrl[url] == null) add(url)
+                    val target = ChapterReferenceResolver.resolve(
+                        previousUrl = url,
+                        previousIndex = rs.getInt(2),
+                        oldChapters = previousEntries,
+                        newChapters = currentEntries,
+                        policy = ChapterReferencePolicies.TOC_NOTE_REMAP,
+                    )
+                    if (target == null) add(url)
                 }
             }
         }
@@ -427,10 +431,10 @@ private fun remapReadingLogReferences(
     db: java.sql.Connection,
     sourceId: String,
     bookUrl: String,
-    previousChapters: List<Chapter>,
-    currentIndexByUrl: Map<String, Int>,
+    previousEntries: List<TocEntry>,
+    currentEntries: List<TocEntry>,
 ) {
-    if (previousChapters.isEmpty()) return
+    if (previousEntries.isEmpty()) return
     val remap = buildList {
         db.prepareStatement(
             "select day,chapter_index from reading_log where source_id=? and book_url=?",
@@ -441,9 +445,15 @@ private fun remapReadingLogReferences(
                 while (rs.next()) {
                     val day = rs.getString(1)
                     val oldIndex = rs.getInt(2)
-                    val chapterUrl = previousChapters.getOrNull(oldIndex)?.url?.takeIf { it.isNotBlank() } ?: continue
-                    val targetIndex = currentIndexByUrl[chapterUrl] ?: continue
-                    if (targetIndex != oldIndex) add(day to targetIndex)
+                    val chapterUrl = previousEntries.getOrNull(oldIndex)?.url?.takeIf { it.isNotBlank() } ?: continue
+                    val target = ChapterReferenceResolver.resolve(
+                        previousUrl = chapterUrl,
+                        previousIndex = oldIndex,
+                        oldChapters = previousEntries,
+                        newChapters = currentEntries,
+                        policy = ChapterReferencePolicies.TOC_READING_LOG_REMAP,
+                    ) ?: continue
+                    if (target.index != oldIndex) add(day to target.index)
                 }
             }
         }
