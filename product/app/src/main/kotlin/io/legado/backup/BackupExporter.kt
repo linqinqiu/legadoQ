@@ -109,7 +109,8 @@ internal object BackupExporter {
      * 三条都得对上，否则「恢复了但位置不对 / 分组全丢」：
      * 1. 进度在 `reading_progress`、分组在 `book_shelf.group_id`，见 forEachBookshelfEntry；
      * 2. `completed` 是布尔，上游是 `kind` 文本（`contains("完结")`），这里写「完结」/空串；
-     * 3. `group` 写**原 group_id**：导入侧 importBookGroupsOn 按名字重映射成本机号。
+     * 3. `group` 写**位掩码幂**（[groupMasksFor]）：上游按位掩码读，本机 `max+1` 的号
+     *    （3、5、6…）原样写出去会被拆成多个组；回导时导入侧仍按**组名**映射成本机号。
      */
     fun exportBookshelf(database: Database, out: OutputStream) =
         zipWith(out) { zip ->
@@ -117,19 +118,17 @@ internal object BackupExporter {
             // 导入侧靠 `bookGroup.json` 里的 (组号 → 名字) 把它换成本机号。
             // 只给 bookshelf.json 的话，包导回去所有书都掉进「未分组」—— 这不是恢复，是丢数据。
             // 用 `domain=group` 单独导也行，那份只写 bookGroup.json。
-            val groups = database.listBookGroups()
-            if (groups.isNotEmpty()) {
-                writeArrayEntry(zip, GROUPS_ENTRY) { emit ->
-                    groups.forEachIndexed { order, group -> emit(groupJson(group, order)) }
-                }
-            }
-            writeArrayEntry(zip, SHELF_ENTRY) { emit ->
-                database.forEachBookshelfEntry { entry -> emit(shelfJson(entry)) }
-            }
+             if (database.listBookGroups().isNotEmpty()) {
+                 writeArrayEntry(zip, GROUPS_ENTRY) { emit -> writeGroups(database, emit) }
+             }
+             val groupMasks = groupMasksFor(database)
+             writeArrayEntry(zip, SHELF_ENTRY) { emit ->
+                 database.forEachBookshelfEntry { entry -> emit(shelfJson(entry, groupMasks)) }
+             }
         }
 
     /** 一条书架记录 → 上游形状。可选字段为空时整个键不写（空串与 null 在导入侧不等价）。 */
-    private fun shelfJson(entry: BackupShelfEntry): String = buildJsonObject {
+     private fun shelfJson(entry: BackupShelfEntry, groupMasks: Map<Long, Long>): String = buildJsonObject {
         put("name", entry.name)
         entry.author?.takeIf { it.isNotBlank() }?.let { put("author", it) }
         put("bookUrl", entry.bookUrl)
@@ -140,7 +139,8 @@ internal object BackupExporter {
         put("durChapterIndex", entry.chapterIndex)
         put("durChapterPos", entry.chapterPos)
         put("durChapterTime", entry.readAt)
-        put("group", entry.phoneGroupId)
+         // 与 bookGroup.json 同一个幂映射：本机 0 号或未映射的组写 0（未分组），不做猜测。
+         put("group", groupMasks[entry.phoneGroupId] ?: 0L)
     }.toString()
 
     /**
@@ -261,21 +261,44 @@ internal object BackupExporter {
     /**
      * 导出分组（第三域）。
      *
-     * **保留原 groupId，不重编号**：书架那一路（bookshelf.json 的 group 字段）引用的就是这个号，
-     * 导入侧 importBookGroupsOn 再按名字把它映射成本机 id。这里一重编，书就自动掉进空分组。
-     *
      * 与替换规则一样是几十条量级，拼数组一次写完；按当前列表顺序写连续 `order`，不依赖数组次序隐式表达排序。
+     *
+     * 写出去的 `groupId` **不是本机的自增号，而是位掩码幂**（见 [groupMasksFor]）：上游把 `bookGroup.json`
+     * 的 `groupId` 与书架 `group` 当位掩码读（一本书可属多组），本机 `max+1` 的号（3、5、6…）
+     * 原样写出去会被上游拆成「组 1 + 组 2」，书就归错组。幂值在本仓内部不落库、只在导出时换算；
+     * 回导时导入侧仍按**组名**映射成本机号（`importBookGroupsOn`），幂值本身不参与本机取号。
      */
     fun exportBookGroups(database: Database, out: OutputStream) =
         writeJsonArray(out, GROUPS_ENTRY) { emit ->
-            database.listBookGroups().forEachIndexed { order, group -> emit(groupJson(group, order)) }
+             writeGroups(database, emit)
         }
 
-    private fun groupJson(group: BookGroup, order: Int): String = buildJsonObject {
-        put("groupId", group.id)
+     /** 书架域与独立分组域共用：分组数组 + 同一份幂映射，保证两份条目里的组号一致。 */
+     private fun writeGroups(database: Database, emit: (String) -> Unit) {
+         val groupMasks = groupMasksFor(database)
+         database.listBookGroups().forEachIndexed { order, group ->
+             emit(groupJson(group, order, groupMasks[group.id] ?: 0L))
+         }
+     }
+
+    private fun groupJson(group: BookGroup, order: Int, groupId: Long): String = buildJsonObject {
+        put("groupId", groupId)
         put("groupName", group.name)
         put("order", order)
     }.toString()
+
+    /**
+     * 导出侧的本机 `group_id` → 上游位掩码幂映射（R33 边界兼容）：按 `listBookGroups()` 的稳定顺序
+      * （sort_order, 名称）依次取 1,2,4,8…（最多 62 位，SQLite 正 bit 上限）；超出上限的组写 0，
+      * 上游按未分组读，宁可不挂组也不塞一个会被拆错的值。负数 ID 不映射（导入侧本就不收负数组）。
+     */
+     internal fun groupMasksFor(database: Database): Map<Long, Long> {
+         val masks = LinkedHashMap<Long, Long>()
+         database.listBookGroups().filter { it.id > 0L }.forEachIndexed { index, group ->
+             masks[group.id] = if (index < 62) 1L shl index else 0L
+         }
+         return masks
+     }
 
     /**
      * 导出**原生域备份**：一个包里放全部六域（默认入口），不含个性化留档与图片。
@@ -293,14 +316,15 @@ internal object BackupExporter {
             val modules = listOf(
                 Triple("sources", SOURCES_ENTRY, writeArrayEntry(zip, SOURCES_ENTRY) { emit -> database.forEachSourcePayload(emit) }),
                 Triple("replaceRules", RULES_ENTRY, writeArrayEntry(zip, RULES_ENTRY) { emit -> database.exportReplaceRules(null).forEach { emit(ruleJson(it)) } }),
-                Triple("bookGroups", GROUPS_ENTRY, writeArrayEntry(zip, GROUPS_ENTRY) { emit ->
-                    database.listBookGroups().forEachIndexed { order, group -> emit(groupJson(group, order)) }
-                }),
+                Triple("bookGroups", GROUPS_ENTRY, writeArrayEntry(zip, GROUPS_ENTRY) { emit -> writeGroups(database, emit) }),
                 Triple("rssSources", RSS_ENTRY, writeArrayEntry(zip, RSS_ENTRY) { emit -> database.forEachRssPayload(emit) }),
                 Triple("sourceSubscriptions", SUBSCRIPTIONS_ENTRY, writeArrayEntry(zip, SUBSCRIPTIONS_ENTRY) { emit ->
                     database.listSubscriptions().forEach { emit(subscriptionJson(it)) }
                 }),
-                Triple("bookshelf", SHELF_ENTRY, writeArrayEntry(zip, SHELF_ENTRY) { emit -> database.forEachBookshelfEntry { emit(shelfJson(it)) } }),
+                Triple("bookshelf", SHELF_ENTRY, writeArrayEntry(zip, SHELF_ENTRY) { emit ->
+                    val groupMasks = groupMasksFor(database)
+                    database.forEachBookshelfEntry { entry -> emit(shelfJson(entry, groupMasks)) }
+                }),
             )
             writeManifest(zip, database, modules)
     }

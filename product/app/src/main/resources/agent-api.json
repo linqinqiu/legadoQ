@@ -793,7 +793,7 @@
         "libraryPolicy": "可选，multipart JSON 对象：metadata=keep_local/overwrite，progress=newer/overwrite/keep_local。预览缺省使用 keep_local+newer；确认传入时必须同时带 previewToken。确认省略策略与凭证时保留旧导入语义",
         "previewToken": "确认时与 libraryPolicy 一同提交预览返回的凭证，绑定文件、策略和相关本机书架/进度/删除记录；所选书架发生变化返回 409，任一模块均不写入。未选择书架时仍检查文件与策略"
       },
-      "response": "preview=true 返回 {sections:[{id,label,items,policy}],warnings,libraryPolicy,libraryDiff,previewToken}；sections.items 是包内可解析数，只有 libraryDiff 预测书架/进度的新增、更新、保留、墓碑跳过、缺时间及重复数；否则返回 {sources,sourcesUpdated,rules,rulesUpdated,books,booksUpdated,booksSkippedDeleted,progress,cookies,cookiesNote,rssSources,rssSourcesUpdated,bookGroups,subscriptions,skippedSections,errors,keptSections,libraryDiff}。newer 只采用时间明确且严格较新的进度；相等或无时间跳过，overwrite 可回退，明确首章 0 可恢复，重复书取最后一条。没收到文件 400 no_file，空包 / 认不出 / 非法选项 400 invalid_backup，预览失效 409 backup_preview_changed，超过 64 MiB 413 backup_too_large"
+      "response": "preview=true 返回 {sections:[{id,label,items,policy}],warnings,libraryPolicy,libraryDiff,previewToken}；sections.items 是包内可解析数，只有 libraryDiff 预测书架/进度的新增、更新、保留、墓碑跳过、缺时间及重复数；否则返回 {sources,sourcesUpdated,rules,rulesUpdated,books,booksUpdated,booksSkippedDeleted,progress,cookies,cookiesNote,rssSources,rssSourcesUpdated,bookGroups,groupMaskDowngraded,groupVirtualSkipped,subscriptions,skippedSections,errors,keptSections,libraryDiff}。groupMaskDowngraded 是手机侧多分组位掩码、本机单值模型接不住而落未分组的书数（配 warnings）；groupVirtualSkipped 是手机内置虚拟分组（负数组）被跳过的书数（配 warnings）。newer 只采用时间明确且严格较新的进度；相等或无时间跳过，overwrite 可回退，明确首章 0 可恢复，重复书取最后一条。没收到文件 400 no_file，空包 / 认不出 / 非法选项 400 invalid_backup，预览失效 409 backup_preview_changed，超过 64 MiB 413 backup_too_large"
     },
     {
       "method": "GET",

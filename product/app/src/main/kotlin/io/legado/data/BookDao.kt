@@ -378,8 +378,6 @@ fun Database.switchBookshelf(
             ?: readTocCache(db, request.sourceId, request.bookUrl)?.map { chapter -> TocEntry(chapter.title, chapter.url) }
             ?: emptyList()
         val tocMatch = ChapterMatcher.compare(oldToc, newToc)
-        val oldUrlToIndex = HashMap<String, Int>(oldToc.size)
-        oldToc.forEachIndexed { index, entry -> oldUrlToIndex[entry.url] = index }
         val existingAlts = db.prepareStatement("select alternate_sources from book_shelf where source_id=? and book_url=?").use {
             it.setString(1, oldSourceId); it.setString(2, oldBookUrl)
             it.executeQuery().use { rs ->
@@ -430,8 +428,14 @@ fun Database.switchBookshelf(
         var notesMigrated = 0
         var notesStale = 0
         if (oldProgress != null) {
-            val progressMatch = ChapterMatcher.matchOne(oldToc, oldProgress.chapterIndex, newToc)
-            val newChapterUrl = newToc.getOrNull(progressMatch.index)?.url ?: ""
+            val progressMatch = ChapterReferenceResolver.resolve(
+                previousUrl = oldProgress.chapterUrl,
+                previousIndex = oldProgress.chapterIndex,
+                oldChapters = oldToc,
+                newChapters = newToc,
+                policy = ChapterReferencePolicies.SWITCH_PROGRESS,
+            )!!
+            val newChapterUrl = progressMatch.url
             val currentEpoch = db.prepareStatement("select position_epoch from reading_progress where source_id=? and book_url=?").use {
                 it.setString(1, request.sourceId); it.setString(2, request.bookUrl)
                 it.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
@@ -460,10 +464,14 @@ fun Database.switchBookshelf(
                     "insert into book_note(source_id,book_url,book_name,chapter_url,chapter_index,start_offset,end_offset,excerpt,note,bookmark,paragraph_anchor,position_version,position_checksum,created_at,updated_at,stale) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 ).use { insert ->
                     for (note in oldNotes) {
-                        val oldIndex = (oldUrlToIndex[note.chapterUrl] ?: note.chapterIndex)
-                            .coerceIn(0, (oldToc.size - 1).coerceAtLeast(0))
-                        val match = ChapterMatcher.matchOne(oldToc, oldIndex, newToc)
-                        val newChapterUrl = newToc.getOrNull(match.index)?.url ?: ""
+                        val match = ChapterReferenceResolver.resolve(
+                            previousUrl = note.chapterUrl,
+                            previousIndex = note.chapterIndex,
+                            oldChapters = oldToc,
+                            newChapters = newToc,
+                            policy = ChapterReferencePolicies.SWITCH_NOTE,
+                        )!!
+                        val newChapterUrl = match.url
                         val stale = !match.trustworthy
                         // 注意：这里不能再用 use{} 包 duplicate —— 它在循环外打开，包一次就被关掉，
                         // 第二次迭代 setString 会抛 "statement is not executing"。

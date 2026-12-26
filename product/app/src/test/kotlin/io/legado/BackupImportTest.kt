@@ -1152,6 +1152,47 @@ class BackupImportTest {
     }
 
     @Test
+    fun `多 bit 分组掩码降级计数 单 bit 精确映射 负数虚拟组跳过（R33）`() {
+        val directory = Files.createTempDirectory("legado-backup-groupmask")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        try {
+            database.initialize()
+            val archive = directory.resolve("backup.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookGroup.json" to """[{"groupId":1,"groupName":"组A"},{"groupId":2,"groupName":"组B"}]""",
+                    "bookshelf.json" to
+                        """[{"name":"单组书","bookUrl":"https://g.example/book/1","origin":"https://g.example","tocUrl":"https://g.example/book/1","group":1},{"name":"双组书","bookUrl":"https://g.example/book/2","origin":"https://g.example","tocUrl":"https://g.example/book/2","group":3},{"name":"虚拟组书","bookUrl":"https://g.example/book/3","origin":"https://g.example","tocUrl":"https://g.example/book/3","group":-1},{"name":"未分组书","bookUrl":"https://g.example/book/4","origin":"https://g.example","tocUrl":"https://g.example/book/4","group":0}]""",
+                ),
+            )
+
+            val summary = BackupImporter(database).import(archive)
+
+            assertEquals("组A/组B 都进本机", 2, summary.bookGroups)
+            assertEquals("双组书（掩码 3）必须降级计数", 1, summary.groupMaskDowngraded)
+            assertEquals("虚拟组书（负数组）必须跳过计数", 1, summary.groupVirtualSkipped)
+            assertTrue(
+                "降级计数必须配 warnings 说明，不许静默",
+                summary.warnings.any { it.contains("位掩码") && it.contains("1") },
+            )
+            assertTrue(
+                "虚拟组跳过必须配 warnings 说明",
+                summary.warnings.any { it.contains("虚拟分组") },
+            )
+
+            val groupA = database.listBookGroups().first { it.name == "组A" }.id
+            assertEquals("单 bit 掩码 1 必须精确落到组A", groupA, database.listBookshelf().first { it.name == "单组书" }.groupId)
+            assertEquals("双组书接不住多组，落未分组", 0L, database.listBookshelf().first { it.name == "双组书" }.groupId)
+            assertEquals("虚拟组不落库", 0L, database.listBookshelf().first { it.name == "虚拟组书" }.groupId)
+            assertEquals("未分组书保持 0", 0L, database.listBookshelf().first { it.name == "未分组书" }.groupId)
+        } finally {
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `backup import restores in-chapter position from durChapterPos`() {
         val directory = Files.createTempDirectory("legado-backup-position")
         val database = Database(directory.resolve("legado.sqlite").toString())
