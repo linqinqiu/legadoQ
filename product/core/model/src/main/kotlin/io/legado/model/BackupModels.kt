@@ -68,6 +68,14 @@ data class BackupImportSummary(
     val rssSourcesUpdated: Int = 0,
     /** 包内 `bookGroup.json` 里落到本机分组表的数量（同名只留一个，手机号已换成本机号）。 */
     val bookGroups: Int = 0,
+    /**
+     * 多分组位掩码降级计数（R33 边界兼容，Q4 口径 b）：手机侧 `group` 是位掩码（如 3 = 组 1 + 组 2），
+     * 本机单值模型接不住「一书多组」。掩码恰好映射到**一个**本机分组时照落该组；映射到两个及以上时
+     * 该条目**先归未分组**并在这里计数，配一条 warnings 说明，不再静默 0。
+     */
+    val groupMaskDowngraded: Int = 0,
+    /** 负数虚拟组（上游内置智能分组，本仓不承接）被跳过的书架条目数。 */
+    val groupVirtualSkipped: Int = 0,
     /** 包内 `sourceSub.json`（书源订阅地址）落到本机订阅表的条数，只收 type=0（产物是书源）。 */
     val subscriptions: Int = 0,
     /** 上游 `bookmark.json` 唯一匹配本机书架后写入 `book_note` 的条数。 */

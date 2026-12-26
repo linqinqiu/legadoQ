@@ -422,9 +422,12 @@ fun Database.switchBookshelf(
         val newCoverKey = cover?.key ?: oldCover
         // 换源落到的这本是用户主动选择的（不是被备份塞回来的），同样清墓碑。
         clearShelfTombstone(db, request.sourceId, request.bookUrl)
-        db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources) values(?,?,?,?,?,?,?,?,?)
-            on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=excluded.alternate_sources""").use {
-            it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, newCoverKey); it.setLong(8, now); it.setString(9, altJson); it.executeUpdate()
+        // 分组随书走（R33 边界兼容，Q6）：上游 `Book.migrateTo` 拷贝 group，旧实现这里漏了
+        // group_id，换完源书就掉回「未分组」；旧行刚在上方删除，组号只读得出这一份。
+        val newGroupId = oldShelf?.groupId ?: 0
+        db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources,group_id) values(?,?,?,?,?,?,?,?,?,?)
+            on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=excluded.alternate_sources,group_id=excluded.group_id""").use {
+            it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, newCoverKey); it.setLong(8, now); it.setString(9, altJson); it.setInt(10, newGroupId); it.executeUpdate()
         }
         // 进度搬迁：低置信度不保留 position_checksum（它一出现，锚点失效检测会直接「命中」错误段落）。
         var notesMigrated = 0

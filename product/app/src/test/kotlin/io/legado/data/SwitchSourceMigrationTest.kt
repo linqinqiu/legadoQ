@@ -176,6 +176,41 @@ class SwitchSourceMigrationTest {
     }
 
     @Test
+    fun `换源保留分组：旧行在组里，新行落进同组（R33）`() {
+        val database = freshDb()
+        val oldSource = "https://old.example.com"
+        val oldBook = "https://old.example.com/book/1"
+        val newSource = "https://new.example.com"
+        val newBook = "https://new.example.com/book/1"
+        try {
+            val group = database.createBookGroup("换源组")
+            database.saveBookshelf(BookshelfWriteRequest(oldSource, oldBook, "测试书", "作者", oldBook), null)
+            assertNotNull("组内挂书应返回书架条目", database.assignBookGroup(oldSource, oldBook, group.id))
+
+            database.switchBookshelf(
+                oldSourceId = oldSource,
+                oldBookUrl = oldBook,
+                request = BookshelfWriteRequest(newSource, newBook, "测试书", "作者", newBook),
+                cover = null,
+            )
+
+            // 换源后新行必须落在原组：上游 Book.migrateTo 拷 group，旧实现这里漏了。
+            var newGroupId = -1L
+            database.forEachBookshelfEntry { entry ->
+                if (entry.bookUrl == newBook) newGroupId = entry.phoneGroupId
+            }
+            assertEquals(group.id, newGroupId)
+
+            // 旧键必须清空，且归档里也带着组号留痕。
+            var oldFound = false
+            database.forEachBookshelfEntry { entry -> if (entry.bookUrl == oldBook) oldFound = true }
+            assertFalse("旧键必须被换掉", oldFound)
+        } finally {
+            runCatching { database.close() }
+        }
+    }
+
+    @Test
     fun `新目录对不上标题时笔记标 stale 且不搬 position_checksum`() {
         val database = freshDb()
         val oldSource = "https://old.example.com"

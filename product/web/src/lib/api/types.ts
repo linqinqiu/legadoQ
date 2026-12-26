@@ -696,6 +696,10 @@ export type BackupImportSummary = {
   rssSourcesUpdated?: number
   /** 包内 bookGroup.json 落到本机分组表的数量 */
   bookGroups?: number
+  /** 多分组位掩码降级：手机侧 group 是位掩码，映射到 ≥2 个本机分组时落「未分组」并计数 */
+  groupMaskDowngraded?: number
+  /** 手机内置虚拟分组（负数组）被跳过的书架条目数 */
+  groupVirtualSkipped?: number
   /** 包内 sourceSub.json（书源订阅地址）恢复到本机订阅表的条数 */
   subscriptions?: number
   /** 上游 bookmark.json 唯一匹配本机书架后写入 book_note 的条数 */

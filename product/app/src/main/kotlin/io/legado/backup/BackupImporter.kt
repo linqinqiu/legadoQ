@@ -682,6 +682,8 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
         var bookmarkResult = io.legado.model.BookmarkImportResult()
         var cookieOutcome = CookieOutcome(0, null)
         val sourceEvidence = mutableListOf<KeptBackupEntry>()
+        var groupMaskDowngraded = 0
+        var groupVirtualSkipped = 0
         database.transaction { db ->
             // 必须早于任何域写入；预测和检查共用相同读法，失败则整包没有副作用。
             val libraryPlan = libraryPolicy?.takeIf { shelf.isNotEmpty() }?.let { policy ->
@@ -698,9 +700,29 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             stepHook?.invoke("groups")
             groupMap = database.importBookGroupsOn(db, groups)
             stepHook?.invoke("library")
-            library = if (libraryPlan == null) database.importLibraryOn(db, shelf.map { it.copy(groupId = groupMap[it.phoneGroupId] ?: 0L) })
+            // R33 边界兼容（Q4 口径 b）：手机侧 group 是位掩码（一书可属多组），本机是单值 group_id。
+            // 多组映射不再静默落 0，降级计数后随 warnings 报出来。
+            fun resolveShelfGroup(phoneGroupId: Long): Long {
+                if (phoneGroupId == 0L) return 0L
+                if (phoneGroupId < 0L) {
+                    // 手机内置虚拟组（-1…-6、-11），本仓不承接：计数，不建组不挂组。
+                    groupVirtualSkipped++
+                    return 0L
+                }
+                // 精确映射优先：单 bit 掩码与老格式的单值组号都走这一支，与 R33 前行为一致。
+                groupMap[phoneGroupId]?.let { return it }
+                // 手机组号本身是 2 的幂（bit k ↔ 组号 1 shl k）；掩码里每个置位对应一个组条目。
+                val localIds = (0 until 62)
+                    .filter { bit -> ((phoneGroupId ushr bit) and 1L) == 1L }
+                    .mapNotNull { bit -> groupMap[1L shl bit] }
+                    .distinct()
+                if (localIds.size == 1) return localIds.single()
+                if (localIds.size > 1) groupMaskDowngraded++
+                return 0L
+            }
+            library = if (libraryPlan == null) database.importLibraryOn(db, shelf.map { it.copy(groupId = resolveShelfGroup(it.phoneGroupId)) })
             else applyLibraryRestore(db, libraryPlan.copy(actions = libraryPlan.actions.map { action ->
-                action.copy(entry = action.entry.copy(groupId = groupMap[action.entry.phoneGroupId] ?: 0L))
+                action.copy(entry = action.entry.copy(groupId = resolveShelfGroup(action.entry.phoneGroupId)))
             }))
             stepHook?.invoke("bookmarks")
             bookmarkResult = database.importBookmarksOn(db, bookmarks)
@@ -730,6 +752,15 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             if (keep?.keep(name, text) == true) keptEntry(name, text) else null
         }
         val keptNames = kept.map { it.name.lowercase() }.toSet()
+        val groupWarnings = buildList {
+            if (groupMaskDowngraded > 0) add(
+                "分组：$groupMaskDowngraded 本书在手机侧属多个分组（位掩码），本机单值分组模型无法表示，暂落「未分组」；" +
+                    "如需归组请在界面里手动移组，或等分组位掩码对齐方案（B2）",
+            )
+            if (groupVirtualSkipped > 0) add(
+                "分组：$groupVirtualSkipped 本书在手机侧属内置虚拟分组（负数组），本机不承接，暂落「未分组」",
+            )
+        }
         return BackupImportSummary(
             sources = sourceResult.imported,
             sourcesUpdated = sourceResult.updated,
@@ -744,6 +775,8 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             cookies = cookieOutcome.applied,
             cookiesNote = cookieOutcome.note,
             bookGroups = groupMap.size,
+            groupMaskDowngraded = groupMaskDowngraded,
+            groupVirtualSkipped = groupVirtualSkipped,
             subscriptions = appliedSubscriptions,
             bookmarks = bookmarkResult.imported,
             bookmarksStale = bookmarkResult.stale,
@@ -755,7 +788,7 @@ class BackupImporter(private val database: Database, private val keep: BackupSto
             skippedSections = skippedSections(present, keptNames),
             keptSections = kept.sortedBy { it.name.lowercase() },
             errors = bookmarkErrors + sourceResult.errors + rssResult.errors,
-            warnings = manifestWarnings,
+            warnings = manifestWarnings + groupWarnings,
         )
     }
 
