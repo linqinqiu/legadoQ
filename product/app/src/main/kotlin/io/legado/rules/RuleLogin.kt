@@ -6,6 +6,7 @@ import io.legado.model.SourceLoginCheckResult
 import io.legado.model.SourceLoginUiActionResponse
 import io.legado.model.SourceLoginUiItem
 import io.legado.model.SourceLoginUiRenderResponse
+import io.legado.port.PortBundle
 import io.legado.port.SourceUrlProbe
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -380,8 +381,31 @@ internal fun RuleRunner.checkLoginStatus(sourceJson: String): SourceLoginCheckRe
     }
 
     val execContext = sourceContext(source, sourceUrl)
-    val result = jsSandbox.eval(loginCheckJs, mapOf("sourceId" to sourceUrl, "baseUrl" to sourceUrl), execContext)?.trim()
-    val isSuccess = result == "true" || (result != null && result.isNotBlank() && result != "false" && result != "0" && !result.contains("未登录"))
+    // R35（方案 B 最小件）：上游的 loginCheckJs 是**响应改写器**，脚本里第一行常见 `var strRes = result`。
+    // 原来只绑 sourceId/baseUrl，官方样例直接 ReferenceError、已登录也被报未登录；这里先对源地址
+    //（loginUrl 是普通网址时用它，否则用 bookSourceUrl）取一次探测响应，把 `result` 绑成响应对象。
+    val probeUrl = loginUrl.trim().takeIf { it.isNotBlank() && !loginIsScript(sourceJson) } ?: sourceUrl
+    val probe = if (probeUrl.isNotBlank()) {
+        runCatching {
+            fetchResponse(
+                probeUrl,
+                sourceId = sourceUrl.ifBlank { null },
+                database = database,
+                concurrentRate = source.string("concurrentRate"),
+                useCookieJar = source.cookieJarEnabled(),
+            )
+        }.getOrNull()
+    } else null
+    val bindings = buildMap<String, Any?> {
+        put("sourceId", sourceUrl)
+        put("baseUrl", sourceUrl)
+        probe?.let { put("result", it) }
+    }
+    val eval = jsSandbox.evalResponse(loginCheckJs, bindings, execContext)
+    val result = eval.text?.trim()
+    // 上游 `WebBook`：改写后 `code() == 500` 即判登录失效。
+    val loginExpired = eval.statusCode == 500
+    val isSuccess = !loginExpired && (result == "true" || (result != null && result.isNotBlank() && result != "false" && result != "0" && !result.contains("未登录")))
     val jar = database?.asCookieStore()?.cookieBucketsForHosts(SourceUrlProbe.credentialDomains(sourceJson)).orEmpty()
     val state = database?.asLoginStateStore()?.getSourceLoginState(sourceUrl)
     val hasCredential = isSuccess || jar.isNotEmpty() || state?.loginInfo?.isNotEmpty() == true || state?.loginHeader?.isNotEmpty() == true
@@ -393,4 +417,71 @@ internal fun RuleRunner.checkLoginStatus(sourceJson: String): SourceLoginCheckRe
         // 不是"登录状态查询"。我们把它当布尔判定用是一种借用，措辞上不能说得比这更肯定。
         message = if (isSuccess) "按书源 loginCheckJs 试判为已登录" else (result ?: "未登录"),
     )
+}
+
+// ---------------------------------------------------------------------------
+// R35（方案 A）：`loginCheckJs` 响应改写钩子（对齐上游 `WebBook.kt` 六处同构块）
+// ---------------------------------------------------------------------------
+
+/**
+ * 钩子递归深度：`loginCheckJs` 脚本里常写 `java.get/java.connect` 再发请求，
+ * 那些请求仍会经过 [fetchDetailed]，不设闸就会无限回调自己的改写脚本。
+ */
+private val loginCheckHookDepth = ThreadLocal.withInitial { 0 }
+
+/**
+ * 抓取链路的 `loginCheckJs` 响应改写：源没配 `loginCheckJs` 时原样返回（零行为变更）。
+ *
+ * 语义对齐上游：`result` = 本次响应对象；脚本返回改写后的响应对象 → 用其 body/status 继续解析；
+ * 改写后 `statusCode() == 500` 判登录失效 → 执行一次登录动作（`login()`）后重发一次，
+ * 仍失效则返回重发的响应（不无限重试）。脚本抛错由 jsSandbox 记 `lastError` 并返回 null，按原响应继续。
+ */
+internal fun RuleRunner.applyLoginCheckRewrite(
+    fetched: RuleRunner.Fetched,
+    sourceId: String?,
+    database: PortBundle?,
+    refetch: () -> RuleRunner.Fetched,
+): RuleRunner.Fetched {
+    if (sourceId.isNullOrBlank() || database == null) return fetched
+    if (loginCheckHookDepth.get() > 0) return fetched
+    val sourceJson = runCatching { database.asReader().getSource(sourceId)?.json }.getOrNull() ?: return fetched
+    val source = sourceJson.objectValue()
+    val script = source.string("loginCheckJs")?.trim().orEmpty()
+    if (script.isBlank()) return fetched
+    val sourceUrl = source.string("bookSourceUrl") ?: sourceId
+    loginCheckHookDepth.set(loginCheckHookDepth.get() + 1)
+    try {
+        val first = rewriteOnce(script, source, sourceUrl, fetched)
+        if (!first.expired) return first.fetched
+        runCatching { executeLoginAction(sourceJson, "login()", emptyMap()) }
+        val retried = refetch()
+        return rewriteOnce(script, source, sourceUrl, retried).fetched
+    } finally {
+        loginCheckHookDepth.set(loginCheckHookDepth.get() - 1)
+    }
+}
+
+private class LoginRewriteOutcome(val fetched: RuleRunner.Fetched, val expired: Boolean)
+
+private fun RuleRunner.rewriteOnce(
+    script: String,
+    source: JsonObject,
+    sourceUrl: String,
+    fetched: RuleRunner.Fetched,
+): LoginRewriteOutcome {
+    val execContext = sourceContext(source, sourceUrl)
+    val eval = jsSandbox.evalResponse(
+        script,
+        mapOf("sourceId" to sourceUrl, "baseUrl" to sourceUrl, "result" to fetched),
+        execContext,
+    )
+    val status = eval.statusCode
+    val expired = status == 500
+    val rewritten = if (status != null || eval.responseBody != null) {
+        fetched.copy(
+            body = (eval.responseBody ?: eval.text)?.takeIf { it.isNotEmpty() } ?: fetched.body,
+            status = status ?: fetched.status,
+        )
+    } else fetched
+    return LoginRewriteOutcome(rewritten, expired)
 }

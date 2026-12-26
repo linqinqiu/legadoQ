@@ -1530,7 +1530,12 @@ class RuleRunner(
         concurrentRate: String? = null,
         useCookieJar: Boolean = true,
     ): Fetched = Metrics.timed(STAGE_HTTP) {
-        fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate, useCookieJar)
+        val db = database ?: this.database
+        val fetched = fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate, useCookieJar)
+        // R35：源配了 loginCheckJs 时把响应交给改写器（脚本返回 500 判登录失效 → 刷新登录后重发一次）。
+        applyLoginCheckRewrite(fetched, sourceId, db) {
+            fetchDetailedImpl(url, options, keyword, sourceId, database, deadlineMs, concurrentRate, useCookieJar)
+        }
     }
 
     /**
