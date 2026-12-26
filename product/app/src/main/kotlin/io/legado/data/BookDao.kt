@@ -113,11 +113,15 @@ fun Database.getBookshelfItem(sourceId: String, bookUrl: String): BookshelfItem?
  */
 fun Database.clampBookshelfProgress(sourceId: String, bookUrl: String, chapterCount: Int): Int = write { db ->
     val last = ChapterIndexPolicy.clamp(chapterCount - 1, chapterCount)
-    db.prepareStatement("update reading_progress set chapter_index = ? where source_id = ? and book_url = ? and chapter_index > ?").use {
+    // R36 B2（Q6 口径①）：换规则重切后旧章序与字位都不可信 —— 章号夹回范围内，
+    // 偏移/段落锚点/校验值一并归零（否则会停在新一章的旧字位，或被旧锚点校验判失效）。
+    db.prepareStatement(
+        "update reading_progress set chapter_index = min(chapter_index, ?), scroll_position = 0, char_offset = 0, " +
+            "paragraph_anchor = null, position_version = 0, position_checksum = null where source_id = ? and book_url = ?",
+    ).use {
         it.setInt(1, last)
         it.setString(2, sourceId)
         it.setString(3, bookUrl)
-        it.setInt(4, last)
         it.executeUpdate()
     }
 }

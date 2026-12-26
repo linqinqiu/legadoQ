@@ -77,12 +77,24 @@ object LocalBookParser {
         "(?i)<img[^>]*?\\b(?:data-original|data-src|src)\\s*=\\s*[\"']([^\"'\\s>]+)[\"'][^>]*>",
     )
 
-    private fun preserveTxtImages(line: String): String {
+    internal fun preserveTxtImages(line: String): String {
         if (!line.contains("<img", ignoreCase = true)) return line
         return TXT_IMG_TAG.replace(line) { match ->
             val src = match.groupValues[1].trim()
             if (src.startsWith("http:", true) || src.startsWith("https:", true)) "\n![图片]($src)\n" else ""
         }
+    }
+
+    /**
+     * 整段正文逐行做 [preserveTxtImages]（R36 B2）：规则切章路径与内置路径共用同一口径，
+     * 否则带 `<img>` 的 TXT 用「规则」切出来的正文里会留下 `<img src=…>` 字面文本。
+     */
+    internal fun preserveTxtImagesInText(text: String): String {
+        if (!text.contains("<img", ignoreCase = true)) return text
+        return text.lines().joinToString("\n") { line ->
+            // 占位行两侧不能带空格/空行之外的字符，否则前端整行匹配认不出图
+            if (line.contains("<img", ignoreCase = true)) preserveTxtImages(line).trim() else line
+        }.trim()
     }
 
     fun parse(filename: String, bytes: ByteArray, ruleKey: String? = null, bookId: String = ""): ParsedBook {
@@ -194,8 +206,8 @@ object LocalBookParser {
                     chapters.add(ParsedChapter(currentTitle, currentContent.toString().trim()))
                     currentContent.clear()
                 } else if (currentContent.isNotBlank()) {
-                    // 第一章之前的内容作为前言/引子（最多保留 2000 字）
-                    val prologue = currentContent.toString().trim().take(2000)
+                    // 第一章之前的内容全部作为前言/引子（R36 B2：不再 take(2000) 截断，简介另行 take(300)）
+                    val prologue = currentContent.toString().trim()
                     chapters.add(ParsedChapter("前言", prologue))
                     currentContent.clear()
                 }

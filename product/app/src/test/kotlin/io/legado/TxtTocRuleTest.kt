@@ -417,4 +417,33 @@ class TxtTocRuleTest {
             java.nio.file.Files.deleteIfExists(dir)
         }
     }
+
+    @Test
+    fun `long prologue is kept in full on both rule and builtin paths`() {
+        val prologue = buildString { repeat(200) { append("开场铺垫第${it + 1}段，讲世界观与人物来历。\n") } } // > 2000 字
+        assertTrue(prologue.length > 2000)
+        val text = prologue + wellMarkedBook()
+        // 规则路径
+        val rule = TocRules.all.first { candidate -> TocRules.regexFor(candidate.id.toString())?.containsMatchIn(text) == true }
+        val byRule = TocRules.split(text, TocRules.regexFor(rule.id.toString())!!)
+        assertEquals("前言", byRule.first().title)
+        assertTrue("规则路径前言不再被 take(2000) 截断", byRule.first().content.length >= prologue.trim().length)
+        // 内置路径
+        val byBuiltin = LocalBookParser.parseTxt("长前言.txt", text.toByteArray(StandardCharsets.UTF_8), TocRules.BUILTIN)
+        assertEquals("前言", byBuiltin.chapters.first().title)
+        assertTrue("内置路径前言不再被 take(2000) 截断", byBuiltin.chapters.first().content.length >= prologue.trim().length)
+    }
+
+    @Test
+    fun `rule split turns absolute img tags into placeholder lines like the builtin path`() {
+        val text = "开篇散稿\n第一章 起\n正文<img src=\"https://img.example/a.png\">继续\n" +
+            "第二章 承\n图<img src=\"relative/b.png\">完\n"
+        val rule = TocRules.all.first { candidate -> TocRules.regexFor(candidate.id.toString())?.containsMatchIn(text) == true }
+        val chapters = TocRules.split(text, TocRules.regexFor(rule.id.toString())!!)
+        val ch1 = chapters.first { it.title.contains("第一章") }
+        assertTrue("绝对地址要出图片占位行：${ch1.content}", ch1.content.contains("![图片](https://img.example/a.png)"))
+        assertFalse("不能留字面 <img 标签", ch1.content.contains("<img"))
+        val ch2 = chapters.first { it.title.contains("第二章") }
+        assertFalse("相对地址连标签一起去掉", ch2.content.contains("<img"))
+    }
 }

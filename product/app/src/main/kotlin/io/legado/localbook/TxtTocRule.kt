@@ -395,18 +395,19 @@ object TocRules {
         if (hits.isEmpty()) return emptyList()
         val chapters = mutableListOf<ParsedChapter>()
         val prologue = text.substring(0, hits.first().first).trim()
-        // 第一章之前还散着内容：与内置路径同一处理，不丢字。
-        if (prologue.isNotBlank()) chapters.add(ParsedChapter("前言", prologue.take(2000)))
+        // 第一章之前还散着内容：与内置路径同一处理，不丢字（R36 B2：不再 take(2000) 截断）。
+        if (prologue.isNotBlank()) chapters.add(ParsedChapter("前言", LocalBookParser.preserveTxtImagesInText(prologue)))
         chapters.add(ParsedChapter(hits.first().third, ""))
         for (index in 1 until hits.size) {
             val title = hits[index].third
-            val body = text.substring(hits[index - 1].second, hits[index].first).trim()
+            // R36 B2：规则路径与内置路径同口径换 `<img>` 占位行，避免字面标签进正文。
+            val body = LocalBookParser.preserveTxtImagesInText(text.substring(hits[index - 1].second, hits[index].first).trim())
             chapters[chapters.lastIndex] = ParsedChapter(chapters.last().title, body)
             chapters.add(ParsedChapter(title, ""))
         }
         chapters[chapters.lastIndex] = ParsedChapter(
             chapters.last().title,
-            text.substring(hits.last().second).trim(),
+            LocalBookParser.preserveTxtImagesInText(text.substring(hits.last().second).trim()),
         )
         return chapters.filter { it.title.isNotBlank() }
     }
