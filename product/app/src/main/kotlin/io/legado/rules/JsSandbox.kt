@@ -292,10 +292,63 @@ class JsSandbox(
         execContext: JsExecutionContext? = null,
     ): String? = io.legado.ops.Metrics.timed(STAGE_JS) { evalImpl(script, bindings, execContext) }
 
+    /** 一次求值同时带回脚本返回值的 `statusCode()`（上游 `loginCheckJs` 返回 `StrResponse`，用它判登录失效）。 */
+    internal data class ResponseEval(val text: String?, val statusCode: Int?, val responseBody: String?)
+
+    /**
+     * 与 [eval] 相同，只是额外读取返回值上的 `statusCode()` 与 `body()`（null = 没返回响应对象）。
+     *
+     * 为什么不能复用 [eval]：它把返回值转成文本（响应对象的字符串形态就是正文），
+     * 状态码在这一步丢了；而上游 `WebBook` 是靠 `code() == 500` 判断登录失效、拿返回值当改写后的响应。
+     */
+    internal fun evalResponse(
+        script: String,
+        bindings: Map<String, Any?> = emptyMap(),
+        execContext: JsExecutionContext? = null,
+    ): ResponseEval {
+        var status: Int? = null
+        var body: String? = null
+        val text = io.legado.ops.Metrics.timed(STAGE_JS) {
+            evalImpl(script, bindings, execContext) { cx, scope, value ->
+                status = readResponseStatus(cx, scope, value)
+                body = readResponseBody(cx, scope, value)
+            }
+        }
+        return ResponseEval(text, status, body)
+    }
+
+    /** 读 JS 返回值上的 `statusCode()`（或数值字段）；不是响应对象时返回 null。 */
+    private fun readResponseStatus(cx: Context, scope: Scriptable, value: Any?): Int? {
+        if (value !is Scriptable) return null
+        val prop = runCatching { ScriptableObject.getProperty(value, "statusCode") }.getOrNull() ?: return null
+        return runCatching {
+            when (prop) {
+                is org.mozilla.javascript.Function -> (prop.call(cx, scope, value, emptyArray()) as? Number)?.toInt()
+                is Number -> prop.toInt()
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    /** 读 JS 返回值上的 `body()`（响应对象改写后的正文）；没有响应对象时返回 null。 */
+    private fun readResponseBody(cx: Context, scope: Scriptable, value: Any?): String? {
+        if (value !is Scriptable) return null
+        val prop = runCatching { ScriptableObject.getProperty(value, "body") }.getOrNull() ?: return null
+        return runCatching {
+            when (prop) {
+                is CallableBody -> prop.text
+                is org.mozilla.javascript.Function -> prop.call(cx, scope, value, emptyArray())?.toString()
+                is CharSequence -> prop.toString()
+                else -> null
+            }
+        }.getOrNull()
+    }
+
     private fun evalImpl(
         script: String,
         bindings: Map<String, Any?>,
         execContext: JsExecutionContext?,
+        rawSink: ((Context, Scriptable, Any?) -> Unit)? = null,
     ): String? {
         val context = execContext ?: threadContext.get()
         val rawScript = script.trim().removePrefix("@js:").removePrefix("js:").trim()
@@ -458,10 +511,12 @@ class JsSandbox(
             if (result == null || result == Context.getUndefinedValue()) {
                 val globalResult = ScriptableObject.getProperty(scope, "result")
                 if (globalResult != null && globalResult != Context.getUndefinedValue()) {
+                    rawSink?.invoke(cx, scope, globalResult)
                     return jsValueToString(cx, scope, globalResult)
                 }
                 return null
             }
+            rawSink?.invoke(cx, scope, result)
             return jsValueToString(cx, scope, result)
         } catch (e: Exception) {
             // 不能静默吞掉：否则登录按钮全部「执行成功」却毫无动作，用户无从判断原因。
@@ -2187,6 +2242,9 @@ class JsSandbox(
             value.forEach { (k, v) -> if (k is String) ScriptableObject.putProperty(obj, k, toJsValue(v, scope)) }
         }
         is List<*> -> Context.getCurrentContext().newArray(scope, value.map { toJsValue(it, scope) }.toTypedArray())
+        // R35：`loginCheckJs` 的 `result` 绑定 = 当前响应对象（`.body()/.statusCode()/.headers()/.cookie()`），
+        // 与 `java.get(...)` 给脚本的是同一种视图（见 responseView）。
+        is RuleRunner.Fetched -> responseView(Context.getCurrentContext(), scope, value)
         else -> Context.javaToJS(value, scope)
     }
 }
