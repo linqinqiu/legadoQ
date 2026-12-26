@@ -184,6 +184,21 @@ URL 尾部 `,{"origin":...}` 参数、同站点启用书源、声明了非空且
 （`isVolume` / `isVip` / `isPay` / `updateTime`）的**规则取值**判据见 `CompatGoldenTest`
 「toc 目录元数据：isVolume、isVip、isPay、updateTime 规则取值（L2）」。
 
+### 6.2 `loginCheckJs` 的语义错位（2026-12-26 对照上游 330e606 坐实；R35 已落地 A + B 最小件）
+
+对照 `LegadoTeam/legado` @ `330e606c4d57e08adc056ff8ab7a4132c784da9a`（非 README，`git show` 实取）：
+
+- 上游把 `loginCheckJs` 当**响应改写器**，不是登录态探测：`model/webBook/WebBook.kt` 在取详情/目录/正文的同构六处里，每次拿到响应后 `analyzeUrl.evalJS(checkJs, strResponse) as StrResponse`，改写失败路径判 `code()==500` 即登录失效；脚本绑定来自 `model/analyzeRule/AnalyzeUrl.kt` 的 `evalJS`（`java/baseUrl/cookie/cache/page/key/speakText/book/source/result`）。官方默认源样例 `assets/defaultData/bookSources.json` 首行即 `var strRes = result`，靠 `java.connect` 刷新 token 后重新请求。
+- 本地只有 `rules/RuleLogin.kt` 的 `checkLoginStatus` 读了 `loginCheckJs`，且**当作布尔判定**（`jsSandbox.eval(loginCheckJs, mapOf("sourceId","baseUrl"), …)`，缺 `result` 绑定）；官方样例首行 `var strRes = result` 会直接 `ReferenceError`，已登录源被误报「未登录」。
+- 本地抓取链路（`rules/RuleRunner.kt` 的 `fetch`/`fetchUrl`/`chapters`/`content`）**没有** `loginCheckJs` 响应改写钩子：官方的「301/登录失效 → 刷新登录 → 重新请求」机制在服务端不生效。
+- 语料影响面：7,441 条源里 67 条 `loginCheckJs` 非空（`docs/research/研究-书源字段全量对账-2026-12-08.md:50`）。
+
+判定为**规则运行时语义**级差异，按 `docs/ai/01` 先出方案等批，暂不实施：
+
+- **方案 A（对齐上游，推荐）**：在抓取链路每跳后以 `result`=该跳响应执行 `loginCheckJs`，`code()==500`/改写失败时刷新登录重请；正文/目录/搜索多链路、跨域、高风险，须批。
+- **方案 B（最小）**：`checkLoginStatus` 补 `result` 绑定（对 `loginUrl`/`bookSourceUrl` 发一次探测请求作 `result`），让官方样例至少可跑；属「本地探测、上游无对等形态」的自研，须写明与上游语义差异。
+- **落地（R35，2026-12-26，commit `8218b713`）**：A + B 最小件均已实现——`RuleRunner.fetchDetailed` 出口对配了 `loginCheckJs` 的源执行响应改写（`result` = 当次响应视图，返回响应对象则用其 body/status；改写后 `statusCode()==500` 执行一次 `login()` 后重发一次；`java.get/java.connect` 自递归由线程本地深度旗标挡住；未配的源零行为变更）；`checkLoginStatus` 探测响应绑 `result` 并认 500 为失效。回归 `LoginCheckRewriteTest` 6 例；详见 `docs/research/2026-12-26-R35-loginCheckJs改写器对齐实现.md`。未做真机登录源验证。
+
 ## 7. 想验证某条说法，跑这三条
 
 ```bash
