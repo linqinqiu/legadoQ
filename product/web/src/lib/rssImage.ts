@@ -20,3 +20,12 @@ export function rssImageSrc(image: string | null | undefined, referer: string | 
   const page = referer && /^https?:\/\//i.test(referer) ? referer : undefined
   return bookImage.url(url, page)
 }
+
+/**
+ * 正文里的配图占位行：`![图片](绝对地址)`（服务端 `cleanContent` 生成的形态）。
+ * 前端认的是整行——被并进句子里就当普通文字，不会误把文字渲染成图。
+ */
+const RSS_CONTENT_IMAGE_LINE = /^!\[[^\]]*\]\((https?:\/\/[^)\s]+|\/(?!\/)[^)\s]+)\)$/
+
+export const rssContentImageUrl = (line: string): string | null =>
+  RSS_CONTENT_IMAGE_LINE.exec(line.trim())?.[1] ?? null

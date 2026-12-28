@@ -6,7 +6,7 @@ import { Notice } from '../../components/Notice'
 import { EmptyGuide } from '../../components/EmptyGuide'
 import { Select } from '../../components/Select'
 import { exploreLabel } from '../../lib/exploreLabel'
-import { rssImageSrc } from '../../lib/rssImage'
+import { rssContentImageUrl, rssImageSrc } from '../../lib/rssImage'
 
 /**
  * 「订阅」页的主体：手机 Legado「订阅」页那一栏（`rssSources.json`），即要**读**的 RSS 源。
@@ -365,7 +365,7 @@ function RssReader({ source, article, onClose }: { source: RssSourceSummary; art
     const timer = setTimeout(() => controller.abort(), 30000)
     setState('loading')
     setContent('')
-    void rss.content(source.sourceUrl, article.link, controller.signal).then(result => {
+    void rss.content(source.sourceUrl, article.link, article.description ?? '', controller.signal).then(result => {
       if (cancelled) return
       setContent(result.content)
       setState('ready')
@@ -389,7 +389,12 @@ function RssReader({ source, article, onClose }: { source: RssSourceSummary; art
         </header>
         {rssImageSrc(article.image, article.link || source.sourceUrl) && <img className="rss-reader-image" src={rssImageSrc(article.image, article.link || source.sourceUrl)!} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = 'none' }} />}
         {state === 'loading' && <p className="explore-message">正在取正文…</p>}
-        {state === 'ready' && content.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+        {state === 'ready' && content.split(/\n{2,}/).map((paragraph, index) => {
+          const image = rssContentImageUrl(paragraph)
+          return image
+            ? <img key={index} className="rss-reader-image" src={rssImageSrc(image, article.link || source.sourceUrl)!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = 'none' }} />
+            : <p key={index}>{paragraph}</p>
+        })}
         {state === 'failed' && (
           <>
             <p className="explore-message">{message}</p>

@@ -241,10 +241,10 @@ export const rss = {
       body: JSON.stringify({ sourceUrl, url, page }),
       signal,
     }),
-  content: (sourceUrl: string, link: string, signal?: AbortSignal) =>
+  content: (sourceUrl: string, link: string, description = '', signal?: AbortSignal) =>
     request<RssArticleContent>('/api/rss/content', {
       method: 'POST',
-      body: JSON.stringify({ sourceUrl, link }),
+      body: JSON.stringify({ sourceUrl, link, description }),
       signal,
     }),
 }

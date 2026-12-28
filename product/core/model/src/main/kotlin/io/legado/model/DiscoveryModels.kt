@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
     val image: String? = null,
 )
 @Serializable data class RssArticlesRequest(val sourceUrl: String, val url: String, val page: Int = 1)
-@Serializable data class RssContentRequest(val sourceUrl: String, val link: String)
+@Serializable data class RssContentRequest(val sourceUrl: String, val link: String, val description: String = "")
 @Serializable data class RssSourceEnabledRequest(val sourceUrl: String, val enabled: Boolean)
 /**
  * 段评内容协议（S0/C-03，对齐 gedoor `detailContentRule` 的键：text/img/audio/time/likeCount/replyCount/replyToName）。

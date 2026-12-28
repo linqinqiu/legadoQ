@@ -170,7 +170,7 @@
 | DELETE | `/api/rss/sources` | 是 | 删一家 RSS 源；query：sourceUrl=要删哪家（必填） |
 | GET | `/api/rss/tabs` | 否 | 某家 RSS 源的分栏；supportsPaging 说这一栏吃不吃页码；query：sourceUrl=哪家（必填） |
 | POST | `/api/rss/articles` | 是 | 取某一栏某一页的文章列表；请求体：sourceUrl=哪家，url=栏目地址，page=默认 1 |
-| POST | `/api/rss/content` | 是 | 取一篇文章的正文；请求体：sourceUrl=哪家，link=文章地址 |
+| POST | `/api/rss/content` | 是 | 取一篇文章的正文（源没配 ruleContent 时把列表摘要清理后当正文，不抓原页）；请求体：sourceUrl=哪家，link=文章地址，description=可选，列表摘要；ruleContent 未配置时作为正文返回 |
 
 ## 阅读（7）
 

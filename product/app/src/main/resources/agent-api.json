@@ -890,12 +890,13 @@
       "path": "/api/rss/content",
       "write": true,
       "group": "RSS",
-      "purpose": "取一篇文章的正文",
+      "purpose": "取一篇文章的正文（源没配 ruleContent 时把列表摘要清理后当正文，不抓原页）",
       "body": {
         "sourceUrl": "哪家",
-        "link": "文章地址"
+        "link": "文章地址",
+        "description": "可选，列表摘要；ruleContent 未配置时作为正文返回"
       },
-      "response": "{title,content,mediaUrl}，与书籍正文同一形状（所以阅读器与 RSS 阅读器共用那套图片代理）"
+      "response": "{title,content,mediaUrl}，与书籍正文同一形状（所以阅读器与 RSS 阅读器共用那套图片代理）；源已停用 409 rss_source_disabled；无 ruleContent 且无摘要 502"
     },
     {
       "method": "POST",

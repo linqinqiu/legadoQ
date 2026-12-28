@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { rssImageSrc } from '../src/lib/rssImage'
+import { rssContentImageUrl, rssImageSrc } from '../src/lib/rssImage'
 
 /**
  * 「订阅」页的配图取法（`lib/rssImage.ts`）。
@@ -42,6 +42,20 @@ test('不是 http(s) 也不是站内路径的一律不画（javascript: 之类�
   assert.equal(rssImageSrc('data:image/svg+xml;base64,AAA=', ''), null)
   assert.equal(rssImageSrc('', ''), null)
   assert.equal(rssImageSrc(undefined, undefined), null)
+})
+
+test('正文占位行只认整行：`![图片](url)` 还原成地址，句子里夹着的不算', () => {
+  assert.equal(rssContentImageUrl('![图片](https://img.example.com/a.png)'), 'https://img.example.com/a.png')
+  assert.equal(rssContentImageUrl('  ![图](https://img.example.com/a.png)  '), 'https://img.example.com/a.png')
+  assert.equal(rssContentImageUrl('看这张 ![图片](https://img.example.com/a.png) 图'), null)
+  assert.equal(rssContentImageUrl('![图片](javascript:alert(1))'), null)
+  assert.equal(rssContentImageUrl('普通段落'), null)
+})
+
+test('RSS 正文把图片占位行交给 rssImageSrc 代取，不再把占位文本原样排出来', () => {
+  const panel = read('..', 'src', 'features', 'rss', 'RssPanel.tsx')
+  assert.match(panel, /rssContentImageUrl\(paragraph\)/, '正文渲染没认占位行')
+  assert.match(panel, /src=\{rssImageSrc\(image, article\.link \|\| source\.sourceUrl\)!\}/, '正文配图没走代取')
 })
 
 test('反向对照：那一页不许再把外域地址直接写进 <img src>', () => {

@@ -1,5 +1,24 @@
 package io.legado
 
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.install
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation as ServerContentNegotiation
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
+import io.legado.data.Database
+import io.legado.data.importRssSources
+import io.legado.data.setRssSourceEnabled
+import io.legado.http.rssRoutes
+import io.legado.model.RssContentRequest
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -147,7 +166,7 @@ class RssSubscriptionTest {
     }
 
     @Test
-    fun `rss content without ruleContent tells the caller to open the original page`() {
+    fun `rss content without ruleContent tells the caller to open the original page when the feed has no description`() {
         val runner = RuleRunner { "<html><body><p>anything</p></body></html>" }
 
         val error = runCatching {
@@ -156,6 +175,64 @@ class RssSubscriptionTest {
 
         assertTrue(error is RuleExecutionException)
         assertTrue(error?.message?.contains("ruleContent") == true)
+    }
+
+    @Test
+    fun `rss content without ruleContent falls back to the cleaned feed description without fetching`() {
+        var fetches = 0
+        val runner = RuleRunner { fetches++; throw AssertionError("无 ruleContent 时不该去打原页") }
+
+        val content = runner.rssContent(
+            probe("\"ruleArticles\":\"div.card\""),
+            "https://rss-engine.example/post/1",
+            "<p>列表里的摘要，带<b>标签</b></p><img src=\"/img/a.png\">",
+        )
+
+        assertEquals(0, fetches)
+        assertEquals("列表里的摘要，带标签\n\n![图片](https://rss-engine.example/img/a.png)", content.content)
+    }
+
+    @Test
+    fun `disabled rss source refuses content request before touching the network`() {
+        val dir = Files.createTempDirectory("rss-content-disabled")
+        val db = Database(dir.resolve("test.sqlite").toString())
+        var fetches = 0
+        try {
+            db.initialize()
+            val url = "https://rss-engine.example"
+            db.importRssSources(listOf("""{"sourceUrl":"$url","sourceName":"停用探针","ruleArticles":"div.card"}"""))
+            db.setRssSourceEnabled(url, false)
+            val runner = RuleRunner { fetches++; throw AssertionError("停用源不该抓取") }
+            testApplication {
+                application {
+                    install(ServerContentNegotiation) { json() }
+                    routing { route("/api") { rssRoutes(db, runner) } }
+                }
+                val client = createClient { install(ContentNegotiation) { json() } }
+                val response = client.post("/api/rss/content") {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        kotlinx.serialization.json.Json.encodeToString(
+                            RssContentRequest.serializer(),
+                            RssContentRequest(url, "$url/post/1", "摘要"),
+                        ),
+                    )
+                }
+                assertEquals(HttpStatusCode.Conflict, response.status)
+                assertTrue(response.bodyAsText().contains("rss_source_disabled"))
+            }
+            assertEquals(0, fetches)
+        } finally {
+            db.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `rss content request without description stays compatible with old clients`() {
+        val parsed = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .decodeFromString(io.legado.model.RssContentRequest.serializer(), """{"sourceUrl":"s","link":"l"}""")
+        assertEquals("", parsed.description)
     }
 
     @Test

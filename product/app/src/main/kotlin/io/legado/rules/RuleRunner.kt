@@ -472,11 +472,20 @@ class RuleRunner(
      * RSS 正文。注意 `RssSource.ruleContent` 是**一条规则字符串**，
      * 与 `BookSource.ruleContent`（规则对象）同名不同形，不能共用 [content]。
      */
-    fun rssContent(sourceJson: String, link: String): ChapterContent {
+    fun rssContent(sourceJson: String, link: String, description: String = ""): ChapterContent {
         val source = sourceJson.objectValue()
         val sourceUrl = source.string("sourceUrl") ?: throw RuleExecutionException("RSS 源缺少 sourceUrl")
         val ruleContent = source.string("ruleContent")?.trim()
-            ?: throw RuleExecutionException("该订阅源没有配置 ruleContent，只能直接打开原页")
+        if (ruleContent.isNullOrEmpty()) {
+            // 标准 feed 的订阅源常常没配 ruleContent：不上网抓原页，直接把列表里已有的摘要当正文
+            // （先走同一条图片占位 + 标签清洗管道，HTML 标签不原样丢给前端）。
+            // 订阅源上的重定向/翻页规则（ruleNextPage 等）这一轮不执行。
+            val fallback = description.preserveContentImages(link.ifBlank { sourceUrl }).cleanContent()
+            if (fallback.isBlank()) {
+                throw RuleExecutionException("该订阅源没有配置 ruleContent，列表也没有摘要，只能直接打开原页")
+            }
+            return ChapterContent(content = fallback)
+        }
         return jsSandbox.withSourceContext(sourceContext(source, sourceUrl)) {
             val (path, options) = splitUrlOptions(link)
             val mergedOptions = mergeOptions(parseSourceHeaders(source), options)

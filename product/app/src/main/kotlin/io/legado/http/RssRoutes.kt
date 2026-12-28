@@ -94,7 +94,11 @@ fun Route.rssRoutes(
                 val request = call.receive<RssContentRequest>()
                 val payload = database.getRssSource(request.sourceUrl)
                     ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("not_found", "订阅源不存在"))
-                call.respondCatching { withContext(Dispatchers.IO) { runner.rssContent(payload, request.link) } }
+                if (!database.rssSourceIsEnabled(request.sourceUrl)) {
+                    call.respond(HttpStatusCode.Conflict, ApiError("rss_source_disabled", "该订阅源已停用，先在列表里点「已停用」把它启用"))
+                    return@post
+                }
+                call.respondCatching { withContext(Dispatchers.IO) { runner.rssContent(payload, request.link, request.description) } }
             }
         }
 }
