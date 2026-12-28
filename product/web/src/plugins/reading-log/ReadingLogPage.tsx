@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { BookshelfItem, ReadingLogEntry, readingLog, bookshelf } from '../../lib/api'
 import { bookKey } from '../../lib/bookKey'
+import { AchievementSection } from './AchievementSection'
 
 /**
  * 阅读记录（PROPOSAL-019 D）。上半屏是「按书 / 按天」的聚合，下半屏是按天时间轴。
@@ -181,6 +182,8 @@ export function ReadingLogPage() {
   const [entries, setEntries] = useState<ReadingLogEntry[]>([])
   const [range, setRange] = useState<ReadingLogRange>(30)
   const [authors, setAuthors] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const [shelfBooks, setShelfBooks] = useState<BookshelfItem[]>([])
+  const [yearEntries, setYearEntries] = useState<ReadingLogEntry[]>([])
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -195,8 +198,17 @@ export function ReadingLogPage() {
   useEffect(() => {
     let alive = true
     bookshelf.list()
-      .then(list => { if (alive) setAuthors(authorsByBook(list)) })
-      .catch(() => { if (alive) setAuthors(new Map()) })
+      .then(list => { if (alive) { setAuthors(authorsByBook(list)); setShelfBooks(list) } })
+      .catch(() => { if (alive) { setAuthors(new Map()); setShelfBooks([]) } })
+    return () => { alive = false }
+  }, [])
+
+  // 成就固定看近一年（接口 days 上限 365），与上方 30/90/365 的统计范围切换无关。
+  useEffect(() => {
+    let alive = true
+    readingLog.list(365)
+      .then(list => { if (alive) setYearEntries(list) })
+      .catch(() => { if (alive) setYearEntries([]) })
     return () => { alive = false }
   }, [])
 
@@ -241,6 +253,9 @@ export function ReadingLogPage() {
       <>
         {rangePicker}
         <p className="reading-log-status">最近 {range} 天还没有阅读记录。</p>
+        <div className="reading-log">
+          <AchievementSection entries={yearEntries} books={shelfBooks} />
+        </div>
       </>
     )
   }
@@ -286,6 +301,7 @@ export function ReadingLogPage() {
           <span className="reading-log-stat-label">平均每天</span>
         </div>
       </div>
+      <AchievementSection entries={yearEntries} books={shelfBooks} />
       {summary.bestDay && (
         <p className="reading-log-total">
           共读了 <strong>{summary.bookCount}</strong> 本；读得最久的一天是 {dayLabel(summary.bestDay.day)}，

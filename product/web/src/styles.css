@@ -4923,6 +4923,25 @@ body:has(.reader-drawer.open) .ai-fab:not(.ai-fab-open) {
 .reading-log-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-2, 12px); background: var(--surface-muted); }
 .reading-log-stat-value { font-size: var(--t-lg); font-weight: 600; color: var(--ink); }
 .reading-log-stat-label { font-size: var(--t-sm); color: var(--muted); }
+/* 阅读成就（v1）：阅读记录页里的独立小区块，单行紧凑列表。 */
+.reading-achievements { margin: 0 0 var(--s-4); padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-2, 12px); background: var(--surface-muted); }
+.reading-achievements-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); }
+.reading-achievements-head .reading-log-section-title { margin: 0; }
+.reading-achievements-count { font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.reading-achievements-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.achievement-row { display: grid; grid-template-columns: minmax(84px, auto) auto minmax(56px, 1fr) minmax(96px, auto); align-items: center; gap: var(--s-2); font-size: var(--t-sm); }
+.achievement-title { color: var(--muted); }
+.achievement-row.is-unlocked .achievement-title { color: var(--ink); font-weight: 600; }
+.achievement-chips { display: inline-flex; gap: 3px; }
+.achievement-chips i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.achievement-chips i.on { background: var(--accent-solid); }
+.achievement-bar { display: block; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.achievement-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-solid); }
+.achievement-meta { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .achievement-row { grid-template-columns: auto auto 1fr; }
+  .achievement-meta { grid-column: 1 / -1; text-align: left; }
+}
 .reading-log-total { margin: 0 0 var(--s-4); color: var(--muted); font-size: var(--t-lg); }
 .reading-log-total strong { color: var(--ink); }
 .reading-log-section { margin-bottom: var(--s-5); }
