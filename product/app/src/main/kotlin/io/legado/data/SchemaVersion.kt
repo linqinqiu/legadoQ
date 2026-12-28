@@ -38,8 +38,20 @@ object SchemaVersion {
     /** 换源迁移（P0-1）：新增 `book_shelf_archive` 归档表与 `book_note.stale` 列。 */
     const val SOURCE_SWITCH_ARCHIVE = 4
 
+    /**
+     * 兼容：DevHub 年代的开发版（2026-12-13 前后，未发布）曾把 `user_version` 写到 4（DevHub 表）与 5
+     * （agent_run）；之后还出现过 6（仓库历史里查不到对应的迁移步骤）。那几版的产品形状与 v4 相同——只多出
+     * 已废弃的 `devhub_*` 表，缺的是当时还没加进 baseline 的列（`raw_content` / `content_version` /
+     * `position_epoch`）以及可能没跑过的 v4 换源归档表。这两步只做幂等补齐（基线补列 + 换源归档表/列），
+     * 把这几类库收编到同一版本号，不再因为「版本高于程序支持」被拒之门外。后续迁移从 7 起。
+     */
+    const val LEGACY_DEVHUB_SHAPE = 5
+
+    /** 见 [LEGACY_DEVHUB_SHAPE]；v6 形状与 v4 一致（实机库逐表比对过），同样走幂等补齐。 */
+    const val LEGACY_DEVHUB_AGENT_RUN = 6
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = SOURCE_SWITCH_ARCHIVE
+    const val TARGET = LEGACY_DEVHUB_AGENT_RUN
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -51,6 +63,8 @@ object SchemaVersion {
         UNIFIED_IDENTITY to ContentIdentityMigration::migrate,
         IDENTITY_REPAIR to ContentIdentityMigration::repairAutomaticMerges,
         SOURCE_SWITCH_ARCHIVE to Migration::migrateSourceSwitchArchive,
+        LEGACY_DEVHUB_SHAPE to ::reconcileLegacyShape,
+        LEGACY_DEVHUB_AGENT_RUN to ::reconcileLegacyShape,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */
@@ -110,5 +124,14 @@ object SchemaVersion {
         Migration.migrateLegacyCookieJars(db)
         Migration.migrateBookNote(db)
         Migration.migrateBookContentCache(db)
+    }
+
+    /**
+     * 兼容步（v4→v5→v6）：把 DevHub 年代写高版本号的库拉回产品形状。两步动作相同且全部幂等：
+     * 基线六段补列 + v4 换源归档表/列。不碰数据、不删已废弃的 `devhub_*` 表（留着无害，删表是另一回事）。
+     */
+    private fun reconcileLegacyShape(db: Connection) {
+        baseline(db)
+        Migration.migrateSourceSwitchArchive(db)
     }
 }

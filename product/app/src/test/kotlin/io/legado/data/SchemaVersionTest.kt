@@ -255,6 +255,49 @@ class SchemaVersionTest {
         }
     }
 
+    // ==================== DevHub 年代写高版本号的库 ====================
+
+    @Test
+    fun `v4 旧库升到当前版本时补齐 baseline 缺列与换源归档`() {
+        val fixture = fixture("legado-schema-legacy-v4")
+        try {
+            val db = fixture.connection
+            db.createLegacyShape()
+            db.exec("pragma user_version = ${SchemaVersion.SOURCE_SWITCH_ARCHIVE}")
+
+            val version = db.inTransaction { SchemaVersion.migrate(db) }
+
+            assertEquals(SchemaVersion.TARGET, version)
+            assertEquals(SchemaVersion.TARGET, SchemaVersion.current(db))
+            assertTrue("baseline 补列要补齐", positionColumns.all { it in db.columns("reading_progress") })
+            assertTrue("raw_content", "raw_content" in db.columns("book_content_cache"))
+            assertTrue("换源归档表要补建", runCatching { db.countOf("book_shelf_archive") }.isSuccess)
+            assertTrue("book_note.stale", "stale" in db.columns("book_note"))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `DevHub 年代写高的 v5 库被收编，不再因版本更高拒绝启动`() {
+        val fixture = fixture("legado-schema-legacy-v5")
+        try {
+            val db = fixture.connection
+            db.createLegacyShape()
+            db.exec("pragma user_version = ${SchemaVersion.LEGACY_DEVHUB_SHAPE}")
+
+            val version = db.inTransaction { SchemaVersion.migrate(db) }
+
+            assertEquals(SchemaVersion.TARGET, version)
+            assertEquals(SchemaVersion.TARGET, SchemaVersion.current(db))
+            assertTrue("baseline 补列要补齐", positionColumns.all { it in db.columns("reading_progress") })
+            assertTrue("换源归档表要补建", runCatching { db.countOf("book_shelf_archive") }.isSuccess)
+            assertTrue("book_note.stale", "stale" in db.columns("book_note"))
+        } finally {
+            fixture.close()
+        }
+    }
+
     // ==================== 库比程序新 ====================
 
     @Test
