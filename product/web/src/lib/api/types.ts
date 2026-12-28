@@ -1090,3 +1090,22 @@ export type DiagnosticsSnapshot = {
   /** 分阶段耗时：search / explore / details / toc / content / js / http。 */
   stages: StageMetric[]
 }
+
+/** 阅读成就（服务端口径）：七项指标各自的当前值、档位与解锁进度。只读派生，不落表。 */
+export type AchievementView = {
+  id: string
+  group: string
+  title: string
+  description: string
+  /** seconds / days / books / notes / bookmarks。 */
+  unit: 'seconds' | 'days' | 'books' | 'notes' | 'bookmarks'
+  value: number
+  tiers: number[]
+  /** 已解锁到的档位下标；-1 = 一档未解锁。 */
+  tierIndex: number
+  /** 下一档目标；全部达成时为 null。 */
+  nextTarget?: number | null
+  /** 当前档到下一档的进度 0..1。 */
+  tierProgress: number
+  unlocked: boolean
+}

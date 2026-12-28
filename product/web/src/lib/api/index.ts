@@ -31,6 +31,7 @@ import { bookshelf } from './domains/reader'
 import { bookshelfGroups } from './domains/reader'
 import { progress } from './domains/reader'
 import { readingLog } from './domains/reader'
+import { achievements } from './domains/reader'
 import { notes } from './domains/reader'
 import { cache } from './domains/reader'
 import { tocRules } from './domains/reader'
@@ -69,6 +70,7 @@ export {
   bookshelfGroups,
   progress,
   readingLog,
+  achievements,
   notes,
   cache,
   tocRules,

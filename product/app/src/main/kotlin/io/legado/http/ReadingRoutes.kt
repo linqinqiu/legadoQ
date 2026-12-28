@@ -68,6 +68,10 @@ fun Route.readingRoutes(
             if (!call.requireSameOriginWrite()) return@delete
             call.respond(mapOf("removed" to repo.clearReadingLog()))
         }
+        // 阅读成就（服务端口径）：全时段聚合七项指标（时长/天数/连续/读完/藏书/笔记/书签），只读、不落表。
+        get("/achievements") {
+            call.respond(repo.achievements())
+        }
         // 笔记 / 划线（PROPOSAL-019 E）：按书读、增、改备注、删。偏移是章节内字符偏移。
         get("/notes") {
             val sourceId = call.request.queryParameters["sourceId"]

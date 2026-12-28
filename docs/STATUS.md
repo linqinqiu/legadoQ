@@ -53,7 +53,7 @@
 
 桌面壳 `DesktopLauncher.kt` 负责窗口、启动画面、托盘与安装目录解析。插件装载机制已整体移除（代码里没有 `plugin/` 包），保留的是工具 / 协议 / 连接选择策略三类**运行时注册表**扩展点。
 
-### 2.2 端点分布（159 条 / 19 组）
+### 2.2 端点分布（160 条 / 19 组）
 
 | 组 | 条数 | 组 | 条数 |
 |---|---:|---|---:|
@@ -135,7 +135,7 @@
 | 类型检查 | `npm.cmd --prefix product/web run check` / `run check:test` | 两项均通过（2026-11-30）；应用 `tsc -b` 与测试类型分别执行 |
 | 交付契约与工具脚本 | `node tools/verify/delivery-check.mjs` / `npm.cmd --prefix product run test:scripts` | **SELF TEST 37/37、交付契约 PASS、脚本用例 33/33（2026-12-21 实跑）**；CI 的 quality job 跑 5 条契约命令（`docs:api-check` / `changelog:check` / `version:check` / `delivery-check` / `test:scripts`）；版本发布的 `release` job 另需 `gates`（真浏览器全量）通过 |
 | 覆盖率 | `:app:jacocoTestReport` / `web: test:coverage` | 后端行 **76.16%**（11,506/15,108；2026-11-28 随全量 `:app:test` 产出的 `jacocoTestReport`）；前端行 **63.51%**（2026-11-09 快照，本轮未重跑 `npm run coverage`） |
-| 端点文档一致 | `cd product && npm run docs:api-check` | 通过：159 条端点、19 个分组与文档一致；备份组 12 条 |
+| 端点文档一致 | `cd product && npm run docs:api-check` | 通过：160 条端点、19 个分组与文档一致；备份组 12 条 |
 | 更新日志 | `cd product && npm run changelog:check` | 2026-11-30 已补记目录刷新保存新地址、失败不再回落旧正文缓存；历史全量门禁与检查边界见 facts.md §30，当前结果以 `changelog:check` 与 CI 为准 |
 | 版本单一来源 | `cd product && npm run version:check` | 通过：8 处版本均为 **0.5.0**，build **59**（2026-12-21 实跑） |
 | 真浏览器门禁 | `product/tools/verify/*-check.mjs` + `gate-manifest-check.mjs` | **69** 个进清单脚本：**66** 个无参 full 项（`gate-manifest-check.mjs --list` 输出，含 65 个 `*-check.mjs` 与 `selfcheck.mjs`）+ **3** 个 manual 探针（`backup-real-sample-check.mjs`、`cache-range-check.mjs`、`shelf-remove-offline-check.mjs`，需真实样本或专用隔离实例，不进无参红线）；清单为 `product/tools/verify/gate-manifest.json`（目录内 `*-check.mjs` 文件共 68 个，`tools/verify` 下 `.mjs` 共 97 个，其余为夹具/工具）。`gates.yml` 的 full job 按 `--list` 逐个跑；`gate-manifest-check` 2026-12-21 PASS |
@@ -253,7 +253,7 @@ CI：`ci.yml`（后端测试 / 前端类型检查与构建 / 版本一致性）�
 后端是单进程、本地 SQLite 阅读服务，前端是 React 阅读器。对外版本、端点数与测试规模**不写死在这里**（每次都要手改，改漏就变成第二事实源）：
 
 - 版本：`product/app/build.gradle` 的 `version`，运行中以 `/healthz` 为准；
-- 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-20 核对时 0.5.0 / 159 条 / 19 组）；
+- 端点：`product/app/src/main/resources/agent-api.json` 的 `count`（2026-12-28 核对时 0.5.0 / 160 条 / 19 组）；
 - 测试与覆盖率：`product/docs/restructure/facts.md`（最近一次全量实测 2026-12-23：后端 **1,486 项 / 0 失败 / 1 跳过**，见 §41；更早 2026-12-05：后端 1,318 项 / 176 suite / 0 失败、前端 1,457 项 / 0 失败，见 §34.1）。
 
 最新提交、CI 与运行版本分别以 `git log`、GitHub Actions 和 `/healthz` 为准。真实账号、NAS 私网、手机 App 恢复、搜索真实源仍待验。

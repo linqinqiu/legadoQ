@@ -1,20 +1,13 @@
 import React from 'react'
-import type { BookshelfItem, ReadingLogEntry } from '../../lib/api'
-import { evaluateAchievements, formatAchievementValue, summarizeAchievements } from './achievements'
+import type { AchievementView } from '../../lib/api'
+import { achievementMeta, summarizeAchievements } from './achievements'
 
 /**
  * 阅读记录页里的「成就」独立区块：紧凑单行列表（名称 / 档位点 / 进度条 / 数值）。
- * 只读展示，不占新页面、不改已有汇总；数据由页面取好的近一年记录与书架传入。
+ * 只读展示，不占新页面、不改已有汇总；数值与档位由服务端 `GET /api/achievements` 给出。
  */
-export function AchievementSection({
-  entries,
-  books,
-}: {
-  entries: readonly ReadingLogEntry[]
-  books: readonly BookshelfItem[]
-}) {
-  const list = evaluateAchievements({ entries, books })
-  const summary = summarizeAchievements(list)
+export function AchievementSection({ achievements }: { achievements: readonly AchievementView[] }) {
+  const summary = summarizeAchievements(achievements)
   return (
     <section className="reading-achievements" aria-label="阅读成就">
       <div className="reading-achievements-head">
@@ -24,27 +17,23 @@ export function AchievementSection({
         </span>
       </div>
       <ul className="reading-achievements-list">
-        {list.map(item => (
+        {achievements.map(item => (
           <li
-            key={item.def.id}
+            key={item.id}
             className={`achievement-row${item.unlocked ? ' is-unlocked' : ''}`}
-            data-achievement={item.def.id}
+            data-achievement={item.id}
             data-tier={item.tierIndex}
           >
-            <span className="achievement-title" title={item.def.description}>{item.def.title}</span>
+            <span className="achievement-title" title={item.description}>{item.title}</span>
             <span className="achievement-chips" aria-hidden="true">
-              {item.def.tiers.map((tier, index) => (
+              {item.tiers.map((tier, index) => (
                 <i key={tier} className={index <= item.tierIndex ? 'on' : ''} />
               ))}
             </span>
             <span className="achievement-bar" aria-hidden="true">
               <span style={{ width: `${Math.round(item.tierProgress * 100)}%` }} />
             </span>
-            <span className="achievement-meta">
-              {item.nextTarget === null
-                ? `全部达成 · ${formatAchievementValue(item.value, item.def.unit)}`
-                : `${formatAchievementValue(item.value, item.def.unit)} / ${formatAchievementValue(item.nextTarget, item.def.unit)}`}
-            </span>
+            <span className="achievement-meta">{achievementMeta(item)}</span>
           </li>
         ))}
       </ul>

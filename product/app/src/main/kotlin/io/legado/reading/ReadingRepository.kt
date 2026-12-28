@@ -1,6 +1,7 @@
 package io.legado.reading
 
 import io.legado.data.Database
+import io.legado.data.achievementStatuses
 import io.legado.data.addNote
 import io.legado.data.addReadingLog
 import io.legado.data.cachedChapterUrls
@@ -16,6 +17,7 @@ import io.legado.data.tocChapters
 import io.legado.data.updateNote
 import io.legado.model.BookNote
 import io.legado.model.BookNoteWrite
+import io.legado.model.AchievementView
 import io.legado.model.BookSearchHit
 import io.legado.model.ReadingLogEntry
 import io.legado.model.ReadingLogRequest
@@ -56,6 +58,10 @@ class ReadingRepository(private val database: Database) {
     /** 清空阅读记录，返回删掉的行数。 */
     fun clearReadingLog(): Int =
         database.clearReadingLog()
+
+    /** 阅读成就（服务端口径）：全时段聚合，只读。 */
+    fun achievements(): List<AchievementView> =
+        database.achievementStatuses()
 
     // —— 笔记 / 划线 / 书签（章节内字符偏移锚定）——
     fun listNotes(sourceId: String, bookUrl: String): List<BookNote> =

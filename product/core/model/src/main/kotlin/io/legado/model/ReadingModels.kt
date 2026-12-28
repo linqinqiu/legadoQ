@@ -388,3 +388,25 @@ data class CachedBookRequest(
     /** 是否有目录缓存（`book_toc_cache`）。 */
     val tocCached: Boolean = false,
 )
+
+/**
+ * 阅读成就（服务端口径）：七项指标各自的当前值、档位定义与解锁进度。
+ *
+ * 全时段聚合（不受 `/api/reading-log?days=` 的 365 天上限约束）；只读派生、不落表。
+ * `tierIndex` 为已解锁到的档位下标（-1 表示一档未解锁），`nextTarget` 为下一档目标（全部达成为 null），
+ * `tierProgress` 为当前档到下一档之间的进度 0..1。
+ */
+@Serializable data class AchievementView(
+    val id: String,
+    val group: String,
+    val title: String,
+    val description: String,
+    /** seconds / days / books / notes / bookmarks。 */
+    val unit: String,
+    val value: Long,
+    val tiers: List<Long>,
+    val tierIndex: Int,
+    val nextTarget: Long? = null,
+    val tierProgress: Double,
+    val unlocked: Boolean,
+)

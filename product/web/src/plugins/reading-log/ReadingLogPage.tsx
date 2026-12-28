@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { BookshelfItem, ReadingLogEntry, readingLog, bookshelf } from '../../lib/api'
+import { AchievementView, BookshelfItem, ReadingLogEntry, achievements, readingLog, bookshelf } from '../../lib/api'
 import { bookKey } from '../../lib/bookKey'
 import { AchievementSection } from './AchievementSection'
 
@@ -182,8 +182,7 @@ export function ReadingLogPage() {
   const [entries, setEntries] = useState<ReadingLogEntry[]>([])
   const [range, setRange] = useState<ReadingLogRange>(30)
   const [authors, setAuthors] = useState<ReadonlyMap<string, string>>(() => new Map())
-  const [shelfBooks, setShelfBooks] = useState<BookshelfItem[]>([])
-  const [yearEntries, setYearEntries] = useState<ReadingLogEntry[]>([])
+  const [achievementList, setAchievementList] = useState<AchievementView[] | null>(null)
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -198,17 +197,17 @@ export function ReadingLogPage() {
   useEffect(() => {
     let alive = true
     bookshelf.list()
-      .then(list => { if (alive) { setAuthors(authorsByBook(list)); setShelfBooks(list) } })
-      .catch(() => { if (alive) { setAuthors(new Map()); setShelfBooks([]) } })
+      .then(list => { if (alive) setAuthors(authorsByBook(list)) })
+      .catch(() => { if (alive) setAuthors(new Map()) })
     return () => { alive = false }
   }, [])
 
-  // 成就固定看近一年（接口 days 上限 365），与上方 30/90/365 的统计范围切换无关。
+  // 成就由服务端全时段聚合（不受 30/90/365 统计范围切换影响）；取不到就不显示这一块。
   useEffect(() => {
     let alive = true
-    readingLog.list(365)
-      .then(list => { if (alive) setYearEntries(list) })
-      .catch(() => { if (alive) setYearEntries([]) })
+    achievements.list()
+      .then(list => { if (alive) setAchievementList(list) })
+      .catch(() => { if (alive) setAchievementList(null) })
     return () => { alive = false }
   }, [])
 
@@ -254,7 +253,7 @@ export function ReadingLogPage() {
         {rangePicker}
         <p className="reading-log-status">最近 {range} 天还没有阅读记录。</p>
         <div className="reading-log">
-          <AchievementSection entries={yearEntries} books={shelfBooks} />
+          {achievementList && achievementList.length > 0 && <AchievementSection achievements={achievementList} />}
         </div>
       </>
     )
@@ -301,7 +300,7 @@ export function ReadingLogPage() {
           <span className="reading-log-stat-label">平均每天</span>
         </div>
       </div>
-      <AchievementSection entries={yearEntries} books={shelfBooks} />
+      {achievementList && achievementList.length > 0 && <AchievementSection achievements={achievementList} />}
       {summary.bestDay && (
         <p className="reading-log-total">
           共读了 <strong>{summary.bookCount}</strong> 本；读得最久的一天是 {dayLabel(summary.bestDay.day)}，

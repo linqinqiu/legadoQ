@@ -1582,6 +1582,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/achievements",
+      "write": false,
+      "group": "进度与笔记",
+      "purpose": "阅读成就：全时段聚合七项指标（累计时长、阅读天数、最长连续、读完本数、书架藏书、笔记、书签），给出当前值、档位与解锁进度",
+      "response": "[{id,group,title,description,unit,value,tiers,tierIndex,nextTarget,tierProgress,unlocked}]；只读派生，不落表"
+    },
+    {
+      "method": "GET",
       "path": "/api/notes",
       "write": false,
       "group": "进度与笔记",
@@ -1818,5 +1826,5 @@
       "response": "[{id,created_at,category,content}]；未配置 409 feedback_not_configured，令牌非法 400 invalid_feedback_token，上游失败 502 feedback_upstream_failed"
     }
   ],
-  "count": 159
+  "count": 160
 }

@@ -2,6 +2,7 @@
 import { ApiRequestError, request, requestBlob, requestWithMeta } from '../client'
 import { book } from './search'
 import type {
+  AchievementView,
   BackupImportSummary,
   BookshelfItem,
   BookshelfSourceSwitch,
@@ -316,6 +317,11 @@ export const readingLog = {
     }),
   /** 清空全部阅读记录（设置里的「清除统计」），只删统计，不碰进度与书架。 */
   clear: () => request<{ removed: number }>('/api/reading-log', { method: 'DELETE' }),
+}
+
+/** 阅读成就（服务端口径）：全时段聚合七项指标，只读。 */
+export const achievements = {
+  list: (signal?: AbortSignal) => request<AchievementView[]>('/api/achievements', { signal }),
 }
 
 /** 笔记 / 划线。 */
