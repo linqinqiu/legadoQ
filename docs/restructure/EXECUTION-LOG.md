@@ -6,7 +6,8 @@
 - **12-29 ~14:05** | E 侧只读备份：工作树 diff、3 个未跟踪文件 tar、14 条 stash patch、完整历史 bundle | 全部完成并记录 SHA-256 | `sandbox/backups/E-*`
 - **12-29 ~14:20** | D 侧只读备份：工作树 diff（1094 行）完成；37,473 个未跟踪文件 tar 转后台
 - **12-29 16:42** | D 侧未跟踪 tar 完成：223MB，sha256 `20179f2d…`，已入 `D-backup-hashes.txt`；至此 E/D 两侧备份齐备
-- **12-29 ~15:45** | 启动 3 个上游克隆（gedoor main / LegadoTeam master / StarGazer 最新） | 后台进行中 | `sandbox/upstream/`
+- **12-29 ~15:45** | 启动 3 个上游克隆（gedoor main / LegadoTeam master / StarGazer 最新） | 全部失败（直连 github.com 大传输被阻断）；重试 5×3 亦失败 | `sandbox/upstream/`
+- **12-29 ~17:05** | 网络通道甄别：github.com 直连全挂；**ghproxy.net 前缀可用**（ls-remote 验证）；api.github.com 可达（200）；Agent A 已自行克隆成功 a-gedoor-legado@9bb05692。另发现 LegadoTeam master HEAD 已移动：259f1621 → **948e5409**（前夜索引需更新） | 共享快照 shared-legadoteam-master / shared-stargazer 经 ghproxy 后台克隆中；A/B 已发 ghproxy 配方 | `sandbox/upstream/shared-*`
 - **12-29 ~15:50** | G0 基线记录提交（本目录，追加式，不动既有 WIP） | 见 `G0-BASELINE.md`
 - **12-29 ~16:00** | 分派 3 个只读研究 Agent：A=上游仓库与架构复核、B=上游源码复用深挖、C=LegadoQ 现状审计（E+D 双目录） | 报告落 `sandbox/audit/`，完成后由统筹集成 G3 蓝图 | 待回执
 
