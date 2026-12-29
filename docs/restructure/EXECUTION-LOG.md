@@ -7,9 +7,10 @@
 - **12-29 ~14:20** | D 侧只读备份：工作树 diff（1094 行）完成；37,473 个未跟踪文件 tar 转后台
 - **12-29 16:42** | D 侧未跟踪 tar 完成：223MB，sha256 `20179f2d…`，已入 `D-backup-hashes.txt`；至此 E/D 两侧备份齐备
 - **12-29 ~15:45** | 启动 3 个上游克隆（gedoor main / LegadoTeam master / StarGazer 最新） | 全部失败（直连 github.com 大传输被阻断）；重试 5×3 亦失败 | `sandbox/upstream/`
-- **12-29 ~17:05** | 网络通道甄别：github.com 直连全挂；**ghproxy.net 前缀可用**（ls-remote 验证）；api.github.com 可达（200）；Agent A 已自行克隆成功 a-gedoor-legado@9bb05692。另发现 LegadoTeam master HEAD 已移动：259f1621 → **948e5409**（前夜索引需更新） | 共享快照 shared-legadoteam-master / shared-stargazer 经 ghproxy 后台克隆中；A/B 已发 ghproxy 配方 | `sandbox/upstream/shared-*`
 - **12-29 ~15:50** | G0 基线记录提交（本目录，追加式，不动既有 WIP） | 见 `G0-BASELINE.md`
 - **12-29 ~16:00** | 分派 3 个只读研究 Agent：A=上游仓库与架构复核、B=上游源码复用深挖、C=LegadoQ 现状审计（E+D 双目录） | 报告落 `sandbox/audit/`，完成后由统筹集成 G3 蓝图 | 待回执
+- **12-29 ~17:05** | 网络通道甄别：github.com 直连全挂；**ghproxy.net 前缀可用**（ls-remote 验证）；api.github.com 可达（200）；Agent A 已自行克隆成功 a-gedoor-legado@9bb05692。另发现 LegadoTeam master HEAD 已移动：259f1621 → **948e5409**（前夜索引需更新） | A/B 已发 ghproxy 配方 | `sandbox/upstream/`
+- **12-29 ~17:10** | ghproxy 通道实测：`shared-stargazer` 克隆成功 @8547b6e（= 本地 server-stargazer 版本，StarGazer 无新提交）；`shared-legadoteam-master`（master@948e5409 全量）经 ghproxy.net 后台克隆中。首批脚本因空参数 bug 失败，已修复重跑 | `sandbox/upstream/shared-*`
 
 ## 规则重申（每批执行前对照）
 1. `E:\legado` 只读，零写入、零 git 变异、零构建。
