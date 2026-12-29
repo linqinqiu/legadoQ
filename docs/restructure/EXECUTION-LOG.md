@@ -14,6 +14,8 @@
 - **12-29 ~17:2x** | `shared-legadoteam-master` 克隆完成 @948e5409（含全历史：330e606 在列，距旧产品基线 148 提交）；实测 259f162（前夜索引）→ 948e5409 仅 7 个新提交（#1610 Cronet 订阅 MP4、#1441 听书控件、#1609 订阅未读修复、#1608 发布修复 + 3 个依赖升级）——前夜 G1/G2 结论不受影响 | `sandbox/upstream/shared-legadoteam-master`
 - **12-29 ~17:5x** | 3 个研究 Agent 均因 LLM 端点返回 524 中断（各 25/46/21 轮调用）；已留存其半成品（api JSON 14 仓、b-legado-team-master 克隆、data-e 库副本、D-wip diff）；10 个分支仓经 ghproxy 补齐克隆（`upstream/a-*`，除 youfengknight 404） | A/B/C 报告未产出
 - **12-29 18:00–18:50** | 统筹接手完成三份研究报告（只读、重新取证）：`PROJECT-AUDIT.md`、`UPSTREAM-SOURCE-MAP.md`、`UPSTREAM-RESEARCH.md`，并复制到 `docs/restructure/`。关键新证据：① E HEAD tree = D b5ad38ae tree = `38a21a24…`（E 的 7 个「未推送提交」是同内容重放；D 工作树是 E 的严格超集）；② 活库副本实测 39 表（26 业务表 + 13 遗留 devhub 表）、user_version=6、15 表 DDL 含 REFERENCES；③ gedoor/legado 主分支已是侵权公告、仅 2 文件（无源码）；④ StarGazer 六大领域无一可整块替换（analyzeRule 同3/差8/缺3；rhino 同3/差13/缺14/多15；core-book 同53/差22）；⑤ D 正被另一会话编辑（36 改，至 16:34 仍有新写）| `docs/restructure/{PROJECT-AUDIT,UPSTREAM-SOURCE-MAP,UPSTREAM-RESEARCH}.md`
+- **12-29 18:45–18:50** | 二会话最后写盘 18:26（之后无新写）；G4 批次 0：WIP 快照（`D-wip-20261229-1845.diff` + `D-untracked-src-…tar.gz`）→ 工作树收口提交 `83e260af`（26 个已改 + 5 个未跟踪源码 + 研究 md；`.gitignore` 根锚定 `/research/ /srv/ /server_tree_head.txt`）；`git status` 干净 | `docs/restructure/EXECUTION-LOG.md`
+- **12-29 18:52** | G4 批次 1：干净 worktree `sandbox/work/g4-verify`（detached HEAD）启动复现验证（后台）：npm ci → check → check:test → build → web test → 后端 `:app:test`（GradleWrapperMain，offline 优先，失败转 online）；日志 `sandbox/work/g4-verify-log.txt` | 结果待回执 |
 - **12-29 18:55** | G3 蓝图完成：`TARGET-ARCHITECTURE.md`、`MIGRATION-MAP.md`、`NEXT-STEPS.md`；G4 待启动（先处理另一会话并发） | 已提交 |
 
 ## 规则重申（每批执行前对照）
