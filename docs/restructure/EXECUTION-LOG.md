@@ -11,6 +11,7 @@
 - **12-29 ~16:00** | 分派 3 个只读研究 Agent：A=上游仓库与架构复核、B=上游源码复用深挖、C=LegadoQ 现状审计（E+D 双目录） | 报告落 `sandbox/audit/`，完成后由统筹集成 G3 蓝图 | 待回执
 - **12-29 ~17:05** | 网络通道甄别：github.com 直连全挂；**ghproxy.net 前缀可用**（ls-remote 验证）；api.github.com 可达（200）；Agent A 已自行克隆成功 a-gedoor-legado@9bb05692。另发现 LegadoTeam master HEAD 已移动：259f1621 → **948e5409**（前夜索引需更新） | A/B 已发 ghproxy 配方 | `sandbox/upstream/`
 - **12-29 ~17:10** | ghproxy 通道实测：`shared-stargazer` 克隆成功 @8547b6e（= 本地 server-stargazer 版本，StarGazer 无新提交）；`shared-legadoteam-master`（master@948e5409 全量）经 ghproxy.net 后台克隆中。首批脚本因空参数 bug 失败，已修复重跑 | `sandbox/upstream/shared-*`
+- **12-29 ~17:2x** | `shared-legadoteam-master` 克隆完成 @948e5409（含全历史：330e606 在列，距旧产品基线 148 提交）；实测 259f162（前夜索引）→ 948e5409 仅 7 个新提交（#1610 Cronet 订阅 MP4、#1441 听书控件、#1609 订阅未读修复、#1608 发布修复 + 3 个依赖升级）——前夜 G1/G2 结论不受影响 | `sandbox/upstream/shared-legadoteam-master`
 
 ## 规则重申（每批执行前对照）
 1. `E:\legado` 只读，零写入、零 git 变异、零构建。
