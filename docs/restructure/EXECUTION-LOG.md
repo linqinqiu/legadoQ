@@ -1,0 +1,16 @@
+# EXECUTION-LOG（重整执行记录）
+
+只追加。每条：时间（Asia/Shanghai）| 动作 | 结果 | 证据位置。
+
+- **12-29 ~13:50** | 统筹启动：核验 D:\legado（已有数据，禁止覆盖）、E:\legado git 状态、沙箱不存在 | D 为进行中基线（main@b5ad38ae，20 改 9 未跟踪），E main@95d1957e 领先 origin 7 提交 | `docs/restructure/G0-BASELINE.md` §1/§2
+- **12-29 ~14:05** | E 侧只读备份：工作树 diff、3 个未跟踪文件 tar、14 条 stash patch、完整历史 bundle | 全部完成并记录 SHA-256 | `sandbox/backups/E-*`
+- **12-29 ~14:20** | D 侧只读备份：工作树 diff（1094 行）完成；37,473 个未跟踪文件 tar 转后台 | 哈希待补录 | `sandbox/backups/D-uncommitted-20261229.diff`
+- **12-29 ~15:45** | 启动 3 个上游克隆（gedoor main / LegadoTeam master / StarGazer 最新） | 后台进行中 | `sandbox/upstream/`
+- **12-29 ~15:50** | G0 基线记录提交（本目录，追加式，不动既有 WIP） | 见 `G0-BASELINE.md`
+- **12-29 ~16:00** | 分派 3 个只读研究 Agent：A=上游仓库与架构复核、B=上游源码复用深挖、C=LegadoQ 现状审计（E+D 双目录） | 报告落 `sandbox/audit/`，完成后由统筹集成 G3 蓝图 | 待回执
+
+## 规则重申（每批执行前对照）
+1. `E:\legado` 只读，零写入、零 git 变异、零构建。
+2. 远程仓库零改动（不 push/force-push/删分支）。
+3. 核心模块单写者；并行只允许只读研究 + 沙箱写入。
+4. 测试未实际运行不得标记通过；结论必须带 仓库+SHA+路径 证据，未核验项显式标注。
