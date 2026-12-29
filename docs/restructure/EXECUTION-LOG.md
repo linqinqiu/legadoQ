@@ -12,6 +12,9 @@
 - **12-29 ~17:05** | 网络通道甄别：github.com 直连全挂；**ghproxy.net 前缀可用**（ls-remote 验证）；api.github.com 可达（200）；Agent A 已自行克隆成功 a-gedoor-legado@9bb05692。另发现 LegadoTeam master HEAD 已移动：259f1621 → **948e5409**（前夜索引需更新） | A/B 已发 ghproxy 配方 | `sandbox/upstream/`
 - **12-29 ~17:10** | ghproxy 通道实测：`shared-stargazer` 克隆成功 @8547b6e（= 本地 server-stargazer 版本，StarGazer 无新提交）；`shared-legadoteam-master`（master@948e5409 全量）经 ghproxy.net 后台克隆中。首批脚本因空参数 bug 失败，已修复重跑 | `sandbox/upstream/shared-*`
 - **12-29 ~17:2x** | `shared-legadoteam-master` 克隆完成 @948e5409（含全历史：330e606 在列，距旧产品基线 148 提交）；实测 259f162（前夜索引）→ 948e5409 仅 7 个新提交（#1610 Cronet 订阅 MP4、#1441 听书控件、#1609 订阅未读修复、#1608 发布修复 + 3 个依赖升级）——前夜 G1/G2 结论不受影响 | `sandbox/upstream/shared-legadoteam-master`
+- **12-29 ~17:5x** | 3 个研究 Agent 均因 LLM 端点返回 524 中断（各 25/46/21 轮调用）；已留存其半成品（api JSON 14 仓、b-legado-team-master 克隆、data-e 库副本、D-wip diff）；10 个分支仓经 ghproxy 补齐克隆（`upstream/a-*`，除 youfengknight 404） | A/B/C 报告未产出
+- **12-29 18:00–18:50** | 统筹接手完成三份研究报告（只读、重新取证）：`PROJECT-AUDIT.md`、`UPSTREAM-SOURCE-MAP.md`、`UPSTREAM-RESEARCH.md`，并复制到 `docs/restructure/`。关键新证据：① E HEAD tree = D b5ad38ae tree = `38a21a24…`（E 的 7 个「未推送提交」是同内容重放；D 工作树是 E 的严格超集）；② 活库副本实测 39 表（26 业务表 + 13 遗留 devhub 表）、user_version=6、15 表 DDL 含 REFERENCES；③ gedoor/legado 主分支已是侵权公告、仅 2 文件（无源码）；④ StarGazer 六大领域无一可整块替换（analyzeRule 同3/差8/缺3；rhino 同3/差13/缺14/多15；core-book 同53/差22）；⑤ D 正被另一会话编辑（36 改，至 16:34 仍有新写）| `docs/restructure/{PROJECT-AUDIT,UPSTREAM-SOURCE-MAP,UPSTREAM-RESEARCH}.md`
+- **12-29 18:55** | G3 蓝图完成：`TARGET-ARCHITECTURE.md`、`MIGRATION-MAP.md`、`NEXT-STEPS.md`；G4 待启动（先处理另一会话并发） | 已提交 |
 
 ## 规则重申（每批执行前对照）
 1. `E:\legado` 只读，零写入、零 git 变异、零构建。
