@@ -44,6 +44,7 @@ internal object Schema {
                   source_id text not null, book_url text not null, chapter_url text not null,
                   chapter_index integer not null, updated_at integer not null,
                   position_epoch integer not null default 0,
+                  dur_chapter_pos integer,
                   primary key (source_id, book_url)
                 );
 
@@ -53,10 +54,13 @@ internal object Schema {
 
                 create table if not exists book_shelf (
                   source_id text not null, book_url text not null, name text not null,
-                  author text, toc_url text not null, cover_url text, cover_key text,
+                  author text not null, toc_url text not null, cover_url text, cover_key text,
                   last_read_at integer not null, completed integer not null default 0,
                   alternate_sources text, group_id integer not null default 0,
-                  primary key (source_id, book_url)
+                  toc_rule text, sort_order integer,
+                  primary key (book_url),
+                  unique (source_id, book_url),
+                  unique (name, author)
                 );
                 create index if not exists book_shelf_last_read_idx on book_shelf(last_read_at desc);
 

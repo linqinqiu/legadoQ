@@ -24,3 +24,17 @@ aoaostar/legado,书源聚合站,独立（书源/规则索引）,,main,bdcd154,20
 Aminark/legado-ios,iOS 阅读器,独立（SwiftUI）,,main,71f70a7,2026-12-08,无,无,未知,390,未知,活跃；兼容 Legado 书源,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
 suixincrazy/legado-tauri,Tauri 桌面壳,独立,,main,8f0ecfd,2026-12-09,无,无,未知,8,未知,活跃；规模过小,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
 CCSSNE/legado-wiki,生态文档站,独立,,main,2917b36,2026-12-09,无,无,未知,68,未知,活跃；只作 E3 事实核对,E1,研究-生态最新动态与同构服务端对照-2026-12-09.md:§4,2026-12-09
+LegadoTeam/legado,官方主线,原创,,master,0474e7f,2026-12-28,3.26122721,2026-12-27,未核验,2393,5,活跃；HEAD 12-28，最新 Release 12-27,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+Luoyacheng/legado-E,Sigma,原创,,main,e5df4aa,2026-12-24,3.26.030717,2026-03-07,未核验,3364,66,有新提交（HEAD 12-24，pushed 12-28）；旧停更判断作废,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+HapeLee/legado-with-MD3,MD3,原创,,main,0fa3bcb,2026-12-26,3.26.34,2026-12-05,未核验,7966,68,活跃,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+joestar817/legado_NG,NG,fork,Luoyacheng/legado-E,main,c3d1d87,2026-12-27,3.26.122220,2026-12-22,未核验,306,23,活跃,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+rimvoid/legado,Archive,fork,Luoyacheng/legado-E,main,e111bf6,2026-09-24,archive-v3-3.26.09242230,2026-09-24,未核验,741,3,无新 HEAD（自 09-24）,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+refgd/legado,阅读R,fork,rimvoid/legado,own,accef33,2026-06-21,3.26.062203,2026-06-21,未核验,356,16,无新 HEAD（自 06-21）；默认分支名 own,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+gedoor/legado,原版（历史作者仓）,原创,,main,9bb0569,2026-05-27,无,无,未核验,47465,18,公开留壳；无 GitHub Release，API 无 license,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+youfengknight/Legado_Max,Max（怣疯版）,未核验,,未核验,不可达,未核验,未核验,未核验,未核验,未核验,未核验,GitHub API 404；不能区分为删除/改名/私有,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+readest/readest,Readest（外部阅读器）,外部阅读器,,main,12138f81,2026-12-28,v0.12.26,2026-11-26,—,27860,122,活跃；PDF 链路与许可见主报告,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+koreader/koreader,KOReader（外部阅读器）,外部阅读器,,master,4ca73dc2,2026-12-27,v2026.07.1,2026-08-01,—,32108,1438,活跃；PDF 链路与许可见主报告,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+edrlab/thorium-reader,Thorium Reader（外部阅读器）,外部阅读器,,develop,7fa74650,2026-12-27,v3.5.1,2026-09-02,—,3010,200,活跃；PDF 链路与许可见主报告,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+mozilla/pdf.js,PDF.js（外部 PDF 引擎）,PDF 引擎,,master,94483ba7,2026-12-27,v6.5.438,2026-11-01,—,54329,446,活跃；许可与能力见主报告,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+ArtifexSoftware/mupdf,MuPDF（外部 PDF 引擎）,PDF 引擎,,master,1b9ef91b,2026-12-22,无/未核验,—,—,3111,14,活跃；AGPL+商业许可见主报告,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28
+pdfium.googlesource.com/pdfium,PDFium（官方源）,PDF 引擎,,main,eb6d9f29,2026-12-28,非 GitHub Release（未核验）,—,—,—,—,官方源可达；非 GitHub；不要用 2014 旧镜像,E1,docs/research/ecosystem/追踪-2026-12-28-仓库元数据与PDF资源索引.md:§2-§3,2026-12-28

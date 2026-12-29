@@ -159,7 +159,6 @@ class BackupSourceVersionsTest {
             "insert into book_content_process(source_id,book_url,chapter_url,kind,original,processed,updated_at) values(?,'one','orphan','replace','raw','processed',906)",
             "insert into book_cache_status(source_id,book_url,state,updated_at) values(?,'one','idle',907)",
             "insert into book_toc_cache(source_id,toc_url,chapters_json,updated_at) values(?,'toc-one','[]',908)",
-            "insert into book_shelf(source_id,book_url,name,toc_url,last_read_at) values(?,'one','existing','existing-toc',909)",
         )
         blockers.forEach { blocker -> SourceVersionsFixture().use { f ->
             f.execute(blocker, f.canonical)

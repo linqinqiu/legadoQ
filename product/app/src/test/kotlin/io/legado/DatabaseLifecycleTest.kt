@@ -37,6 +37,7 @@ import io.legado.model.ChapterContent
 import io.legado.model.ImportResponse
 import io.legado.model.ReadingProgress
 import io.legado.model.SubscriptionWriteRequest
+import io.legado.model.SwitchTocHint
 import io.legado.source.SourceCodec
 
 class DatabaseLifecycleTest {
@@ -301,7 +302,13 @@ class DatabaseLifecycleTest {
 
             // Switch to source-2
             val book2 = BookshelfWriteRequest("source-2", "https://book/2", "书名1", "作者1", "https://book/2/toc")
-            val migration = database.switchBookshelf("source-1", "https://book/1", book2, CachedCover("cover-key-2", "image/png"))
+            val migration = database.switchBookshelf(
+                "source-1",
+                "https://book/1",
+                book2,
+                CachedCover("cover-key-2", "image/png"),
+                newChapterHints = listOf(SwitchTocHint(0, "第一章", "https://book/2/c1")),
+            )
             val newItem = migration.item
             val orphanCover = migration.orphanCoverKey
 

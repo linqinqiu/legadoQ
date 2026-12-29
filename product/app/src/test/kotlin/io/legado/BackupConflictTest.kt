@@ -79,7 +79,8 @@ class BackupConflictTest {
         val result = importer.import(file, sections = setOf("shelf"), libraryPolicy = policy, previewToken = preview.previewToken)
         assertEquals(preview.libraryDiff, result.libraryDiff)
         val progress = db.getProgress(source, "book")!!
-        assertEquals(0, progress.chapterIndex); assertEquals(7, progress.charOffset); assertEquals(100L, progress.updatedAt)
+        assertEquals(0, progress.chapterIndex); assertEquals(0, progress.charOffset)
+        assertEquals(7, progress.durChapterPos); assertEquals(100L, progress.updatedAt)
         assertNull(progress.paragraphAnchor); assertNull(progress.positionChecksum)
         assertEquals("备份", db.listBookshelf().single().name)
     }

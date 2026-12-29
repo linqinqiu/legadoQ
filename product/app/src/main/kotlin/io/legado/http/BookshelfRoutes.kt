@@ -10,6 +10,7 @@ import io.legado.cache.BookCacheService
 import io.legado.cache.CoverCache
 import io.legado.data.Database
 import io.legado.data.BookshelfRepository
+import io.legado.data.ShelfSwitchTocEmptyException
 import io.legado.data.switchImpact
 // 这几个是 `BookDao.kt`（原 `Bookshelf.kt`）里的 `Database` 扩展函数，不是成员方法 —— 不单独 import 就是「未解析引用」。
 // （`BookshelfRepository` 内部也调它们，所以两边都得各自 import。）
@@ -294,24 +295,32 @@ fun Route.bookshelfRoutes(
             }
             // 原样把 `book` 交给仓库：它自己可能带 `alternateSources`（书名搜索时就带着的），
             // 外层请求的备用源另行传入 —— 两者要在仓库里合并，压成一个就会丢一份封面候选。
-            repository.switchSource(
-                oldSourceId = request.oldSourceId,
-                oldBookUrl = request.oldBookUrl,
-                request = book,
-                extraAlternateSources = request.alternateSources.orEmpty(),
-                newChapters = request.newChapters,
-            ).let { result ->
-                // 响应从「一本 BookshelfItem」扩成「书 + 迁移统计」：旧客户端只取自己认识的字段，
-                // 新界面用 mapping/notes 展示匹配率与「已迁移 N 条笔记」。
+            try {
+                repository.switchSource(
+                    oldSourceId = request.oldSourceId,
+                    oldBookUrl = request.oldBookUrl,
+                    request = book,
+                    extraAlternateSources = request.alternateSources.orEmpty(),
+                    newChapters = request.newChapters,
+                ).let { result ->
+                    // 响应从「一本 BookshelfItem」扩成「书 + 迁移统计」：旧客户端只取自己认识的字段，
+                    // 新界面用 mapping/notes 展示匹配率与「已迁移 N 条笔记」。
+                    call.respond(
+                        SourceSwitchResponse(
+                            item = result.book,
+                            mapping = result.mapping,
+                            notes = result.notes,
+                            archive = result.archive,
+                            alternateSources = result.alternateSources,
+                            coverKey = result.coverKey,
+                        ),
+                    )
+                }
+            } catch (error: ShelfSwitchTocEmptyException) {
+                // 这是可恢复的冲突而不是服务器内部错误：旧书架/进度未动，等目标目录拿到后可重试。
                 call.respond(
-                    SourceSwitchResponse(
-                        item = result.book,
-                        mapping = result.mapping,
-                        notes = result.notes,
-                        archive = result.archive,
-                        alternateSources = result.alternateSources,
-                        coverKey = result.coverKey,
-                    ),
+                    HttpStatusCode.Conflict,
+                    ApiError("switch_toc_empty", error.message ?: "目标目录为空，无法换源"),
                 )
             }
         }

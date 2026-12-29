@@ -130,7 +130,7 @@ internal fun Database.importSubscriptionsOn(db: java.sql.Connection, entries: Li
  * `bookName + bookAuthor` 精确匹配**唯一**书架；找不到或同名多本都不猜。章节地址从本地目录缓存取，
  * 位置用上游页文本 `bookText` 在本地正文缓存中重锚；缓存缺失或匹配不唯一时仍保留书签，但标 `stale=1`。
  *
- * `chapterPos` 是上游排版下的分页坐标，不能直接写进本机纯正文偏移。原包由 [BackupImporter] 继续留档，
+ * `chapterPos` 是上游排版下的章节内首行字符索引，不能直接写进本机纯正文偏移。原包由 [BackupImporter] 继续留档，
  * 因而 `chapterPos/chapterName` 等没有本机列的字段也不会丢。
  */
 internal fun Database.importBookmarksOn(
@@ -346,7 +346,7 @@ private fun bookmarkExcerpt(text: String): String {
 
 /**
  * 备份导入：批量写入书架条目，并写入阅读进度（仅当备份时间不早于库中进度时覆盖，避免进度回退）。
- * 备份包只带章节序号与字符偏移，因此 [BackupShelfEntry.chapterIndex] 之外的定位信息不落库。
+ * 备份包带章节序号与上游章节内首行字符索引（durChapterPos）；后者单独保存在 `dur_chapter_pos`，不冒充本机正文偏移。
  *
  * **导入是合并，但不能盖掉用户已经做过的删除。** 备份里当然还留着删之前的书；以前这里
  * 只按 (sourceId, bookUrl) upsert，于是用户删掉的书会被一份旧备份悄悄复活 —— 用户看到的
@@ -371,11 +371,11 @@ internal fun Database.importLibraryOn(db: java.sql.Connection, entries: List<Bac
             buildSet { while (rs.next()) add(rs.getString(1) to rs.getString(2)) }
         }
     }
-    db.prepareStatement("select 1 from book_shelf where source_id = ? and book_url = ?").use { existing ->
+    db.prepareStatement("select 1 from book_shelf where book_url = ?").use { existing ->
         db.prepareStatement("""
             insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,completed,alternate_sources,group_id)
             values(?,?,?,?,?,?,null,?,?,null,?)
-            on conflict(source_id,book_url) do update set
+            on conflict(book_url) do update set
               name=excluded.name, author=excluded.author, toc_url=excluded.toc_url,
               cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),
               last_read_at=excluded.last_read_at, completed=excluded.completed
@@ -383,10 +383,10 @@ internal fun Database.importLibraryOn(db: java.sql.Connection, entries: List<Bac
             entries.forEach { entry ->
                 // 用户删过的书：跳过落架，也不恢复它的进度（下面的 progressed 同样排除）。
                 if ((entry.sourceId to entry.bookUrl) in tombstoned) { skippedDeleted++; return@forEach }
-                existing.setString(1, entry.sourceId); existing.setString(2, entry.bookUrl)
+                existing.setString(1, entry.bookUrl)
                 if (existing.executeQuery().use { it.next() }) updated++ else imported++
                 save.setString(1, entry.sourceId); save.setString(2, entry.bookUrl); save.setString(3, entry.name)
-                save.setString(4, entry.author); save.setString(5, entry.tocUrl); save.setString(6, entry.coverUrl)
+                save.setString(4, entry.author.orEmpty()); save.setString(5, entry.tocUrl); save.setString(6, entry.coverUrl)
                 save.setLong(7, if (entry.readAt > 0) entry.readAt else now)
                 save.setInt(8, if (entry.completed) 1 else 0)
                 // 组号只在"新书进架"时生效（on conflict 那串里没有它）：
@@ -415,14 +415,16 @@ internal fun Database.importLibraryOn(db: java.sql.Connection, entries: List<Bac
                 count.executeQuery().use { rs -> if (rs.next()) anchorsReset += rs.getInt(1) }
             }
         }
-        // 备份只带章序号 + 章内字符偏移（durChapterPos），不带段落锚点与内容校验值。
-        // 备份进度更新时把这两个本机字段清空：留着旧锚点会指向旧内容，恢复后反而落错行。
+        // 备份只带章序号 + 上游章节内首行字符索引（durChapterPos），不带本机正文偏移、段落锚点或内容校验值。
+        // durChapterPos 原样落到独立列；本机 char_offset 没有可换算的等价物，先落在章首（0），
+        // 不能用上游页坐标冒充。清空旧锚点同理：留给它只会指向旧内容。
         db.prepareStatement("""
-            insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,updated_at)
-            values(?,?,?,?,0,?,?)
+            insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,dur_chapter_pos,updated_at)
+            values(?,?,?,?,0,0,?,?)
             on conflict(source_id,book_url) do update set
               chapter_url=excluded.chapter_url, chapter_index=excluded.chapter_index,
               scroll_position=excluded.scroll_position, char_offset=excluded.char_offset,
+              dur_chapter_pos=excluded.dur_chapter_pos,
               paragraph_anchor=null, position_checksum=null, updated_at=excluded.updated_at
             where excluded.updated_at >= reading_progress.updated_at
         """.trimIndent()).use { stmt ->

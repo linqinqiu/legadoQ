@@ -1,6 +1,7 @@
 package io.legado.data
 
 import io.legado.data.db.Migration
+import io.legado.data.db.BookIdentityMigration
 import java.sql.Connection
 
 /**
@@ -50,8 +51,11 @@ object SchemaVersion {
     /** 见 [LEGACY_DEVHUB_SHAPE]；v6 形状与 v4 一致（实机库逐表比对过），同样走幂等补齐。 */
     const val LEGACY_DEVHUB_AGENT_RUN = 6
 
+    /** 书架身份约束对齐官方：bookUrl 主键、(name,author) 唯一；保留 durChapterPos 原始坐标。 */
+    const val BOOK_IDENTITY = 7
+
     /** 当前代码期望的库版本。 */
-    const val TARGET = LEGACY_DEVHUB_AGENT_RUN
+    const val TARGET = BOOK_IDENTITY
 
     /**
      * 有序迁移注册表：键 = 目标版本，值 = 把库从「键 - 1」升到「键」的动作。
@@ -65,6 +69,7 @@ object SchemaVersion {
         SOURCE_SWITCH_ARCHIVE to Migration::migrateSourceSwitchArchive,
         LEGACY_DEVHUB_SHAPE to ::reconcileLegacyShape,
         LEGACY_DEVHUB_AGENT_RUN to ::reconcileLegacyShape,
+        BOOK_IDENTITY to BookIdentityMigration::migrate,
     )
 
     /** 读库当前版本；新库与历史库都是 0。 */

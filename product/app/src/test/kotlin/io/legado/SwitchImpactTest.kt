@@ -13,6 +13,7 @@ import io.legado.model.BookshelfWriteRequest
 import io.legado.model.Chapter
 import io.legado.model.ChapterContent
 import io.legado.model.ReadingProgress
+import io.legado.model.SwitchTocHint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,6 +76,7 @@ class SwitchImpactTest {
                 book,
                 BookshelfWriteRequest("https://new.example.com", "https://new.example.com/book/1", "测试书", tocUrl = "https://new.example.com/book/1"),
                 null,
+                newChapterHints = listOf(SwitchTocHint(0, "第一章", "https://new.example.com/book/1/c1")),
             )
 
             val after = db.switchImpact(source, book)

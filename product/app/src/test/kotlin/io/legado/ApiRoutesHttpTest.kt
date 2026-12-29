@@ -19,6 +19,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import io.legado.cache.CoverCache
 import io.legado.model.AboutInfo
+import io.legado.model.ApiError
 import io.legado.model.BatchSourceRequest
 import io.legado.model.BatchSourceResponse
 import io.legado.model.BookRequest
@@ -221,6 +222,16 @@ class ApiRoutesHttpTest {
                 host = "0.0.0.0", port = 8080, databasePath = dbPath, allowExternalBind = true,
                 coverCacheDirectory = tempDir
             )
+            // The successful switch below must have a real target TOC, not an empty one.
+            Database(dbPath).apply {
+                initialize()
+                saveTocCache(
+                    "https://newsrc.com",
+                    "https://newsrc.com/toc/1",
+                    (0..4).map { index -> Chapter(index, "第${index + 1}章", "https://newsrc.com/c/${index + 1}") },
+                )
+                close()
+            }
             application {
                 legadoApplication(config)
                 monitor.subscribe(io.ktor.server.application.ApplicationStopped) {
@@ -289,6 +300,29 @@ class ApiRoutesHttpTest {
             }
             assertEquals(HttpStatusCode.OK, setCompletedResp.status)
             assertTrue(setCompletedResp.body<BookshelfItem>().completed)
+
+            // 5b. An empty target TOC is a recoverable 409, and the old progress survives.
+            val emptyTargetResp = client.post("/api/bookshelf/switch-source") {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BookshelfSourceSwitchRequest(
+                        oldSourceId = "https://src.com",
+                        oldBookUrl = "https://src.com/book/1",
+                        book = BookshelfWriteRequest(
+                            sourceId = "https://empty.com",
+                            bookUrl = "https://empty.com/book/1",
+                            name = "修仙奇传",
+                            author = "仙人",
+                            tocUrl = "https://empty.com/toc/1",
+                        )
+                    )
+                )
+            }
+            assertEquals(HttpStatusCode.Conflict, emptyTargetResp.status)
+            assertEquals("switch_toc_empty", emptyTargetResp.body<ApiError>().code)
+            val progressAfterConflict = client.get("/api/reading-progress?sourceId=https%3A%2F%2Fsrc.com&bookUrl=https%3A%2F%2Fsrc.com%2Fbook%2F1")
+            assertEquals(HttpStatusCode.OK, progressAfterConflict.status)
+            assertEquals(4, progressAfterConflict.body<ReadingProgress>().chapterIndex)
 
             // 6. Switch source
             val switchResp = client.post("/api/bookshelf/switch-source") {

@@ -35,6 +35,7 @@ import io.legado.model.BookshelfWriteRequest
 import io.legado.model.CachedBookRequest
 import io.legado.model.ChapterContent
 import io.legado.model.ReadingProgress
+import io.legado.model.SwitchTocHint
 import io.legado.rules.RuleRunner
 import io.legado.source.SourceCodec
 
@@ -131,7 +132,19 @@ class CrossFeatureBackendTest {
             database.cacheBookContent("source-old", "https://old/book/1", "https://old/c2", ChapterContent("第2章", "旧书正文2"))
 
             val newBook = BookshelfWriteRequest("source-new", "https://new/book/1", "修真聊天群", tocUrl = "https://new/toc")
-            val switchedItem = database.switchBookshelf("source-old", "https://old/book/1", newBook, null).item
+            val switchedItem = database.switchBookshelf(
+                "source-old",
+                "https://old/book/1",
+                newBook,
+                null,
+                newChapterHints = listOf(
+                    SwitchTocHint(0, "第1章", "https://new/book/1/c1"),
+                    SwitchTocHint(1, "第2章", "https://new/book/1/c2"),
+                    SwitchTocHint(2, "第3章", "https://new/book/1/c3"),
+                    SwitchTocHint(3, "第4章", "https://new/book/1/c4"),
+                    SwitchTocHint(4, "第5章", "https://new/book/1/c5"),
+                ),
+            ).item
 
             assertEquals("source-new", switchedItem.sourceId)
             assertEquals("https://new/book/1", switchedItem.bookUrl)
@@ -174,7 +187,13 @@ class CrossFeatureBackendTest {
             database.cacheBookContent("src-a", "https://a.com/b1", "https://a.com/c1", ChapterContent("第1章", "A正文"))
 
             // Switch to Source B
-            val shelfB = database.switchBookshelf("src-a", "https://a.com/b1", BookshelfWriteRequest("src-b", "https://b.com/b1", "大奉打更人", tocUrl = "https://b.com/toc"), null).item
+            val shelfB = database.switchBookshelf(
+                "src-a",
+                "https://a.com/b1",
+                BookshelfWriteRequest("src-b", "https://b.com/b1", "大奉打更人", tocUrl = "https://b.com/toc"),
+                null,
+                newChapterHints = listOf(SwitchTocHint(0, "第1章", "https://b.com/c1")),
+            ).item
             assertEquals("src-b", shelfB.sourceId)
             database.saveProgress(ReadingProgress("src-b", "https://b.com/b1", "https://b.com/c15", chapterIndex = 15, scrollPosition = 0.5))
             database.cacheBookContent("src-b", "https://b.com/b1", "https://b.com/c15", ChapterContent("第15章", "B正文"))
@@ -184,7 +203,13 @@ class CrossFeatureBackendTest {
             assertNull(database.cachedContent("src-a", "https://a.com/b1", "https://a.com/c1"))
 
             // Switch to Source C
-            val shelfC = database.switchBookshelf("src-b", "https://b.com/b1", BookshelfWriteRequest("src-c", "https://c.com/b1", "大奉打更人", tocUrl = "https://c.com/toc"), null).item
+            val shelfC = database.switchBookshelf(
+                "src-b",
+                "https://b.com/b1",
+                BookshelfWriteRequest("src-c", "https://c.com/b1", "大奉打更人", tocUrl = "https://c.com/toc"),
+                null,
+                newChapterHints = listOf(SwitchTocHint(0, "第1章", "https://c.com/c1")),
+            ).item
             assertEquals("src-c", shelfC.sourceId)
             database.saveProgress(ReadingProgress("src-c", "https://c.com/b1", "https://c.com/c30", chapterIndex = 30, scrollPosition = 0.9))
 

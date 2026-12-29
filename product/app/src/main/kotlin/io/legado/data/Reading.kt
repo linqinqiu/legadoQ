@@ -137,9 +137,9 @@ fun Database.saveProgressChecked(
 
 /** 读一行进度。`internal`：换源事务（`Bookshelf.switchBookshelf`）要在同一连接里搬运它。 */
 internal fun readProgress(db: java.sql.Connection, sourceId: String, bookUrl: String): ReadingProgress? =
-    db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,position_epoch,updated_at from reading_progress where source_id=? and book_url=?").use {
+    db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,paragraph_anchor,position_version,position_checksum,position_epoch,updated_at,dur_chapter_pos from reading_progress where source_id=? and book_url=?").use {
         it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs ->
-            if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getInt(6), rs.getString(7), rs.getInt(8), rs.getString(9), rs.getInt(10), rs.getLong(11)) else null
+            if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getInt(6), rs.getString(7), rs.getInt(8), rs.getString(9), rs.getInt(10), rs.getLong(11), rs.getInt(12)) else null
         }
     }
 

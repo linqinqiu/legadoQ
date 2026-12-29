@@ -4093,10 +4093,12 @@ input[type=range] { min-height: 24px; }
 .rss-filter { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
 .rss-filter input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-1); padding: 9px 11px; background: var(--surface-muted); color: var(--ink); outline: none; }
 .rss-filter .ui-select { flex: none; min-width: 168px; }
+.rss-filter .rss-sort-label { flex: none; align-self: center; color: var(--muted); font-size: var(--t-sm); }
 /* 「只看能读的」那条勾：`.rss-filter input` 是给文本框的，勾的形状交给全局 `input[type=checkbox]` 那一档 */
 .rss-readable-toggle { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; cursor: pointer; }
 /* 这条要盖过 `.subscription-panel form` 的 flex：否则按钮会被 textarea 拉成一条高块 */
 .subscription-panel .rss-import { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
+.rss-import-label { color: var(--muted); font-size: var(--t-sm); }
 .rss-import textarea { border: 1px solid var(--line); border-radius: var(--r-1); padding: 10px 11px; background: var(--surface-muted); color: var(--ink); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--t-sm); resize: vertical; }
 .rss-import button { justify-self: start; min-height: var(--ctl-sm); padding: 0 16px; }
 .rss-empty { color: var(--muted); font-size: var(--t-md); line-height: 1.75; }
@@ -4294,6 +4296,17 @@ input[type="checkbox"] {
 .sub-raw summary { cursor: pointer; }
 .sub-raw code { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 4px; background: var(--surface-muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--t-xs); line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
 .rss-no-match { display: flex; align-items: center; gap: 8px; padding: 14px 0; color: var(--muted); font-size: var(--t-md); }
+.rss-load-error { display: flex; align-items: flex-start; gap: var(--s-2); margin-top: var(--s-4); }
+.rss-load-error > .notice-error { flex: 1; min-width: 0; margin-top: 0; }
+.rss-load-error > .subtle-button { flex: none; }
+.rss-list-status { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); color: var(--muted); font-size: var(--t-sm); }
+.rss-list-status svg { width: 15px; height: 15px; color: var(--accent); animation: spin 1s linear infinite; }
+.rss-remove-hint { flex-basis: 100%; text-align: right; color: var(--danger); font-size: var(--t-xs); }
+.rss-list-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.rss-list-count { color: var(--muted); font-size: var(--t-sm); }
+.rss-pager { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.rss-pager .subtle-button { display: inline-flex; align-items: center; gap: 4px; }
+.rss-pager-status { min-width: 6.5em; text-align: center; color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .link-button { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: var(--t-md); text-decoration: underline; }
 @media (max-width: 640px) {
   .subscription-list article { align-items: flex-start; }

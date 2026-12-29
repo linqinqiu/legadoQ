@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { type ExploreTab, type RssArticle, type RssSourceSummary, rss } from '../../lib/api'
 import { Icon } from '../../icons'
 import { useEscapeClose } from '../../lib/useEscapeClose'
@@ -7,6 +7,15 @@ import { EmptyGuide } from '../../components/EmptyGuide'
 import { Select } from '../../components/Select'
 import { exploreLabel } from '../../lib/exploreLabel'
 import { rssContentImageUrl, rssImageSrc } from '../../lib/rssImage'
+import {
+  clampRssPage,
+  filterRssSources,
+  RSS_SOURCE_PAGE_SIZE,
+  rssPageCount,
+  rssPageSlice,
+  rssSourceGroups,
+  type RssSourceSort,
+} from './rssSourceList'
 
 /**
  * 「订阅」页的主体：手机 Legado「订阅」页那一栏（`rssSources.json`），即要**读**的 RSS 源。
@@ -28,8 +37,11 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
    * 所以默认收起来，但**不删数据**，勾一下就能看见（它们是可以自己补规则的模板）。
    */
   const [onlyReadable, setOnlyReadable] = useState(true)
+  const [sort, setSort] = useState<RssSourceSort>('default')
+  const [page, setPage] = useState(1)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
+  const [pendingRemove, setPendingRemove] = useState('')
   const [opened, setOpened] = useState<RssSourceSummary | null>(null)
   const [article, setArticle] = useState<RssArticle | null>(null)
   const [importing, setImporting] = useState(false)
@@ -40,51 +52,92 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
    * 渲染成"你一条都没有"（书架分组那条 `.catch(() => [])` 是同一个病，见能力波 v27）。
    */
   const [loaded, setLoaded] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const loadedRef = useRef(false)
+  const requestRef = useRef(0)
   const importRef = useRef<HTMLTextAreaElement>(null)
 
-  const load = useCallback(async () => {
-    try { setSources(await rss.list()) }
-    catch (error) { setNotice(error instanceof Error ? error.message : '无法载入订阅源') }
-    finally { setLoaded(true) }
-  }, [])
-  useEffect(() => { void load() }, [load])
-
-  // 搜索交服务端做（源可能有几百个），输入停顿 250ms 再发，边打边查会打爆接口
   useEffect(() => {
-    const timer = setTimeout(() => { void load() }, 250)
-    return () => clearTimeout(timer)
-  }, [query, load])
+    const controller = new AbortController()
+    const request = ++requestRef.current
+    setLoading(true)
+    setLoadError('')
+    // 首屏立即取；之后的搜索输入停顿 250ms 再发，避免边打边请求。旧响应与旧请求一起作废。
+    const timer = setTimeout(() => {
+      void rss.list(query, controller.signal).then(list => {
+        if (controller.signal.aborted || request !== requestRef.current) return
+        loadedRef.current = true
+        setSources(list)
+        setLoaded(true)
+        setLoading(false)
+      }).catch(error => {
+        if (controller.signal.aborted || request !== requestRef.current) return
+        setLoadError(error instanceof Error ? error.message : '无法载入订阅源')
+        setLoading(false)
+      })
+    }, loadedRef.current ? 250 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [query, retry])
 
-  const groups = useMemo(() => {
-    const counts = new Map<string, number>()
-    sources.forEach(item => item.group?.split(',').forEach(raw => {
-      const name = raw.trim()
-      if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
-    }))
-    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], 'zh-Hans-CN'))
-  }, [sources])
+  const groups = useMemo(() => rssSourceGroups(sources), [sources])
 
   const readableCount = useMemo(() => sources.filter(item => item.hasListRule).length, [sources])
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    const text = needle ? sources.filter(item =>
-      item.name.toLowerCase().includes(needle) || item.sourceUrl.toLowerCase().includes(needle) || (item.group ?? '').toLowerCase().includes(needle)) : sources
-    const byGroup = group ? text.filter(item => (item.group ?? '').split(',').map(name => name.trim()).includes(group)) : text
-    return onlyReadable ? byGroup.filter(item => item.hasListRule) : byGroup
-  }, [sources, query, group, onlyReadable])
+  const visible = useMemo(
+    () => filterRssSources(sources, { query, group, onlyReadable, sort }),
+    [sources, query, group, onlyReadable, sort],
+  )
+  const totalPages = rssPageCount(visible.length)
+  const currentPage = clampRssPage(page, visible.length)
+  const pageSources = rssPageSlice(visible, page)
+  const hasSearch = query.trim() !== ''
+  const isEmptyLibrary = loaded && !loading && !loadError && sources.length === 0 && !hasSearch
+  const noMatch = loaded && !loading && !loadError && visible.length === 0 && !isEmptyLibrary
+  const groupRows = group && !groups.some(([name]) => name === group)
+    ? [...groups, [group, 0] as [string, number]]
+    : groups
+
+  const reload = () => setRetry(value => value + 1)
+  const clearFilters = () => {
+    setQuery('')
+    setGroup('')
+    setOnlyReadable(false)
+    setPage(1)
+  }
 
   const toggle = async (item: RssSourceSummary) => {
+    if (busy) return
+    const next = !item.enabled
     setBusy(item.sourceUrl)
-    try { await rss.setEnabled(item.sourceUrl, !item.enabled); await load() }
-    catch (error) { setNotice(error instanceof Error ? error.message : '更新失败') }
+    setNotice('')
+    // 先翻本地状态，失败时回滚；列表里的“已启用/已停用”就是操作结果。
+    setSources(prev => prev.map(source => source.sourceUrl === item.sourceUrl ? { ...source, enabled: next } : source))
+    try {
+      await rss.setEnabled(item.sourceUrl, next)
+      setSources(prev => prev.map(source => source.sourceUrl === item.sourceUrl ? { ...source, enabled: next } : source))
+      reload()
+    }
+    catch (error) {
+      setSources(prev => prev.map(source => source.sourceUrl === item.sourceUrl ? { ...source, enabled: item.enabled } : source))
+      setNotice(error instanceof Error ? error.message : '启用状态没有更新，请重试')
+    }
     finally { setBusy('') }
   }
 
   const remove = async (item: RssSourceSummary) => {
-    if (!confirm(`删除订阅源“${item.name}”？`)) return
+    if (busy) return
     setBusy(item.sourceUrl)
-    try { await rss.remove(item.sourceUrl); await load() }
-    catch (error) { setNotice(error instanceof Error ? error.message : '删除失败') }
+    setNotice('')
+    try {
+      await rss.remove(item.sourceUrl)
+      setSources(prev => prev.filter(source => source.sourceUrl !== item.sourceUrl))
+      setPendingRemove('')
+      setNotice(`已删除订阅源「${item.name}」。`)
+      reload()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : `没有删掉「${item.name}」，请重试`)
+    }
     finally { setBusy('') }
   }
 
@@ -95,8 +148,12 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
 
   const submitImport = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (busy) return
     const raw = importText.trim()
-    if (!raw) return
+    if (!raw) {
+      setNotice('先粘贴要导入的 RSS 订阅源 JSON。')
+      return
+    }
     let payloads: string[]
     try {
       const parsed: unknown = JSON.parse(raw)
@@ -107,13 +164,14 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
       return
     }
     setBusy('import')
+    setNotice('')
     try {
       const result = await rss.add(payloads)
       setNotice(`导入完成：新增 ${result.imported}，更新 ${result.updated}${result.errors.length ? `，失败 ${result.errors.length} 项（${result.errors[0]}）` : ''}`)
       setImportText('')
       setImporting(false)
-      await load()
-    } catch (error) { setNotice(error instanceof Error ? error.message : '导入失败') }
+      reload()
+    } catch (error) { setNotice(error instanceof Error ? error.message : '没有导入成功，检查 JSON 内容后重试') }
     finally { setBusy('') }
   }
 
@@ -132,45 +190,86 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
       </header>
       {importing && (
         <form className="rss-import" onSubmit={submitImport}>
+          <label className="rss-import-label" htmlFor="rss-import-json">RSS 订阅源 JSON</label>
           <textarea
+            id="rss-import-json"
             ref={importRef}
             value={importText}
             onChange={event => setImportText(event.target.value)}
             placeholder={'[{"sourceUrl":"https://example.com","sourceName":"示例","ruleArticles":"…","ruleTitle":"…"}]'}
             rows={6}
           />
-          <button type="button" className="primary-button" disabled={busy === 'import'} onClick={event => void submitImport(event)}>
+          <button type="submit" className="primary-button" disabled={!!busy}>
             {busy === 'import' ? '导入中…' : '导入这批订阅源'}
           </button>
         </form>
       )}
-      {sources.length > 0 && (
+      {(sources.length > 0 || hasSearch || group) && (
         <div className="rss-filter">
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索订阅源名称或地址" aria-label="搜索订阅源" />
-          {groups.length > 0 && (
+          <input
+            type="search"
+            value={query}
+            onChange={event => { setQuery(event.target.value); setPage(1) }}
+            placeholder="搜索订阅源名称或地址"
+            aria-label="搜索订阅源"
+          />
+          {groupRows.length > 0 && (
             <Select
               ariaLabel="按分组筛选订阅源"
               value={group}
-              onChange={setGroup}
+              onChange={value => { setGroup(value); setPage(1) }}
               placeholder="全部分组"
               options={[
                 { value: '', label: `全部分组（${sources.length}）` },
-                ...groups.map(([name, count]) => ({ value: name, label: `${name}（${count}）` })),
+                ...groupRows.map(([name, count]) => ({ value: name, label: `${name}（${count}）` })),
               ]}
             />
           )}
+          <span className="rss-sort-label">排序</span>
+          <Select
+            ariaLabel="RSS 订阅源排序"
+            value={sort}
+            onChange={value => { setSort(value as RssSourceSort); setPage(1) }}
+            options={[
+              { value: 'default', label: '默认顺序' },
+              { value: 'name', label: '按名称' },
+              { value: 'group', label: '按分组' },
+              { value: 'enabled', label: '启用优先' },
+            ]}
+          />
           {/* 默认收掉"没配列表规则"的那批：它们不是坏源——标准 RSS/Atom 会自动直解，其余才真的只能开原页 */}
           {sources.length > readableCount && (
             <label className="rss-readable-toggle" title="没配 ruleArticles 的源：标准 RSS/Atom 订阅会自动直解列目，其他源只能打开原页；默认先收起来">
-              <input type="checkbox" checked={onlyReadable} onChange={event => setOnlyReadable(event.target.checked)} />
+              <input
+                type="checkbox"
+                checked={onlyReadable}
+                onChange={event => { setOnlyReadable(event.target.checked); setPage(1) }}
+              />
               只看能读的（{readableCount} / {sources.length}）
             </label>
           )}
         </div>
       )}
       <Notice text={notice} />
-      <div className="subscription-list">
-        {sources.length === 0 && loaded && !notice && (
+      {loadError && (
+        <div className="rss-load-error" role="alert">
+          <Notice text={loadError} />
+          <button type="button" className="subtle-button" onClick={reload}>重试</button>
+        </div>
+      )}
+      {loading && loaded && (
+        <p className="rss-list-status" role="status" aria-live="polite">
+          <Icon name="refresh" />正在更新订阅源…
+        </p>
+      )}
+      <div className="subscription-list" id="rss-source-list" aria-busy={loading}>
+        {!loaded && loading && (
+          <div className="explore-loading" role="status">
+            <Icon name="refresh" />
+            <span>正在读取订阅源…</span>
+          </div>
+        )}
+        {isEmptyLibrary && (
           <EmptyGuide
             icon="rss"
             title="还没有 RSS 订阅源"
@@ -181,38 +280,88 @@ export function RssPanel({ onOpenBackup }: { onOpenBackup: () => void }) {
             ]}
           />
         )}
-        {visible.length === 0 && sources.length > 0 && (
-          <p className="rss-no-match">
-            没有匹配的订阅源。
-            {(query || group || onlyReadable) && (
-              <button type="button" className="link-button" onClick={() => { setQuery(''); setGroup(''); setOnlyReadable(true) }}>清空筛选</button>
+        {noMatch && (
+          <p className="rss-no-match" role="status">
+            {hasSearch ? `没有找到与「${query.trim()}」匹配的订阅源。` : '当前筛选条件下没有订阅源。'}
+            {(hasSearch || group || !onlyReadable) && (
+              <button type="button" className="link-button" onClick={clearFilters}>清空筛选</button>
             )}
             {onlyReadable && readableCount < sources.length && (
-              <button type="button" className="link-button" onClick={() => setOnlyReadable(false)}>
+              <button type="button" className="link-button" onClick={() => { setOnlyReadable(false); setPage(1) }}>
                 连没写列表规则的 {sources.length - readableCount} 条一起看
               </button>
             )}
           </p>
         )}
-        {visible.map(item => (
-          <article key={item.sourceUrl} className={item.enabled ? '' : 'rss-source-off'}>
-            <button type="button" className="rss-source-main" onClick={() => setOpened(item)}>
-              <strong>{item.name}</strong>
-              <small>{item.sourceUrl}</small>
-              {(item.group || !item.hasListRule) && (
-                <span className="rss-source-tags">
-                  {item.group && item.group.split(',').map(name => <em key={name}>{name}</em>)}
-                  {!item.hasListRule && <em className="rss-warn">没写列表规则（标准 RSS/Atom 自动直解）</em>}
-                </span>
-              )}
-            </button>
-            <div className="subscription-actions">
-              <button type="button" className="subtle-button" onClick={() => void toggle(item)} disabled={busy === item.sourceUrl}>{item.enabled ? '已启用' : '已停用'}</button>
-              <button type="button" className="shelf-remove" aria-label={`删除订阅源 ${item.name}`} onClick={() => void remove(item)} disabled={busy === item.sourceUrl}><Icon name="close" /></button>
-            </div>
-          </article>
-        ))}
+        {pageSources.map(item => {
+          const confirming = pendingRemove === item.sourceUrl
+          const rowBusy = busy === item.sourceUrl
+          return (
+            <article key={item.sourceUrl} className={item.enabled ? '' : 'rss-source-off'}>
+              <button type="button" className="rss-source-main" onClick={() => setOpened(item)}>
+                <strong>{item.name}</strong>
+                <small>{item.sourceUrl}</small>
+                {(item.group || !item.hasListRule) && (
+                  <span className="rss-source-tags">
+                    {item.group && item.group.split(',').map(name => <em key={name}>{name}</em>)}
+                    {!item.hasListRule && <em className="rss-warn">没写列表规则（标准 RSS/Atom 自动直解）</em>}
+                  </span>
+                )}
+              </button>
+              <div className="subscription-actions">
+                {confirming ? (
+                  <>
+                    <span className="rss-remove-hint">删除后不可恢复</span>
+                    <button type="button" className="subtle-button" disabled={!!busy} onClick={() => setPendingRemove('')}>取消</button>
+                    <button type="button" className="danger-button" disabled={!!busy} onClick={() => void remove(item)}>
+                      {rowBusy ? '删除中…' : '确认删除'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="subtle-button" onClick={() => void toggle(item)} disabled={!!busy}>{item.enabled ? '已启用' : '已停用'}</button>
+                    <button
+                      type="button"
+                      className="shelf-remove"
+                      aria-label={`删除订阅源 ${item.name}`}
+                      onClick={() => setPendingRemove(item.sourceUrl)}
+                      disabled={!!busy}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
+          )
+        })}
       </div>
+      {loaded && visible.length > 0 && (
+        <footer className="rss-list-foot">
+          <span className="rss-list-count">共 {visible.length} 个订阅源</span>
+          {totalPages > 1 && (
+            <nav className="rss-pager" aria-label="RSS 订阅源分页">
+              <button
+                type="button"
+                className="subtle-button"
+                disabled={currentPage <= 1 || loading}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <Icon name="arrowLeft" />上一页
+              </button>
+              <span className="rss-pager-status" aria-live="polite">第 {currentPage} / {totalPages} 页</span>
+              <button
+                type="button"
+                className="subtle-button"
+                disabled={currentPage >= totalPages || loading}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                下一页<Icon name="arrowRight" />
+              </button>
+            </nav>
+          )}
+        </footer>
+      )}
     </section>
   )
 }

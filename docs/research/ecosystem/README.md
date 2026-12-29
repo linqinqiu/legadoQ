@@ -74,7 +74,7 @@
 
 | 文件 | 一行是什么 | 主键 | 当前行数 |
 | --- | --- | --- | --- |
-| [`repositories.csv`](repositories.csv) | 一个仓库在某一天的元数据快照 | `repo` + `as_of` | 25 |
+| [`repositories.csv`](repositories.csv) | 一个仓库在某一天的元数据快照 | `repo` + `as_of` | 39（含表头 40 行） |
 | [`projects.csv`](projects.csv) | 一个项目/仓库在生态里的角色 | `project_id` | 43 |
 | [`lineage.csv`](lineage.csv) | 一条继承/借鉴边 | `child` + `parent` | 13 |
 | [`evidence.csv`](evidence.csv) | 一条结论对应的证据指针 | `claim_id` | 54（C01–C132） |
@@ -82,10 +82,11 @@
 | [`technologies.csv`](technologies.csv) | 一个仓的技术栈与许可证 | `repo` + `as_of` | 14 |
 | [`compatibility.csv`](compatibility.csv) | 一个上游备份模块条目 → LegadoQ 导入行为 | `entry` | 45 |
 
-> 行数是 2026-12-09 23:20 的实测值；改表后同步本表，别让两处对不上。
+> `repositories.csv` 行数是 2026-12-28 的实测值（25 旧 + 14 新）；其余表行数仍为 2026-12-09 的快照。改表后同步本表，别让两处对不上。
 
 ## 2.1 追踪记录（按日期，不回改）
 
+- [追踪-2026-12-28-仓库元数据与PDF资源索引](追踪-2026-12-28-仓库元数据与PDF资源索引.md) — 重取 7 个仍可达 Legado 身份 + Max 404；官方主线 Release 3.26122721、HEAD `0474e7f`，Sigma HEAD `e5df4aa`（12-24，旧“停更在 08-01”作废），NG/MD3 仍活跃，Archive/R 无新 HEAD。新增 Readest/KOReader/Thorium/PDF.js/MuPDF/PDFium 官方源 6 个外部参考；纠正 PDFium 旧镜像身份（`PDFium/PDFium` 是 2014 镜像，`chromium/pdfium` 已归档，官方在 `pdfium.googlesource.com`）。
 - [追踪-2026-12-09-六仓元数据复核](追踪-2026-12-09-六仓元数据复核.md) — 重取六仓 HEAD/star/issue：只有 MD3 还在动（e4e2580→86d69ca，+8 提交，全部 UI/CI/testfield，`model/` 0 提交，11-14 基线起共 +121 提交）；`330e606` 语义基线仍有效；顺手把 `gedoor/legado` 从「已清空」升级为「留壳公告（末提交 9bb0569 2026-05-27，README 为侵权公告）」。
 - [追踪-2026-12-09-候选仓核验与生态扩充](追踪-2026-12-09-候选仓核验与生态扩充.md) — GitHub search 12 候选命中 5（Tlegado/legado-Harmony/Jingshiro/iyuedu/ColorTxt/Max/Legado-Tauri/reader），未命中 7；意外收获 `lukelzlz/legado-server`（Headless 服务端+Web，与 LegadoQ 同形态）。
 - [追踪-2026-12-09-生态扩充与血缘核验](追踪-2026-12-09-生态扩充与血缘核验.md) — 7 个 E5 候选全部闭环（墨本=`Mupceet/EssentialReader`；ReadCat 只剩生态痕迹；亦搜/Books 排除；开元/PP/X 未找到）；API 301 证两处**改名**（`Luoyacheng/legado`→`legado-E`、`Rimchars/legado`→`rimvoid/legado`），并推翻「Archive 独立自 gedoor」（实为 legado-E 的 fork）；新发现 9 个实现类仓（reader-legado / legado-web / EssentialReader 最值得注意）。

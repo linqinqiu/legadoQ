@@ -57,6 +57,7 @@ import io.legado.model.ReadingProgress
 import io.legado.model.SearchResult
 import io.legado.model.SourceHealthCheckItem
 import io.legado.model.SubscriptionWriteRequest
+import io.legado.model.SwitchTocHint
 
 class DatabaseTest {
     @Test
@@ -407,7 +408,13 @@ class DatabaseTest {
             database.saveProgress(ReadingProgress("old", "old-book", "chapter", 2))
             database.cacheBookContent("old", "old-book", "chapter", ChapterContent(content = "旧缓存"))
 
-            val result = database.switchBookshelf("old", "old-book", BookshelfWriteRequest("new", "new-book", "书名", "作者", "new-toc"), null).item
+            val result = database.switchBookshelf(
+                "old",
+                "old-book",
+                BookshelfWriteRequest("new", "new-book", "书名", "作者", "new-toc"),
+                null,
+                newChapterHints = listOf(SwitchTocHint(0, "第一章", "new-chapter")),
+            ).item
             
             assertEquals("new", result.sourceId)
             assertEquals("new-book", result.bookUrl)

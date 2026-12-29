@@ -36,7 +36,7 @@ fun Database.importLocalBook(
         db.prepareStatement("""
             insert into book_shelf(source_id, book_url, name, author, toc_url, cover_url, cover_key, last_read_at, completed, alternate_sources, group_id, toc_rule)
             values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            on conflict(source_id, book_url) do update set
+            on conflict(book_url) do update set
                 name = excluded.name, author = excluded.author, toc_url = excluded.toc_url,
                 cover_key = coalesce(excluded.cover_key, book_shelf.cover_key),
                 last_read_at = excluded.last_read_at, group_id = excluded.group_id,
@@ -45,7 +45,7 @@ fun Database.importLocalBook(
             stmt.setString(1, sourceId)
             stmt.setString(2, bookUrl)
             stmt.setString(3, parsed.title)
-            stmt.setString(4, parsed.author)
+            stmt.setString(4, parsed.author.orEmpty())
             stmt.setString(5, tocUrl)
             stmt.setString(6, null)
             stmt.setString(7, coverKey)

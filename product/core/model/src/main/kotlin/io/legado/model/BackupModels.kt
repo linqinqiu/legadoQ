@@ -119,7 +119,7 @@ data class BackupSubscriptionEntry(val url: String, val enabled: Boolean)
 
 /**
  * 上游 `bookmark.json` 的一条书签（`Bookmark` 实体）。上游没有 `bookUrl/origin`，只能按
- * `bookName + bookAuthor` 唯一匹配本机书架；`chapterPos` 是上游分页坐标，不能直接当本机正文偏移。
+ * `bookName + bookAuthor` 唯一匹配本机书架；`chapterPos` 是上游章节内首行字符索引，不能直接当本机正文偏移。
  */
 data class BackupBookmarkEntry(
     val time: Long,
@@ -151,7 +151,7 @@ data class BackupShelfEntry(
     val coverUrl: String?,
     val completed: Boolean,
     val chapterIndex: Int,
-    /** 章内字符偏移（上游 `Book.durChapterPos`，0 起）。0 是有效值（章首），不能当成"没带"。 */
+    /** 上游章节内首行字符索引（`Book.durChapterPos`，0 起，包含官方排版前缀）；不是本机正文的 `char_offset`，0 是有效值。 */
     val chapterPos: Int = 0,
     val readAt: Long,
     /** 手机那侧的分组号（`Book.groupId`）。落库前要经 `importBookGroups` 的映射换成本机号。 */

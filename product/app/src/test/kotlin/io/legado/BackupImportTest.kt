@@ -401,7 +401,7 @@ class BackupImportTest {
     }
 
     @Test
-    fun `同名同作者多本书架时书签记为歧义不写库`() {
+    fun `同名不同作者可共存且书签按作者精确落库`() {
         val directory = Files.createTempDirectory("legado-backup-bookmark-ambiguous")
         val database = Database(directory.resolve("legado.sqlite").toString())
         val keep = BackupStore(directory.resolve("kept"))
@@ -411,7 +411,7 @@ class BackupImportTest {
                 database, directory,
                 """[
                   {"name":"书一","author":"某作者","bookUrl":"https://atomic.example/book/1","origin":"https://atomic.example","tocUrl":"https://atomic.example/book/1","durChapterIndex":3,"durChapterTime":1782343455600},
-                  {"name":"书一","author":"某作者","bookUrl":"https://atomic2.example/book/2","origin":"https://atomic2.example","tocUrl":"https://atomic2.example/book/2","durChapterIndex":3,"durChapterTime":1782343455600}
+                  {"name":"书一","author":"另作者","bookUrl":"https://atomic2.example/book/2","origin":"https://atomic2.example","tocUrl":"https://atomic2.example/book/2","durChapterIndex":3,"durChapterTime":1782343455600}
                 ]""",
             )
             val archive = directory.resolve("bookmark-ambiguous.zip")
@@ -425,9 +425,9 @@ class BackupImportTest {
 
             val summary = BackupImporter(database, keep).import(archive)
 
-            assertEquals(0, summary.bookmarks)
-            assertEquals(1, summary.bookmarksAmbiguous)
-            assertTrue(database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).isEmpty())
+            assertEquals(1, summary.bookmarks)
+            assertEquals(0, summary.bookmarksAmbiguous)
+            assertEquals("书签按作者落到第一本", 1, database.listNotes(BOOKMARK_SOURCE, BOOKMARK_URL).size)
             assertTrue(database.listNotes("https://atomic2.example", "https://atomic2.example/book/2").isEmpty())
             assertTrue(summary.keptSections.any { it.name.equals("bookmark.json", ignoreCase = true) })
         } finally {
@@ -1193,7 +1193,7 @@ class BackupImportTest {
     }
 
     @Test
-    fun `backup import restores in-chapter position from durChapterPos`() {
+    fun `backup import keeps upstream durChapterPos separate from local charOffset`() {
         val directory = Files.createTempDirectory("legado-backup-position")
         val database = Database(directory.resolve("legado.sqlite").toString())
         try {
@@ -1209,9 +1209,10 @@ class BackupImportTest {
             BackupImporter(database).import(archive)
 
             val progress = database.getProgress("https://keep.example", "https://keep.example/book/9")
-            assertNotNull("备份带 durChapterPos 时必须落成章内位置", progress)
+            assertNotNull("备份带 durChapterPos 时必须保留上游坐标", progress)
             assertEquals(3, progress!!.chapterIndex)
-            assertEquals(1234, progress.charOffset ?: -1)
+            assertEquals("上游章节内首行字符索引不得冒充本机字符偏移", 0, progress.charOffset)
+            assertEquals(1234, progress.durChapterPos)
         } finally {
             database.close()
             directory.toFile().deleteRecursively()
@@ -1219,9 +1220,8 @@ class BackupImportTest {
     }
 
     /**
-     * 备份只带章序号与字符偏移，段落锚点/校验值是本机字段。导入会把它们清空 —— 以前是静默的，
-     * 这里钉住两件事：真的清掉了，且清掉几条要能从导入结果里读到（否则用户只看到「进度导入了」，
-     * 不知道落点已从段落降级到章行首附近）。
+     * 备份只带章序号与上游章节内首行字符索引，段落锚点/本机字符偏移是另一种坐标。导入清空旧锚点与本机偏移，
+     * 上游坐标原样保留；这里钉住两件事：真的清掉了，且清掉几条要能从导入结果里读到。
      */
     @Test
     fun `导入备份清空本机段落锚点并如实计数`() {
@@ -1254,7 +1254,8 @@ class BackupImportTest {
             assertEquals("被清掉的锚点条数必须报出来", 1, summary.anchorsReset)
             val progress = database.getProgress("https://keep.example", "https://keep.example/book/9")
             assertNull("旧锚点会指向旧内容，导入后必须清掉", progress!!.paragraphAnchor)
-            assertEquals(1200, progress.charOffset)
+            assertEquals("本机字符偏移不沿用旧值", 0, progress.charOffset)
+            assertEquals("上游章节内首行字符索引原样保留", 1200, progress.durChapterPos)
         } finally {
             database.close()
             directory.toFile().deleteRecursively()

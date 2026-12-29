@@ -99,6 +99,11 @@ import kotlinx.serialization.Serializable
     /** 服务端写入版本号（G1-03）：每次成功写入 +1；`If-Match` 用它做乐观锁。 */
     val positionEpoch: Int = 0,
     val updatedAt: Long = 0,
+    /**
+     * 上游 Legado 的章节内首行字符索引（Book.durChapterPos），原样保存，不等同于本机 [charOffset]。
+     * 只由备份恢复等上游来源写入；本机阅读进度写接口不改它。
+     */
+    val durChapterPos: Int = 0,
 )
 /**
  * 阅读进度写入冲突（409）。

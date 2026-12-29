@@ -79,24 +79,24 @@ internal fun applyLibraryRestore(db: Connection, plan: LibraryRestorePlan): Libr
     db.prepareStatement("""
         insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,completed,alternate_sources,group_id)
         values(?,?,?,?,?,?,null,?,?,null,?)
-        on conflict(source_id,book_url) do update set
+        on conflict(book_url) do update set
           name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,
           cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),
           last_read_at=max(book_shelf.last_read_at,excluded.last_read_at),completed=excluded.completed
     """.trimIndent()).use { save ->
         db.prepareStatement("""
-            insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,updated_at)
-            values(?,?, '',?,0,?,?)
+            insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,char_offset,dur_chapter_pos,updated_at)
+            values(?,?, '',?,0,0,?,?)
             on conflict(source_id,book_url) do update set
               chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,
-              scroll_position=0,char_offset=excluded.char_offset,paragraph_anchor=null,
+              scroll_position=0,char_offset=excluded.char_offset,dur_chapter_pos=excluded.dur_chapter_pos,paragraph_anchor=null,
               position_version=1,position_checksum=null,updated_at=excluded.updated_at
         """.trimIndent()).use { progress ->
             for (action in plan.actions) {
                 val entry = action.entry
                 if (action.metadata) {
                     save.setString(1, entry.sourceId); save.setString(2, entry.bookUrl); save.setString(3, entry.name)
-                    save.setString(4, entry.author); save.setString(5, entry.tocUrl); save.setString(6, entry.coverUrl)
+                    save.setString(4, entry.author.orEmpty()); save.setString(5, entry.tocUrl); save.setString(6, entry.coverUrl)
                     save.setLong(7, entry.readAt.coerceAtLeast(0)); save.setInt(8, if (entry.completed) 1 else 0)
                     save.setLong(9, entry.groupId); save.addBatch()
                     // 恢复进来的书登记统一身份；幂等，重复恢复同一份备份不堆作品。

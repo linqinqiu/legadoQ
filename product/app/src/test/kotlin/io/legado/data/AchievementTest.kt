@@ -38,10 +38,10 @@ class AchievementTest {
 
     private fun Database.seedShelf(bookUrl: String, completed: Boolean) = write { conn ->
         conn.prepareStatement(
-            "insert into book_shelf(source_id,book_url,name,toc_url,last_read_at,completed) values(?,?,?,?,?,?)",
+            "insert into book_shelf(source_id,book_url,name,author,toc_url,last_read_at,completed) values(?,?,?,?,?,?,?)",
         ).use { st ->
-            st.setString(1, "src"); st.setString(2, bookUrl); st.setString(3, bookUrl)
-            st.setString(4, "$bookUrl/toc"); st.setLong(5, 0L); st.setInt(6, if (completed) 1 else 0)
+            st.setString(1, "src"); st.setString(2, bookUrl); st.setString(3, bookUrl); st.setString(4, "")
+            st.setString(5, "$bookUrl/toc"); st.setLong(6, 0L); st.setInt(7, if (completed) 1 else 0)
             st.executeUpdate()
         }
     }

@@ -209,9 +209,10 @@ export const bookSearch = {
 
 /** RSS 订阅源（手机「订阅」页）。 */
 export const rss = {
-  list: (query?: string) =>
+  list: (query?: string, signal?: AbortSignal) =>
     request<RssSourceSummary[]>(
       `/api/rss/sources${query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`,
+      { signal },
     ),
   add: (sources: string[]) =>
     request<{
