@@ -41,7 +41,7 @@
 | `E-stash-0..13.patch` | E 全部 14 条 stash 的 `--include-untracked -p` 导出 | 完成 |
 | `E-full-main-20261229.bundle` | E main 完整历史 bundle（verify=okay，含 7 个未推送提交） | 完成 |
 | `D-uncommitted-20261229.diff` | D 工作树 20 个已修改文件的完整 diff（1094 行） | 完成 |
-| `D-untracked-20261229.tar.gz` | D 37,473 个未跟踪文件（research/、srv/ 等） | **后台导出中，哈希待补录** |
+| `D-untracked-20261229.tar.gz` | D 37,473 个未跟踪文件（research/、srv/ 等），223MB，sha256 `20179f2d…` | 完成（12-29 16:42） |
 
 恢复方法：`git bundle unbundle`（历史）→ `git apply/am`（diff、stash patch、未推送提交）→ 解包 tar（未跟踪文件）。E/D 原位数据未动，备份仅为冗余副本。
 

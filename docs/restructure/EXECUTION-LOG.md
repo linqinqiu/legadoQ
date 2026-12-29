@@ -4,7 +4,8 @@
 
 - **12-29 ~13:50** | 统筹启动：核验 D:\legado（已有数据，禁止覆盖）、E:\legado git 状态、沙箱不存在 | D 为进行中基线（main@b5ad38ae，20 改 9 未跟踪），E main@95d1957e 领先 origin 7 提交 | `docs/restructure/G0-BASELINE.md` §1/§2
 - **12-29 ~14:05** | E 侧只读备份：工作树 diff、3 个未跟踪文件 tar、14 条 stash patch、完整历史 bundle | 全部完成并记录 SHA-256 | `sandbox/backups/E-*`
-- **12-29 ~14:20** | D 侧只读备份：工作树 diff（1094 行）完成；37,473 个未跟踪文件 tar 转后台 | 哈希待补录 | `sandbox/backups/D-uncommitted-20261229.diff`
+- **12-29 ~14:20** | D 侧只读备份：工作树 diff（1094 行）完成；37,473 个未跟踪文件 tar 转后台
+- **12-29 16:42** | D 侧未跟踪 tar 完成：223MB，sha256 `20179f2d…`，已入 `D-backup-hashes.txt`；至此 E/D 两侧备份齐备
 - **12-29 ~15:45** | 启动 3 个上游克隆（gedoor main / LegadoTeam master / StarGazer 最新） | 后台进行中 | `sandbox/upstream/`
 - **12-29 ~15:50** | G0 基线记录提交（本目录，追加式，不动既有 WIP） | 见 `G0-BASELINE.md`
 - **12-29 ~16:00** | 分派 3 个只读研究 Agent：A=上游仓库与架构复核、B=上游源码复用深挖、C=LegadoQ 现状审计（E+D 双目录） | 报告落 `sandbox/audit/`，完成后由统筹集成 G3 蓝图 | 待回执
