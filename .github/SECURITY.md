@@ -46,7 +46,7 @@ legadoQ's default security boundaries:
 
 ⚠️ **Important**: setting `LEGADO_HOST=0.0.0.0` hands write access to your LAN.
 Never expose legadoQ to the public internet without an authenticating reverse
-proxy (see `product/SECURITY.md` for the deployment baseline).
+proxy (see `SECURITY.md` for the deployment baseline).
 
 ## Security Best Practices
 

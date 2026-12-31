@@ -69,7 +69,7 @@
 
 ## 5. 原型实测（E3，可复跑）
 
-命令：`NODE_PATH=product/web/node_modules node docs/design/reader-desktop-v0.1/capture.cjs`
+命令：`NODE_PATH=web/node_modules node docs/design/reader-desktop-v0.1/capture.cjs`
 
 | 判据 | 阈值 | 实测 |
 | --- | --- | --- |

@@ -1,20 +1,20 @@
 # 发布流程
 
 这份文档只说「怎么把一次改动变成一版可下载的发行」。功能面看 [`README.md`](README.md)，
-部署与整合包看 [`product/docs/deploy.md`](product/docs/deploy.md)。
+部署与整合包看 [`docs/product/deploy.md`](docs/product/deploy.md)。
 
 ## 1. 两套号，各管各的
 
 | | 对外版本 | 内部构建号 |
 | :--- | :--- | :--- |
 | 形式 | `X.Y.Z` | 非负整数 |
-| 真源 | `product/app/build.gradle` 的 `version` | 仓库根 `BUILD_NUMBER` |
+| 真源 | `app/build.gradle` 的 `version` | 仓库根 `BUILD_NUMBER` |
 | 谁看 | 用户、`/healthz`、关于页、发行 tag | 排查「同一版本、哪个包」 |
 | 何时变 | 对外发布前 | 对外发布时（随 RELEASES 记账，日常提交不动） |
 
 对外版本只有一处真源。`scripts/version.mjs set-external` 会把 `app/build.gradle` 的号同步到 6 处抄本
 （三份 `package.json`、根 `VERSION`、`agent-api.json`、README 顶部），改完必须跑
-`npm --prefix product run version:check` 确认 **8 处**一致——第 8 处是 `docs/STATUS.md` 的版本行，
+`npm run version:check` 确认 **8 处**一致——第 8 处是 `docs/STATUS.md` 的版本行，
 `set-external` 不写它，需手改。
 
 内部构建号不参与版本比较。`BUILD_NUMBER` 由 Gradle 的 `generateBuildInfo` 写进
@@ -47,7 +47,7 @@
 
 ```bash
 node scripts/version.mjs set-external 0.2.11
-npm --prefix product run version:check
+npm run version:check
 ```
 
 `set-external` 只接受 `X.Y.Z` 三段数字。本项目**不使用预发布后缀**：候选版本就在本地按正式版验证，
@@ -56,7 +56,7 @@ RELEASES 与 `version-check` 的格式始终只有一种。
 
 ### ② 写 CHANGELOG
 
-`product/CHANGELOG.md` 顶部加一节：
+`CHANGELOG.md` 顶部加一节：
 
 ```markdown
 ## [0.2.11] - 2026-11-01
@@ -70,24 +70,24 @@ RELEASES 与 `version-check` 的格式始终只有一种。
 
 ### ③ 同步文档与接口清单
 
-- 改了接口：`npm --prefix product run docs:api`，把 `docs/API-REFERENCE.md` 一起提交。
-- 改了兼容性：`product/docs/compatibility.md` 与 README 的支持度矩阵要同时改。
-- 改了行为：`product/docs/功能说明.md`、关于页文案与对应判据要一起看。
+- 改了接口：`npm run docs:api`，把 `docs/API-REFERENCE.md` 一起提交。
+- 改了兼容性：`docs/product/compatibility.md` 与 README 的支持度矩阵要同时改。
+- 改了行为：`docs/功能说明.md`、关于页文案与对应判据要一起看。
 
 ### ④ 全量验证并重新构建
 
 ```bash
-npm --prefix product run check          # 前端类型检查
-npm --prefix product run test           # 前端 + 后端全量判据
+npm run check          # 前端类型检查
+npm run test           # 前端 + 后端全量判据
 npm run build                           # 先 web/dist，再 fatJar（顺序不能倒）
 ```
 
-`npm run build` 走 `product/scripts/tasks.mjs build`：先 `npm --prefix web run build`，再校验
+`npm run build` 走 `scripts/tasks.mjs build`：先 `npm --prefix web run build`，再校验
 `web/dist` 确实是完整界面（`tools/verify/dist-check.mjs`），最后 `./gradlew :app:fatJar`。
 **不能反过来**，否则烤进 jar 的是上一份前端产物。构建完确认：
 
 ```bash
-unzip -p product/app/build/libs/legado-0.2.11-all.jar meta/build-info.properties
+unzip -p app/build/libs/legado-0.2.11-all.jar meta/build-info.properties
 # version=0.2.11
 # build=<BUILD_NUMBER>
 ```
@@ -155,8 +155,8 @@ CI 的 `version-gate` 与 `build-jar` 会在 tag 上运行，并创建 GitHub Re
 本机只在两种情况下才需要手动打一次：
 
 ```bash
-node product/scripts/package-desktop.mjs
-# 产物：product/dist/legadoq-desktop-0.2.11.zip
+node scripts/package-desktop.mjs
+# 产物：dist/legadoq-desktop-0.2.11.zip
 ```
 
 1. 想在发版前自己点一遍（验界面、验托盘、验数据目录）；
@@ -167,7 +167,7 @@ node product/scripts/package-desktop.mjs
 ```bash
 curl -X POST -H "Authorization: token $TOKEN" \
   -H "Content-Type: application/zip" \
-  --data-binary @product/dist/legadoq-desktop-0.2.11.zip \
+  --data-binary @dist/legadoq-desktop-0.2.11.zip \
   "https://uploads.github.com/repos/linqinqiu/legadoQ/releases/<release-id>/assets?name=legadoq-desktop-0.2.11.zip"
 ```
 
@@ -201,7 +201,7 @@ curl -s http://127.0.0.1:1234/healthz
 
 GitHub Release 的正文**不是手写的**，由 `build-jar.yml` 的 `Compose release notes` 步骤拼出来：
 
-1. 从 `product/CHANGELOG.md` 摘出 `## [<这一版>]` 到下一个 `## [` 之间的内容 ——
+1. 从 `CHANGELOG.md` 摘出 `## [<这一版>]` 到下一个 `## [` 之间的内容 ——
    所以**更新内容就是 CHANGELOG**，改日志等于改发行说明，不要另写一份。
 2. 拼上固定的使用简介（怎么用 / 这是什么 / 其它用法 / 从旧版升级）。**顺序是刻意的**：
    第一段给"下载 Windows 免安装包、解压双击"（普通用户），jar 只作为"已经装了 Java 的人"的后路。
@@ -215,6 +215,6 @@ GitHub Release 的正文**不是手写的**，由 `build-jar.yml` 的 `Compose r
 
 - CHANGELOG 那一条要写**用户看得懂的变化**（"能做什么了 / 修了什么"），不要写内部实现；
   它会被原样贴到 Releases 页。
-- 判据 `product/web/test/ReleaseNotes.test.ts` 盯着这条链路：摘取逻辑、`body_path`、
+- 判据 `web/test/ReleaseNotes.test.ts` 盯着这条链路：摘取逻辑、`body_path`、
   简介里的四个小节标题、**零安装路径排在 jar 之前**，以及"CI 真的在 Windows 上打了便携包"。
   改 workflow 时它会先红。

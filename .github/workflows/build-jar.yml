@@ -4,7 +4,7 @@ name: Build legadoQ JAR
 #
 # 2026-10-26 重建：重组时这 7 个 workflow 被压成一行（0 换行 + BOM），GitHub 解析不了，
 # CI 自重组起从未真的跑过。除格式外改了四处：
-#   1. 路径统一到 product/ 下（Dockerfile、Gradle、web 包都在那一层）；
+#   1. 路径统一到  下（Dockerfile、Gradle、web 包都在那一层）；
 #   2. JDK 从 21 改回 17 —— app/build.gradle 的 toolchain 锁 17，runner 上只有 21 时
 #      Gradle 会去找一个不存在的 17 直接红；
 #   3. 打 fatJar 之后加一步 `bundled-ui-check`：确认"烤进包里的前端 == 刚构建的 dist"。
@@ -46,7 +46,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: product
+    working-directory: .
 
 jobs:
   quality:
@@ -70,11 +70,11 @@ jobs:
       - name: Run Release Quality Gates
         working-directory: .
         run: |
-          npm --prefix product run docs:api-check
-          npm --prefix product run changelog:check
-          npm --prefix product run version:check
-          node product/tools/verify/delivery-check.mjs
-          npm --prefix product run test:scripts
+          npm run docs:api-check
+          npm run changelog:check
+          npm run version:check
+          node tools/verify/delivery-check.mjs
+          npm run test:scripts
 
   # 版本发布红线（2026-12-21）：把 gates.yml 当真浏览器全量门禁的可复用 workflow 调用。
   # 只有版本发布会跑它：tag 推送 v* / GitHub Release / 手动触发 build-jar。
@@ -105,7 +105,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -133,7 +133,7 @@ jobs:
           set -o pipefail
           {
             npm --prefix web run check
-            # 必须经 web 包跑（cwd=product/web）：从仓库根用 npx tsx 找不到 web/tsconfig.json，
+            # 必须经 web 包跑（cwd=web）：从仓库根用 npx tsx 找不到 web/tsconfig.json，
             # JSX 回落 classic 编译报 "React is not defined"，且 npx 会临时拉一个不匹配锁定版本的 tsx。
             npm --prefix web test
             chmod +x gradlew
@@ -163,7 +163,7 @@ jobs:
       # jar 扫的是随包 fat jar 里实际嵌套进来的依赖，前端扫的是 npm 产出的运行时依赖树。
       # syft 版本与 sha256 都写死：下载物先校验再执行，避免把新发布的坏版本直接引进来。
       - name: 生成 SBOM（随包 jar + 前端运行时依赖）
-        working-directory: product
+        working-directory: .
         run: |
           set -euo pipefail
           SYFT_VERSION=1.57.2
@@ -193,7 +193,7 @@ jobs:
       # 策略只拦「有可用修复的 Critical」：Critical 拦发布，High/Medium 只记进报表 artifact，
       # 免得一条还没发补丁的上游漏洞把整条流水线永久卡红。
       - name: 依赖漏洞扫描（grype，Critical 拦发布）
-        working-directory: product
+        working-directory: .
         run: |
           set -euo pipefail
           GRYPE_VERSION=0.122.1
@@ -230,7 +230,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: legado-binaries
-          path: product/artifacts/*
+          path: artifacts/*
           if-no-files-found: error
           retention-days: 90
 
@@ -252,7 +252,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Setup Java JDK 17 (jlink + jpackage)
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -264,7 +264,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: legado-binaries
-          path: product/artifacts
+          path: artifacts
 
       - name: 把 jar 放回打包脚本期望的位置
         # package-desktop.mjs 只认 `app/build/libs/legado-<版本>-all.jar`，不会自己重建。
@@ -303,7 +303,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: legado-desktop
-          path: product/dist/legadoq-desktop-*.zip
+          path: dist/legadoq-desktop-*.zip
           if-no-files-found: error
           retention-days: 90
 
@@ -334,13 +334,13 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: legado-binaries
-          path: product/artifacts
+          path: artifacts
 
       - name: Download portable desktop
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: legado-desktop
-          path: product/artifacts
+          path: artifacts
 
       - name: Determine Release Tag & Name
         id: release_meta
@@ -356,7 +356,7 @@ jobs:
           fi
 
       # 发布说明不能只有「本 Release 由 Actions 生成」——用户点进来要知道**这版改了什么**、
-      # **怎么跑起来**。更新内容直接从 `product/CHANGELOG.md` 摘，避免第二份手写日志漂移；
+      # **怎么跑起来**。更新内容直接从 `CHANGELOG.md` 摘，避免第二份手写日志漂移；
       # 连续构建没有对应版本，退回文件里最新的一段并注明。
       #
       # 顺序是刻意的：先给"下载解压双击"（普通用户），再给"装了 Java 才用 jar"（开发者）。
@@ -372,13 +372,13 @@ jobs:
           awk -v needle="[$VERSION]" '
             /^## \[/ { if (found) exit; if (index($0, needle) > 0) found = 1 }
             found { print }
-          ' product/CHANGELOG.md > /tmp/section.md
+          ' CHANGELOG.md > /tmp/section.md
 
           if [ -s /tmp/section.md ]; then
             : > /tmp/section-prefix.md
           else
             # 滚动构建：没有版本段落，取最新那一段，并说明它不是本版专属。
-            awk '/^## \[/ { if (n++) exit; p = 1 } p' product/CHANGELOG.md > /tmp/section.md
+            awk '/^## \[/ { if (n++) exit; p = 1 } p' CHANGELOG.md > /tmp/section.md
             printf '> main 的滚动构建：下面是最近一版的更新记录。\n\n' > /tmp/section-prefix.md
           fi
 
@@ -445,10 +445,10 @@ jobs:
 
             printf '\n## 构建信息\n\n- Commit: [`%s`](https://github.com/%s/commit/%s)\n- Ref: `%s`\n- 构建时间: `%s` (UTC+8)\n' \
               "${GITHUB_SHA:0:7}" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "${{ github.ref_name }}" "${{ steps.release_meta.outputs.build_time }}"
-          } > product/release-body.md
+          } > release-body.md
 
       - name: Generate release checksums
-        working-directory: product/artifacts
+        working-directory: ./artifacts
         run: sha256sum legado.jar legado-dist.zip legadoq-desktop-*.zip sbom-app.spdx.json sbom-web.cdx.json > SHA256SUMS
 
       # 来源证明（SLSA provenance）：把「这些字节是本仓库哪次流水线产出的」写成签名证明，
@@ -460,12 +460,12 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            product/artifacts/legado.jar
-            product/artifacts/legado-dist.zip
-            product/artifacts/legadoq-desktop-*.zip
-            product/artifacts/sbom-app.spdx.json
-            product/artifacts/sbom-web.cdx.json
-            product/artifacts/SHA256SUMS
+            artifacts/legado.jar
+            artifacts/legado-dist.zip
+            artifacts/legadoq-desktop-*.zip
+            artifacts/sbom-app.spdx.json
+            artifacts/sbom-web.cdx.json
+            artifacts/SHA256SUMS
 
       - name: Auto Publish / Update GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -474,8 +474,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.release_meta.outputs.release_name }}
           # 正文由上一步从 CHANGELOG + 使用简介拼出来；这里不再内联，免得两处漂移。
-          # 路径相对 GITHUB_WORKSPACE（working-directory 只对 run 生效），所以带 product/。
-          body_path: product/release-body.md
+          # 路径相对 GITHUB_WORKSPACE（working-directory 只对 run 生效），所以带 。
+          body_path: release-body.md
           draft: false
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           # 只有版本 tag（v*）能当 “Latest”。滚动构建是 main 的连续产物，
@@ -483,11 +483,11 @@ jobs:
           # v0.2.19 发布后两次 docs 推送，Latest 徽章就落回了 Continuous Build）。
           make_latest: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
           files: |
-            product/artifacts/legado.jar
-            product/artifacts/legado-dist.zip
-            product/artifacts/legadoq-desktop-*.zip
-            product/artifacts/sbom-app.spdx.json
-            product/artifacts/sbom-web.cdx.json
-            product/artifacts/SHA256SUMS
+            artifacts/legado.jar
+            artifacts/legado-dist.zip
+            artifacts/legadoq-desktop-*.zip
+            artifacts/sbom-app.spdx.json
+            artifacts/sbom-web.cdx.json
+            artifacts/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

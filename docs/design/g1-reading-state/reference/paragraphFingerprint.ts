@@ -1,7 +1,7 @@
 /**
  * R14 段落指纹参考实现（评审用，非产品代码）。
  * 与 `附-R14-段落指纹研究卡-2026-12-11.md`§3 逐条对应；
- * 产品化时搬入 `product/web/src/features/reader/core/`，读路径挂在 `planRestore` 之前。
+ * 产品化时搬入 `web/src/features/reader/core/`，读路径挂在 `planRestore` 之前。
  *
  * 定位：只做「纠正段号」——指纹唯一命中才用，零/多命中一律返回 none 交给现有优先级链。
  */

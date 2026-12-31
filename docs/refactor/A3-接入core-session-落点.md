@@ -1,6 +1,6 @@
 # A3 接入 `core/session`：落点分析与施工计划
 
-> 状态：**分析完成，未动代码** · 2026-12-08 · 依据：`product/web/src/features/reader/core/session.ts`（113 行）与 `ReaderScreen.tsx`（2,300 行）实测
+> 状态：**分析完成，未动代码** · 2026-12-08 · 依据：`web/src/features/reader/core/session.ts`（113 行）与 `ReaderScreen.tsx`（2,300 行）实测
 > 目的：把「闲置状态机接活」这件最关键的架构改造，先落成可验收的分步计划，而不是一次性重写阅读器外壳。
 
 ## 1. 现状取证（代码级）
@@ -34,7 +34,7 @@
 
 ### A3-1 只读镜像 ✅（2026-12-08 完成）
 
-实现：`product/web/src/features/reader/hooks/useSessionMirror.ts`（约 110 行）——用 `useReducer(reduceSession, createSession)` 持有 session，把外壳的四个事实（bookUrl/sourceId、chapters、chapterIndex、pageMode）按 open → chapters → jump → layout 的顺序喂进去，**不回写外壳任何状态**。
+实现：`web/src/features/reader/hooks/useSessionMirror.ts`（约 110 行）——用 `useReducer(reduceSession, createSession)` 持有 session，把外壳的四个事实（bookUrl/sourceId、chapters、chapterIndex、pageMode）按 open → chapters → jump → layout 的顺序喂进去，**不回写外壳任何状态**。
 
 可观测：外壳把 `session.currentIndex` 渲染成 `main.reader-workspace[data-session-index]`，判据不用读 React 内部状态就能比对。
 

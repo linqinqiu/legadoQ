@@ -1,0 +1,12 @@
+# docs/restructure/
+
+重构规划与执行日志（2026-12 起）。
+
+- `EXECUTION-LOG.md`
+- `G0-BASELINE.md`
+- `MIGRATION-MAP.md`
+- `NEXT-STEPS.md`
+- `PROJECT-AUDIT.md`
+- `TARGET-ARCHITECTURE.md`
+- `UPSTREAM-RESEARCH.md`
+- `UPSTREAM-SOURCE-MAP.md`

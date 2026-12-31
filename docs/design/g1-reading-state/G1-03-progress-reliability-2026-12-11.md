@@ -89,7 +89,7 @@ C 不建议作为默认（回读合法），D 留到有多端同步需求再评�
 
 ### 8.1 观测 A：在写入口记“覆盖了什么”
 
-**位置**：`ReadingDao.saveProgress`（`product/app/src/main/kotlin/io/legado/data/ReadingDao.kt:32-45`）在 upsert 前读一次旧行，只记分类结果，不改写行为。
+**位置**：`ReadingDao.saveProgress`（`app/src/main/kotlin/io/legado/data/ReadingDao.kt:32-45`）在 upsert 前读一次旧行，只记分类结果，不改写行为。
 
 | 字段 | 取值 | 用途 |
 | --- | --- | --- |

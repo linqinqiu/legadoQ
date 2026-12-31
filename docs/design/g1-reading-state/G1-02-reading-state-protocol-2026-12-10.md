@@ -222,10 +222,10 @@ S8 切章：新章不恢复；旧请求晚到必须丢弃
 ## 附：复现命令
 
 ```bash
-grep -n 'paragraphAnchor\|charOffset\|positionChecksum' product/web/src/features/reader/content/logicalPosition.ts
-sed -n '44,75p' product/web/src/features/reader/content/restorePosition.ts
-sed -n '782,800p' product/web/src/features/reader/ReaderScreen.tsx
-sed -n '15,49p' product/app/src/main/kotlin/io/legado/data/ReadingDao.kt
-sed -n '65,77p' product/app/src/main/kotlin/io/legado/data/db/Migration.kt
-grep -n 'AbortController\|signal\|gen' product/web/src/features/reader/useReaderChapterContent.ts
+grep -n 'paragraphAnchor\|charOffset\|positionChecksum' web/src/features/reader/content/logicalPosition.ts
+sed -n '44,75p' web/src/features/reader/content/restorePosition.ts
+sed -n '782,800p' web/src/features/reader/ReaderScreen.tsx
+sed -n '15,49p' app/src/main/kotlin/io/legado/data/ReadingDao.kt
+sed -n '65,77p' app/src/main/kotlin/io/legado/data/db/Migration.kt
+grep -n 'AbortController\|signal\|gen' web/src/features/reader/useReaderChapterContent.ts
 ```

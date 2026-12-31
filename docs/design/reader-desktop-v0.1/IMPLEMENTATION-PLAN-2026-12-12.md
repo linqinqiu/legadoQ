@@ -2,7 +2,7 @@
 
 > 口径：2026-12-12。原文写于 `b0612d1`；**§3 一致性核对与 §3.1–§3.3 于 `32f6611` 实测补齐**（本节是唯一随 HEAD 变化的部分）。
 > 原型：`prototype-v0.4.html`（1,626 行，v0.4.1，16/16 场景自测通过）。
-> 产品侧现状：`product/web/src/styles.css`（6,932 行，已有令牌/主题/尺寸档体系）· `ReaderChrome.tsx`(222) · `Md3Chrome.tsx`(131)。
+> 产品侧现状：`web/src/styles.css`（6,932 行，已有令牌/主题/尺寸档体系）· `ReaderChrome.tsx`(222) · `Md3Chrome.tsx`(131)。
 > 本文只谈**怎么把原型搬进产品**，不改原型；原型仍是视觉真源。
 
 ## 1. 结论先说
@@ -49,7 +49,7 @@
 ### 2.3 交互层（原型已演示、产品要对上的行为）
 
 1. 布局与面板是**两维状态**（`layout` × `panels`），不是互斥枚举 —— 与 v0.4 评审结论一致。
-2. 拖动改宽 clamp 区间**以产品为准**：`product/web/src/lib/sidebarWidth.ts:14-16` 实为 `SIDEBAR_WIDTH_MIN=240` / `SIDEBAR_WIDTH_MAX=560` / `DEFAULT=320`，键 `legado.sourceSidebarWidth`；原型写的 200 不采用（240 起已是产品既有语义，缩小下限会改变书源侧栏手感）。失焦/Escape 取消并回退（`clampW` 拒绝 `null`/空串）。
+2. 拖动改宽 clamp 区间**以产品为准**：`web/src/lib/sidebarWidth.ts:14-16` 实为 `SIDEBAR_WIDTH_MIN=240` / `SIDEBAR_WIDTH_MAX=560` / `DEFAULT=320`，键 `legado.sourceSidebarWidth`；原型写的 200 不采用（240 起已是产品既有语义，缩小下限会改变书源侧栏手感）。失焦/Escape 取消并回退（`clampW` 拒绝 `null`/空串）。
 3. 浮动面板超宿主宽先缩到 `host-16`。
 4. 排版变更后按「段落 id + 字符偏移」重定位并显示 Δ —— 正文侧能力**已存在**（`features/reader/content/restorePosition.ts` 的 `planRestore`，本轮 G1-02 刚加了 `hasRestorableBody` 与 `anchorOnContentChange` 开关）；但**面板宽度/密度本身没有恢复实现**，B3 的「两维状态持久化」是新增，不是接线。
 
@@ -57,7 +57,7 @@
 
 | 计划里的说法 | 实测 | 结论 |
 | --- | --- | --- |
-| 产品已有 `--ctl`/`--ctl-sm`/`--r-1`/`--r-2`/`--s-2`/`--canvas`/`--surface`/`--line`/`--ink`/`--muted`/`--accent` | 全部在 `product/web/src/styles.css` 有定义（各 1 处定义，8–9 处引用） | ✅ 令牌映射成立，按计划**不新增令牌** |
+| 产品已有 `--ctl`/`--ctl-sm`/`--r-1`/`--r-2`/`--s-2`/`--canvas`/`--surface`/`--line`/`--ink`/`--muted`/`--accent` | 全部在 `web/src/styles.css` 有定义（各 1 处定义，8–9 处引用） | ✅ 令牌映射成立，按计划**不新增令牌** |
 | `lib/sidebarWidth.ts` 有 clamp 规则可沿用 | 有：`clampSidebarWidth`/`readStoredSidebarWidth`/`storeSidebarWidth`，240–560 | ✅ 可复用；但区间是 240–560（原写 200 已改） |
 | 原型 `prototype-v0.4.html` 1,626 行、16/16 场景 | `wc -l` = 1,626 | ✅ 原型即视觉真源 |
 | 阅读器根是 `reader-workspace` | `reader-v3.css` 全文件作用域 `.reader-workspace` | ✅ 开关类挂这个根 |
@@ -68,13 +68,13 @@
 
 | 刀 | 内容 | 判据（可机判，不靠肉眼） | 验收命令 |
 | --- | --- | --- | --- |
-| B1 令牌 | 映射到产品令牌 + 新增局部 `--reader-density` + 阅读器根 `.reader-desktop`（默认不加） | 切类前后 **DOM 结构字符串一致**（快照比对），仅 `getComputedStyle` 的字体/圆角/间距变化；`tsc -b` 零错 | `npm --prefix product/web run check` && `npm --prefix product/web test` |
+| B1 令牌 | 映射到产品令牌 + 新增局部 `--reader-density` + 阅读器根 `.reader-desktop`（默认不加） | 切类前后 **DOM 结构字符串一致**（快照比对），仅 `getComputedStyle` 的字体/圆角/间距变化；`tsc -b` 零错 | `npm --prefix web run check` && `npm --prefix web test` |
 | B1 状态 | **已落地**：`aa6972d`（令牌层 + 开关 + 2 测）· `9fad297`（补 `data-reader-density` 下发与 `?readerUi=v4\|v3` 覆盖，+2 测）；实测 `tsc` 0 错、`npm test` 1616/1616 | — | — |
-| B2 外壳 | **顶栏**对齐原型 `.wtop`（底栏原型里不存在：桌面外壳只有 `.stagebar` / `.extbar` / `.ttsbar` / `.mangabar`，没有底部动作条，见 §3.4） | 顶栏 `gap=12px`、高 `52px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)`；动作排分隔线不挤压标题 | `node product/tools/verify/reader-flow-check.mjs` + `node product/tools/verify/overlay-tier-check.mjs` |
+| B2 外壳 | **顶栏**对齐原型 `.wtop`（底栏原型里不存在：桌面外壳只有 `.stagebar` / `.extbar` / `.ttsbar` / `.mangabar`，没有底部动作条，见 §3.4） | 顶栏 `gap=12px`、高 `52px`、`padding:0 14px 0 16px`、`border-bottom:1px color-mix(var(--ink) 9%,transparent)`；动作排分隔线不挤压标题 | `node tools/verify/reader-flow-check.mjs` + `node tools/verify/overlay-tier-check.mjs` |
 | B2 状态 | **已落地（含偏差 1/3）**：`e1c4e78` 顶栏排版；`79a6130` 分隔线改发丝线；`ba82e8e` 收成 52px 平顶带（`height:52px`、`0 14/16` 内距、发丝下边），并给分页正文页首让位 56px，避免实底压字；偏差 2（gap 12）按 §3.4 建议保留 8px | — | — |
-| B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `product/tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
-| B3 状态 | **核心 + 接线全部落地**：`0461937` 抽 `interaction/readerPanelState.ts`；`714937f` 宽度改由存储决定；`b18427c` v4 抽屉改两维（`openPanels` 栈 + 面板各自关闭 + 遮罩全关）。**2026-12-13 补接线**：拖动改宽（`fitPanelWidth` 跟手、抬手才落存储）、拖动中 Escape 回退（`planPanelEscape` 的 drag 分支）、窄窗（<960）单列 CSS（`@media (max-width: 959px)`）；判据 `product/tools/verify/reader-shell-v4-check.mjs` 3/3 + `ReaderPanelState.test.ts` 8 组 | `ReaderPanelState.test.ts` 8 组；`node product/tools/verify/reader-shell-v4-check.mjs`；`npm test` 1634/1634 | 浏览器内拖动观感仍需人眼确认一次（本次只到静态契约） |
-| B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node product/tools/verify/note-check.mjs` + `node product/tools/verify/reader-interaction-check.mjs` |
+| B3 抽屉/宽度 | 两维状态（`layout`×`panels`）+ 拖动 clamp 240–560 + Escape 回退 | 拖动到 100/900 都被夹回 240/560；Escape 后宽度等于拖动前；窄窗（<960）单列 | 新增 `tools/verify/reader-shell-v4-check.mjs`（本卡的唯一新脚本，见 §3.3） |
+| B3 状态 | **核心 + 接线全部落地**：`0461937` 抽 `interaction/readerPanelState.ts`；`714937f` 宽度改由存储决定；`b18427c` v4 抽屉改两维（`openPanels` 栈 + 面板各自关闭 + 遮罩全关）。**2026-12-13 补接线**：拖动改宽（`fitPanelWidth` 跟手、抬手才落存储）、拖动中 Escape 回退（`planPanelEscape` 的 drag 分支）、窄窗（<960）单列 CSS（`@media (max-width: 959px)`）；判据 `tools/verify/reader-shell-v4-check.mjs` 3/3 + `ReaderPanelState.test.ts` 8 组 | `ReaderPanelState.test.ts` 8 组；`node tools/verify/reader-shell-v4-check.mjs`；`npm test` 1634/1634 | 浏览器内拖动观感仍需人眼确认一次（本次只到静态契约） |
+| B4 面板/候选 | 设置面板 tab 重排 + 划词条气泡 | 划词条 `right/bottom` 不越出视口（贴边沿用 `markingMenuPlacement.ts`）；候选框高 ≤ 3 行 | `node tools/verify/note-check.mjs` + `node tools/verify/reader-interaction-check.mjs` |
 | B4 状态 | **已接线**：`d0c3e39` 几何判据 + `NotesFloat.tsx`（拖动/持久化/夹取）在 v4 + 宽≥960 + 滚动模式下按钮直开浮卡；浮卡**不新增遮罩**（无 `inset:0`）、也不写「圆角+max-height+阴影」三件套，`UiContract.auditOverlayLayers` 保持 21/21 绿 | — | — |
 | B5 密度/默认 | 密度开关进设置 + 桌面默认启用 v4 | `uiDensity` 是 registry 标量（舒适/紧凑），排版页「界面」组可切，根节点 `data-reader-density` 即时换档；默认档按宿主宽度（≥960 v4、窄屏 v3），URL/localStorage 仍可强制 | `reader-shell-v4-check.mjs` + 自测探针（默认档/密度/回退/窄屏 12/12） |
 | B5 材质 | 四档材质叠加层（Q1） | `uiMaterial` 是 registry 标量（纸面/实色/MD3/毛玻璃），排版页「界面」组可切；根节点 `data-reader-material` 驱动 CSS 叠加层，只改外壳描边/圆角/模糊/阴影，皮肤色板不动 | 自测探针（材质四档/回退/窄屏）+ `ReaderUiMode.test.ts` 材质判据 |
@@ -88,11 +88,11 @@
 
 | 红线 | 命令 | 通过标准 |
 | --- | --- | --- |
-| 类型 | `npm --prefix product/web run check` | exit 0 |
-| 单测 | `npm --prefix product/web test` | 0 fail（当前 1607/1607） |
-| 阅读恢复 | `node product/tools/verify/reader-progress-check.mjs`（需 5175 端口静态服务 + `LEGADO_WEB_URL`） | 24 场景全绿；场景 19/20 的 `plan.exact` 与 `restore.grade` 断言不得回退 |
-| 正文字排 | `node product/tools/verify/reader-typography-check.mjs` | 行高/字号/段距读数不变（容差 0.5px） |
-| 文档卫生 | `npm --prefix product run verify:doc-hygiene` | 4/4 PASS（本卡改了 `docs/**` 就要跑） |
+| 类型 | `npm --prefix web run check` | exit 0 |
+| 单测 | `npm --prefix web test` | 0 fail（当前 1607/1607） |
+| 阅读恢复 | `node tools/verify/reader-progress-check.mjs`（需 5175 端口静态服务 + `LEGADO_WEB_URL`） | 24 场景全绿；场景 19/20 的 `plan.exact` 与 `restore.grade` 断言不得回退 |
+| 正文字排 | `node tools/verify/reader-typography-check.mjs` | 行高/字号/段距读数不变（容差 0.5px） |
+| 文档卫生 | `npm run verify:doc-hygiene` | 4/4 PASS（本卡改了 `docs/**` 就要跑） |
 
 2026-12-13 复跑实况：`reader-typography-check` **17/17**、`reader-flow-check` **21/22**（唯一红是「全程无页面异常」，来自脚本自己拦出来的 2 次正文 500）、自测探针 **12/12**。`reader-interaction-check` 在本机 **HEAD 基线（worktree 干净构建，未含本刀改动）也是红的（9 失败）**，集中在分页点击与刷新续读；本刀构建同项失败数 7，未新增失败点，属既有环境/回归问题，另单独立项，不阻断本次界面落地。
 

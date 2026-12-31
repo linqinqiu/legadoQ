@@ -19,8 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const CATALOG_PATH = path.join(ROOT, 'product', 'app', 'src', 'main', 'resources', 'agent-api.json');
-const BUILD_GRADLE = path.join(ROOT, 'product', 'app', 'build.gradle');
+const CATALOG_PATH = path.join(ROOT, 'app', 'src', 'main', 'resources', 'agent-api.json');
+const BUILD_GRADLE = path.join(ROOT, 'app', 'build.gradle');
 
 const FIX = process.argv.includes('--fix');
 

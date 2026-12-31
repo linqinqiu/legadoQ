@@ -2,7 +2,7 @@
  * 原型自检 + 截图（不进入产品构建，只用于设计评审）
  *
  * 跑法：node docs/design/reader-desktop-v0.1/capture.cjs
- * 依赖：product/web/node_modules/puppeteer-core + 本机 Chrome/Edge
+ * 依赖：web/node_modules/puppeteer-core + 本机 Chrome/Edge
  * 产物：docs/design/reader-desktop-v0.1/shots/scene-XX.png
  */
 const path = require('path');

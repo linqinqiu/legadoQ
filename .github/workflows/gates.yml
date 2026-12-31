@@ -17,7 +17,7 @@ name: 真浏览器门禁（发布红线）
 #   1. Chrome 安装：`apt-get install google-chrome-stable` 在 ubuntu runner 上装不上
 #      （仓库源里没有这个包），改成先探测 runner 自带的 Chrome、没有再装 .deb；
 #   2. 起服务：不再手写 `& + curl 轮询`，`start.mjs` 自己会等 /healthz 就绪；
-#   3. 路径统一到 product/ 下（defaults.working-directory）。
+#   3. 路径统一到  下（defaults.working-directory）。
 
 on:
   push:
@@ -51,7 +51,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: product
+    working-directory: .
 
 jobs:
   smoke:
@@ -67,7 +67,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -138,7 +138,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-shots
-          path: product/tools/verify/out/shots
+          path: tools/verify/out/shots
           if-no-files-found: ignore
           retention-days: 7
 
@@ -158,7 +158,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -224,6 +224,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-shots-full
-          path: product/tools/verify/out/shots
+          path: tools/verify/out/shots
           if-no-files-found: ignore
           retention-days: 14

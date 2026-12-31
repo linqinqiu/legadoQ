@@ -1,7 +1,7 @@
 /**
  * G1-02-B 身份编码/解析参考实现（评审用，非产品代码）。
  * 与 ADR-02 的正则、状态机逐条对应；产品化时整体搬入
- * `product/web/src/features/reader/content/contentIdentity.ts`。
+ * `web/src/features/reader/content/contentIdentity.ts`。
  */
 import { sha256_128 } from './sha256'
 

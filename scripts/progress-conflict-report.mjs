@@ -7,7 +7,7 @@
  *   观测 ≥7 天、would-conflict ≥10 次且分布 ≥3 本书、单书 ≤30%、旧客户端占比 ≤20%。
  *
  * 用法：
- *   node scripts/progress-conflict-report.mjs                    # 默认读 product/server.log
+ *   node scripts/progress-conflict-report.mjs                    # 默认读 server.log
  *   node scripts/progress-conflict-report.mjs --log <path>       # 指定日志
  *   node scripts/progress-conflict-report.mjs --json             # 机器可读
  *
@@ -102,7 +102,7 @@ export function verdicts(summary, thresholds = THRESHOLDS) {
 
 function main(argv) {
   const at = argv.indexOf('--log')
-  const logPath = resolve(at >= 0 && argv[at + 1] ? argv[at + 1] : 'product/server.log')
+  const logPath = resolve(at >= 0 && argv[at + 1] ? argv[at + 1] : 'server.log')
   if (!existsSync(logPath)) {
     console.error(`[report] 找不到日志：${logPath}`)
     console.error('[report] 用 --log <path> 指定；桌面版默认是 <安装目录>/server.log')

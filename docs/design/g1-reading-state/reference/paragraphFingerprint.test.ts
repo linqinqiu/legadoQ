@@ -1,6 +1,6 @@
 /**
  * R14 段落指纹判据（对应研究卡 §6 的 6 条）。运行：
- *   cd product/web && npx tsx ../../docs/design/g1-reading-state/reference/paragraphFingerprint.test.ts
+ *   cd web && npx tsx ../../docs/design/g1-reading-state/reference/paragraphFingerprint.test.ts
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

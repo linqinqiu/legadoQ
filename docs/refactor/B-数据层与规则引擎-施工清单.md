@@ -8,20 +8,20 @@
 ## 0 一句话
 
 B 阶段不该「按文件拆」，该按**真实接缝**切：先 B1 补 4 刀判据，再 B2 数据层 4 刀、B3 规则引擎 5 刀。
-总方案里列的 `DbSnapshot` 拆面**已经完成**（只有一份 `product/core/data/…/DbSnapshot.kt`，app 侧无副本、无包装），作废；
-`BackupImporter` 实际在 `product/app/src/main/kotlin/io/legado/backup/`，**822 行**（总方案写 805，按本清单更正）。
+总方案里列的 `DbSnapshot` 拆面**已经完成**（只有一份 `core/data/…/DbSnapshot.kt`，app 侧无副本、无包装），作废；
+`BackupImporter` 实际在 `app/src/main/kotlin/io/legado/backup/`，**822 行**（总方案写 805，按本清单更正）。
 上游规则引擎与 `model/backup` 自 11-14 起 **0 提交**，语义基线不需要重做对照。
 
 ## 1 基线（2026-12-08，HEAD `cfc0c4c`）
 
 | 项 | 数字 | 出处 |
 | --- | --- | --- |
-| 规则层 | **27 文件 / 9,570 行**；`RuleRunner.kt` 1,850 行 | `wc -l product/app/src/main/kotlin/io/legado/rules/*.kt` |
-| 数据层 | **22 文件 / 5,142 行**；`BackupImporter.kt` 822 行（`backup/`） | `wc -l product/app/src/main/kotlin/io/legado/data/*.kt` |
-| 数据引擎 | `product/core/data/…/` 4 文件 / 613 行（Schema 21 表 / DatabaseEngine / ConnectionPool / DbSnapshot） | 同上 |
-| 迁移链 | `product/app/…/data/SchemaVersion.kt` `TARGET=3`；上游 `AppDatabase.kt:80` `version = 113`、显式 Migration 40 个（「上游」） | grep `user_version` |
+| 规则层 | **27 文件 / 9,570 行**；`RuleRunner.kt` 1,850 行 | `wc -l app/src/main/kotlin/io/legado/rules/*.kt` |
+| 数据层 | **22 文件 / 5,142 行**；`BackupImporter.kt` 822 行（`backup/`） | `wc -l app/src/main/kotlin/io/legado/data/*.kt` |
+| 数据引擎 | `core/data/…/` 4 文件 / 613 行（Schema 21 表 / DatabaseEngine / ConnectionPool / DbSnapshot） | 同上 |
+| 迁移链 | `app/…/data/SchemaVersion.kt` `TARGET=3`；上游 `AppDatabase.kt:80` `version = 113`、显式 Migration 40 个（「上游」） | grep `user_version` |
 | 测试 | 后端 **1,323 tests / 176 suites / 0 fail**；前端 **1,498 条 / 0 失败**（`cfc0c4c` 复跑；原写 1,482 是改前快照） | 本机实跑 `TMP=E:/legado/tmp` |
-| 门禁脚本 | `product/tools/verify/` 下 62 个 `*check*` | `ls` |
+| 门禁脚本 | `tools/verify/` 下 62 个 `*check*` | `ls` |
 
 ## 2 上游对照：什么必须做、什么不该做
 
@@ -99,14 +99,14 @@ B 阶段不该「按文件拆」，该按**真实接缝**切：先 B1 补 4 刀�
 
 | 顺序 | 刀 | 类型 | 先红后绿？ | 门禁 |
 | --- | --- | --- | --- | --- |
-| 1 | B1-1 | 只测不改 | 否（预计绿） | `cd product && ./gradlew :app:test --no-daemon` |
+| 1 | B1-1 | 只测不改 | 否（预计绿） | `./gradlew :app:test --no-daemon` |
 | 2 | B1-2 | 测试（可能带一处归一） | 是（G4 红） | 同上 + `./gradlew --stop` 后单类重跑 |
 | 3 | B1-3 | 测试 + fixture | 是 | 同上 |
 | 4 | B1-4 | compat 夹具 | 逐个 case | `:app:test`，每 case 一个提交 |
-| 5–8 | B2-1…B2-4 | 纯搬移 | 否（判据钉行为） | `:app:test` 1,323 全绿；动前端才加 `npm --prefix product/web test` |
+| 5–8 | B2-1…B2-4 | 纯搬移 | 否（判据钉行为） | `:app:test` 1,323 全绿；动前端才加 `npm --prefix web test` |
 | 9–13 | B3-1…B3-5 | 纯搬移 | 否 | `:app:test` + `CompatGoldenTest` 6 条同绿；`:app:test` 与前端测试**不并发** |
 
-提交纪律：一刀一提交、可单独 revert；纯结构无用户可见变化 → 提交信息带 `[no-changelog]`；动用户可见行为才写 `product/CHANGELOG.md`。每刀完成在本文补一行「实际改了什么、判据跑了几次、遗留什么」。
+提交纪律：一刀一提交、可单独 revert；纯结构无用户可见变化 → 提交信息带 `[no-changelog]`；动用户可见行为才写 `CHANGELOG.md`。每刀完成在本文补一行「实际改了什么、判据跑了几次、遗留什么」。
 
 ## 7 风险与红线
 

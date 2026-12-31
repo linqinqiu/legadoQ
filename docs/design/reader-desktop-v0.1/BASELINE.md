@@ -9,17 +9,17 @@
 
 ```
 .cursorrules AGENTS.md CLAUDE.md GEMINI.md scripts/protocol-template.md
-docs/{README,STATUS,STRUCTURE}.md product/CHANGELOG.md product/docs/restructure/facts.md
-product/app/src/main/kotlin/io/legado/content/ContentProcessor.kt
-product/app/src/main/kotlin/io/legado/data/BookshelfRepository.kt
-product/app/src/main/kotlin/io/legado/http/ShelfRoutes.kt
-product/app/src/test/kotlin/io/legado/{ArchitectureBoundaryTest,ReplaceRuleTest}.kt
-product/tools/verify/{local-image-check,reader-flow-check,reader-progress-check}.mjs
-product/web/src/styles.css
-product/web/src/features/reader/{ReaderScreen.tsx,useReaderNotes.ts}
-product/web/src/features/reader/content/{restorePosition.ts,selectionDraft.ts}
-product/web/test/{Citation.test.ts,ReaderChapterEntry.test.ts}
-product/docs/restructure/r1-reader-position-architecture.md
+docs/{README,STATUS,STRUCTURE}.md CHANGELOG.md docs/product/restructure/facts.md
+app/src/main/kotlin/io/legado/content/ContentProcessor.kt
+app/src/main/kotlin/io/legado/data/BookshelfRepository.kt
+app/src/main/kotlin/io/legado/http/ShelfRoutes.kt
+app/src/test/kotlin/io/legado/{ArchitectureBoundaryTest,ReplaceRuleTest}.kt
+tools/verify/{local-image-check,reader-flow-check,reader-progress-check}.mjs
+web/src/styles.css
+web/src/features/reader/{ReaderScreen.tsx,useReaderNotes.ts}
+web/src/features/reader/content/{restorePosition.ts,selectionDraft.ts}
+web/test/{Citation.test.ts,ReaderChapterEntry.test.ts}
+docs/product/restructure/r1-reader-position-architecture.md
 docs/engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md（未跟踪）
 ```
 
@@ -29,18 +29,18 @@ docs/engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md（未跟踪）
 
 | 项 | 事实 | 证据 |
 | --- | --- | --- |
-| 前端 | React + Vite + TypeScript，node:test 自研 runner | `product/web/package.json`、`AGENTS.md §2` |
-| 启动 | `npm start` → `product/start.mjs`，端口 1234 | 未改动 |
-| 类型门禁 | `npm --prefix product/web run check`（tsc -b） | 同上 |
-| 后端 | Kotlin/Ktor，`product/app` | 本次设计不涉及 |
+| 前端 | React + Vite + TypeScript，node:test 自研 runner | `web/package.json`、`AGENTS.md §2` |
+| 启动 | `npm start` → `start.mjs`，端口 1234 | 未改动 |
+| 类型门禁 | `npm --prefix web run check`（tsc -b） | 同上 |
+| 后端 | Kotlin/Ktor，`app` | 本次设计不涉及 |
 
 ## 3. 现有前端资产（原型继承对象）
 
 ### 3.1 全局外壳
-- `product/web/src/main.tsx`（846 行）：入口、路由壳、主题/皮肤挂载。
+- `web/src/main.tsx`（846 行）：入口、路由壳、主题/皮肤挂载。
 - **阅读器是整屏态**：`app/pages.tsx:66-68` 的 `case 'reader'` 直接 `return null`，注释「由宿主在进入外壳之前单独渲染」——即阅读器**没有**全局 rail/页头；桌面工作区的左侧导航属于提案。
-- `product/web/src/styles.css`（**6913 行**）：全站基础样式与 7 套主题令牌，`@media (min-width: 960px)` 在 **1558** 行；宽屏隐藏底部导航的注释在 6428 行。
-- `product/web/src/styles/ui-v4.css`（**385 行**）：2026-12-10「外壳统一层」，只统一页头/控件/卡片/空状态。
+- `web/src/styles.css`（**6913 行**）：全站基础样式与 7 套主题令牌，`@media (min-width: 960px)` 在 **1558** 行；宽屏隐藏底部导航的注释在 6428 行。
+- `web/src/styles/ui-v4.css`（**385 行**）：2026-12-10「外壳统一层」，只统一页头/控件/卡片/空状态。
 - `docs/design/UI-V4.md`（94 行）：UI v4 八条规则与取值来源（shadcn/radix MIT 取值；readest、koodo 为 AGPL，**只看不抄**）。
 
 ### 3.2 阅读器（视觉重构的主战场）
@@ -104,7 +104,7 @@ docs/engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md（未跟踪）
 
 | 范围 | 归属 | 本次是否触碰 |
 | --- | --- | --- |
-| `product/web/src/app/`、`components/`、`styles/` | 设计系统 / 全局框架 | 否 |
-| `product/web/src/features/reader/`（展示层） | 阅读器 UI/UX | 否 |
+| `web/src/app/`、`components/`、`styles/` | 设计系统 / 全局框架 | 否 |
+| `web/src/features/reader/`（展示层） | 阅读器 UI/UX | 否 |
 | `features/reader/content|core|notes`、`useReaderPositionJump` | 阅读器核心（R1） | 否 |
 | `docs/design/reader-desktop-v0.1/` | 本原型 | 是（仅新增） |

@@ -11,7 +11,7 @@
 # 2026-10-26 重建：重组时这 7 个 workflow 被压成一行（0 换行 + BOM），GitHub 解析不了，
 # CI 自重组起从未真的跑过。除格式外改了四处：
 #   1. PR 门禁的两个"动过没有"匹配从 `^CHANGELOG.md$` / `app/build.gradle$` 改成
-#      `product/` 前缀 —— 重组后这两个文件都在 product/ 下，旧写法永远匹配不到，
+#      仓库根前缀 —— 重组后这两个文件都在仓库根下，旧写法永远匹配不到，
 #      于是"改了代码没记日志"会被判成豁免（假绿）；
 #   2. 发布冒烟从 TODO 骨架改成真的跑：构建 → 起服务 → 断言 /healthz 的 version == Tag，
 #      并顺手断言 `ui` 指纹非空（0.8.7 起 /healthz 会自报包内前端哈希，这正是
@@ -42,7 +42,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: product
+    working-directory: .
 
 jobs:
   # =========================================================================
@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           # 代码路径（触发版本/CHANGELOG 门禁）；按需增删
-          CODE_PATHS="product/app/ product/web/ product/gradle/ product/build.gradle product/settings.gradle"
+          CODE_PATHS="app/ web/ gradle/ build.gradle settings.gradle"
           CHANGED=$(git -C "$GITHUB_WORKSPACE" diff --name-only "origin/${{ github.base_ref }}...HEAD" \
             || git -C "$GITHUB_WORKSPACE" diff --name-only HEAD~1 HEAD)
           echo "changed files:"
@@ -76,10 +76,10 @@ jobs:
             if grep -q "^$p" /tmp/changed.txt; then code_touched=1; break; fi
           done
           echo "code_touched=$code_touched" >> "$GITHUB_OUTPUT"
-          # 是否动了 CHANGELOG 或 version —— 重组后两者都在 product/ 下，
+          # 是否动了 CHANGELOG 或 version —— 重组后两者都在  下，
           # 旧写法（^CHANGELOG.md$）永远匹配不到，门禁会假绿。
-          changelog_touched=$(grep -c '^product/CHANGELOG\.md$' /tmp/changed.txt || true)
-          version_touched=$(grep -c 'product/app/build\.gradle$' /tmp/changed.txt || true)
+          changelog_touched=$(grep -c '^CHANGELOG\.md$' /tmp/changed.txt || true)
+          version_touched=$(grep -c 'app/build\.gradle$' /tmp/changed.txt || true)
           echo "changelog_touched=$changelog_touched" >> "$GITHUB_OUTPUT"
           echo "version_touched=$version_touched" >> "$GITHUB_OUTPUT"
 
@@ -92,7 +92,7 @@ jobs:
             echo "✓ 代码路径变更已附带 CHANGELOG 条目或 version 变更，门禁通过。"
           else
             echo "✗ 代码路径有变更，但既未改 CHANGELOG.md 也未改 app/build.gradle 的 version。"
-            echo "  请同步更新 CHANGELOG 或 bump version（细则见 product/docs/changelog-guide.md）。"
+            echo "  请同步更新 CHANGELOG 或 bump version（细则见 docs/product/changelog-guide.md）。"
             exit 1
           fi
 
@@ -188,7 +188,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: 构建产物
         run: |

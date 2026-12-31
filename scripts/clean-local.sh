@@ -4,7 +4,7 @@
 #
 # 设计约束（对应 docs/STRUCTURE.md「禁止 git clean -fd」）：
 #   - 只删能由 `npm start` / gradle / CI 重建的产物；
-#   - 绝不碰用户数据：product/data（书库 DB）、legado-releases（含书库副本+发行包）、node_modules；
+#   - 绝不碰用户数据：data（书库 DB）、legado-releases（含书库副本+发行包）、node_modules；
 #   - git worktree 只删工作目录，保留分支 ref（提交不丢）；**有未提交改动（含未跟踪文件）
 #     的 worktree 默认跳过**——并行 agent 的半成品不毁，除非显式 --force。
 set -euo pipefail
@@ -21,34 +21,34 @@ done
 
 # 可再生、可安全删除（全部 gitignored）
 TARGETS=(
-  product/dist
-  product/build
-  product/app/build
-  product/web/dist
-  product/coverage-report
-  product/web/coverage
-  product/tools/verify/out
-  product/.gradle
-  product/.kotlin
-  product/.trash
-  product/.tmp
-  product/logs
-  product/app/logs
-  product/tmp
-  product/examples/plugin-hello/build
-  product/examples/plugin-hello/.gradle
+  dist
+  build
+  app/build
+  web/dist
+  coverage-report
+  web/coverage
+  tools/verify/out
+  .gradle
+  .kotlin
+  .trash
+  .tmp
+  logs
+  app/logs
+  tmp
+  examples/plugin-hello/build
+  examples/plugin-hello/.gradle
   logs
   .dsh-ops
 )
 # 单文件产物（rm -rf 也安全）
 FILES=(
-  product/web/tsconfig.tsbuildinfo
+  web/tsconfig.tsbuildinfo
 )
 # 绝不删除
 PROTECTED=(
-  product/data
+  data
   legado-releases
-  product/web/node_modules
+  web/node_modules
   node_modules
 )
 
@@ -73,8 +73,8 @@ for f in "${FILES[@]}"; do
   if [ "$DRY" = 1 ]; then echo "[dry] would remove $f"; else echo "remove $f"; rm -f -- "$f"; fi
 done
 
-# JVM 崩溃转储与运行日志（散落在 product/ 与 product/app/）
-for f in product/hs_err_pid*.log product/replay_pid*.log product/app/hs_err_pid*.log product/app/replay_pid*.log product/server*.log; do
+# JVM 崩溃转储与运行日志（散落在  与 app/）
+for f in hs_err_pid*.log replay_pid*.log app/hs_err_pid*.log app/replay_pid*.log server*.log; do
   [ -e "$f" ] || continue
   if [ "$DRY" = 1 ]; then echo "[dry] would remove $f"; else echo "remove $f"; rm -f -- "$f"; fi
 done

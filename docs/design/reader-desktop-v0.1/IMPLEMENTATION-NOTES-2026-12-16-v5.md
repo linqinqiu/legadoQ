@@ -4,8 +4,8 @@
 
 ## 1. 开关与边界
 
-- v5 是当前唯一正式外壳。`product/web/src/lib/uiVersion.ts:17` 把 URL/storage 里的旧 `v4` 统一归一到 `v5`，默认值也是 `v5`；旧 `?ui=v4` 不再回退到旧外观。
-- 外观层只剩 `product/web/src/styles/ui-v5.css`（1037 行），靠 `<html data-ui="v5">` 生效。旧 `features/ai/ai.css`、`styles/ui-v4.css`、`styles/redesign.css` 已删除。
+- v5 是当前唯一正式外壳。`web/src/lib/uiVersion.ts:17` 把 URL/storage 里的旧 `v4` 统一归一到 `v5`，默认值也是 `v5`；旧 `?ui=v4` 不再回退到旧外观。
+- 外观层只剩 `web/src/styles/ui-v5.css`（1037 行），靠 `<html data-ui="v5">` 生效。旧 `features/ai/ai.css`、`styles/ui-v4.css`、`styles/redesign.css` 已删除。
 - `main.tsx:62-70` 的顺序固定为：`styles.css → sources.css → shelf.css → reader.css → glass.css → reader-v3.css → ui-v5.css → backup.css`。`ui-v5.css` 在 `main.tsx:67`。
 - 阅读器仍有自己的 `?readerUi=v3|v5`（`features/reader/readerUiMode.ts`）：桌面默认 v5，窄屏默认 v3，旧 `v4` 归一为 v5。管理页看 `data-ui`，阅读器看 `data-reader-ui`，两者互不覆盖。
 
@@ -41,13 +41,13 @@
 
 ### 5.1 静态门禁与构建
 
-- `npm.cmd --prefix product/web run check`：通过，退出码 0。
-- `npm.cmd --prefix product/web run build`：通过。入口 JS `641.10 kB / gzip 195.64 kB`；全部 CSS `277.65 kB / gzip 47.69 kB`。
-- `npm.cmd --prefix product/web run budget`：`PASS 6 / FAIL 0`。入口 JS `195640 / 200000 B`；全部 JS `639108 / 640000 B`（13 个 chunk）；全部 CSS `47689 / 48000 B`。
-- `node product/tools/verify/architecture-check.mjs`：G1–G8 全通过；G8 `styles.css 5552 / 上限 6760`。
-- `node product/tools/verify/feature-boundary-check.mjs`：3 条基线、新增 0，`PASS`。
-- `npm.cmd --prefix product/web test`：`1712` 个用例，`1712 pass / 0 fail`，耗时约 62 秒。上一轮曾因 Node→git 子进程退出码 `3221225794` 失败一次，本轮未复现。
-- `npm.cmd --prefix product/web run verify:dist`：`11 项通过 / 0 项失败`；`ui-shell-check.mjs` 对 `5174` 实跑 `68/68 PASS`。
+- `npm.cmd --prefix web run check`：通过，退出码 0。
+- `npm.cmd --prefix web run build`：通过。入口 JS `641.10 kB / gzip 195.64 kB`；全部 CSS `277.65 kB / gzip 47.69 kB`。
+- `npm.cmd --prefix web run budget`：`PASS 6 / FAIL 0`。入口 JS `195640 / 200000 B`；全部 JS `639108 / 640000 B`（13 个 chunk）；全部 CSS `47689 / 48000 B`。
+- `node tools/verify/architecture-check.mjs`：G1–G8 全通过；G8 `styles.css 5552 / 上限 6760`。
+- `node tools/verify/feature-boundary-check.mjs`：3 条基线、新增 0，`PASS`。
+- `npm.cmd --prefix web test`：`1712` 个用例，`1712 pass / 0 fail`，耗时约 62 秒。上一轮曾因 Node→git 子进程退出码 `3221225794` 失败一次，本轮未复现。
+- `npm.cmd --prefix web run verify:dist`：`11 项通过 / 0 项失败`；`ui-shell-check.mjs` 对 `5174` 实跑 `68/68 PASS`。
 - 桌面页面内重复的可见页名已收起，顶栏只保留一颗 `h1`；书库与设置补了仅读屏可见的 `.page-a11y-title`，窄屏仍有页面级标题。
 - `vite.config.ts` 增加 `/healthz` 代理。此前 Vite 只代理 `/api`，启动探活会拿到 `200 text/html` 的 `index.html`，顶栏版本为空、更新日志无法标出当前版本；代理后实测返回 `application/json`。
 
@@ -75,7 +75,7 @@
 
 ## 6. 风格档（2026-12-17）
 
-同一份 DOM、同一份几何，只换「语言」。开关 `?style=` → `localStorage['legado.uiStyle']` → `minimal`（`product/web/src/lib/uiStyle.ts`），CSS 全部挂在 `html[data-ui='v5'][data-ui-style='X']` 下、只有一个属性差异所以不用 `!important`。
+同一份 DOM、同一份几何，只换「语言」。开关 `?style=` → `localStorage['legado.uiStyle']` → `minimal`（`web/src/lib/uiStyle.ts`），CSS 全部挂在 `html[data-ui='v5'][data-ui-style='X']` 下、只有一个属性差异所以不用 `!important`。
 
 | 档 | 语言 | 关键手法 |
 | --- | --- | --- |
@@ -86,7 +86,7 @@
 | `mono` | 直线 / 密集 | 圆角 0、全 1px 边框、等宽字体标签、选中项反白块、控件 28 |
 | `calm` | 温和 / 色块 | 画布掺 4% accent、圆角 12/18、卡片无边框只留极轻阴影、左栏淡色填充 |
 
-夜里那档的坑记一笔：只改 `--ink` 这类变量不够 —— 壳里大量文字没有显式 `color`，靠继承从 body 拿到浅色主题的深墨，深底上就是「黑字黑底」（实测对比度 1.14）。壳根上同时钉 `color: var(--ink)` 后才回到 14.87。`product/tmp/ui-shots/contrast.mjs` 就是量这个的：六档 × 六个取样点，除这一处外全部 ≥ 4.5，`overflowX` 全为 0。
+夜里那档的坑记一笔：只改 `--ink` 这类变量不够 —— 壳里大量文字没有显式 `color`，靠继承从 body 拿到浅色主题的深墨，深底上就是「黑字黑底」（实测对比度 1.14）。壳根上同时钉 `color: var(--ink)` 后才回到 14.87。`tmp/ui-shots/contrast.mjs` 就是量这个的：六档 × 六个取样点，除这一处外全部 ≥ 4.5，`overflowX` 全为 0。
 
 ## 7. 已知偏差（都还没改）
 
@@ -94,9 +94,9 @@
 2. 目录行高产品 40px、原型 34px —— `VirtualChapterList.tsx` 的 `TOC_ROW_HEIGHT` 与点击区耦合，未动。
 3. 原型默认 `data-chrome="off"`（没有底栏），产品的底栏是自己的取舍，v5 保留。
 4. 皮肤 / 材质层（原型 11 套皮肤、paper/solid/md3/glass 四材质、主题工作室）本次**没接**，v5 只改几何与密度。
-5. `product/tools/verify/ui-shell-check.mjs` 已改为 v5 真实结构判据：检查五层外壳、左栏六项导航、rail/页头尺寸、单一滚动容器，并继续覆盖皮肤 / 壁纸 / 更新日志 / 分章规则的行为。
-6. `product/scripts/audit/css-split.mjs`、`css-split-verify.mjs` 已标记为历史迁移脚本，并移除已删除的 `features/ai/ai.css` 目标。
+5. `tools/verify/ui-shell-check.mjs` 已改为 v5 真实结构判据：检查五层外壳、左栏六项导航、rail/页头尺寸、单一滚动容器，并继续覆盖皮肤 / 壁纸 / 更新日志 / 分章规则的行为。
+6. `scripts/audit/css-split.mjs`、`css-split-verify.mjs` 已标记为历史迁移脚本，并移除已删除的 `features/ai/ai.css` 目标。
 
 ## 8. 工具
 
-`product/tmp/ui-shots/` 下是这一轮的临时脚本（不进仓库）：`compare.mjs` 原型⇄产品几何差、`struct.mjs` 结构并排、`toc.mjs`/`lib.mjs`/`page.mjs`/`parts.mjs` 分区量测、`shots.mjs` 六页 + 阅读器截图，以及 2026-12-18 的 `audit-v5-final.mjs`、`probe-shelf-data.mjs`、`probe-shelf-reader.mjs`、`diagnose-overflow.mjs`、`verify-install-banner-shell.mjs`。
+`tmp/ui-shots/` 下是这一轮的临时脚本（不进仓库）：`compare.mjs` 原型⇄产品几何差、`struct.mjs` 结构并排、`toc.mjs`/`lib.mjs`/`page.mjs`/`parts.mjs` 分区量测、`shots.mjs` 六页 + 阅读器截图，以及 2026-12-18 的 `audit-v5-final.mjs`、`probe-shelf-data.mjs`、`probe-shelf-reader.mjs`、`diagnose-overflow.mjs`、`verify-install-banner-shell.mjs`。

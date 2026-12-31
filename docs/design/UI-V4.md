@@ -40,7 +40,7 @@
 
 ## 4. 落地方式
 
-`product/web/src/styles/ui-v4.css`，在 `main.tsx` 里排在 `styles.css` 之后加载（同特异度时后加载者赢），
+`web/src/styles/ui-v4.css`，在 `main.tsx` 里排在 `styles.css` 之后加载（同特异度时后加载者赢），
 全部是覆盖式规则，不改 class 名、不改 DOM 结构（书架「导入本地」只加了一个 `is-primary` 类）。
 
 ## 5. 第二轮：按 computed style 收口（2026-12-10）

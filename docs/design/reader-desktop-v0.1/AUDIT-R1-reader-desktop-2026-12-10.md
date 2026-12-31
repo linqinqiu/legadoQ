@@ -1,6 +1,6 @@
 # 阅读器桌面端审计与可调工作区方案（R1）
 
-> **状态**：研究/设计交付物 · 只读取证，未改 `product/**`。
+> **状态**：研究/设计交付物 · 只读取证，未改 `**`。
 > **基线**：本地 `E:\legado` HEAD `142598a`（2026-12-09）。远端 `linqinqiu/legadoQ` 最新提交
 > `a043f066`（提交说明「贡献者列表重算」，内容未变）；本轮未拉取，结论均以本地源码为准。
 > **配套原型**：`prototype-v0.4.html` v0.4.1（16 画面，112,732 B / 1,626 行）；自检 `capture.cjs` 16/16 通过、0 控制台错误。
@@ -10,7 +10,7 @@
 
 | # | 纠正常见假设 | 代码证据 |
 | --- | --- | --- |
-| F1 | 阅读器**不是**「带全局 rail 的页面」，而是**整屏态**：`pages.tsx` 在 `case 'reader'` 直接 `return null`，注释写「由宿主在进入外壳之前单独渲染」。原型里的左侧 rail 是**桌面工作区提案**，不是现状回放。 | `product/web/src/app/pages.tsx:66-68` |
+| F1 | 阅读器**不是**「带全局 rail 的页面」，而是**整屏态**：`pages.tsx` 在 `case 'reader'` 直接 `return null`，注释写「由宿主在进入外壳之前单独渲染」。原型里的左侧 rail 是**桌面工作区提案**，不是现状回放。 | `web/src/app/pages.tsx:66-68` |
 | F2 | 当前**没有**独立的「沉浸布局」开关：只有 `toolbarsVisible` 控制条显隐 + `reader-workspace` 上的 `toolbars-open` / `toolbars-hidden` 两个类。原型里的 standard / expanded / focus / immersive 是**新增抽象**，需在 R1 决议后再落实现。 | `features/reader/ReaderScreen.tsx:2144`、`styles.css:6422-6423` |
 | F3 | 「宽屏整条底栏不渲染」的注释与实现**不一致**：961px+ 只隐藏 `.md3-actions-row`，`.md3-bottombar` 容器仍渲染（渐变底 + padding）。这是一条可直接修的偏差，列入 D1。 | `styles.css:6428-6433`、`reader-v3.css:61-72` |
 
@@ -88,7 +88,7 @@
 
 ## 6. 实测（可复跑）
 
-`NODE_PATH=product/web/node_modules node docs/design/reader-desktop-v0.1/capture.cjs`
+`NODE_PATH=web/node_modules node docs/design/reader-desktop-v0.1/capture.cjs`
 
 - 16/16 画面 ok；正文对比度 ≥ 4.5（最低 10.86:1，自定义演示）；界面 ≥ 4.5；无横向溢出；正文层 alpha 恒 1。
 - 面板契约：默认 260、键盘 +8、上限夹到 360、Home 复位、reload 保持、浮动开关与持久化、复位布局 —— 0 失败。

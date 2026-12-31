@@ -112,4 +112,4 @@ NODE_PATH=E:/legado/product/web/node_modules node docs/design/reader-desktop-v0.
 - 窗口标题条是仿真桌面外壳，不是产品 UI。
 - 面板自由编排（拖拽停靠/多面板同屏）本版未做：只有目录拖宽 + 浮动笔记候选，通用 Dock 留阶段 2；控制台不提供假入口。
 - 移动端按「桌面先行」不在此版范围。
-- 本目录不在 `product/web` 构建内，不参与 `npm test` / `tsc`；接入实现时以 `BASELINE.md §6` 的映射为准。
+- 本目录不在 `web` 构建内，不参与 `npm test` / `tsc`；接入实现时以 `BASELINE.md §6` 的映射为准。

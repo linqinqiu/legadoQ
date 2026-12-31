@@ -1,13 +1,13 @@
 # 贡献指南
 
 欢迎为 legadoQ 贡献代码！这是一个**由人类维护者主导**的开源项目：CI 与依赖机器人只负责提出改动（PR）和跑校验，没有任何改动能绕过人工审核进入 `main`。
-本文件是 GitHub「Contribute」页展示的权威版；本地构建细节见 [`product/CONTRIBUTING.md`](../product/CONTRIBUTING.md)，
+本文件是 GitHub「Contribute」页展示的权威版；本地构建细节见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)，
 文档唯一索引见 [`docs/README.md`](../docs/README.md)。
 
 ## 我们想要什么样的贡献
 
 - **负责任**：你的提交和 PR 会直接影响用户体验
-- **细心**：遵循代码风格与文档规范（前端约定见 `product/docs/frontend-conventions.md`）
+- **细心**：遵循代码风格与文档规范（前端约定见 `docs/product/frontend-conventions.md`）
 - **沟通良好**：愿意讨论技术细节和设计方案
 - **尊重项目边界**：本地优先、不内置书源与内容、默认安全模型不放宽（见根 README「边界」）
 
@@ -19,31 +19,31 @@
 
 | | 版本 |
 | --- | --- |
-| JDK | **17**（`product/app/build.gradle` toolchain 锁 17，CI 同） |
-| Node | **20+**（CI 用 22，见 `product/.nvmrc`） |
-| Gradle | 用仓库自带 `product/gradlew` |
+| JDK | **17**（`app/build.gradle` toolchain 锁 17，CI 同） |
+| Node | **20+**（CI 用 22，见 `.nvmrc`） |
+| Gradle | 用仓库自带 `gradlew` |
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/legadoQ.git
 cd legadoQ
-npm --prefix product/web install   # 前端依赖
+npm --prefix web install   # 前端依赖
 
 npm start                          # 起完整服务（默认 127.0.0.1:1234，自动开浏览器）
 npm run stop                       # 停服
 
-npm --prefix product/web run dev   # 只起前端 dev server：127.0.0.1:5174，/api 代理到 1234
+npm --prefix web run dev   # 只起前端 dev server：127.0.0.1:5174，/api 代理到 1234
 ```
 
 测试与检查（提交前都要过）：
 
 ```bash
-npm --prefix product/web test          # 前端全量（node:test 自研 runner，不是 vitest）
-npm --prefix product/web run check     # 前端类型（tsc -b）
-cd product && ./gradlew :app:test      # 后端全量（勿与前端测试并发跑）
+npm --prefix web test          # 前端全量（node:test 自研 runner，不是 vitest）
+npm --prefix web run check     # 前端类型（tsc -b）
+./gradlew :app:test      # 后端全量（勿与前端测试并发跑）
 ```
 
 构建顺序（先停、再建、再起）与 fatJar/前端一致性守卫的详细说明见
-[`product/CONTRIBUTING.md`](../product/CONTRIBUTING.md)。2026-12-14 起，原根目录
+[`CONTRIBUTING.md`](../CONTRIBUTING.md)。2026-12-14 起，原根目录
 `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `.cursorrules` 等 AI 规则文档已全部作废并移入
 `docs/archive/`（仅留档）；新体系落地前以仓库代码与本仓 `docs/` 为准。
 
@@ -58,8 +58,8 @@ type(scope): 中文说明
 type：`feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `chore` / `ci`。
 
 - **明确列出要提交的文件**（`git add <file>...`），不要 `git add .` / `-A`。
-- 用户可见的变化必须在 `product/CHANGELOG.md` 顶部补条目；纯内部整改在提交信息带 `[no-changelog]`。
-- 版本号唯一真源是 `product/app/build.gradle` 的 `version`；**日常提交不 bump `BUILD_NUMBER`**，
+- 用户可见的变化必须在 `CHANGELOG.md` 顶部补条目；纯内部整改在提交信息带 `[no-changelog]`。
+- 版本号唯一真源是 `app/build.gradle` 的 `version`；**日常提交不 bump `BUILD_NUMBER`**，
   发布时才随 `RELEASES.md` 记账（`VersionTracks.test.ts` 钉住）。发版流程见 `RELEASING.md`。
 
 ## 提 PR

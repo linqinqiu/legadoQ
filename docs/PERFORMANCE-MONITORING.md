@@ -89,8 +89,8 @@ legadoQ 提供覆盖后端和前端两个维度的性能采集：
 
 ### 核心文件
 
-- [`product/web/src/lib/performance.ts`](../product/web/src/lib/performance.ts) - 核心实现
-- [`product/web/test/PerformanceMonitor.test.ts`](../product/web/test/PerformanceMonitor.test.ts) - 单元测试
+- [`web/src/lib/performance.ts`](../web/src/lib/performance.ts) - 核心实现
+- [`web/test/PerformanceMonitor.test.ts`](../web/test/PerformanceMonitor.test.ts) - 单元测试
 
 ### 主要功能
 
@@ -155,7 +155,7 @@ const books = await dbTransaction(
 
 #### 在应用中初始化
 
-已在 [`main.tsx`](../product/web/src/main.tsx) 中自动初始化:
+已在 [`main.tsx`](../web/src/main.tsx) 中自动初始化:
 
 ```typescript
 // 启动时自动调用

@@ -15,12 +15,12 @@
 
 | 项 | 实测值 | 复现命令 |
 | --- | --- | --- |
-| Gradle 模块 | 4：`:app`、`:core:model`、`:core:ops`、`:core:data` | `cat product/settings.gradle` |
-| 后端主源码 | 127 个 `.kt` | `find product/app/src/main/kotlin -name '*.kt' \| wc -l` |
-| 后端测试源码 | 167 个 `.kt` | `find product/app/src/test/kotlin -name '*.kt' \| wc -l` |
-| 领域包（14 个） | backup · cache · content · data · feedback · http · localbook · ops · port · reading · rules · source · subscription · tts | `find product/app/src/main/kotlin/io/legado -maxdepth 1 -type d` |
-| 域路由文件 | 24 个（见 `http/`），装配点 `Routes.kt` + `RouteCatalog.kt` | `ls product/app/src/main/kotlin/io/legado/http/*.kt` |
-| 端点 | 154 条 / 19 组 | `npm --prefix product run docs:api-check` |
+| Gradle 模块 | 4：`:app`、`:core:model`、`:core:ops`、`:core:data` | `cat settings.gradle` |
+| 后端主源码 | 127 个 `.kt` | `find app/src/main/kotlin -name '*.kt' \| wc -l` |
+| 后端测试源码 | 167 个 `.kt` | `find app/src/test/kotlin -name '*.kt' \| wc -l` |
+| 领域包（14 个） | backup · cache · content · data · feedback · http · localbook · ops · port · reading · rules · source · subscription · tts | `find app/src/main/kotlin/io/legado -maxdepth 1 -type d` |
+| 域路由文件 | 24 个（见 `http/`），装配点 `Routes.kt` + `RouteCatalog.kt` | `ls app/src/main/kotlin/io/legado/http/*.kt` |
+| 端点 | 154 条 / 19 组 | `npm run docs:api-check` |
 
 说明：规划中的 `catalog`/`shelf`/`manga`/`media`/`network`/`tasks` 等领域**当前无独立包**；相关职责散在 `http/`（如 `MediaRoutes.kt`、`BookshelfRoutes.kt`）与各领域包内。这是目标态与现状的主要差距。
 
@@ -41,11 +41,11 @@
 
 | 项 | 实测值 | 复现命令 |
 | --- | --- | --- |
-| 技术栈 | React 19 + Vite 8 + TypeScript 7 | `cat product/web/package.json` |
-| 顶层目录 | app · components · features · i18n · lib · plugins · ui | `ls product/web/src` |
-| features（6 个） | bookshelf · explore · reader · rss · settings · source-editor | `ls product/web/src/features` |
+| 技术栈 | React 19 + Vite 8 + TypeScript 7 | `cat web/package.json` |
+| 顶层目录 | app · components · features · i18n · lib · plugins · ui | `ls web/src` |
+| features（6 个） | bookshelf · explore · reader · rss · settings · source-editor | `ls web/src/features` |
 | 源码文件 | 220 个（排除 node_modules） | 见 §2 采集命令 |
-| 测试目录 | `product/web/test/`（161 文件，其中 153 个 `*.test.ts`） | `find product/web/test -name '*.test.ts' \| wc -l` |
+| 测试目录 | `web/test/`（161 文件，其中 153 个 `*.test.ts`） | `find web/test -name '*.test.ts' \| wc -l` |
 | 测试规模 | 1,188 项 / 153 文件（2026-11-28 全量，STATUS.md:7） | `docs/STATUS.md:7`、`:130` |
 
 说明：规划目标 12 个 feature，当前 6 个；`home`/`discovery`/`manga`/`media`/`local-files`/`data-center` 尚无独立 feature。测试集中在 `web/test/`（**不在 `src/` 内**），审计时勿以 `src/**/*.test.ts` 计数。
@@ -56,11 +56,11 @@
 | --- | --- | --- |
 | 存储 | SQLite + 文件系统，单进程本地服务 | `docs/ARCHITECTURE.md` |
 | 表数量 | 21 张（建表语句分散，非单文件） | `docs/engineering/audit/directory/03-DOCUMENTATION-AUDIT.md:64`；`SchemaVersion.kt:8-9` 注释 |
-| 库版本 | `pragma user_version`，BASELINE/TARGET=1，有序迁移注册表 | `product/app/src/main/kotlin/io/legado/data/SchemaVersion.kt:26-40` |
+| 库版本 | `pragma user_version`，BASELINE/TARGET=1，有序迁移注册表 | `app/src/main/kotlin/io/legado/data/SchemaVersion.kt:26-40` |
 | 迁移 | 需支持可回滚；当前版本体系刚建立（P0-3） | 同上 |
 | 备份 | Legado 导入、六域导出、留档迁移包、WebDAV + 恢复预览 | `docs/STATUS.md:50`、README 功能表 |
-| 兼容性口径 | 差异台账唯一权威，正文固定 0.2.42/2026-11-14，不随版本回改 | `product/docs/compatibility.md:3` |
-| 测试语料 | 书源单元/集成/真实站点/历史回归四层；门禁 `product/tools/verify/` | `product/docs/rule-regression-guide.md` |
+| 兼容性口径 | 差异台账唯一权威，正文固定 0.2.42/2026-11-14，不随版本回改 | `docs/product/compatibility.md:3` |
+| 测试语料 | 书源单元/集成/真实站点/历史回归四层；门禁 `tools/verify/` | `docs/product/rule-regression-guide.md` |
 
 说明：规划 §5.1 的 Work/ContentItem/SourceEntry/LocalAsset 四层统一身份**尚未落地**。注意当前身份锚点是 **`(source_id, book_url)` 复合主键**（`Schema.kt:43-47,53-59,73-78` 等），书名/作者只是 `book_shelf` 的普通字段，**不是**标识；`alternate_sources`（JSON）仅用于封面解析（`CoverResolution.kt`），不是真正的多来源内容模型。这是最高风险改造，需先有数据架构与迁移测试。
 
@@ -68,14 +68,14 @@
 
 | 项 | 实测值 | 复现命令 / 依据 |
 | --- | --- | --- |
-| 运行方式 | 本地服务 + 内置 Web UI，`127.0.0.1:1234` | `npm start` → `product/start.mjs` |
+| 运行方式 | 本地服务 + 内置 Web UI，`127.0.0.1:1234` | `npm start` → `start.mjs` |
 | 运行态版本 | 0.3.0 / build 56 / sha=948eaf3（基线版本运行时可能仍显示 54234ae，取决于是否重启） | `curl -s http://127.0.0.1:1234/healthz` |
-| 数据目录 | `product/data/legado.sqlite`（默认），支持自定义 | README、STRUCTURE.md |
+| 数据目录 | `data/legado.sqlite`（默认），支持自定义 | README、STRUCTURE.md |
 | CI | `.github/workflows/`：version-gate / contract（doc-gate/structure-gate）/ ci / build-jar | `docs/STRUCTURE.md:72` |
-| verify 门禁 | `product/tools/verify/`（47 个 check，见 gates-guide） | `docs/engineering/audit/directory/03-DOCUMENTATION-AUDIT.md:91` |
+| verify 门禁 | `tools/verify/`（47 个 check，见 gates-guide） | `docs/engineering/audit/directory/03-DOCUMENTATION-AUDIT.md:91` |
 | 版本真源 | VERSION + build.gradle（0.3.0）+ BUILD_NUMBER（56）+ /healthz | `docs/STRUCTURE.md`「文档权威映射」 |
 | 许可证 | 根 MIT / product GPL-3.0 | `LICENSE`、`README.md:96-99` |
-| AI 状态 | `product/experimental/ai/`（30+ 文件），不参与编译，`/healthz ai=false` | `build.gradle:45`、`/healthz` |
+| AI 状态 | `experimental/ai/`（30+ 文件），不参与编译，`/healthz ai=false` | `build.gradle:45`、`/healthz` |
 
 ## 5. 基线确认的四项核查状态
 
@@ -104,8 +104,8 @@ cat VERSION                                          # 0.3.0
 cat BUILD_NUMBER                                     # 56
 curl -s http://127.0.0.1:1234/healthz                # 运行态版本
 curl -s http://127.0.0.1:1234/api/catalog            # 端点契约
-npm --prefix product run docs:api-check              # 154 端点/19 组一致
-find product/app/src/main/kotlin/io/legado -maxdepth 1 -type d
-ls product/web/src/features
-find product/web/test -name '*.test.ts' | wc -l      # 153
+npm run docs:api-check              # 154 端点/19 组一致
+find app/src/main/kotlin/io/legado -maxdepth 1 -type d
+ls web/src/features
+find web/test -name '*.test.ts' | wc -l      # 153
 ```

@@ -1,12 +1,12 @@
 # legadoQ 长期任务框架：研究、对照与建议
 
-> 本路线图基于 2026-11-11 至 2026-11-12 的调查与决策记录。当前发布版本、已完成功能及测试状态以 `docs/STATUS.md` 和 `product/CHANGELOG.md` 为准；路线条目执行前须复核源码与版本。
+> 本路线图基于 2026-11-11 至 2026-11-12 的调查与决策记录。当前发布版本、已完成功能及测试状态以 `docs/STATUS.md` 和 `CHANGELOG.md` 为准；路线条目执行前须复核源码与版本。
 
-> **当前基线（2026-12-21 工作树）**：版本 **0.5.0 / build 59**，`main` 已收口为单线（`56b49096`，领先 `origin/main` 22 个提交、尚未推送），HTTP 契约以 `product/app/src/main/resources/agent-api.json` 的 `count` 与 `product/docs/API-REFERENCE.md` 为准（2026-12-21 `docs:api-check` 通过）。本轮落地：数据层启动顺序——先消费待恢复标记再开日志库（`80e7eb26`）、发版前强制真浏览器全量门禁（`56b49096`）、状态页口径刷新。现状与已知缺口以 `docs/STATUS.md` 为准，用户可见交付以 `product/CHANGELOG.md` 的 Unreleased 段为准。收口过程与后续切片见 `docs/research/研究-现状汇总与下一刀-2026-12-21.md`。
+> **当前基线（2026-12-21 工作树）**：版本 **0.5.0 / build 59**，`main` 已收口为单线（`56b49096`，领先 `origin/main` 22 个提交、尚未推送），HTTP 契约以 `app/src/main/resources/agent-api.json` 的 `count` 与 `docs/API-REFERENCE.md` 为准（2026-12-21 `docs:api-check` 通过）。本轮落地：数据层启动顺序——先消费待恢复标记再开日志库（`80e7eb26`）、发版前强制真浏览器全量门禁（`56b49096`）、状态页口径刷新。现状与已知缺口以 `docs/STATUS.md` 为准，用户可见交付以 `CHANGELOG.md` 的 Unreleased 段为准。收口过程与后续切片见 `docs/research/研究-现状汇总与下一刀-2026-12-21.md`。
 >
-> **历史基线（2026-11-28 工作树）**：版本为 **0.3.0 / build 56**，HTTP 契约 19 组（总条数不写死，以 `product/app/src/main/resources/agent-api.json` 的 `count` 为准；当时新增手动 WebDAV 列目录、上传和拉取，以及历史书源版本列表、预览和启用共六条 POST；2026-11-24 新增匿名反馈提交与本人查询）。C-01 RSS/Atom 无列表规则直解、C-02 `<1,2,3>` 翻页已随 0.2.39 发布；C-03 段评详情只读后端与阅读器浮层均已接入（`a86a956`，2026-11-14）：选中正文 / 正文右键 → 段评，走 `POST /api/books/reviews`；统计徽章、回复与写操作仍零执行。AI 整套已于 2026-11-17 移到 `product/experimental/ai/`，不参与编译/打包、`/api/agent` 不注册。测试与已知缺口见 `docs/STATUS.md`，用户可见交付以 `product/CHANGELOG.md` 为准。
+> **历史基线（2026-11-28 工作树）**：版本为 **0.3.0 / build 56**，HTTP 契约 19 组（总条数不写死，以 `app/src/main/resources/agent-api.json` 的 `count` 为准；当时新增手动 WebDAV 列目录、上传和拉取，以及历史书源版本列表、预览和启用共六条 POST；2026-11-24 新增匿名反馈提交与本人查询）。C-01 RSS/Atom 无列表规则直解、C-02 `<1,2,3>` 翻页已随 0.2.39 发布；C-03 段评详情只读后端与阅读器浮层均已接入（`a86a956`，2026-11-14）：选中正文 / 正文右键 → 段评，走 `POST /api/books/reviews`；统计徽章、回复与写操作仍零执行。AI 整套已于 2026-11-17 移到 `experimental/ai/`，不参与编译/打包、`/api/agent` 不注册。测试与已知缺口见 `docs/STATUS.md`，用户可见交付以 `CHANGELOG.md` 为准。
 >
-> 本文后续借鉴材料和阶段建议采集于 2026-11-11 至 2026-11-12。它们是决策背景，不自动代表当前未完成项；开始工作前先核对 `product/docs/compatibility.md`、当前源码、更新日志和测试。
+> 本文后续借鉴材料和阶段建议采集于 2026-11-11 至 2026-11-12。它们是决策背景，不自动代表当前未完成项；开始工作前先核对 `docs/product/compatibility.md`、当前源码、更新日志和测试。
 
 > **2026-11-14 整合注记**：当日完成第一阶段全仓审计（`docs/engineering/audit/` 11 份）与第二阶段 P0-4/P0-1/P0-2 整改（执行记录见 `PHASE2_PREFLIGHT_REPORT.md` §10；P0-3 schema version 未开始）。**当前执行计划权威 = `docs/engineering/audit/ROADMAP.md` + 该执行记录**，本文保留产品长期框架。第二轮外部建议已逐条取证核对（`docs/research/研究-外部建议核对-2026-11-14.md`）：大部分断言已修复/已排期，新增项仅四个——N-1 typeset 分页簇待决（接入或删，归第三阶段）、N-2 备份导出+往返判据（建议并入兼容主线）、N-3 目录与文档治理（计划在 `docs/engineering/audit/directory/08-RECOMMENDED-STRUCTURE.md`）、N-4 AI 指令同步盲区。目录资产审计另证伪了 P1-3「Dao 数字漂移」（13 个 Dao 正确，勘误已追加）。
 
@@ -31,11 +31,11 @@
 | 来源 | 路径或地址 | 用途 |
 |------|------------|------|
 | legadoQ README | `https://github.com/linqinqiu/legadoQ` / `README.md` | 产品定位、功能表、安全模型、版本 |
-| legadoQ 兼容说明 | `product/docs/compatibility.md` | 与上游书源语义差异的权威表 |
-| legadoQ 功能说明 | `product/docs/功能说明.md` | 用户可见能力清单 |
-| legadoQ 待定功能 | `product/docs/待定功能.md` | 已移出界面、边界已定的设计记录 |
+| legadoQ 兼容说明 | `docs/product/compatibility.md` | 与上游书源语义差异的权威表 |
+| legadoQ 功能说明 | `docs/功能说明.md` | 用户可见能力清单 |
+| legadoQ 待定功能 | `docs/待定功能.md` | 已移出界面、边界已定的设计记录 |
 | legadoQ 架构 | `docs/ARCHITECTURE.md` | 端点数、域划分、表、安全边界 |
-| legadoQ Changelog | `product/CHANGELOG.md` | 近期已交付能力（如阅读记录汇总） |
+| legadoQ Changelog | `CHANGELOG.md` | 近期已交付能力（如阅读记录汇总） |
 | MD3 README | `https://github.com/HapeLee/legado-with-MD3` | 分支特性原文 |
 | MD3 English.md | 同仓库 | 英文特性表述对照 |
 | MD3 Releases | 如 3.26.12 / 3.26.13 / 3.26.25 等 | 公开「新增」条目（主题、记录、缓存管理、设置搜索等） |
@@ -95,7 +95,7 @@
 **支持（文档标明支持）：**  
 CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js>` / `@js:`（Rhino，允许顶层 return）、`{{…}}` 表达式、`:正则` 列表与 `$1`、comment 脚本、Packages/JavaImporter 白名单、java.ajax / ajaxAll / cache / cookie / jsLib、imageDecode、媒体类型 1–4、登录多入口等。
 
-**已知兼容边界（按当前 `product/docs/compatibility.md`）：**
+**已知兼容边界（按当前 `docs/product/compatibility.md`）：**
 
 | 项 | 文档结论 |
 |----|----------|
@@ -110,7 +110,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 
 ### 2.5 已发布的体验层变更（Changelog）
 
-以下摘自 `product/CHANGELOG.md` 已发布条目（非规划）：
+以下摘自 `CHANGELOG.md` 已发布条目（非规划）：
 
 - 2026-11-13 / 0.2.42：正文加载失败时提供换源或返回书架入口（阅读）
 - 2026-11-12 / 0.2.40：阅读配色跟随封面与壁纸；书源缺失时给出换源路径；AI 设置分区调整
@@ -119,7 +119,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 - 书架默认只铺前 120 本 + 加载更多（0.2.37）
 - 书签接回界面；与划线共用笔记表；按章+段落跳转（0.2.22，待定功能中已标记落地）
 - 漫画双页对开、读到第几张记忆（0.2.27）
-- AI：模型连接、技能、提示词、MCP 外部工具、按任务选模型等（多版本；2026-11-17 已移出构建，见 `product/experimental/ai/`）
+- AI：模型连接、技能、提示词、MCP 外部工具、按任务选模型等（多版本；2026-11-17 已移出构建，见 `experimental/ai/`）
 - 运行诊断、书源无规则标记、Windows 免安装包等
 
 ---
@@ -163,7 +163,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 
 ## 4. 历史差距与优先级台账（2026-11-12）
 
-本章保留原建议与当时的证据，不作为当前缺口清单。执行任何条目前，先核对顶部当前基线、`docs/STATUS.md`、`product/CHANGELOG.md` 与 `product/docs/compatibility.md`。
+本章保留原建议与当时的证据，不作为当前缺口清单。执行任何条目前，先核对顶部当前基线、`docs/STATUS.md`、`CHANGELOG.md` 与 `docs/product/compatibility.md`。
 
 ### 4.1 兼容内核切片记录
 
@@ -177,9 +177,9 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 
 ### 4.2 当时提出的主路径与体验建议（2026-11-12 历史快照）
 
-> 本表是调研时的候选差距，不是当前 backlog。阅读记录时间轴已在 0.2.37 发布，封面配色已在 0.2.40 发布；其它条目须逐项对照当前源码与 `product/CHANGELOG.md`，不要据此直接排期。
+> 本表是调研时的候选差距，不是当前 backlog。阅读记录时间轴已在 0.2.37 发布，封面配色已在 0.2.40 发布；其它条目须逐项对照当前源码与 `CHANGELOG.md`，不要据此直接排期。
 
-以下均为 2026-11-12 的对照建议，不表示功能缺失。逐项执行前需按当前 UI、API、测试及 `product/CHANGELOG.md` 复核。
+以下均为 2026-11-12 的对照建议，不表示功能缺失。逐项执行前需按当前 UI、API、测试及 `CHANGELOG.md` 复核。
 
 | 主题 | legadoQ 已有客观基础 | MD3 公开可借鉴点 | 建议 |
 |------|----------------------|------------------|------|
@@ -208,7 +208,7 @@ CSS（Jsoup）、XPath（`@xpath:`）、JSONPath / `@Json:`、`||` 备选、`<js
 > 这六个仓库是借鉴仓 HapeLee/legado-with-MD3 的 README 致谢清单；本节往源头再挖一层。
 > **硬约束**：legadoQ 是 Web 栈（React/Vite + Kotlin/Ktor），非 Android/Compose——
 > 移植的是**算法思想与 UX 范式**，不是 Compose/View 代码。研究经隔离子代理核实源码级细节。
-> **本表是借鉴映射，不是官方兼容清单**：官方兼容只以 `LegadoTeam/legado` 为准（固定提交见 `product/docs/compatibility.md` §1.1）；Sigma/MD3 等分支能力按独立扩展评估。
+> **本表是借鉴映射，不是官方兼容清单**：官方兼容只以 `LegadoTeam/legado` 为准（固定提交见 `docs/product/compatibility.md` §1.1）；Sigma/MD3 等分支能力按独立扩展评估。
 
 | 仓库 | 提供什么 | Web 可移植性 / 落点 | 优先级·状态 |
 |------|----------|---------------------|-------------|
@@ -299,7 +299,7 @@ L3  扩展与工程层 AI/可选引擎/同步/门禁/文档   → 差异化与�
 |------|----------|
 | 兼容差异以 compatibility.md 为唯一台账 | 项目自有文档定位 |
 | 增 API 须源码与契约双改 | ApiCatalog / ARCHITECTURE 门禁描述 |
-| Changelog 只写用户可见；顺序 新增→变更→修复→移除 | product/CHANGELOG 约定 |
+| Changelog 只写用户可见；顺序 新增→变更→修复→移除 | CHANGELOG 约定 |
 | 默认安全模型不放宽 | README 安全模型 |
 | 借鉴可追溯 | 建议在 Changelog 或 docs 标注「对齐 MD3 公开特性：…」 |
 
@@ -324,7 +324,7 @@ L2 新能力只挂入上述分区，避免再增加顶级设置岛。
 2. **C-02** URL 分页占位 `<1,2,3>` 与现有 `{{page}}` 共存  
 3. **C-03** `ruleReview` 段评只读展示  
 
-RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则、API 与阅读器浮层（`a86a956` 2026-11-14）均已实现，S0 的只读展示目标态已完成（写操作不在范围内）。阅读记录时间轴于 0.2.37 发布。此节保留当时的建议顺序，不代表当前待办；当前优先级应从 `docs/STATUS.md`、`product/docs/compatibility.md` 与最新 Changelog 重新确定。
+RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则、API 与阅读器浮层（`a86a956` 2026-11-14）均已实现，S0 的只读展示目标态已完成（写操作不在范围内）。阅读记录时间轴于 0.2.37 发布。此节保留当时的建议顺序，不代表当前待办；当前优先级应从 `docs/STATUS.md`、`docs/product/compatibility.md` 与最新 Changelog 重新确定。
 
 ---
 
@@ -333,7 +333,7 @@ RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则�
 | 维度 | 结论（有文档支撑） |
 |------|-------------------|
 | legadoQ 定位 | 本地优先、书源规则兼容、无内置内容的本机阅读服务；架构与门禁已较完整 |
-| 最大客观短板 | 以当前 `product/docs/compatibility.md` 为准：段评只读详情层与阅读器浮层已交付，仍缺统计徽章、回复与写操作；以及 WebView 源诚实分档 |
+| 最大客观短板 | 以当前 `docs/product/compatibility.md` 为准：段评只读详情层与阅读器浮层已交付，仍缺统计徽章、回复与写操作；以及 WebView 源诚实分档 |
 | MD3 最值得借的公开点 | 阅读记录多维度、书架多布局与平板友好、书籍备注、智能伴生分组、主题管理分享、缓存管理、设置搜索 |
 | 不应借的 | Android/Compose 栈、默认 WebView、comic 本地推理包、内容与书源内置 |
 | 长期方法 | L0→L1→L2→L3 分层；垂直切片；兼容表与契约同步；完成定义可检查 |
@@ -343,8 +343,8 @@ RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则�
 ## 8. 附录：关键链接
 
 - legadoQ：https://github.com/linqinqiu/legadoQ  
-- legadoQ compatibility：仓库内 `product/docs/compatibility.md`  
-- legadoQ 功能说明：仓库内 `product/docs/功能说明.md`  
+- legadoQ compatibility：仓库内 `docs/product/compatibility.md`  
+- legadoQ 功能说明：仓库内 `docs/功能说明.md`  
 - legado-with-MD3：https://github.com/HapeLee/legado-with-MD3  
 - MD3 开发文档：https://hapelee.github.io/legado-with-MD3/dev/  
 

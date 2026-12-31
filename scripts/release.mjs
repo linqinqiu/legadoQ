@@ -4,11 +4,11 @@
  *
  * 它**不**改对外版本，也不生成 CHANGELOG —— 这两件事分别由
  * `node scripts/version.mjs set-external X.Y.Z` 与手写
- * `product/CHANGELOG.md` 完成。发布脚本只做最后一步：校验、记账、打点、推送。
- * 这样版本真源仍然只有 `product/app/build.gradle` 一处，脚本不复制它。
+ * `CHANGELOG.md` 完成。发布脚本只做最后一步：校验、记账、打点、推送。
+ * 这样版本真源仍然只有 `app/build.gradle` 一处，脚本不复制它。
  *
  * 流程（任一步失败即中止，不继续往下走）：
-*   1. 校验 8 处版本一致（复用 product/scripts/version-check.mjs）
+*   1. 校验 8 处版本一致（复用 scripts/version-check.mjs）
 *   2. 校验 CHANGELOG 已有当前版本的小节
 *   3. 校验 tag 尚未存在、RELEASES.md 没有记过这一版
 *   4. bump 构建号并同步 docs/STATUS.md 抄本（同一提交），再向 RELEASES.md 追加「版本 | 构建号 | 代码提交」
@@ -28,9 +28,9 @@ import { resolve } from "node:path";
 import { ROOT, buildNumber, bumpBuild, externalVersion } from "./version.mjs";
 
 const RELEASES = resolve(ROOT, "RELEASES.md");
-const CHANGELOG = resolve(ROOT, "product/CHANGELOG.md");
+const CHANGELOG = resolve(ROOT, "CHANGELOG.md");
 const STATUS = resolve(ROOT, "docs/STATUS.md");
-const VERSION_CHECK = resolve(ROOT, "product/scripts/version-check.mjs");
+const VERSION_CHECK = resolve(ROOT, "scripts/version-check.mjs");
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
@@ -109,7 +109,7 @@ function checkChangelog(version) {
   if (!existsSync(CHANGELOG)) fail(`缺 ${CHANGELOG}`);
   const heading = new RegExp(`^## \\[${version.replaceAll(".", "\\.")}\\]`, "m");
   if (!heading.test(read(CHANGELOG))) {
-    fail(`product/CHANGELOG.md 里没有 ## [${version}] 小节。发布前先把这一版用户可见的变化写进去。`);
+    fail(`CHANGELOG.md 里没有 ## [${version}] 小节。发布前先把这一版用户可见的变化写进去。`);
   }
 }
 

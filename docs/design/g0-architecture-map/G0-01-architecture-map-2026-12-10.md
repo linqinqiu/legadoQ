@@ -2,7 +2,7 @@
 
 > 基线：`a043f06`（2026-12-10 15:38 +0800，`chore: 触发贡献者列表重算（无内容变更）`）。
 > 方法：只读取证（`git ls-tree` / `grep` / 文件窗口 + 一次边界测试），**未改代码、未提交**。
-> 口径：与 `product/docs/restructure/facts.md` 一致——区分 HEAD 与工作树；`@Test` 静态计数 ≠ 通过数。
+> 口径：与 `docs/product/restructure/facts.md` 一致——区分 HEAD 与工作树；`@Test` 静态计数 ≠ 通过数。
 > 注意：工作树有 33 个并行改动（含未跟踪 `shelf/`、`docs/design/reader-desktop-v0.1/`），
 > 因此「工作树数字」只代表此刻现场，不代表 HEAD 基线。
 
@@ -12,22 +12,22 @@
 
 ### 1.1 Gradle 模块（4 个，不是 1 个）
 
-`product/settings.gradle:22-25`：`:app`、`:core:model`、`:core:ops`、`:core:data`。
+`settings.gradle:22-25`：`:app`、`:core:model`、`:core:ops`、`:core:data`。
 
 | 模块 | 职责 | 证据 |
 | --- | --- | --- |
-| `:app` | Ktor 入口、路由、业务 DAO、规则引擎、TTS/备份/订阅、组合根 | `product/app/build.gradle` |
-| `:core:model` | 纯 DTO（零持久化注解） | `product/core/model/src/main/kotlin/io/legado/model/`（11 kt） |
+| `:app` | Ktor 入口、路由、业务 DAO、规则引擎、TTS/备份/订阅、组合根 | `app/build.gradle` |
+| `:core:model` | 纯 DTO（零持久化注解） | `core/model/src/main/kotlin/io/legado/model/`（11 kt） |
 | `:core:ops` | 出站网络与指标（NetworkSecurity/PinnedProxy/GuardedHttpClient/Metrics） | 4 kt |
 | `:core:data` | SQLite 引擎/连接池/建表/快照（不 import 宿主包） | 6 kt |
 
 ### 1.2 后端包与规模（HEAD 口径）
 
-- `product/app/src/main/kotlin`：**131** 个 `.kt`（HEAD；工作树 132，多出未跟踪 `shelf/`）。
+- `app/src/main/kotlin`：**131** 个 `.kt`（HEAD；工作树 132，多出未跟踪 `shelf/`）。
 - 测试：**178** 个 `.kt`（HEAD；工作树 180）。
 - 包（HEAD 15 个）：`backup cache content data export feedback http localbook ops port reading rules source subscription tts`；工作树 16 个（+`shelf/`，并行切片）。
 - `http/`：24 个 `.kt`，其中 **17 个 `*Routes.kt`**（含装配点 `Routes.kt`）；`RouteCatalog.kt` 是静态目录，不参与运行时注册。
-- 端点：**157 条 / 19 组**（`product/app/src/main/resources/agent-api.json` 的 `count`，version 0.5.0）。
+- 端点：**157 条 / 19 组**（`app/src/main/resources/agent-api.json` 的 `count`，version 0.5.0）。
 
 ### 1.3 组合根与数据流
 
@@ -43,7 +43,7 @@ HTTP 请求 → http/*Routes.kt → (Repository | DAO 扩展函数) → data/Dat
 
 - 规则侧：`rules/` 27 个文件；`PortBundle`（41 行）提供 5 个窄访问器
   （`asCookieStore / asVariableStore / asScriptCacheStore / asLoginStateStore / asReader`）。
-- 前端入口：`product/web/src/main.tsx`；`features/` 6 个（bookshelf explore reader rss settings source-editor），
+- 前端入口：`web/src/main.tsx`；`features/` 6 个（bookshelf explore reader rss settings source-editor），
   `lib/` 63 个 ts/tsx；`web/src` 共 **254** 个 ts/tsx（HEAD）。
 
 ### 1.4 测试与门禁
@@ -58,7 +58,7 @@ HTTP 请求 → http/*Routes.kt → (Repository | DAO 扩展函数) → data/Dat
 
 ### 2.1 已建立的边界（`ArchitectureBoundaryTest`，本轮实跑通过）
 
-`cd product && ./gradlew :app:test --tests 'io.legado.ArchitectureBoundaryTest' --no-daemon -q` → **退出码 0**。
+`./gradlew :app:test --tests 'io.legado.ArchitectureBoundaryTest' --no-daemon -q` → **退出码 0**。
 
 六条判据（文件头注释即规格）：
 
@@ -157,8 +157,8 @@ HTTP 请求 → http/*Routes.kt → (Repository | DAO 扩展函数) → data/Dat
 | --- | --- | --- | --- |
 | `docs/ARCHITECTURE.md`（810 行） | 2026-11-24 | 路由写「15 个域文件」，实际 17 个 `*Routes.kt`；数据表「21 张」未复核 | 部分过期 |
 | `docs/PROJECT_BASELINE.md`（111 行） | `948eaf3` 2026-11-28 | 写 127 主源码/167 测试/154 端点/14 包；当前 131/178/157/15（HEAD） | 明确过期（文中已声明不回改） |
-| `product/docs/restructure/facts.md`（1104 行） | 最近采集 2026-12-08（§36） | §1 锚点仍是 `9564e26`（11-11）；测试数字取 §34；端点表 157 与当前一致 | 增量可用，锚点过期 |
-| `product/docs/architecture-audit.md` | 写于 2026-11-11 `4a98ba1` | 仍称「settings.gradle 仅 :app 单模块、无 core/ 包」——现为 4 模块 | 明确过期（快照性质） |
+| `docs/product/restructure/facts.md`（1104 行） | 最近采集 2026-12-08（§36） | §1 锚点仍是 `9564e26`（11-11）；测试数字取 §34；端点表 157 与当前一致 | 增量可用，锚点过期 |
+| `docs/product/architecture-audit.md` | 写于 2026-11-11 `4a98ba1` | 仍称「settings.gradle 仅 :app 单模块、无 core/ 包」——现为 4 模块 | 明确过期（快照性质） |
 
 结论：**架构事实源需要一次 G0 收口**——建议把本文件作为 2026-12-10 快照并入 `docs/ARCHITECTURE.md` 的「现状」节，
 并在 `PROJECT_BASELINE` 顶部加一行「已被 G0-01 取代」的指针，避免四份文档各说各话。
@@ -179,12 +179,12 @@ HTTP 请求 → http/*Routes.kt → (Repository | DAO 扩展函数) → data/Dat
 
 ```bash
 git rev-parse --short HEAD                     # a043f06
-cat product/settings.gradle                    # 4 modules
-git ls-tree -r --name-only HEAD -- product/app/src/main/kotlin | grep -c '\.kt$'   # 131
-git ls-tree -r --name-only HEAD -- product/app/src/test/kotlin | grep -c '\.kt$'   # 178
-node -e "console.log(require('./product/app/src/main/resources/agent-api.json').count)"  # 157
-for f in product/app/src/main/kotlin/io/legado/http/*Routes.kt; do \
+cat settings.gradle                    # 4 modules
+git ls-tree -r --name-only HEAD -- app/src/main/kotlin | grep -c '\.kt$'   # 131
+git ls-tree -r --name-only HEAD -- app/src/test/kotlin | grep -c '\.kt$'   # 178
+node -e "console.log(require('./app/src/main/resources/agent-api.json').count)"  # 157
+for f in app/src/main/kotlin/io/legado/http/*Routes.kt; do \
   echo "$f $(grep -c 'io\.legado\.data\.' $f)"; done        # 79 total
-grep -rl 'io\.legado\.data' product/app/src/main/kotlin/io/legado/rules/*.kt | wc -l  # 0
-cd product && ./gradlew :app:test --tests 'io.legado.ArchitectureBoundaryTest' --no-daemon -q
+grep -rl 'io\.legado\.data' app/src/main/kotlin/io/legado/rules/*.kt | wc -l  # 0
+./gradlew :app:test --tests 'io.legado.ArchitectureBoundaryTest' --no-daemon -q
 ```

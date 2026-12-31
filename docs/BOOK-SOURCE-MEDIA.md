@@ -15,7 +15,7 @@ Legado 的 `bookSourceType` 只有 0~3；`4 视频`是社区扩展（本机库�
 | 3 | 文件 | 60 | 按地址后缀决定播放器或下载链接 |
 | 4 | 视频（扩展） | 15 | `<video>` / HLS / 播放页 iframe |
 
-统计来自 `product/data/legado.sqlite` 的 `source` 表（2026-10-27，共 5598 个源）。
+统计来自 `data/legado.sqlite` 的 `source` 表（2026-10-27，共 5598 个源）。
 
 ## 2. 链路
 
@@ -106,14 +106,14 @@ curl -s -r 0-99 -D - -o /dev/null "http://127.0.0.1:1234/api/book/media?url=…m
 
 ## 8. 涉及文件
 
-- `product/app/src/main/kotlin/io/legado/http/MediaRoutes.kt`
-- `product/app/src/main/kotlin/io/legado/rules/RuleRunner.kt`
-- `product/app/src/main/kotlin/io/legado/cache/CoverCache.kt`
-- `product/app/src/test/kotlin/io/legado/MediaProxyHelpersTest.kt`（新增）
-- `product/app/src/test/kotlin/io/legado/MediaUrlSniffTest.kt`
-- `product/web/src/features/reader/content/mediaKind.ts`（新增）
-- `product/web/src/features/reader/content/HlsVideo.tsx`（新增）
-- `product/web/src/features/reader/content/MediaBlock.tsx`
-- `product/web/src/styles.css`
-- `product/web/test/mediaKind.test.ts`（新增）
-- `product/web/package.json` / `package-lock.json`（`hls.js`）
+- `app/src/main/kotlin/io/legado/http/MediaRoutes.kt`
+- `app/src/main/kotlin/io/legado/rules/RuleRunner.kt`
+- `app/src/main/kotlin/io/legado/cache/CoverCache.kt`
+- `app/src/test/kotlin/io/legado/MediaProxyHelpersTest.kt`（新增）
+- `app/src/test/kotlin/io/legado/MediaUrlSniffTest.kt`
+- `web/src/features/reader/content/mediaKind.ts`（新增）
+- `web/src/features/reader/content/HlsVideo.tsx`（新增）
+- `web/src/features/reader/content/MediaBlock.tsx`
+- `web/src/styles.css`
+- `web/test/mediaKind.test.ts`（新增）
+- `web/package.json` / `package-lock.json`（`hls.js`）

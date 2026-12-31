@@ -10,7 +10,7 @@
 # 3. **报告要能下载。** 生成 HTML 后作为 artifact 上传，PR 里点得开。
 #
 # 2026-10-26 重建：重组时这 7 个 workflow 被压成一行（0 换行 + BOM），GitHub 解析不了，
-# CI 自重组起从未真的跑过。路径统一到 product/ 下（defaults.working-directory）。
+# CI 自重组起从未真的跑过。路径统一到  下（defaults.working-directory）。
 name: 覆盖率报告
 
 on:
@@ -34,7 +34,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: product
+    working-directory: .
 
 jobs:
   coverage:
@@ -52,7 +52,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -93,9 +93,9 @@ jobs:
         with:
           name: coverage-report
           path: |
-            product/coverage-report/
-            product/app/build/reports/jacoco/testCoverage/
-            product/web/coverage/
+            coverage-report/
+            app/build/reports/jacoco/testCoverage/
+            web/coverage/
           if-no-files-found: warn
           retention-days: 30
 

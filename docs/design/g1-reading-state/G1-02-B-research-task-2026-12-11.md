@@ -219,7 +219,7 @@ B-T5 可用 `createConverter` 注入长度可变的小表实现，不依赖线�
 | 编号 | 问题 | 结论 | 证据/落点 |
 | --- | --- | --- | --- |
 | F1 | UTF-16 坐标一致性 | 三处同用 UTF-16 code unit；判等必须用 `.length`，不得用 code point | §4.2 实测 3+1 条变长；`starts`/Range 同坐标 |
-| F2 | 词表指纹生成 | 构建期对映射表确定性序列化后算 SHA-256，导出 `vocabularyRevision`；人工 bump 仅兜底 | `product/tools/gen-script-dict.mjs` 可承载；产物仍提交 |
+| F2 | 词表指纹生成 | 构建期对映射表确定性序列化后算 SHA-256，导出 `vocabularyRevision`；人工 bump 仅兜底 | `tools/gen-script-dict.mjs` 可承载；产物仍提交 |
 | F3 | 新格式算法 | `v2:sha256-128:<content-hash>:<transform-hash>`，各 32 hex；legacy 8 hex 原样 | §8 编码草案 |
 | F4 | 旧客户端覆盖 v2 | 现状会覆盖（无版本比较）；B-1 不承诺防护，B-T13 钉现状，防护归 G1-03 | `ReadersRoutes.kt:36-43`、`ReadingDao.kt:14-40` |
 

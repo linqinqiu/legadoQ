@@ -46,7 +46,7 @@
 
 ## 4. 本轮的边界（已遵守）
 
-- 只新增本目录 11 份文档 + 2 处索引/登记追加，**未**创建 `docs/ai/` 长期文件、`AGENTS.md`、`scripts/ai/*`、`product/docs/facts/`、`docs/decisions/`。
+- 只新增本目录 11 份文档 + 2 处索引/登记追加，**未**创建 `docs/ai/` 长期文件、`AGENTS.md`、`scripts/ai/*`、`docs/product/facts/`、`docs/decisions/`。
 - 未改产品代码、数据库结构、schema、备份语义、既有归档。
 - 未创建常驻 Agent、未安装任何 Agent 配置或工具预设。
 - 既有门禁在本轮结束时的实测结果见 [01 §1](01-现状与需求分析.md)；`doc-hygiene` 已因本目录追加而需保持绿（已同步追加登记）。

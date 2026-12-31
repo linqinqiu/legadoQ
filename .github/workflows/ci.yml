@@ -1,10 +1,10 @@
 # CI —— 前后端基础门禁（PR 与 main push 都跑）
 #
-# 2026-10-26 重建。原因不是"路径要改"这么简单：仓库重组（两层并一层、代码进 product/）时，
+# 2026-10-26 重建。原因不是"路径要改"这么简单：仓库重组（两层并一层、代码进 ）时，
 # 这 7 个 workflow 被整体压成**一行**（0 个换行、还带 BOM），GitHub 无法解析 ——
 # 也就是说自重组起 CI 一次都没真跑过，而本地一直是绿的，所以没人发现。
 # 重写时顺手做了三件事：
-#   1. 路径统一到 product/ 下（用 defaults.run.working-directory，不在每条命令前拼前缀）；
+#   1. 路径统一到  下（用 defaults.run.working-directory，不在每条命令前拼前缀）；
 #   2. JDK 统一 17（app/build.gradle 的 toolchain 锁 17，配 21 会因机器上没有 17 而红）；
 #   3. 前端依赖从 `npm install` 改成 `npm ci`（锁文件说了算，CI 不该顺手升级依赖）。
 name: CI Test & Build
@@ -24,7 +24,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: product
+    working-directory: .
 
 jobs:
   server-test:
@@ -76,7 +76,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: product/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         # 装的是 web 包的依赖；product 根那份 package.json 只有脚本没有运行时依赖

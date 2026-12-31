@@ -1,21 +1,21 @@
 # 文档总目录
 
-> 这是**唯一入口**。找文档先看这里，不再在根目录或 `product/docs/` 下另建索引。
+> 这是**唯一入口**。找文档先看这里，不再在根目录或 `docs/` 下另建索引。
 > 现行说明、产品手册、研究快照、工程日志、归档各归一处；会变的数字不抄进索引。
 >
 > **草稿隔离**：探索性 / 未定稿的 md 先放 `docs/.scratch/`（已 gitignore），毕业后再迁入
-> `docs/research/` 或 `docs/sessions/`。禁止在 `docs/` 根或 `product/docs/` 直接散落新 md ——
+> `docs/research/` 或 `docs/sessions/`。禁止在 `docs/` 根或 `docs/` 直接散落新 md ——
 > 这是防止「工作产生大量不准确文件」的唯一闸门。
 
 ## 先看这几份
 
 | 想知道什么 | 看哪份 |
 | --- | --- |
-| 当前能做什么、还缺什么 | [STATUS.md](STATUS.md)（带日期的快照，数字口径以 [facts.md](../product/docs/restructure/facts.md) 为准） |
+| 当前能做什么、还缺什么 | [STATUS.md](STATUS.md)（带日期的快照，数字口径以 [facts.md](product/restructure/facts.md) 为准） |
 | 长期要做什么、按什么顺序 | [ROADMAP.md](ROADMAP.md)（2026-11-11 至 12 历史决策框架；执行前对照 `STATUS.md` 与当前源码复核） |
 | 整体架构与模块边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | 接口完整清单（自动生成） | [API-REFERENCE.md](API-REFERENCE.md) |
-| 这一版对用户多了什么 | [product/CHANGELOG.md](../product/CHANGELOG.md) |
+| 这一版对用户多了什么 | [CHANGELOG.md](../CHANGELOG.md) |
 
 ## 现行说明
 
@@ -44,43 +44,43 @@
 
 - [decisions/README.md](decisions/README.md) — ADR 格式与索引
 
-## 产品手册（`product/docs/`）
+## 产品手册（`docs/`）
 
 **部署与兼容**
 
-- [deploy.md](../product/docs/deploy.md) — jar / Docker / Compose / 桌面程序
-- [compatibility.md](../product/docs/compatibility.md) — 书源与格式兼容性
-- [reverse-proxy-source-guide.md](../product/docs/reverse-proxy-source-guide.md) — 反代书源操作手册
+- [deploy.md](product/deploy.md) — jar / Docker / Compose / 桌面程序
+- [compatibility.md](product/compatibility.md) — 书源与格式兼容性
+- [reverse-proxy-source-guide.md](product/reverse-proxy-source-guide.md) — 反代书源操作手册
 
 **AI 与扩展**
 
-- [../product/docs/agent-api.md](../product/docs/agent-api.md) — `/api/agent/*` 历史接口说明（**已归档**：2026-11-17 移出编译路径，2026-12-21 从仓库当前树归档到仓外；当前构建不含这些端点，处置记录见 [`archive/experimental-ai-retirement-2026-12-21.md`](archive/experimental-ai-retirement-2026-12-21.md)）
+- [../docs/agent-api.md](product/agent-api.md) — `/api/agent/*` 历史接口说明（**已归档**：2026-11-17 移出编译路径，2026-12-21 从仓库当前树归档到仓外；当前构建不含这些端点，处置记录见 [`archive/experimental-ai-retirement-2026-12-21.md`](archive/experimental-ai-retirement-2026-12-21.md)）
 - 插件系统已移除（2026-10-26）：`plugin-framework.md` 与 `plugin-development-guide.md` 已归到 [`archive/plugins/`](archive/plugins/)，两份开头都有逐项核对表，说明文中路径与端点数为什么不能照着用
 
 **开发与验证**
 
-- [frontend-conventions.md](../product/docs/frontend-conventions.md) — 前端命名与文件组织
-- [gates-guide.md](../product/docs/gates-guide.md) — 门禁怎么跑、怎么接 CI
-- [rule-regression-guide.md](../product/docs/rule-regression-guide.md) — 规则引擎改动怎么验：真实抓取重放 + 新旧 A/B（含临时夹具与口径陷阱）
-- [compat-samples.md](../product/docs/compat-samples.md) — 兼容性样本仓登记：真实样本执行 / 往返测试台账（样本本体在仓外 `E:\legado-out\compat-samples\`，本文件只登记）
-- [coverage-guide.md](../product/docs/coverage-guide.md) — 覆盖率怎么看、先补哪里
-- [changelog-guide.md](../product/docs/changelog-guide.md) — 更新日志细则
+- [frontend-conventions.md](product/frontend-conventions.md) — 前端命名与文件组织
+- [gates-guide.md](product/gates-guide.md) — 门禁怎么跑、怎么接 CI
+- [rule-regression-guide.md](product/rule-regression-guide.md) — 规则引擎改动怎么验：真实抓取重放 + 新旧 A/B（含临时夹具与口径陷阱）
+- [compat-samples.md](product/compat-samples.md) — 兼容性样本仓登记：真实样本执行 / 往返测试台账（样本本体在仓外 `E:\legado-out\compat-samples\`，本文件只登记）
+- [coverage-guide.md](product/coverage-guide.md) — 覆盖率怎么看、先补哪里
+- [changelog-guide.md](product/changelog-guide.md) — 更新日志细则
 - [../docs/development/CHANGE_AND_RELEASE_GOVERNANCE.md](development/CHANGE_AND_RELEASE_GOVERNANCE.md) — 变更识别与发行治理规范：何时发、发哪一档、为什么（怎么发看 RELEASING.md）
-- [import-conflict-policy.md](../product/docs/import-conflict-policy.md) — 备份导入冲突策略（与 ImportConflictPolicyTest 同步）
-- [restructure/facts.md](../product/docs/restructure/facts.md) — **实测事实源**（带命令与时间戳）
-- [facts/repo.md](../product/docs/facts/repo.md) — **现行事实源**（`product/docs/facts/` 下 `repo.md` / `runtime.md` / `hotspots.md` / `gates.md`，每条带采集命令与日期；旧 `restructure/facts.md` 已冻结，只出不进）
-- [restructure/backend-layering.md](../product/docs/restructure/backend-layering.md) — 后端分层
-- [restructure/frontend-host.md](../product/docs/restructure/frontend-host.md) — 前端宿主拆分
-- [restructure/root-split.md](../product/docs/restructure/root-split.md) — 仓库根拆分
-- [restructure/r1-reader-position-architecture.md](../product/docs/restructure/r1-reader-position-architecture.md) — 阅读位置体系重构（R1 设计稿：章节级 PositionRegistry，含已核实缺陷清单，本文不改代码）
-- [architecture-audit.md](../product/docs/architecture-audit.md) — 架构审计
-- [rules-sandbox-audit.md](../product/docs/rules-sandbox-audit.md) — 规则沙箱审计
-- [rule-processor-migration-plan.md](../product/docs/rule-processor-migration-plan.md) — 规则处理器迁移计划
+- [import-conflict-policy.md](product/import-conflict-policy.md) — 备份导入冲突策略（与 ImportConflictPolicyTest 同步）
+- [restructure/facts.md](product/restructure/facts.md) — **实测事实源**（带命令与时间戳）
+- [facts/repo.md](product/facts/repo.md) — **现行事实源**（`docs/product/facts/` 下 `repo.md` / `runtime.md` / `hotspots.md` / `gates.md`，每条带采集命令与日期；旧 `restructure/facts.md` 已冻结，只出不进）
+- [restructure/backend-layering.md](product/restructure/backend-layering.md) — 后端分层
+- [restructure/frontend-host.md](product/restructure/frontend-host.md) — 前端宿主拆分
+- [restructure/root-split.md](product/restructure/root-split.md) — 仓库根拆分
+- [restructure/r1-reader-position-architecture.md](product/restructure/r1-reader-position-architecture.md) — 阅读位置体系重构（R1 设计稿：章节级 PositionRegistry，含已核实缺陷清单，本文不改代码）
+- [architecture-audit.md](product/architecture-audit.md) — 架构审计
+- [rules-sandbox-audit.md](product/rules-sandbox-audit.md) — 规则沙箱审计
+- [rule-processor-migration-plan.md](product/rule-processor-migration-plan.md) — 规则处理器迁移计划
 
 **产品说明**
 
-- [功能说明.md](../product/docs/功能说明.md)
-- [待定功能.md](../product/docs/待定功能.md)
+- [功能说明.md](product/功能说明.md)
+- [待定功能.md](product/待定功能.md)
 
 ## 研究与决策（`docs/research/`）
 
@@ -103,7 +103,7 @@
 - [engineering/README.md](engineering/README.md) — 子目录职责与放置规则
 - [engineering/audit/](engineering/audit/) — 只读审计快照：第一阶段全套 11 份（REPOSITORY_AUDIT、SECURITY_THREAT_MODEL、DATA_MIGRATION_AUDIT、BACKUP_MATRIX、COMPATIBILITY_MATRIX、ECOSYSTEM_COMPATIBILITY_AUDIT 等）+ [directory/](engineering/audit/directory/) 目录与文件资产审计 9 份（2026-11-14）+ [PROJECT_STATUS_AUDIT_2026-12-09.md](engineering/audit/PROJECT_STATUS_AUDIT_2026-12-09.md)（现状与问题审计 V1.0：规模实跑、阅读器/书源链路取证、文档漂移更正）
 - **当前执行计划** = [engineering/audit/ROADMAP.md](engineering/audit/ROADMAP.md)（整改阶段 2-6）+ [PHASE2_PREFLIGHT_REPORT.md](engineering/audit/PHASE2_PREFLIGHT_REPORT.md) §10 执行记录；与 [ROADMAP.md](ROADMAP.md)（产品长期框架）是有意分层，互不替代
-- 审计报告一律进 `engineering/audit/`，不再放 `product/docs/`；快照不回改，勘误以追加节形式写在原文件末尾
+- 审计报告一律进 `engineering/audit/`，不再放 `docs/`；快照不回改，勘误以追加节形式写在原文件末尾
 
 ## 归档（`docs/archive/`）
 
@@ -119,28 +119,28 @@
 
 - [README.md](../README.md) — 项目介绍与上手
 - [AGENTS.md](archive/AGENTS-2026-12-14.md) — AI 规则文档（2026-12-14 起全部作废，仅留档；同目录另有 `CLAUDE.md` / `GEMINI.md` / `.cursorrules` / `protocol-template.md` 归档副本）
-- [CHANGELOG.md](../CHANGELOG.md) — 指向 `product/CHANGELOG.md`
+- [CHANGELOG.md](../CHANGELOG.md) — 指向 `CHANGELOG.md`
 - [RELEASES.md](../RELEASES.md) / [RELEASING.md](../RELEASING.md) — 发布记录与流程
 - [NOTICE.md](../NOTICE.md) — 第三方与参照项目声明
-- [product/README.md](../product/README.md) / [product/CONTRIBUTING.md](../product/CONTRIBUTING.md) / [product/SECURITY.md](../product/SECURITY.md)
+- [docs/README.md](../docs/README.md) / [CONTRIBUTING.md](../CONTRIBUTING.md) / [SECURITY.md](../SECURITY.md)
 
 ## 事实口径（防止文档再飘）
 
 | 问题 | 唯一来源 |
 | --- | --- |
-| 版本号 | `product/app/build.gradle` 的 `version`（`version:check` 校验版本抄本） |
+| 版本号 | `app/build.gradle` 的 `version`（`version:check` 校验版本抄本） |
 | 端点数量与分组 | `GET /api/catalog`；[API-REFERENCE.md](API-REFERENCE.md) 由它生成 |
-| 代码规模、测试数、覆盖率 | [restructure/facts.md](../product/docs/restructure/facts.md)（必须带命令与时间戳） |
-| 用户可见变化 | [product/CHANGELOG.md](../product/CHANGELOG.md) |
+| 代码规模、测试数、覆盖率 | [restructure/facts.md](product/restructure/facts.md)（必须带命令与时间戳） |
+| 用户可见变化 | [CHANGELOG.md](../CHANGELOG.md) |
 | 工程决策与量测过程 | `docs/sessions/` |
 | 研究结论与方案取舍 | `docs/research/`（快照，不追改） |
 
-文档冲突时的优先级：`product/CHANGELOG.md` > `docs/{ARCHITECTURE,STRUCTURE,API-REFERENCE}.md`
-> `product/docs/restructure/facts.md`。
+文档冲突时的优先级：`CHANGELOG.md` > `docs/{ARCHITECTURE,STRUCTURE,API-REFERENCE}.md`
+> `docs/product/restructure/facts.md`。
 
 ## 放置规则
 
 - 新研究写 `docs/research/研究-<主题>.md`；一轮工程记录写 `docs/sessions/YYYY-MM-DD-<主题>.md`。
-- 产品操作手册写 `product/docs/`；根目录只新增仓库级元文档。
+- 产品操作手册写 `docs/`；根目录只新增仓库级元文档。
 - 不在文档里复制会变的测试数、端点数和版本号，改为链接上述事实源。
 - 旧快照不回改数字；结论变了就新开一份，并在开头注明承接关系。

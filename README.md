@@ -29,7 +29,7 @@
 | **系统** | 服务端口、运行日志等 |
 | **PWA** | 可安装到桌面，支持离线壳 |
 
-> AI 相关代码已移到 `product/experimental/ai/`（2026-11-17），**不参与编译、打包，`/api/agent` 端点不注册**，界面也没有入口。
+> AI 相关代码已移到 `experimental/ai/`（2026-11-17），**不参与编译、打包，`/api/agent` 端点不注册**，界面也没有入口。
 
 ## 边界
 
@@ -39,7 +39,7 @@
 
 ## 书源语法兼容性
 
-目标是让社区书源按作者意图跑出结果，而不是逐字节复刻 Android 客户端。下表是当前支持度；每条差异的源码依据与实测范围见 [`product/docs/compatibility.md`](product/docs/compatibility.md)。
+目标是让社区书源按作者意图跑出结果，而不是逐字节复刻 Android 客户端。下表是当前支持度；每条差异的源码依据与实测范围见 [`docs/product/compatibility.md`](docs/product/compatibility.md)。
 
 | 规则写法 | 支持 | 说明 |
 | :--- | :---: | :--- |
@@ -68,7 +68,7 @@
 
 ## 快速开始
 
-前置：Node.js 20+、Java 17+。源码目录首次先执行 `npm --prefix product/web install`；发布包解压后可直接运行。
+前置：Node.js 20+、Java 17+。源码目录首次先执行 `npm --prefix web install`；发布包解压后可直接运行。
 
 ```bash
 npm start
@@ -90,7 +90,7 @@ Windows 也可以双击 `scripts\start.cmd`；Linux/macOS 用 `scripts/start.sh`
 
 - 端点清单（分组与逐条说明）见 [`docs/API-REFERENCE.md`](docs/API-REFERENCE.md)，数量以契约为准。
 - 机器可读目录：`GET http://127.0.0.1:1234/api/catalog`。
-- 接入说明：[`product/docs/agent-api.md`](product/docs/agent-api.md)。
+- 接入说明：[`docs/product/agent-api.md`](docs/product/agent-api.md)。
 
 安全模型：
 
@@ -104,20 +104,21 @@ Windows 也可以双击 `scripts\start.cmd`；Linux/macOS 用 `scripts/start.sh`
 
 ```
 （仓库根）
-├── product/             # 产品本体：Ktor 后端 + 内置 UI + 数据
-│   ├── app/             # 后端源码（Kotlin/Ktor）
-│   ├── web/             # 内置 Web UI 源码
-│   ├── docs/            # 产品手册（部署 / 兼容 / 插件框架 / 门禁等）
-│   ├── CONTRIBUTING.md  # 中文协作约定（权威版见仓库根 .github/）
-│   └── SECURITY.md      # 中文安全基线（权威版见仓库根 .github/）
+├── app/                 # Ktor 后端源码
+├── core/                # 领域模型 / 数据 / 业务基础模块
+├── web/                 # 内置 Web UI 源码
+├── docs/product/        # 产品手册（部署 / 兼容 / 门禁 / 规则回归）
+├── CONTRIBUTING.md      # 中文协作约定（权威版见仓库根 .github/）
+├── SECURITY.md          # 中文安全基线（权威版见仓库根 .github/）
 ├── docs/                # 唯一索引 + 架构/API/规划 + research/ 研究快照 + sessions/ 工程日志
-├── scripts/             # 版本 / 发布工具（start、stop 在 product/）
+├── scripts/             # 版本 / 发布工具
 ├── .github/             # CI 与治理文件（CONTRIBUTING / SECURITY 英文权威版）
+├── build.gradle / settings.gradle  # Gradle 工程根
 ├── BUILD_NUMBER         # 内部构建号（与对外版本解耦）
 ├── RELEASES.md          # 对外版本 ← 构建号 ← commit 的发布记录
 ├── RELEASING.md         # 发布流程与清单
-├── CHANGELOG.md         # 指向 product/CHANGELOG.md
-├── LICENSE / NOTICE.md  # MIT（根）/ GPL-3.0（product）
+├── CHANGELOG.md         # 指向 CHANGELOG.md
+├── LICENSE / NOTICE.md  # MIT（根）/ GPL-3.0（docs/product）
 └── VERSION
 ```
 
@@ -128,5 +129,5 @@ Windows 也可以双击 `scripts\start.cmd`；Linux/macOS 用 `scripts/start.sh`
 ## 许可
 
 - 根目录代码与文档：**MIT**（见 `LICENSE`）。
-- `product/`：**GPL-3.0**（见 `product/LICENSE`）。
+- `docs/product/`：**GPL-3.0**（见 `docs/product/LICENSE`）。
 - 分发包含后端的整合包时，必须遵守 GPL-3.0。详见 [`NOTICE.md`](NOTICE.md)。

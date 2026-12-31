@@ -10,9 +10,9 @@
 
 ## 0. 三条不可动摇的前提
 
-1. **版本真源只有一个**：`product/app/build.gradle` 的 `version = 'X.Y.Z'`。`VERSION`、三份
+1. **版本真源只有一个**：`app/build.gradle` 的 `version = 'X.Y.Z'`。`VERSION`、三份
    `package.json`、`agent-api.json`、README 顶部、`docs/STATUS.md` 都是抄本，由
-   `scripts/version.mjs set-external` 同步、`product/scripts/version-check.mjs` 校验。
+   `scripts/version.mjs set-external` 同步、`scripts/version-check.mjs` 校验。
    本规范不另立任何版本真源。
 2. **对外版本与内部构建号是两条轨**：对外版本 `X.Y.Z` 只在正式发行时变；内部构建号 `BUILD_NUMBER`
    是单调计数器，由 `scripts/release.mjs` 在记账那一刻自动 +1。两者互不推导，禁止混淆。
@@ -50,7 +50,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 判断目标 | 把用户可感知的变化准确写进 `product/CHANGELOG.md` 的 `## [Unreleased]`。 |
+| 判断目标 | 把用户可感知的变化准确写进 `CHANGELOG.md` 的 `## [Unreleased]`。 |
 | 检查内容 | §4 记录规则；不写内部实现伪装成新功能，不遗漏兼容性/数据/安全修复。 |
 | 判断依据 | 步骤 2 的「用户可见」定性。提交标题只是素材，要改写成用户看得懂的一句话。 |
 | 输出结果 | Unreleased 段落里新增的条目，小节顺序 `新增 → 变更 → 修复 → 移除`。 |
@@ -100,7 +100,7 @@
 
 ## 2. 变更分类体系
 
-每类都标明**记录去向**：`用户日志` = 写进 `product/CHANGELOG.md` 的 Unreleased；
+每类都标明**记录去向**：`用户日志` = 写进 `CHANGELOG.md` 的 Unreleased；
 `内部记录` = 写进 `docs/sessions/` 或提交信息，不进用户日志；`视影响` = 用户可感知才进用户日志。
 
 | 分类 | 定义与例子 | 记录去向 |
@@ -151,7 +151,7 @@
 
 ## 4. CHANGELOG 记录规则
 
-1. **位置**：只写 `product/CHANGELOG.md`。根 `CHANGELOG.md` 只是一行指针，不是第二事实源。
+1. **位置**：只写 `CHANGELOG.md`。根 `CHANGELOG.md` 只是一行指针，不是第二事实源。
 2. **未发行进 Unreleased**：完成一项、记一项。已发行内容才进 `## [X.Y.Z] - 日期` 历史段。
 3. **小节顺序**：`### 新增` → `### 变更` → `### 修复` → `### 移除`，同名小节只许出现一次。
 4. **写法**：一条一行，约 60 字，说清"多了什么 / 修了什么"。工程根因、实测数字、环境变量名
@@ -226,9 +226,9 @@
 - [ ] **发行范围已明确**：完整看过 Unreleased 与自上一版以来的提交（§1 步骤 4）。
 - [ ] **CHANGELOG 已整理**：本版小节存在、顺序正确、无未完成功能、无遗漏的兼容/迁移/安全项。
 - [ ] **版本号已确定**：按 §5 得出，且有理由；与 `RELEASES.md` 上一版可比。
-- [ ] **版本副本一致**：`npm --prefix product run version:check`（8 处一致，含手改的 `docs/STATUS.md`）。
-- [ ] **构建与测试通过**：前端 `npm --prefix product run check` + `npm --prefix product run test`；
-      后端 `cd product && ./gradlew :app:test --no-daemon`；门禁 `changelog:check`。
+- [ ] **版本副本一致**：`npm run version:check`（8 处一致，含手改的 `docs/STATUS.md`）。
+- [ ] **构建与测试通过**：前端 `npm run check` + `npm run test`；
+      后端 `./gradlew :app:test --no-daemon`；门禁 `changelog:check`。
 - [ ] **数据迁移与备份风险已评估**：§3 相关维度无未处理的破坏性项，迁移与回滚路径已验证。
 - [ ] **Tag 唯一**：`vX.Y.Z` 不存在，`RELEASES.md` 未记过该版（`release.mjs` 会再校验一次）。
 - [ ] **源码 Commit 可追溯**：工作区干净（tag 不盖在未提交改动上），代码提交已落库。
@@ -260,21 +260,21 @@ Agent 在以下时机**必须**读取并执行本规范：
 
 | 实体 | 角色 | 本规范要求 |
 | :--- | :--- | :--- |
-| `product/app/build.gradle` 的 `version` | 对外版本**唯一真源** | 保留，不新增第二真源 |
+| `app/build.gradle` 的 `version` | 对外版本**唯一真源** | 保留，不新增第二真源 |
 | `BUILD_NUMBER` | 内部构建号真源 | `release.mjs` 自动 +1，日常与开发提交不动 |
 | `VERSION` | 同步后的**抄本** | 由 `set-external` 写，不与真源争权威 |
-| `product/CHANGELOG.md` | Unreleased + 发行历史 | §4 记录规则 |
+| `CHANGELOG.md` | Unreleased + 发行历史 | §4 记录规则 |
 | `RELEASING.md` | 发行**操作流程**（怎么发） | 与本文互补，本文管"何时发、发哪档" |
 | `RELEASES.md` | 实际发行记录（版本/构建号/Commit） | 历史行不回改，格式不统一的历史例外保留 |
 | `scripts/version.mjs` | 版本读写与抄本同步 | 只同步、不判断发行合理性（合理性由本文 + 人工判断） |
 | `scripts/release.mjs` | 记账、打 tag、推送 | 校验副本/CHANGELOG/tag/工作区，不改对外版本 |
-| `product/scripts/version-check.mjs` | 副本一致性门禁 | 校验 8 处一致，不校验语义递增 |
+| `scripts/version-check.mjs` | 副本一致性门禁 | 校验 8 处一致，不校验语义递增 |
 | `.github/workflows/version-gate.yml` / `build-jar.yml` / `ci.yml` / `gates.yml` | Tag 一致性、冒烟、复制品校验 | 版本副本与 tag 一致性由 CI 守，语义递增由本规范约束 |
 | `web/test/VersionTracks.test.ts` | RELEASES 逐行复算 | 校验单调递增与记录一致性，不判断 PATCH/MINOR |
 | `web/test/Changelog.test.ts` | CHANGELOG 结构与抄本一致 | 校验当前版本段非空、小节顺序、抄本一致 |
 
 **已知张力（需按本文口径解读，不擅自改历史）**：
-- `product/CHANGELOG.md` 与 `product/docs/changelog-guide.md` 中"每次用户可见变化都要发一版 /
+- `CHANGELOG.md` 与 `docs/product/changelog-guide.md` 中"每次用户可见变化都要发一版 /
   满 10 进级"的旧表述与本文冲突，已在两处就地澄清，见 §4。
 - `RELEASING.md:44` "只在对外语义变化时改"未定义语义变化；本文 §5 给出 PATCH/MINOR/0.x 判据。
 - `VersionTracks.test.ts:265` 只保证单调递增，不保证档位正确；档位由 §5 + 人工判断负责。

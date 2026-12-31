@@ -8,12 +8,12 @@
 ## 红线
 
 - 阅读进度、笔记、书签、章节正文、目录缓存是用户数据。任何改动先确认不会静默丢失；换源路径已有归档表兜底，不要绕过它。
-- 阅读页是全仓最热路径。动它之前先看现状规模的行数采集（`product/docs/facts/hotspots.md`），不要凭印象判断。
+- 阅读页是全仓最热路径。动它之前先看现状规模的行数采集（`docs/product/facts/hotspots.md`），不要凭印象判断。
 - 涉及 `book_content` 或目录缓存的改动，必须同时处理读写两侧的失效路径，只改一侧等于留旧数据。
 
 ## 必跑门禁
 
-- 改阅读器：在 `product/` 下跑 `npm run pr`，并手跑 `node tools/verify/architecture-check.mjs`。
+- 改阅读器：在仓库根下跑 `npm run pr`，并手跑 `node tools/verify/architecture-check.mjs`。
 - 改数据读写：加跑对应的数据面单元测试。
 
 ## 已知坑
@@ -25,4 +25,4 @@
 ## 影响面
 
 - 阅读页牵动：书源规则渲染、正文与目录缓存读写、进度同步、主题与字号。
-- 改动会扩散到 `product/app` 的界面层与 `product/core` 的数据层，跨层改动按"跨领域"走批准流程。
+- 改动会扩散到 `app` 的界面层与 `core` 的数据层，跨层改动按"跨领域"走批准流程。

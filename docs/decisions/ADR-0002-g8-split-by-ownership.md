@@ -5,7 +5,7 @@
 
 ## 背景
 
-G8 红：`styles.css` 7363 行 / 上限 6760（口径见 `product/docs/facts/hotspots.md`）。[ADR-0001](ADR-0001-styles-css-split.md) 的"整块 922 行"前提被实测推翻：书源样式是 337 行散在 138 段、最长连续 19 行，其中 39 行在 45 个 `@media` 块内。用 `product/scripts/audit/css-ownership.mjs` 按行级去重测得特性样式共 1295 行（17.6%）：书源 337、阅读器 276、书架 196、AI 145、其余各 55–65。
+G8 红：`styles.css` 7363 行 / 上限 6760（口径见 `docs/product/facts/hotspots.md`）。[ADR-0001](ADR-0001-styles-css-split.md) 的"整块 922 行"前提被实测推翻：书源样式是 337 行散在 138 段、最长连续 19 行，其中 39 行在 45 个 `@media` 块内。用 `scripts/audit/css-ownership.mjs` 按行级去重测得特性样式共 1295 行（17.6%）：书源 337、阅读器 276、书架 196、AI 145、其余各 55–65。
 
 由此得出的硬约束：**单迁书源只到 7026，仍红 266 行；落绿至少迁 603 行**。书源+阅读器 = 613 行，余量只有 10 行，脆弱；书源+阅读器+书架 = 809 行，落到 6554，余量 206。
 
@@ -53,7 +53,7 @@ G8 红：`styles.css` 7363 行 / 上限 6760（口径见 `product/docs/facts/hot
 - `node scripts/audit/css-split.mjs`：切分并做级联定点（`--apply` 才落盘）。
 - `node scripts/audit/css-split-verify.mjs`：切分前后规则集合逐条比对（条数相等、内容一致、只发生重排）。
 - `node tools/verify/architecture-check.mjs`：G8 由 FAIL 转 OK。
-- `npm run pr`：1–9 步通过；第 10 步（服务端用例）因本机 `NoDefaultCurrentDirectoryInExePath=1` 解析不到裸 `gradlew.bat`，失败与本次改动无关（见 `product/docs/facts/gates.md`），手跑 `.\gradlew.bat :app:test` 验证。
+- `npm run pr`：1–9 步通过；第 10 步（服务端用例）因本机 `NoDefaultCurrentDirectoryInExePath=1` 解析不到裸 `gradlew.bat`，失败与本次改动无关（见 `docs/product/facts/gates.md`），手跑 `.\gradlew.bat :app:test` 验证。
 
 与本文原计划的差异：
 - 原来假设「新文件紧跟 `styles.css` 之后 import 就能保持级联」——**不成立**，评审已指出。实际做法是让每个特性文件的位置对齐「该文件里最早那条规则在原 `styles.css` 中的位置」，由 `scripts/audit/css-split.mjs` 的定点校验兜底。
@@ -61,6 +61,6 @@ G8 红：`styles.css` 7363 行 / 上限 6760（口径见 `product/docs/facts/hot
 - `STYLE_CAP` 维持 6760。降上限属门禁强度变更，需人批准后单独提交，不在本 ADR 的执行范围。
 
 附带改动（同一次交付，原因是不改就会误报）：
-- `product/web/test/css-corpus.ts` 新增：按 `main.tsx` 的 import 顺序拼接全部样式表，供「某类名有没有规则 / 某规则有没有某声明」的断言使用。
+- `web/test/css-corpus.ts` 新增：按 `main.tsx` 的 import 顺序拼接全部样式表，供「某类名有没有规则 / 某规则有没有某声明」的断言使用。
 - 23 个原来直接 `read('../src/styles.css')` 的前端用例改为读语料；`SourceTextReads` 基线里 `src/styles.css: 18` 一项按实测缩到 0。
 - 三处「跨规则取块」的写法（`indexOf(a)`–`indexOf(b)`、同选择器取最后一条）在拆文件后前提失效，改成按选择器收齐规则或按归属文件取块。

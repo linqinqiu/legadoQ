@@ -5,7 +5,7 @@
 
 ## 背景
 
-G8（`product/tools/verify/architecture-check.mjs:176-186`）当前红：`styles.css` 7363 行，上限 6760；注释写明意图是"新样式不进全局 CSS，行数只许单调下降"。本文原假设"书源特性的样式是一整块约 922 行、可以按注释区块整块切出"，据此建议只迁这一块落绿。
+G8（`tools/verify/architecture-check.mjs:176-186`）当前红：`styles.css` 7363 行，上限 6760；注释写明意图是"新样式不进全局 CSS，行数只许单调下降"。本文原假设"书源特性的样式是一整块约 922 行、可以按注释区块整块切出"，据此建议只迁这一块落绿。
 
 ## 决策
 
@@ -18,7 +18,7 @@ G8（`product/tools/verify/architecture-check.mjs:176-186`）当前红：`styles
 
 ## 后果
 
-前提不成立，因此决策作废：按行级归属实测，书源样式是 **337 行散在 138 段、最长 19 行**，不是整块；迁完只到 7026，仍超 266 行。被独立审查（M2 试点，findings 1–3）与 `product/scripts/audit/css-ownership.mjs` 复核共同推翻。
+前提不成立，因此决策作废：按行级归属实测，书源样式是 **337 行散在 138 段、最长 19 行**，不是整块；迁完只到 7026，仍超 266 行。被独立审查（M2 试点，findings 1–3）与 `scripts/audit/css-ownership.mjs` 复核共同推翻。
 
 ## 失效条件
 

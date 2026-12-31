@@ -6,25 +6,25 @@
 - [Main README](../README.md) - Quick start and overview
 - [Architecture Guide](../docs/ARCHITECTURE.md) - System design
 - [API Reference](../docs/API-REFERENCE.md) - All 165 endpoints
-- [AI Agent Guide](../product/docs/agent-api.md) - AI integration
+- [AI Agent Guide](../docs/product/agent-api.md) - AI integration
 - [Plugin system (archived)](../docs/archive/plugins/plugin-development-guide.md) - Historical only: the plugin system was removed; extend via `ai/ToolRegistry` instead
 
 ### 2. **Common Issues**
 
 #### Installation Problems
 - Check `Node.js >= 20` and `Java >= 17` versions
-- See [deploy.md](../product/docs/deploy.md) for step-by-step installation
+- See [deploy.md](../docs/product/deploy.md) for step-by-step installation
 - Verify ports: default is `127.0.0.1:1234`
 
 #### Book Source Issues
 - Validate sources using `POST /api/sources/{id}/validate`
 - Debug with `GET /api/sources/{id}/debug?keyword=xxx`
-- Check [compatibility.md](../product/docs/compatibility.md) for rules
+- Check [compatibility.md](../docs/product/compatibility.md) for rules
 
 #### AI Connection Failed
 - Verify `agent-profiles.json` configuration
 - Test connection: `GET /api/agent/connections`
-- See [AI Framework docs](../product/docs/agent-api.md)
+- See [AI Framework docs](../docs/product/agent-api.md)
 
 ### 3. **Community & Discussion**
 

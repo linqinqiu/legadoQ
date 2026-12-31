@@ -126,7 +126,7 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 | B-T10/T13 | 旧客户端 null；旧客户端后写 legacy（现状） | 单测 + 场景 21 |
 | B-T11 | 非 null 乱序（记录现状） | 文档 + 可选脚本 |
 
-浏览器判据沿用现有探针夹具（`product/tools/verify/reader-progress-check.mjs`），不新增 runner。
+浏览器判据沿用现有探针夹具（`tools/verify/reader-progress-check.mjs`），不新增 runner。
 
 ## 8. 回滚
 
@@ -158,10 +158,10 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 
 | 文件 | 内容 |
 | --- | --- |
-| `product/web/src/features/reader/shared/sha256.ts`（新） | 同步 SHA-256、`hex`、`sha256_128`（摘要前 16 字节小写 hex） |
-| `product/web/src/features/reader/content/contentIdentity.ts`（新） | 四态解析、`encodeIdentity`、`stableTransformText`、两个 hash、`restoreDecision` |
-| `product/web/src/features/reader/dict/openccRevision.ts`（新） | `ENGINE_VERSION='opencc-js@1.4.2'`、`ALGORITHM_VERSION='phrase-first+tw-chars-v1'`、`VOCABULARY_REVISION='unversioned'`（P5 换真值） |
-| `product/web/test/ContentIdentity.test.ts`（新） | 9 条 node:test |
+| `web/src/features/reader/shared/sha256.ts`（新） | 同步 SHA-256、`hex`、`sha256_128`（摘要前 16 字节小写 hex） |
+| `web/src/features/reader/content/contentIdentity.ts`（新） | 四态解析、`encodeIdentity`、`stableTransformText`、两个 hash、`restoreDecision` |
+| `web/src/features/reader/dict/openccRevision.ts`（新） | `ENGINE_VERSION='opencc-js@1.4.2'`、`ALGORITHM_VERSION='phrase-first+tw-chars-v1'`、`VOCABULARY_REVISION='unversioned'`（P5 换真值） |
+| `web/test/ContentIdentity.test.ts`（新） | 9 条 node:test |
 
 **命名/语义落定**：决策函数名用计划 §6 的 `restoreDecision`；`decideRestore` 不再导出。`contentHashOf(paragraphs)` 按 `join('\n')` 计算，所以 `['甲\n乙']` 与 `['甲','乙']` 同值（段落切分方式不影响指纹）。
 
@@ -210,17 +210,17 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 
 ## 13. P4 施工图（浏览器场景 20/21，待 P3 验收后执行）
 
-> 复用现有探针 `product/tools/verify/reader-progress-check.mjs`（1073 行，19 场景），不新增 runner、不连真库。
+> 复用现有探针 `tools/verify/reader-progress-check.mjs`（1073 行，19 场景），不新增 runner、不连真库。
 
 **场景 20「真实章节往返」**：在夹具书里选一章 ≥8 段，按 `off → s2t → t2s → s2t` 切三次，每次等正文重渲染后记录 `findViewportAnchor` 的段落号；断言四次段落号一致、且落点 `scrollY` 不回到章首/章尾。判据只认“段号”，不认像素。
 
 **场景 21「旧客户端后写」**：先注入 v2 进度（夹具 `__injectProgress`），再用 `page.evaluate(fetch PUT)` 模拟旧客户端写 legacy（8 hex + charOffset）；reload 后断言：不崩溃、`restoreDecision` 走比例/降级、页面可用（能翻页）、没有把 `-1` 写回夹具。断言读取夹具最后一条 PUT 体。
 
-**门禁**：`reader-progress-check` 21 场景全绿（1–19 不许退）、web 全量不降；失败时保存 `product/data/_probe/` 截图（现有机制）。
+**门禁**：`reader-progress-check` 21 场景全绿（1–19 不许退）、web 全量不降；失败时保存 `data/_probe/` 截图（现有机制）。
 
 ## 14. P5 施工图（词表指纹构建期生成，待 P4 验收后执行）
 
-> 只改生成脚本与生成产物；不改转换算法。`product/tools/gen-script-dict.mjs`（177 行）已从 `opencc-js` 临时目录解析四张表并 emit `openccData.ts` 与 Kotlin `opencc.txt`。
+> 只改生成脚本与生成产物；不改转换算法。`tools/gen-script-dict.mjs`（177 行）已从 `opencc-js` 临时目录解析四张表并 emit `openccData.ts` 与 Kotlin `opencc.txt`。
 
 **确定性序列化**：按固定表序 `S2T_CHARS → S2T_PHRASES → S2T_TW_CHARS → T2S_CHARS → T2S_PHRASES`，每张表用与 `openccData.ts` 相同的 `join('|')` 文本；整体拼成 `name + '\n' + text`，再 `sha256_128` 得 32 hex。
 
@@ -236,18 +236,18 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 ## 15. P2 实施记录（2026-12-11，未提交）
 
 **改动文件（4 改 1 新）**
-- `product/web/src/features/reader/content/logicalPosition.ts`：`LogicalPosition` 加可选 `contentHash`/`transformHash`。
-- `product/web/src/features/reader/content/contentIdentity.ts`：新增 `PositionIdentity`、`positionMatches`（带指纹认双等，不带指纹退校验值）。
-- `product/web/src/features/reader/content/restorePosition.ts`：`planRestore` 加可选 `currentIdentity`；v2 双等→偏移、仅 transform 变→段首、content 变→比例、unknown/invalid→段首、legacy→A-lite 原判据。
-- `product/web/src/features/reader/ReaderScreen.tsx`：`identityOf`（content 只 split 一次）；`handleChapterLoaded` 传 `currentIdentity`；段首合成位置挂当前身份；三处消费守卫改 `positionMatches`（`logicalMetaRef` 增 `identity`）。
-- `product/web/src/features/reader/usePaginationMeasurement.ts`：`logicalMetaRef` 类型加 `identity`；分页守卫与 resize 锚点用 `positionMatches`。
-- `product/web/test/IdentityRestore.test.ts`：新增 11 条判定矩阵（双等 / transform 变 / content 变 / unknown / 坏 v2 / legacy 等与不等 / 锚点越界 / positionMatches / 不给身份的两种兼容路径）。
+- `web/src/features/reader/content/logicalPosition.ts`：`LogicalPosition` 加可选 `contentHash`/`transformHash`。
+- `web/src/features/reader/content/contentIdentity.ts`：新增 `PositionIdentity`、`positionMatches`（带指纹认双等，不带指纹退校验值）。
+- `web/src/features/reader/content/restorePosition.ts`：`planRestore` 加可选 `currentIdentity`；v2 双等→偏移、仅 transform 变→段首、content 变→比例、unknown/invalid→段首、legacy→A-lite 原判据。
+- `web/src/features/reader/ReaderScreen.tsx`：`identityOf`（content 只 split 一次）；`handleChapterLoaded` 传 `currentIdentity`；段首合成位置挂当前身份；三处消费守卫改 `positionMatches`（`logicalMetaRef` 增 `identity`）。
+- `web/src/features/reader/usePaginationMeasurement.ts`：`logicalMetaRef` 类型加 `identity`；分页守卫与 resize 锚点用 `positionMatches`。
+- `web/test/IdentityRestore.test.ts`：新增 11 条判定矩阵（双等 / transform 变 / content 变 / unknown / 坏 v2 / legacy 等与不等 / 锚点越界 / positionMatches / 不给身份的两种兼容路径）。
 
 **实跑**
-- `npx --prefix product/web tsx --test product/web/test/IdentityRestore.test.ts` → 11 pass / 0 fail。
-- `npx --prefix product/web tsc -b product/web` → 退出 0。
-- `npm --prefix product/web test` → 1548 pass / 0 fail（P1 的 1537 + 11）。
-- `node product/tools/verify/reader-progress-check.mjs` → 19 pass / 0 fail（场景 19 仍绿，写侧未动、旧路径逐字节不变）。
+- `npx --prefix web tsx --test web/test/IdentityRestore.test.ts` → 11 pass / 0 fail。
+- `npx --prefix web tsc -b web` → 退出 0。
+- `npm --prefix web test` → 1548 pass / 0 fail（P1 的 1537 + 11）。
+- `node tools/verify/reader-progress-check.mjs` → 19 pass / 0 fail（场景 19 仍绿，写侧未动、旧路径逐字节不变）。
 
 **边界**：本阶段写侧仍存旧 8 位 `positionChecksum`，库内没有 v2 字符串；`charOffset=-1` 只存在于内存合成位置，不落库；未改 schema/DTO；未提交 Git。P3 才改保存路径。
 
@@ -269,11 +269,11 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 ## 17. P3 实施记录（2026-12-11，未提交）
 
 **改动文件（3 改 1 新）**
-- `product/web/src/features/reader/ReaderScreen.tsx`：新增 `persistChecksum`（有身份才写 v2）；`readProgressSnapshot` 在**存档边界**把内存位置的 FNV 校验值换成 v2，并丢弃 `charOffset<0`/非安全整数。其它内存传递（切模式落点、书签）**仍用旧校验值**，判据未动。
-- `product/web/src/features/reader/content/progressSaver.ts`：`sanitize` 第二道守卫（`charOffset>=0` 且安全整数），在 `drain` 里落库前执行。
-- `product/tools/verify/reader-progress-check.mjs`：场景 19 改为断言存档是 `v2:sha256-128:<32>:<32>`，并把注入值改成「只换 transform 指纹」（模拟换词表/简繁），不再拼 `-traditional`。
-- `product/web/test/ProgressSaver.test.ts`：新增 4 条（`-1` 丢弃、NaN 丢弃、v2 原样、旧 8 位不改写）。
-- `product/web/src/main.tsx`（离线队列旁路）：`handleOnline` 落库前丢弃 `charOffset` 非安全整数/负数；`enqueueOfflineProgress` 全仓无调用者（仅定义），此队列只可能含历史项，但仍加同口径守卫。
+- `web/src/features/reader/ReaderScreen.tsx`：新增 `persistChecksum`（有身份才写 v2）；`readProgressSnapshot` 在**存档边界**把内存位置的 FNV 校验值换成 v2，并丢弃 `charOffset<0`/非安全整数。其它内存传递（切模式落点、书签）**仍用旧校验值**，判据未动。
+- `web/src/features/reader/content/progressSaver.ts`：`sanitize` 第二道守卫（`charOffset>=0` 且安全整数），在 `drain` 里落库前执行。
+- `tools/verify/reader-progress-check.mjs`：场景 19 改为断言存档是 `v2:sha256-128:<32>:<32>`，并把注入值改成「只换 transform 指纹」（模拟换词表/简繁），不再拼 `-traditional`。
+- `web/test/ProgressSaver.test.ts`：新增 4 条（`-1` 丢弃、NaN 丢弃、v2 原样、旧 8 位不改写）。
+- `web/src/main.tsx`（离线队列旁路）：`handleOnline` 落库前丢弃 `charOffset` 非安全整数/负数；`enqueueOfflineProgress` 全仓无调用者（仅定义），此队列只可能含历史项，但仍加同口径守卫。
 
 **实跑**
 - `ProgressSaver.test.ts` → 4/4。
@@ -292,7 +292,7 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 ## 19. P4 实施记录（2026-12-11，未提交）
 
 **改动（1 改，纯验证面）**
-- `product/tools/verify/reader-progress-check.mjs`：
+- `tools/verify/reader-progress-check.mjs`：
   - 夹具补 `setScriptMode`，并把 `book` 提升为 state（原 `reopen` 引用了不存在的 `setBook`，从未被调用）。
   - 新增 **场景 20**：滚动到中段存档 → 依次 `s2t`/`t2s`/`off` 三次 `reopen`，断言每次都贴回**同一段段首**（`top<=80`、`scrollY>200`），且存档形态是 `v2:`。
   - 新增 **场景 21**：v2 存档被旧客户端 legacy 行覆盖后整页重开，断言不崩、按 `scrollPosition=0.25` 落点（分母用恢复当刻的容量）、且所有存档 `charOffset` 都是非负安全整数。
@@ -307,9 +307,9 @@ P1–P3 不改 UI、不改网络契约；P5 才动生成脚本与产物，可单
 ## 20. P5 实施记录（2026-12-11，未提交）
 
 **改动（1 新脚本 + 1 新测试 + 1 生成值）**
-- `product/tools/gen-script-dict.mjs`：只读 `dict/openccData.ts`，按固定顺序 `[S2T_CHARS, S2T_PHRASES, S2T_TW_CHARS, T2S_CHARS, T2S_PHRASES]` 取出五张表的**运行时字符串**（字面量数组先 `.join('|')`）→ JSON 序列化 → sha256 取前 32 位 → 写回 `VOCABULARY_REVISION`；`--check` 只比较、不一致退出 1。不解析 TS、不引 opencc 源码，纯文本提取（字符串感知，避开表里的 `]`）。
-- `product/web/src/features/reader/dict/openccRevision.ts`：`VOCABULARY_REVISION` 由 `'unversioned'` → `'sha256-128:1e6dbca645d699338de7af53e8a32b95'`（实际重算值）。
-- `product/web/test/VocabularyRevision.test.ts`：2 条——形态是 `sha256-128:<32hex>`、指纹与当前五张表逐字节对应（改表不重跑脚本会红）。
+- `tools/gen-script-dict.mjs`：只读 `dict/openccData.ts`，按固定顺序 `[S2T_CHARS, S2T_PHRASES, S2T_TW_CHARS, T2S_CHARS, T2S_PHRASES]` 取出五张表的**运行时字符串**（字面量数组先 `.join('|')`）→ JSON 序列化 → sha256 取前 32 位 → 写回 `VOCABULARY_REVISION`；`--check` 只比较、不一致退出 1。不解析 TS、不引 opencc 源码，纯文本提取（字符串感知，避开表里的 `]`）。
+- `web/src/features/reader/dict/openccRevision.ts`：`VOCABULARY_REVISION` 由 `'unversioned'` → `'sha256-128:1e6dbca645d699338de7af53e8a32b95'`（实际重算值）。
+- `web/test/VocabularyRevision.test.ts`：2 条——形态是 `sha256-128:<32hex>`、指纹与当前五张表逐字节对应（改表不重跑脚本会红）。
 
 **实跑**
 - `gen-script-dict.mjs --check` → 一致；连跑两次哈希不变（幂等）。

@@ -16,7 +16,7 @@ checksum 相同、旧数据无 checksum 两种情况完全维持原行为。
 
 ### 2.1 纯函数：只产出「第几段」
 
-`product/web/src/features/reader/content/restorePosition.ts`
+`web/src/features/reader/content/restorePosition.ts`
 
 - `planRestore()` 新增输入 `currentChecksum` / `paragraphCount`，输出新增 `anchorIndex?: number`。
 - 判定顺序：`advancing` → `alreadyRestored` / 非起始章 → 逻辑位置 → **新增：checksum 不一致且锚点可解析、未越界 → `anchorIndex`（`logical:null`）** → 比例退路。
@@ -44,13 +44,13 @@ checksum 相同、旧数据无 checksum 两种情况完全维持原行为。
 
 | 项 | 命令 | 结果 |
 | --- | --- | --- |
-| 纯函数 T1–T8（含兼容形状） | `cd product/web && npx tsx test/ReaderRestorePosition.test.ts` | **13 pass / 0 fail**（旧 5 + 新 8） |
-| 类型 | `npm --prefix product/web run check`（`tsc -b`） | 通过，无输出 |
-| 浏览器判据：简繁 mismatch → 段首 | `LEGADO_ONLY=19 node product/tools/verify/reader-progress-check.mjs` | **PASS 19**（落点 top≈0、`scrollY≈2479`、未掉章首） |
+| 纯函数 T1–T8（含兼容形状） | `cd web && npx tsx test/ReaderRestorePosition.test.ts` | **13 pass / 0 fail**（旧 5 + 新 8） |
+| 类型 | `npm --prefix web run check`（`tsc -b`） | 通过，无输出 |
+| 浏览器判据：简繁 mismatch → 段首 | `LEGADO_ONLY=19 node tools/verify/reader-progress-check.mjs` | **PASS 19**（落点 top≈0、`scrollY≈2479`、未掉章首） |
 | 阅读器浏览器套件 1–19 | 同上（全量） | **19 pass / 0 fail** |
 | 现有进度保存/恢复场景 | 套件内既有场景 | 未放宽断言 |
 
-浏览器判据实现要点（`product/tools/verify/reader-progress-check.mjs` 场景 19）：
+浏览器判据实现要点（`tools/verify/reader-progress-check.mjs` 场景 19）：
 
 - 先正常滚动保存一次，取回真实 `body`（含 `paragraphAnchor`/`positionChecksum`）；
 - 把 `positionChecksum` 改成 `…-traditional`，`evaluateOnNewDocument` 注入 `window.__injectProgress`；

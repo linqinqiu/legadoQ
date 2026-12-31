@@ -11,7 +11,7 @@
 | `docs/refactor/`（本目录） | 一刀一份的施工记录，含红基线、根因、上游借鉴、判据、遗留 |
 | `docs/sessions/` | 一次工作轮次的工程决策（跨多个刀，或不属于这一轮） |
 | `docs/research/` | 方案取舍与核查结论（不动代码的那部分） |
-| `product/CHANGELOG.md` | 用户能看见的变化 |
+| `CHANGELOG.md` | 用户能看见的变化 |
 
 ## 纪律
 
@@ -41,5 +41,5 @@
 
 ## 现行判据
 
-判据的**现行口径**永远以 `product/web/test/`（node:test）与 `product/tools/verify/`（真浏览器门禁）的实现为准；
+判据的**现行口径**永远以 `web/test/`（node:test）与 `tools/verify/`（真浏览器门禁）的实现为准；
 这里记的是当时为什么那样定，以及量到了什么数字。

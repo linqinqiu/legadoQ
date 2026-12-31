@@ -16,4 +16,4 @@
 | `plan/README.md` | 本体系的规划文档（M1 前产出，M4 归档） |
 
 根目录 `AGENTS.md` 由 `00-全局指令.md` 的 ENTRY 区段生成，不要手改。
-改任何指令文件后都要跑：`node product/scripts/ai/gen-entry.mjs` 与 `node product/scripts/ai/ai-check.mjs`。
+改任何指令文件后都要跑：`node scripts/ai/gen-entry.mjs` 与 `node scripts/ai/ai-check.mjs`。

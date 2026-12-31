@@ -1,52 +1,34 @@
-# Git attributes for legadoQ AI Framework
-# Ensures consistent line endings across platforms
-
-# Default: UTF-8 with LF line endings for text files
+# 行尾归一：仓库里一律 LF，检出时不随平台改写。
+# 起因：core.autocrlf=true 让 Windows 检出 CRLF，于是同一份源码在
+# 「索引 / 工作树」之间来回转换，diff 里整文件都算改动，还把 52 个文件
+# 搞成了 w/mixed（一个文件里两种行尾）。加这份文件后转换只发生在
+# 工作树侧，索引与所有贡献者看到的 diff 都是同一套 LF。
 * text=auto eol=lf
 
-# Special handling for shell scripts
-*.sh diff=shell eol=lf
-*.bat diff=binary eol=crlf
+# Windows 批处理：CRLF 是解释器要求，保持原样
+*.bat text eol=crlf
+*.cmd text eol=crlf
 
-# Markdown files - keep as documentation
-*.md linguist-documentation eol=lf
+# Shell 脚本：容器/CI 里跑，必须 LF
+*.sh text eol=lf
 
-# Configuration files
-*.yml linguist-documentation eol=lf
-*.yaml linguist-documentation eol=lf
-
-# Source code
-*.kt eol=lf
-*.java eol=lf
-*.ts eol=lf
-*.tsx eol=lf
-*.json linguist-defined-data eol=lf
-
-# Batch files on Windows
-*.cmd eol=crlf
-
-# Exclude binary files from line ending conversion
-*.jar binary
-*.zip binary
-*.tar.gz binary
+# 二进制一律不转换
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.gif binary
+*.ico binary
+*.svg text eol=lf
+*.jar binary
+*.zip binary
+*.sqlite binary
+*.sqlite-wal binary
+*.sqlite-shm binary
+*.woff binary
+*.woff2 binary
 
-# ---------------------------------------------------------------------------
-# 仓库主页语言构成（2026-11-12）
-#
-# 用户原话：「注意主要编程语言是什么，不要主次不分」。
-# legadoQ 是 **Kotlin 服务 + 内置 Web UI**：GitHub 的语言条回答的是"这是个什么项目"，
-# 不是"哪个目录的字节最多"。内置 UI 的 38k 行 TS 在面积上盖过后端时，
-# 主页会显示成"一个 TypeScript 项目"，而它实际是一个 Kotlin 服务。
-# 所以前端源码不计入语言统计（它仍完整存在于仓库里、仍参与全部门禁）。
-# ---------------------------------------------------------------------------
-product/web/** linguist-detectable=false
+# Gradle 包装 jar 是二进制
+gradle/wrapper/gradle-wrapper.jar binary
 
-# AI 工具的规则/代理目录：不是产品代码，也不是文档 —— 不该出现在语言条与发布归档里。
-# 要让它彻底不出现在仓库文件列表，只能删除目录（会破坏 CodeBuddy 的 agent 自动发现），
-# 这一步留给用户决定；这里先做到"不计入统计、不进发布包"。
-.codebuddy/** linguist-documentation linguist-detectable=false export-ignore
-.cursorrules linguist-documentation linguist-detectable=false
+# 文档语言标记（来自旧根 .gitattributes）
+*.md linguist-documentation
