@@ -18,7 +18,7 @@ import { createRequire } from 'node:module'
 import { OUT, SHOTS, BASE, launchOptions } from './env.mjs'
 import { makeZip } from './zip-make.mjs'
 
-const require = createRequire(path.join(import.meta.dirname, '../web/package.json'))
+const require = createRequire(path.join(import.meta.dirname, '../../web/package.json'))
 const puppeteer = require('puppeteer-core')
 
 const STAMP = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13)

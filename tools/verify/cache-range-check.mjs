@@ -22,7 +22,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { SHOTS, acceptAgreement, launchOptions } from './env.mjs'
 
-const require = createRequire(path.join(import.meta.dirname, '../web/package.json'))
+const require = createRequire(path.join(import.meta.dirname, '../../web/package.json'))
 const puppeteer = require('puppeteer-core')
 
 const API_BASE = process.env.LEGADO_API_URL?.replace(/\/$/, '')

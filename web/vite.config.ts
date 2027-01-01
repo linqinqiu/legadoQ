@@ -160,7 +160,7 @@ export default defineConfig({
       },
     }),
   ],
-  // `?raw` 引入仓库里的 docs/功能说明.md（单一来源，不在 web 下复制第二份）；
+  // `?raw` 引入仓库里的 docs/product/功能说明.md（单一来源，不在 web 下复制第二份）；
   // dev server 默认只允许 web 根，这里把上一级 product 一并放行。生产构建把内容打进 bundle，不受影响。
   // 显式绑 127.0.0.1（IPv4 回环）：否则默认绑 ::1，127.0.0.1:5174 不通。
   // 代理目标也用 127.0.0.1：后端 LEGADO_HOST=127.0.0.1 只听 IPv4，用 localhost 会解析到 ::1 而超时。

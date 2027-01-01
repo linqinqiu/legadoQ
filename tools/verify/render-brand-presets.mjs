@@ -18,7 +18,7 @@ import { ROOT, launchOptions } from './env.mjs'
 const require = createRequire(path.join(ROOT, 'web/package.json'))
 const puppeteer = require('puppeteer-core')
 
-const UP = path.resolve(ROOT, '../docs/research/md3-icons/upstream')
+const UP = path.resolve(ROOT, 'docs/research/md3-icons/upstream')
 const DRAW = path.join(UP, 'drawable')
 const ADAP = path.join(UP, 'mipmap-anydpi-v26')
 const OUT = path.resolve(ROOT, 'web/public/brand-presets')

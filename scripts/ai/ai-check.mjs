@@ -34,7 +34,7 @@ function instructionFiles() {
 // A2 悬空引用：路径必须存在，命令必须存在于 package.json
 (() => {
   const pkgScripts = new Set();
-  for (const p of ['package.json', 'package.json']) {
+  for (const p of ['package.json']) {
     if (!exists(p)) continue;
     const j = JSON.parse(read(p));
     Object.keys(j.scripts || {}).forEach((s) => pkgScripts.add(s));

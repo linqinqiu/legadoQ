@@ -135,7 +135,7 @@ const walkKotlin = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e
 })
 const appSource = walkKotlin(kotlinRoot)
   .map(file => { try { return fs.readFileSync(file, 'utf8') } catch { return '' } }).join('\n')
-const readme = read('docs/README.md')
+const readme = read('docs/product/README.md')
 const declared = [...new Set([...readme.matchAll(/\/api\/[a-z0-9\-_/{}]+\w/gi)].map(m => m[0].replace(/\/$/, '')))]
 // 嵌套路由是**分段**写的：`route("agent") { get("/manifest") }` —— 源码里根本没有
 // 字符串 `"/agent/manifest"`。只找整串会把这些全判成悬空，等于让文档不敢写嵌套端点。

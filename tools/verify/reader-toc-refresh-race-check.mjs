@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { chromePath, launchOptions } from './env.mjs'
 
-const require = createRequire(path.join(import.meta.dirname, '../web/package.json'))
+const require = createRequire(path.join(import.meta.dirname, '../../web/package.json'))
 const puppeteer = require('puppeteer-core')
 const BASE = new URL(process.env.LEGADO_WEB_URL || 'http://127.0.0.1:5174')
 const FIXTURE_PATH = '/__reader-toc-refresh-race-check'

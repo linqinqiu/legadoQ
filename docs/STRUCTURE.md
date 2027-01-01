@@ -39,6 +39,8 @@
 | `docs/restructure/` | 目录重整工作区：目标架构、迁移地图、执行日志、批次记录与上游研究快照；G 批次推进记录 | 现行规则（走 `docs/ai/`）、任务状态（走 `docs/STATUS.md`） |
 | `docs/research/ecosystem/` | 生态研究总档案 V1.0（2026-12-09 起）：跨上游的谱系/项目台账 CSV 与整理盘点；证据等级 E1–E5、30 天过期口径与 R01–R08 覆盖表见其 README | 本仓单子系统专题（仍留 `docs/research/`）、单轮工程记录（走 `docs/sessions/`） |
 | `docs/.scratch/` | 未定稿草稿 md 与分析脚本（gitignored，毕业迁 research/sessions） | 上游克隆与大语料（放仓库外 refs）、任何需提交的文件 |
+| `tools/` | 验证门禁与一次性工具：`tools/verify/`（102 个检查脚本 + `gate-manifest.json` + `baselines/` + `retired/`）、词表/图标生成脚本 | 构建与发布脚本（在 `scripts/`）、本机私有探针（被 `.gitignore` 排除）|
+| `.github/` | CI 工作流（`workflows/`）、issue/PR 模板、CODEOWNERS、dependabot、GitHub 页权威版 CONTRIBUTING/SECURITY | 产品源码、本机私有文件 |
 | `scripts/` | `start` / `stop` 包装，委托仓库根 | 旧内嵌模式启动脚本 |
 | `logs/` | 1234 运行日志 | 需要提交的文件 |
 
@@ -63,7 +65,7 @@
 
 - 后端功能 → `app/src/...`
 - 内置 UI → `web/src/...`
-- 产品操作手册（部署 / 兼容 / 门禁等） → `docs/`
+- 产品操作手册（部署 / 兼容 / 门禁等） → `docs/product/`
 - 总览/API/目录说明 → `docs/`
 - 研究结论与方案取舍 → `docs/research/研究-<主题>.md`
 - AI 指令 / 权限 / 专项规范 → `docs/ai/`（规划与迁移见 `docs/ai/plan/`）

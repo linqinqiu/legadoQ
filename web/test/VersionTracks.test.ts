@@ -209,7 +209,8 @@ test('RELEASES.md 每一行都能被 git 复算：版本 / 构建号 / 提交 / 
    * 实测把这条判据拖到 2.5s（整套前端判据才 13s）。批量接口一次就够。
    * 切片按 header 里的**字节数**，不能按行切 —— build.gradle 里有中文注释，字节数≠字符数。
    */
-  const wanted = rows.flatMap(row => [`${row.commit}:product/app/build.gradle`, `${row.commit}:BUILD_NUMBER`])
+  // 扁平平铺（2026-12-31）前 release 的提交里是 app 在 product/ 下，之后直接在根；两个路径都试。
+  const wanted = rows.flatMap(row => [`${row.commit}:product/app/build.gradle`, `${row.commit}:app/build.gradle`, `${row.commit}:BUILD_NUMBER`])
   const batch = execFileSync('git', ['cat-file', '--batch'], { cwd: REPO, input: wanted.join('\n') + '\n' })
   const blobs: string[] = []
   let cursor = 0
@@ -239,8 +240,8 @@ test('RELEASES.md 每一行都能被 git 复算：版本 / 构建号 / 提交 / 
   let previousBuild = 0
   let previousVersion = '0.0.0'
   rows.forEach((row, index) => {
-    const gradle = blobs[index * 2]
-    const buildFile = blobs[index * 2 + 1]
+    const gradle = blobs[index * 3] || blobs[index * 3 + 1]
+    const buildFile = blobs[index * 3 + 2]
     if (!gradle || !buildFile) { problems.push(`${row.version}：记录里的提交 ${row.commit} 在仓库里不存在`); return }
 
     // 记录提交上的两个号必须就是这一行写的号

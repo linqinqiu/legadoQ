@@ -12,7 +12,7 @@ import { BASE, launchOptions } from './env.mjs'
  * 这里用真实 TXT 导入、真实键盘翻页和前接章，再改变浏览器视口触发重排；
  * 不调用测试专用产品入口，也不检查内部状态。
  */
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `跨章位置探针-${STAMP}`
 const results = []

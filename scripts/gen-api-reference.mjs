@@ -12,7 +12,7 @@
 // 脚本用相对路径找到父仓库，所以从 legado/ 里跑；不要把它挪到别的位置。
 //
 // 用法：
-//   node scripts/gen-api-reference.mjs            # 写回 ../docs/API-REFERENCE.md
+//   node scripts/gen-api-reference.mjs            # 写回 docs/API-REFERENCE.md
 //   node scripts/gen-api-reference.mjs --check     # 只比对，不一致就退出码 1（CI 用）
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,9 +20,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);                       // legado/
-const PARENT = path.dirname(ROOT);                     // 父仓库（docs/ 的所在）
 const SOURCE = path.join(ROOT, 'app/src/main/resources/agent-api.json');
-const TARGET = path.join(PARENT, 'docs/API-REFERENCE.md');
+const TARGET = path.join(ROOT, 'docs/API-REFERENCE.md');
 
 const checkOnly = process.argv.includes('--check');
 
@@ -143,8 +142,8 @@ const TOTAL_PATTERNS = [
 function liveDocDrift() {
   const problems = [];
   const targets = [
-    ...LIVE_DOC_FILES.map((name) => path.join(PARENT, 'docs', name)),
-    ...ROOT_DOC_FILES.map((name) => path.join(PARENT, name)),
+    ...LIVE_DOC_FILES.map((name) => path.join(ROOT, 'docs', name)),
+    ...ROOT_DOC_FILES.map((name) => path.join(ROOT, name)),
   ];
   for (const file of targets) {
     if (!fs.existsSync(file)) continue;

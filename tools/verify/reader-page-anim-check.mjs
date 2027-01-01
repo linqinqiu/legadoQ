@@ -15,7 +15,7 @@ import { BASE, OUT, launchOptions } from './env.mjs'
  * 自带一本探针书（本地导入、跑完删掉），不依赖书架上有没有缓存书。
  * 跑法：node tools/verify/reader-page-anim-check.mjs
  */
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `翻页动画探针-${STAMP}`
 const results = []

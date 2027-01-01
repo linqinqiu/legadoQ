@@ -8,7 +8,7 @@ import type { LogicalPosition } from './content/logicalPosition'
  *
  * 位置用调用方给的 `readLogicalPosition` 取（与保存进度同一套算法：翻页取视口第一段、
  * 滚动取第一段相交），所以两种翻页模式都落在用户正看的地方。只标位置、不要求选中正文 ——
- * 那是书签与划线的边界，写在 `docs/待定功能.md` 里。同一段落只留一条，判重在
+ * 那是书签与划线的边界，写在 `docs/product/待定功能.md` 里。同一段落只留一条，判重在
  * `findBookmarkAt`。
  *
  * 之所以把这个动作从 `ReaderScreen` 搬出来、但位置算法仍由它传进来：位置算法要读本组件的

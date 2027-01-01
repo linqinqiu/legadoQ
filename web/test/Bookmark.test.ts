@@ -7,7 +7,7 @@ import { bookmarkExcerpt, bookmarkPayload, findBookmarkAt } from '../src/feature
 import { filterNotes, noteCounts } from '../src/features/reader/notes/noteFilter'
 
 /**
- * 书签（docs/待定功能.md 的「待定」落地，2026-11-06）。
+ * 书签（docs/product/待定功能.md 的「待定」落地，2026-11-06）。
  *
  * 边界：**只标位置，不要求选中正文**；同一段落只留一条；再点一次取消。
  * 手势与浮层没法在 node 里演，所以这里钉三件能算错的事：判重、摘要、写入体；

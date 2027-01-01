@@ -23,7 +23,7 @@ on:
       - 'settings.gradle'
       # 功能说明被 `?raw` 打进前端（FeatureGuide.tsx），Dockerfile 也单独 COPY 了它：
       # 只改这份文档时镜像不会重建，容器里的说明会停在旧版。
-      - 'docs/功能说明.md'
+      - 'docs/product/功能说明.md'
       - 'Dockerfile'
       - 'compose.yml'
       - '.github/workflows/docker.yml'

@@ -1,7 +1,7 @@
 import type { BookNote, BookNoteWrite } from '../../../lib/api'
 
 /**
- * 书签（`docs/待定功能.md` 里那条「待定」落地）。
+ * 书签（`docs/product/待定功能.md` 里那条「待定」落地）。
  *
  * 边界定在这里：**书签只标位置，不要求选中正文**。所以它是一条 `bookmark=true` 的笔记，
  * 偏移落在段落首字符上（`startOffset === endOffset`），摘要取那一段的开头。

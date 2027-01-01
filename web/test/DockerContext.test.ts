@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url'
  * 镜像构建能真的把前端编出来。
  *
  * 0.1.8 打 Tag 时 `Build and Publish Docker Image` 红了：`FeatureGuide.tsx` 用 `?raw` 引了
- * 仓库里的 `docs/功能说明.md`（产品说明只有一份，不在前端再抄），可 Dockerfile 的 web 阶段
+ * 仓库里的 `docs/product/功能说明.md`（产品说明只有一份，不在前端再抄），可 Dockerfile 的 web 阶段
  * 只把 `web/` 拷进 `/src/web`，Vite 到构建那一刻才报
- * `Could not resolve "../../../docs/功能说明.md?raw"` —— 本机能过、容器里才炸。
+ * `Could not resolve "../../../docs/product/功能说明.md?raw"` —— 本机能过、容器里才炸。
  *
  * 这类漂移不能靠"记得同步 Dockerfile"：只要有人新增一处跨目录 `?raw` 引用，
  * 这里就必须先红，而不是等发版。判据只认 Dockerfile 里真有一行 COPY 得着它。

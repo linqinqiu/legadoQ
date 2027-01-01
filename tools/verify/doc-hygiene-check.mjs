@@ -94,7 +94,7 @@ const INDEX_BLOB = INDEX_FILES.map(read).join('\n')
     if (!INDEX_BLOB.includes(path.basename(f, '.md'))) orphans.push(f)
   }
   check(
-    '① docs/ 与 docs/ 下每份文档都被索引收录',
+    '① docs/ 下每份文档都被索引收录',
     orphans.length === 0,
     orphans.length ? `\n      ${orphans.slice(0, 12).join('\n      ')}${orphans.length > 12 ? `\n      …共 ${orphans.length} 份` : ''}\n      修法：写进对应目录的 README（docs/ 根级文档进 docs/README.md），别只留在磁盘上。` : `索引面 ${INDEX_FILES.length} 份，覆盖全部文档`,
   )
@@ -120,7 +120,7 @@ const INDEX_BLOB = INDEX_FILES.map(read).join('\n')
     }
   }
   check(
-    '② docs/ 与  的一级目录都在 STRUCTURE.md 登记职责',
+    '② docs/ 下的一级目录都在 STRUCTURE.md 登记职责',
     unregistered.length === 0,
     unregistered.length ? `\n      ${unregistered.join('\n      ')}\n      修法：在 docs/STRUCTURE.md「目录职责」表补一行（放什么 / 不放什么）。` : '全部已登记',
   )
@@ -142,7 +142,7 @@ const INDEX_BLOB = INDEX_FILES.map(read).join('\n')
   check(
     '③ 仓库根没有白名单外的跟踪文件',
     strays.length === 0,
-    strays.length ? `\n      ${strays.join('\n      ')}\n      修法：移到 docs/、 或仓库外；确属仓库级入口再把它加进本门禁白名单。` : `白名单 ${ROOT_ALLOW.size} 项，实到 ${tracked.filter(f => !f.includes('/')).length} 项`,
+    strays.length ? `\n      ${strays.join('\n      ')}\n      修法：移到 docs/ 或仓库外；确属仓库级入口再把它加进本门禁白名单。` : `白名单 ${ROOT_ALLOW.size} 项，实到 ${tracked.filter(f => !f.includes('/')).length} 项`,
   )
   // 散 log / 临时产物：要么已 gitignore、要么还没提交，都是**现场状态**而不是仓库坏了，
   // 所以只报不红（门禁无权替人删文件，也不该拦住别人正在跑的在途工作）。

@@ -11,7 +11,7 @@ import { BASE, launchOptions } from './env.mjs'
  * 只增不改 ⇒ 用**增量**判，不用绝对值（同一本书反复跑会累加）。
  * 跑法：node tools/verify/reading-log-check.mjs
  */
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `阅读记录探针-${STAMP}`
 const STAY_SECONDS = 34

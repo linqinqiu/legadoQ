@@ -86,22 +86,20 @@ function statusClaim(rel) {
   return m ? { file, version: m[1], build: Number(m[2]) } : null
 }
 
-const status = statusClaim('../docs/STATUS.md')
+const status = statusClaim('docs/STATUS.md')
 
 const sources = [
   gradleVersion(),
   packageVersion('package.json'),
   packageVersion('web/package.json'),
-  // 仓库根（外层）也有一份：npm 脚本从这里进，漏掉它就意味着「外面写 0.1.7、里面写 0.1.8」。
-  packageVersion('../package.json'),
-  plainVersion('../VERSION'),
+  plainVersion('VERSION'),
   jsonFieldVersion('app/src/main/resources/agent-api.json', 'version'),
-  readmeVersion('../README.md'),
+  readmeVersion('README.md'),
   status,
 ].filter(Boolean)
 
 /** build 号：真源 `BUILD_NUMBER`，STATUS 里那份是抄本。 */
-const buildSources = [buildNumber('../BUILD_NUMBER'), status].filter(Boolean)
+const buildSources = [buildNumber('BUILD_NUMBER'), status].filter(Boolean)
 
 const expected = sources[0].version
 const mismatched = sources.filter(s => s.version !== expected)

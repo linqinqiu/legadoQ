@@ -128,7 +128,7 @@ version = '0.5.0'
  * Docker 的构建上下文只有仓库根，读不到外置的那个文件；镜像构建时由 Dockerfile
  * 的 `LEGADO_BUILD_NUMBER` 构建参数补上，取不到才回落 0。
  */
-def buildNumberFile = file("${rootProject.projectDir}/../BUILD_NUMBER")
+def buildNumberFile = file("${rootProject.projectDir}/BUILD_NUMBER")
 def envBuildNumber = (System.getenv('LEGADO_BUILD_NUMBER') ?: '').trim()
 def buildNumber = buildNumberFile.exists() ? buildNumberFile.text.trim() : (envBuildNumber ?: '0')
 if (!(buildNumber ==~ /\d+/)) {

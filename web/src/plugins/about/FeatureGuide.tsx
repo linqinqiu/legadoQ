@@ -8,7 +8,7 @@ import guideMarkdown from '../../../../docs/product/功能说明.md?raw'
  * 一段展开把底下的法律文本全顶走，关掉还要再翻回去。说明是一份完整的文档，
  * 就该自己占一层 —— 与更新日志、快捷键表同样从「关于」进，各自一个浮层。
  *
- * 内容仍然只有 `docs/功能说明.md` 一份：改文档就是改这里，不在组件里另写一套文案。
+ * 内容仍然只有 `docs/product/功能说明.md` 一份：改文档就是改这里，不在组件里另写一套文案。
  */
 
 type GuideSection = { title: string; lines: string[] }

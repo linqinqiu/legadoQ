@@ -2,7 +2,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { BASE, launchOptions, requireService, acceptAgreement } from './env.mjs'
 
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const SCOPE_KEY = 'legado.reader.bookSearchScope'
 const QUERY = '跨章检索锚点'
 const STAMP = Date.now().toString(36)

@@ -18,7 +18,7 @@ import { BASE, OUT, launchOptions, requireService, acceptAgreement } from './env
  * 合成书不写 `第N章` 行首（会被内置分章规则切碎，见 paginate-flow-check 的教训），
  * 书名带时间戳，避免与上一次跑的探针书互相认错。
  */
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `交互探针-${STAMP}`
 const results = []

@@ -57,7 +57,7 @@ start docs/design/reader-desktop-v0.1/prototype-v0.4.html   # Windows
 ## 自检（自动断言，非人工目检）
 
 ```bash
-NODE_PATH=E:/legado/product/web/node_modules node docs/design/reader-desktop-v0.1/capture.cjs
+NODE_PATH=<仓库根>/web/node_modules node docs/design/reader-desktop-v0.1/capture.cjs
 ```
 
 脚本用 puppeteer-core 驱动本机 Chrome，逐场景点击后断言 `data-*`、窗口宽度、缩放比，并额外断言：

@@ -10,7 +10,7 @@ import { BASE, launchOptions } from './env.mjs'
  *
  * 跑法：node tools/verify/note-check.mjs
  */
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `笔记探针-${STAMP}`
 const results = []

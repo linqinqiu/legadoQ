@@ -44,7 +44,7 @@
 
 - [decisions/README.md](decisions/README.md) — ADR 格式与索引
 
-## 产品手册（`docs/`）
+## 产品手册（`docs/product/`）
 
 **部署与兼容**
 
@@ -54,7 +54,7 @@
 
 **AI 与扩展**
 
-- [../docs/agent-api.md](product/agent-api.md) — `/api/agent/*` 历史接口说明（**已归档**：2026-11-17 移出编译路径，2026-12-21 从仓库当前树归档到仓外；当前构建不含这些端点，处置记录见 [`archive/experimental-ai-retirement-2026-12-21.md`](archive/experimental-ai-retirement-2026-12-21.md)）
+- [docs/product/agent-api.md](product/agent-api.md) — `/api/agent/*` 历史接口说明（**已归档**：2026-11-17 移出编译路径，2026-12-21 从仓库当前树归档到仓外；当前构建不含这些端点，处置记录见 [`archive/experimental-ai-retirement-2026-12-21.md`](archive/experimental-ai-retirement-2026-12-21.md)）
 - 插件系统已移除（2026-10-26）：`plugin-framework.md` 与 `plugin-development-guide.md` 已归到 [`archive/plugins/`](archive/plugins/)，两份开头都有逐项核对表，说明文中路径与端点数为什么不能照着用
 
 **开发与验证**
@@ -141,6 +141,6 @@
 ## 放置规则
 
 - 新研究写 `docs/research/研究-<主题>.md`；一轮工程记录写 `docs/sessions/YYYY-MM-DD-<主题>.md`。
-- 产品操作手册写 `docs/`；根目录只新增仓库级元文档。
+- 产品操作手册写 `docs/product/`；根目录只新增仓库级元文档。
 - 不在文档里复制会变的测试数、端点数和版本号，改为链接上述事实源。
 - 旧快照不回改数字；结论变了就新开一份，并在开头注明承接关系。

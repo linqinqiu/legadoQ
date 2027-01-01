@@ -11,7 +11,7 @@ RUN --mount=type=cache,id=legado-npm-cache,target=/root/.npm \
 COPY web/ ./
 # FeatureGuide.tsx 用 `?raw` 把仓库里的产品说明原文打进页面（说明只有一份，
 # 不在前端再抄一遍）。构建上下文是 ，所以这份 docs/ 要按相对路径放到 /src/docs，
-# 少拷贝时 Vite 报 "Could not resolve ../../../docs/功能说明.md?raw"（0.1.8 镜像实测）。
+# 少拷贝时 Vite 报 "Could not resolve ../../../docs/product/功能说明.md?raw"（0.1.8 镜像实测）。
 COPY docs/product/功能说明.md /src/docs/product/
 # web/package.json 的 build 调用 scripts/build-web.mjs，不能只复制 web/。
 COPY scripts/build-web.mjs /src/scripts/

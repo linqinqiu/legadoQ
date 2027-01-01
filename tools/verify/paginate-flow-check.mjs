@@ -16,7 +16,7 @@ import { BASE, OUT, launchOptions, acceptAgreement } from './env.mjs'
  * 所以这里第一条判据就是量**计算样式**，而不是读 CSS 源码 —— 源码里写着 column，
  * 计算值却是 page，这种覆盖只有浏览器知道。
  */
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `翻页连续探针-${STAMP}`
 const results = []

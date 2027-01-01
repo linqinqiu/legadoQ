@@ -72,7 +72,7 @@ RELEASES 与 `version-check` 的格式始终只有一种。
 
 - 改了接口：`npm run docs:api`，把 `docs/API-REFERENCE.md` 一起提交。
 - 改了兼容性：`docs/product/compatibility.md` 与 README 的支持度矩阵要同时改。
-- 改了行为：`docs/功能说明.md`、关于页文案与对应判据要一起看。
+- 改了行为：`docs/product/功能说明.md`、关于页文案与对应判据要一起看。
 
 ### ④ 全量验证并重新构建
 

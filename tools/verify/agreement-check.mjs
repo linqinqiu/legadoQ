@@ -14,7 +14,7 @@ import { BASE, launchOptions, resetUiPrefs } from './env.mjs'
  * 于是上一条门禁点过「同意」，这条门禁即使换了全新 profile 也看不到首启层 —— 假红。
  * 所以这里先 `resetUiPrefs()`，把服务端那份也一起清掉。
  */
-const require = createRequire(path.join(import.meta.dirname, '../web/package.json'))
+const require = createRequire(path.join(import.meta.dirname, '../../web/package.json'))
 const puppeteer = require('puppeteer-core')
 const results = []
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`) }

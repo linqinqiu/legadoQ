@@ -2,7 +2,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { BASE, launchOptions, requireService, acceptAgreement } from './env.mjs'
 
-const puppeteer = createRequire(path.join(import.meta.dirname, '../web/package.json'))('puppeteer-core')
+const puppeteer = createRequire(path.join(import.meta.dirname, '../../web/package.json'))('puppeteer-core')
 const SETTINGS_KEY = 'legado-reader-settings-v2'
 const STAMP = Date.now().toString(36)
 const BOOK_NAME = `朗读定位探针-${STAMP}`

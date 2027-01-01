@@ -32,8 +32,8 @@
 |------|------------|------|
 | legadoQ README | `https://github.com/linqinqiu/legadoQ` / `README.md` | 产品定位、功能表、安全模型、版本 |
 | legadoQ 兼容说明 | `docs/product/compatibility.md` | 与上游书源语义差异的权威表 |
-| legadoQ 功能说明 | `docs/功能说明.md` | 用户可见能力清单 |
-| legadoQ 待定功能 | `docs/待定功能.md` | 已移出界面、边界已定的设计记录 |
+| legadoQ 功能说明 | `docs/product/功能说明.md` | 用户可见能力清单 |
+| legadoQ 待定功能 | `docs/product/待定功能.md` | 已移出界面、边界已定的设计记录 |
 | legadoQ 架构 | `docs/ARCHITECTURE.md` | 端点数、域划分、表、安全边界 |
 | legadoQ Changelog | `CHANGELOG.md` | 近期已交付能力（如阅读记录汇总） |
 | MD3 README | `https://github.com/HapeLee/legado-with-MD3` | 分支特性原文 |
@@ -58,7 +58,7 @@
 - 默认监听：`127.0.0.1:1234`
 - 数据只在本机；不内置任何书源、订阅源或作品内容
 - 写作时版本示例：**0.2.38**（当前版本以运行时 `/healthz` 为准）
-- 许可：根目录 MIT；`product/` 为 GPL-3.0
+- 许可：根目录 MIT；`docs/product/` 为 GPL-3.0（见 `docs/product/LICENSE`）
 
 ### 2.2 功能面（README 功能表，基于 2026-11-11 快照）
 
@@ -344,7 +344,7 @@ RSS/Atom 直解与 `<1,2,3>` 分页随 0.2.39 发布；段评详情只读规则�
 
 - legadoQ：https://github.com/linqinqiu/legadoQ  
 - legadoQ compatibility：仓库内 `docs/product/compatibility.md`  
-- legadoQ 功能说明：仓库内 `docs/功能说明.md`  
+- legadoQ 功能说明：仓库内 `docs/product/功能说明.md`  
 - legado-with-MD3：https://github.com/HapeLee/legado-with-MD3  
 - MD3 开发文档：https://hapelee.github.io/legado-with-MD3/dev/  
 
