@@ -1,4 +1,4 @@
-package io.legado.data.db
+package io.legado.data
 
 import java.security.MessageDigest
 import java.sql.Connection

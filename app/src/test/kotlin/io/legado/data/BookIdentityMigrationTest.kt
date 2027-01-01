@@ -1,6 +1,5 @@
 package io.legado.data
 
-import io.legado.data.db.BookIdentityMigration
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection

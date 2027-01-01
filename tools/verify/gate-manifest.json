@@ -49,6 +49,7 @@
     { "file": "portal-theme-check.mjs", "run": "full", "requires": ["service", "browser"] },
     { "file": "reader-content-dedup-check.mjs", "run": "full", "requires": ["browser", "vite"] },
     { "file": "reader-content-race-check.mjs", "run": "full", "requires": ["browser", "vite"] },
+    { "file": "reader-cross-chapter-position-check.mjs", "run": "full", "requires": ["service", "browser"] },
     { "file": "reader-flow-check.mjs", "run": "full", "requires": ["service", "browser"] },
     { "file": "reader-interaction-check.mjs", "run": "full", "requires": ["service", "browser"] },
     { "file": "reader-page-anim-check.mjs", "run": "full", "requires": ["service", "browser"] },
