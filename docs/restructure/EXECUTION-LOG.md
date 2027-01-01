@@ -17,6 +17,8 @@
 - **12-29 18:45–18:50** | 二会话最后写盘 18:26（之后无新写）；G4 批次 0：WIP 快照（`D-wip-20261229-1845.diff` + `D-untracked-src-…tar.gz`）→ 工作树收口提交 `83e260af`（26 个已改 + 5 个未跟踪源码 + 研究 md；`.gitignore` 根锚定 `/research/ /srv/ /server_tree_head.txt`）；`git status` 干净 | `docs/restructure/EXECUTION-LOG.md`
 - **12-29 18:52** | G4 批次 1：干净 worktree `sandbox/work/g4-verify`（detached HEAD）启动复现验证（后台）：npm ci → check → check:test → build → web test → 后端 `:app:test`（GradleWrapperMain，offline 优先，失败转 online）；日志 `sandbox/work/g4-verify-log.txt` | 结果待回执 |
 - **12-29 18:55** | G3 蓝图完成：`TARGET-ARCHITECTURE.md`、`MIGRATION-MAP.md`、`NEXT-STEPS.md`；G4 待启动（先处理另一会话并发） | 已提交 |
+- **12-31** | flat-root 平铺：`product/` 下内容整体平铺到仓库根（`app/ core/ web/ docs/ extensions/ examples/ plugins/ scripts/ tools/ gradle/` + 根文件），`product/docs/` 折叠为 `docs/product/`；快照区回原样；文档路径映射（`docs/x` → `docs/product/x`、`product/x` → 根）批量修正 | 提交 `44e16a55`（1338 文件：1231 R · 102 M · 4 D · 1 A）| 分支 `restructure/flat-root`
+- **01-01** | 干净检出复现（`checkout-verify` @44e16a55）：`npm ci`（406 包）→ `npm --prefix web run build` → web test（1814 pass / 0 fail）→ `:app:test`（1582 tests / 0 fail / 0 err，22m04s）→ doc-hygiene 4/4 PASS、ai-check A1–A6 PASS | 全通过。注：无 `web/dist` 时 `StaticRouteBoundaryHttpTest` 2 例在 main 与分支同样失败（static classpath 资源由 web/dist 提供），属既有环境前提，非回归 |
 
 ## 规则重申（每批执行前对照）
 1. `E:\legado` 只读，零写入、零 git 变异、零构建。
